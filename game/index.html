@@ -110,6 +110,6 @@
   <p>R  SAME WORLD</p>
 </div>
 <div id="loading" class="screen">LOADING</div>
-<script type="module" src="js/main.js"></script>
+<script type="module" src="js/main.js" onerror="var l=document.getElementById('loading');l.innerHTML='LOAD FAILED<br><br><span class=blink>CLICK TO RETRY</span>';l.onclick=function(){location.reload()}"></script>
 </body>
 </html>
