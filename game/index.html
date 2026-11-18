@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sword of the Three Lands</title>
+<meta name="description" content="A PS1-style sword game in your browser. Three lands, one boss, one sword.">
+<meta name="theme-color" content="#000000">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Sword of the Three Lands">
+<meta property="og:description" content="A PS1-style sword game in your browser. Three lands, one boss, one sword.">
+<meta property="og:url" content="https://sword-of-the-three-lands.pages.dev/">
+<meta property="og:image" content="https://sword-of-the-three-lands.pages.dev/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1l6 7-6 7-6-7z' fill='%23ffd060' stroke='%23000'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+  :root { --ink: #f4ead2; --gold: #ffd060; }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; color: var(--ink);
+    font-family: 'Press Start 2P', ui-monospace, monospace; -webkit-user-select: none; user-select: none; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 2px 2px 0 #000; }
+  #hearts { position: absolute; left: 18px; top: 16px; display: flex; gap: 6px; }
+  .heart { width: 18px; height: 16px; background: #ff3048; filter: drop-shadow(2px 2px 0 #000);
+    clip-path: polygon(50% 100%, 0 45%, 0 15%, 15% 0, 35% 0, 50% 18%, 65% 0, 85% 0, 100% 15%, 100% 45%); }
+  .heart.empty { background: #3a1418; }
+  #hearts.low .heart:not(.empty) { animation: blink .5s steps(2) infinite; }
+  #sigils { position: absolute; left: 20px; top: 46px; display: flex; gap: 14px; }
+  #combo { position: absolute; right: 24px; top: 34%; font-size: clamp(22px, 4vw, 40px); color: #fff36a; text-align: right;
+    opacity: 0; transition: opacity .5s; text-shadow: 3px 3px 0 #b8380a, 5px 5px 0 #000; }
+  #combo small { display: block; font-size: 11px; color: var(--ink); text-shadow: 2px 2px 0 #000; }
+  #combo.pop { animation: pop .18s ease-out; }
+  @keyframes pop { 0% { transform: scale(1.6) rotate(-6deg); } 100% { transform: scale(1); } }
+  #lb::before, #lb::after { content: ''; position: fixed; left: 0; right: 0; height: 0; background: #000; transition: height .6s; z-index: 5; }
+  #lb::before { top: 0; } #lb::after { bottom: 0; }
+  #lb.on::before, #lb.on::after { height: 11vh; }
+  #card { position: fixed; left: 0; right: 0; top: 38%; text-align: center; font-size: clamp(20px, 5vw, 46px); color: #ff5a4a;
+    opacity: 0; transition: opacity .7s; text-shadow: 4px 4px 0 #2a0610; z-index: 6; padding: 0 16px; pointer-events: none; }
+  #card small { display: block; font-size: clamp(9px, 1.5vw, 13px); margin-top: 16px; color: var(--ink); text-shadow: 2px 2px 0 #000; }
+  #bossbar { position: absolute; left: 50%; bottom: 7%; width: min(520px, 80vw); transform: translateX(-50%); text-align: center; }
+  #bossname { font-size: 11px; color: #ff8a7a; margin-bottom: 8px; }
+  #bosstrack { height: 12px; border: 3px solid #000; background: #2a0a12; box-shadow: 0 0 0 2px #aa3a4a; }
+  #bossfill { height: 100%; width: 100%; background: linear-gradient(#ff5a6a, #a01a3a); transition: width .25s; }
+  #hurt { position: fixed; inset: 0; pointer-events: none; opacity: 0;
+    background: radial-gradient(ellipse at center, rgba(255,0,0,0) 45%, rgba(220,0,20,.6) 100%); }
+  .sig { width: 16px; height: 16px; transform: rotate(45deg); border: 3px solid #000; background: #2a2a2a; box-shadow: inset 0 0 0 2px #666; }
+  .sig.on { background: currentColor; box-shadow: 0 0 10px currentColor; }
+  #time { position: absolute; right: 18px; top: 18px; font-size: 12px; }
+  #compass { position: absolute; left: 50%; top: 14px; width: min(360px, 56vw); height: 16px; transform: translateX(-50%);
+    border: 2px solid #000; background: rgba(0, 0, 0, .35); overflow: hidden; }
+  #compass::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: rgba(255, 255, 255, .5); }
+  #compass .m { position: absolute; top: 2px; width: 8px; height: 8px; margin-left: -6px; transform: rotate(45deg); border: 2px solid #000; }
+  #banner { position: absolute; left: 0; right: 0; top: 28%; text-align: center; font-size: clamp(16px, 4vw, 34px);
+    opacity: 0; transition: opacity .6s; color: var(--gold); text-shadow: 3px 3px 0 #000; padding: 0 16px; }
+  #banner small { display: block; font-size: clamp(8px, 1.4vw, 12px); margin-top: 14px; color: var(--ink); }
+  #prompt { position: absolute; left: 0; right: 0; bottom: 13%; text-align: center; font-size: 13px; color: var(--gold); }
+  #toast { position: absolute; left: 0; right: 0; bottom: 20%; text-align: center; font-size: 11px; opacity: 0; transition: opacity .4s; padding: 0 16px; }
+  #flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+  .screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 22px; text-align: center; padding: 16px; background: rgba(0, 0, 0, .45); text-shadow: 2px 2px 0 #000; }
+  .screen h1 { font-size: clamp(22px, 6vw, 56px); margin: 0; color: var(--gold); text-shadow: 4px 4px 0 #6a1a08; font-weight: normal; }
+  .screen p { font-size: clamp(8px, 1.4vw, 12px); line-height: 2.1; margin: 0; max-width: 640px; }
+  .blink { animation: blink 1s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .hidden { display: none !important; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud" class="hidden">
+  <div id="hearts"></div>
+  <div id="sigils"></div>
+  <div id="combo"></div>
+  <div id="compass"></div>
+  <div id="time">0:00</div>
+  <div id="banner"></div>
+  <div id="toast"></div>
+  <div id="prompt"></div>
+  <div id="bossbar" class="hidden"><div id="bossname"></div><div id="bosstrack"><div id="bossfill"></div></div></div>
+</div>
+<div id="lb"></div>
+<div id="card"></div>
+<div id="flash"></div>
+<div id="hurt"></div>
+<div id="title" class="screen">
+  <h1>SWORD OF THE<br>THREE LANDS</h1>
+  <p>Find the sigil in each land.<br>Then draw the sword.</p>
+  <p class="blink">PRESS ENTER</p>
+  <p>WASD move &middot; SPACE jump &middot; SHIFT roll, hold to sprint &middot; C sneak<br>
+     J / click sword (hold: spin) &middot; K / middle-click kicks<br>
+     Q / right-click lock on (sword away: shield) &middot; E use, sheathe<br>
+     Pad: Y jump &middot; B roll &middot; X sword &middot; RT kicks &middot; LT lock &middot; A use</p>
+  <p id="seed"></p>
+</div>
+<div id="pause" class="screen hidden"><h1>PAUSED</h1><p>ENTER or click to resume</p></div>
+<div id="end" class="screen hidden">
+  <h1>THE SWORD IS YOURS</h1>
+  <p id="endstats"></p>
+  <p class="blink">ENTER  NEW WORLD</p>
+  <p>R  SAME WORLD</p>
+</div>
+<div id="loading" class="screen">LOADING</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

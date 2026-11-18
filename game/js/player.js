@@ -1,0 +1,1042 @@
+// Input, the hero and the camera.
+// Locomotion is one blend space on a shared foot phase (free: idles/sneak/walk/run/sprint,
+// locked-on: guard/advance/backpedal/strafe), so nothing pops. Attacks, rolls, dodges and
+// damage are full-body layers; sheathe/draw, shield and fidgets are upper-body overlays,
+// so the legs keep walking underneath. Everything is weighted by hand each frame.
+import * as THREE from 'three';
+import { ps1Mat } from './ps1.js';
+
+const FPS = 24;
+const SPD = { sneak: 1.15, walk: 1.9, run: 4.3, sprint: 6.6, lock: 2.8, block: 1.3 };
+const STRIDE = { Walk: 0.62, Run: 1.15, Sprint: 1.65, Sneak: 0.42, LockFwd: 0.95, LockBack: 0.6, StrafeL: 0.58, StrafeR: 0.58 };
+const CYC = Object.keys(STRIDE);
+const IDLES = ['Idle', 'IdleRelaxed', 'SneakIdle', 'TiredIdle'];
+const LOCO = [...IDLES, 'LockIdle', ...CYC];
+const GRAV = 22, JUMP = 7.2, RADIUS = 0.28, STEP = 0.62;
+const UPPER = new Set(['chest', 'neck', 'head', 'upperarmL', 'forearmL', 'handL', 'upperarmR', 'forearmR', 'handR', 'cap1', 'cap2', 'cap3']);
+const FIDGETS = ['LookAround', 'AdjustCap', 'Stretch', 'ShiftWeight', 'CheckSword'];
+
+export const STRINGS = {
+  ground: ['Slash', 'Backhand', 'Rising', 'Overhead', 'SpinSlash', 'Finisher'],
+  run: ['DashStab', 'TwinCut', 'SpinCut', 'LeapChop', 'LungeThrust'],
+  air: ['AirSlash', 'AirFlip', 'JumpSpin'],
+  tech: ['Kick', 'Pommel', 'Roundhouse', 'Crescent', 'ShoulderBash', 'Uppercut'],
+};
+const TECH = new Set([...STRINGS.tech, 'Earthbreaker', 'FlipKick', 'SlideKick', 'DiveKick', 'HurricaneKick', 'CannonRoll']);
+// hold the button, release in context
+const CHARGED = {
+  sword: { ground: 'Whirlwind', ground2: 'Tempest', run: 'DashCyclone', air: 'SkyRend', lock: 'PiercingStar', sneak: 'Ambush', roll: 'RollRiser' },
+  tech: { ground: 'Earthbreaker', ground2: 'FlipKick', run: 'SlideKick', air: 'DiveKick', lock: 'HurricaneKick', sneak: 'Earthbreaker', roll: 'CannonRoll' },
+};
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const wrap = (a) => (Number.isFinite(a) ? a - Math.PI * 2 * Math.round(a / (Math.PI * 2)) : 0);
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const B2T = (v) => V(v.x, v.z, -v.y);   // Blender Z-up -> glTF Y-up
+const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _v = new THREE.Vector3();
+
+// ---------------------------------------------------------------- input
+export class Input {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.keys = new Set();
+    this.pressed = new Set();
+    this.mouse = new Set();
+    this.mdx = 0; this.mdy = 0; this.wheel = 0;
+    this.padPrev = [];
+    addEventListener('keydown', (e) => {
+      if (!this.keys.has(e.code)) this.pressed.add(e.code);
+      this.keys.add(e.code);
+      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
+    });
+    addEventListener('keyup', (e) => this.keys.delete(e.code));
+    addEventListener('blur', () => { this.keys.clear(); this.mouse.clear(); });
+    addEventListener('mousemove', (e) => {
+      if (document.pointerLockElement === canvas) { this.mdx += e.movementX; this.mdy += e.movementY; }
+    });
+    canvas.addEventListener('mousedown', (e) => {
+      if (document.pointerLockElement !== canvas) return;
+      e.preventDefault();
+      this.mouse.add(e.button);
+      this.pressed.add('Mouse' + e.button);
+    });
+    addEventListener('mouseup', (e) => this.mouse.delete(e.button));
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    addEventListener('wheel', (e) => { this.wheel += Math.sign(e.deltaY); }, { passive: true });
+  }
+
+  poll() {
+    const k = this.keys, p = this.pressed, m = this.mouse;
+    let ix = 0, iy = 0;
+    if (k.has('KeyW')) iy += 1;
+    if (k.has('KeyS')) iy -= 1;
+    if (k.has('KeyD')) ix += 1;
+    if (k.has('KeyA')) ix -= 1;
+    const mag = Math.hypot(ix, iy);
+    if (mag > 1) { ix /= mag; iy /= mag; }
+    const shift = k.has('ShiftLeft') || k.has('ShiftRight');
+    const out = {
+      ix, iy,
+      jump: p.has('Space'),
+      roll: p.has('ShiftLeft') || p.has('ShiftRight'), rollHeld: shift,
+      sneak: k.has('KeyC'),
+      sword: p.has('KeyJ') || p.has('Mouse0'), swordHeld: k.has('KeyJ') || m.has(0),
+      tech: p.has('KeyK') || p.has('Mouse1'), techHeld: k.has('KeyK') || m.has(1),
+      lockHeld: k.has('KeyQ') || m.has(2), lockPressed: p.has('KeyQ') || p.has('Mouse2'),
+      use: p.has('KeyE') || p.has('KeyF'), pause: p.has('Escape') || p.has('KeyP'),
+      confirm: p.has('Enter') || p.has('NumpadEnter'), again: p.has('KeyR'),
+      camX: this.mdx * 0.0028, camY: this.mdy * 0.0022,
+      camKeys: (k.has('ArrowRight') ? 1 : 0) - (k.has('ArrowLeft') ? 1 : 0),
+      camKeysY: (k.has('ArrowDown') ? 1 : 0) - (k.has('ArrowUp') ? 1 : 0),
+      padCamX: 0, padCamY: 0, wheel: this.wheel,
+    };
+    out.any = mag > 0 || k.size > 0 || m.size > 0 || p.size > 0 || this.mdx !== 0 || this.mdy !== 0;
+    const gp = navigator.getGamepads ? [...navigator.getGamepads()].find((g) => g && g.connected) : null;
+    if (gp) {
+      const dz = (v) => (Math.abs(v) < 0.18 ? 0 : v);
+      const lx = dz(gp.axes[0] || 0), ly = dz(gp.axes[1] || 0);
+      if (lx || ly) { out.ix = lx; out.iy = -ly; }
+      out.padCamX = dz(gp.axes[2] || 0);
+      out.padCamY = dz(gp.axes[3] || 0);
+      const b = (i) => !!gp.buttons[i]?.pressed, edge = (i) => b(i) && !this.padPrev[i];
+      // A use · B roll/sprint · X sword · Y jump · LB sneak · LT lock/shield · RT kicks · Start pause
+      out.use ||= edge(0); out.roll ||= edge(1); out.rollHeld ||= b(1);
+      out.sword ||= edge(2); out.swordHeld ||= b(2); out.jump ||= edge(3);
+      out.sneak ||= b(4); out.lockHeld ||= b(6); out.lockPressed ||= edge(6); out.tech ||= edge(7); out.techHeld ||= b(7);
+      out.pause ||= edge(9); out.confirm ||= edge(0) || edge(9); out.again ||= edge(3);
+      out.any ||= !!(lx || ly || out.padCamX || out.padCamY || gp.buttons.some((x) => x.pressed));
+      this.padPrev = gp.buttons.map((x) => x.pressed);
+    }
+    p.clear();
+    this.mdx = this.mdy = this.wheel = 0;
+    return out;
+  }
+}
+
+// ---------------------------------------------------------------- hero
+export class Player {
+  constructor(gltf, sfx, moves) {
+    this.sfx = sfx;
+    this.moves = moves;
+    this.root = new THREE.Group();
+    this.model = gltf.scene;
+    this.root.add(this.model);
+    const ALPHA = ['PS1 Fringe', 'PS1 Mask'], TWO = ['PS1 Fringe', 'PS1 Mask', 'PS1 Cap'];
+    const cache = new Map();
+    this.model.traverse((o) => {
+      if (!o.isMesh) return;
+      o.frustumCulled = false;
+      const src = o.material;
+      if (!cache.has(src)) {
+        if (src.map) {
+          src.map.colorSpace = THREE.NoColorSpace;
+          src.map.magFilter = src.map.minFilter = THREE.NearestFilter;
+          src.map.generateMipmaps = false;
+          src.map.needsUpdate = true;
+        }
+        cache.set(src, ps1Mat({
+          map: src.map, color: src.map ? 0xffffff : src.color.clone().convertLinearToSRGB(),
+          alphaTest: ALPHA.includes(src.name) ? 0.5 : 0,
+          side: TWO.includes(src.name) ? THREE.DoubleSide : THREE.FrontSide,
+          emissive: src.name === 'PS1 Gem',
+        }));
+      }
+      o.material = cache.get(src);
+    });
+
+    // every clip plays all the time at weight 0; time and weight are set by hand each frame
+    this.mixer = new THREE.AnimationMixer(this.model);
+    this.actions = {};
+    this.clips = {};
+    for (const c of gltf.animations) {
+      const a = this.mixer.clipAction(c);
+      a.setEffectiveWeight(0);
+      a.play();
+      this.actions[c.name] = a;
+      this.clips[c.name] = c;
+    }
+    this.overlayCache = {};
+    this.w = Object.fromEntries(LOCO.map((n) => [n, n === 'Idle' ? 1 : 0]));
+    this.phase = 0;
+    this.idleT = 0;
+    this.layers = [];
+
+    this.setupSockets();
+
+    this.blob = new THREE.Mesh(new THREE.CircleGeometry(0.3, 10).rotateX(-Math.PI / 2),
+      ps1Mat({ color: 0x000000, transparent: true, opacity: 0.45, fog: false }));
+    this.blob.material.polygonOffset = true;
+    this.blob.material.polygonOffsetFactor = -3;
+    this.blob.renderOrder = 3;
+    this.hasShield = true;
+
+    this.pos = V(0, 0, 0);
+    this.hv = V(0, 0, 0);
+    this.vy = 0;
+    this.facing = 0;
+    this.grounded = true;
+    this.state = 'free';
+    this.stateT = 0;
+    this.hearts = this.maxHearts = 6;
+    this.iframes = 0;
+    this.dead = false;
+    this.target = null;
+    this.lockW = 0;
+    this.combo = { step: -1, t: 0 };
+    this.buf = null; this.bufT = 0; this.jbuf = 0; this.rbuf = 0;
+    this.hold = { sword: 0, tech: 0 };
+    this.chg = null;
+    this.sneaking = false; this.airCount = 0; this.gravScale = 1;
+    this.sprintT = 0; this.tiredT = 0; this.rollHeld = false;
+    this.blocking = false;
+    this.noInputT = 0; this.nextFidget = 6; this.fidget = null;
+    this.look = { yaw: 0, pitch: 0, w: 0, glance: null, glanceT: 0 };
+    this.inDir = { mx: 0, mz: 0, mag: 0 };
+    this.hooks = {};
+    this.t = 0;
+  }
+
+  // ---------------------------------------------------------------- props on sockets
+  setupSockets() {
+    let skel = null;
+    this.model.traverse((o) => { if (o.isSkinnedMesh && !skel) skel = o.skeleton; });
+    const bone = (n) => skel.bones.find((b) => b.name.replace(/\W/g, '') === n);
+    this.skel = skel;
+    this.bone = bone;
+    this.boneInv = (b) => skel.boneInverses[skel.bones.indexOf(b)];
+    this.headBone = bone('head');
+    this.handBone = bone('handL');
+    const frame = (o, ex, ey, ez) => new THREE.Matrix4().makeBasis(B2T(ex), B2T(ey), B2T(ez)).setPosition(B2T(o));
+    // where the sword sits in the hand (rest pose, Blender space)
+    const d = V(-0.30, -0.62, -0.42).normalize(), hand = V(0.228, -0.048, 0.432);
+    const sx = d.clone().cross(V(0, 0, 1)).normalize(), sz = sx.clone().cross(d);
+    const Gs = frame(hand.clone().addScaledVector(d, 0.045), sx, d, sz);
+    // scabbard on the back: hilt over the left shoulder, blade down to the right hip, behind the shield
+    const by = V(-0.45, 0, -0.89).normalize(), bz = V(0, 1, 0), bx = by.clone().cross(bz);
+    const backM = frame(V(0.12, 0.175, 0.84), bx, by, bz).multiply(Gs.clone().invert());
+    // shield: on the back (rest) or raised in front of the chest
+    const sy = V(0, 0.12, 1).normalize(), sxx = V(-1, 0, 0);
+    const Gsh = frame(V(0, 0.228, 0.62), sxx, sy, sxx.clone().cross(sy));
+    this.shieldRestInv = Gsh.clone().invert();
+    const fy = V(0, -0.12, 1).normalize(), fx = V(1, 0, 0);
+    const frontM = frame(V(0.0, -0.27, 0.64), fx, fy, fx.clone().cross(fy)).multiply(Gsh.clone().invert());
+    const I = new THREE.Matrix4();
+    this.sockets = {
+      swordHand: { bone: this.handBone, M: I }, swordBack: { bone: bone('chest'), M: backM },
+      shieldBack: { bone: bone('chest'), M: I }, shieldFront: { bone: bone('chest'), M: frontM },
+      legendHand: { bone: this.handBone, M: I },
+    };
+    // skinned props become rigid meshes we can hang on any bone
+    this.props = {};
+    for (const name of ['Sword', 'Shield', 'LegendSword']) {
+      const src = this.model.getObjectByName(name);
+      if (!src) continue;
+      const g = new THREE.Group();
+      g.matrixAutoUpdate = false;
+      src.traverse((o) => { if (o.isSkinnedMesh) { const m = new THREE.Mesh(o.geometry, o.material); m.frustumCulled = false; g.add(m); } });
+      src.removeFromParent();
+      this.props[name] = g;
+    }
+    this.sword = this.props.Sword;
+    this.legend = this.props.LegendSword;
+    this.attach('Sword', 'swordHand');
+    this.attach('Shield', 'shieldBack');
+    if (this.legend) { this.attach('LegendSword', 'legendHand'); this.legend.visible = false; }
+    this.armed = true;
+    const inv = this.boneInv(this.handBone);
+    this.bladeBase = B2T(hand.clone().addScaledVector(d, 0.07)).applyMatrix4(inv);
+    this.bladeTip = B2T(hand.clone().addScaledVector(d, 0.39)).applyMatrix4(inv);
+  }
+
+  attach(prop, socket) {
+    const g = this.props[prop], s = this.sockets[socket];
+    if (!g || !s?.bone) return;
+    s.bone.add(g);
+    g.matrix.copy(this.boneInv(s.bone)).multiply(s.M);
+    g.matrixWorldNeedsUpdate = true;
+  }
+
+  setArmed(a) {
+    this.armed = a;
+    this.attach('Sword', a ? 'swordHand' : 'swordBack');
+  }
+
+  get F() { return V(Math.sin(this.facing), 0, Math.cos(this.facing)); }
+  get R() { return V(-Math.cos(this.facing), 0, Math.sin(this.facing)); }
+  get speed() { return Math.hypot(this.hv.x, this.hv.z); }
+  get sprinting() { return this.state === 'free' && this.grounded && this.speed > SPD.run + 0.6; }
+
+  spawn(p, facing) {
+    this.pos.copy(p);
+    this.facing = facing;
+    this.hv.set(0, 0, 0);
+    this.vy = 0;
+    this.sync();
+  }
+
+  // ---------------------------------------------------------------- layers and overlays
+  overlay(name, mask) {
+    const key = name + (mask ? ':u' : ':a');
+    if (this.overlayCache[key]) return this.overlayCache[key];
+    const clip = this.clips[name], items = [];
+    for (const tr of clip.tracks) {
+      const dot = tr.name.lastIndexOf('.'), node = tr.name.slice(0, dot), prop = tr.name.slice(dot + 1);
+      if (mask && !mask.has(node)) continue;
+      const obj = this.model.getObjectByName(node);
+      if (obj && (prop === 'quaternion' || prop === 'position')) items.push({ obj, prop, interp: tr.createInterpolant() });
+    }
+    return (this.overlayCache[key] = items);
+  }
+
+  layer(name, { ts = 1, fadeIn = 0.06, t0 = 0, loop = false, auto = false, mask = null, keep = false } = {}) {
+    const a = this.actions[name];
+    if (!a) return null;
+    const kind = mask ? 'ov' : 'full';
+    this.layers = this.layers.filter((L) => !(L.name === name && L.kind === kind));
+    if (!keep) for (const L of this.layers) if (L.kind === kind && L.state !== 'out') { L.state = 'out'; L.fadeOut = Math.max(0.04, fadeIn); }
+    const L = { name, a, t: t0, ts, w: 0, fadeIn, state: 'in', loop, auto, kind, dur: a.getClip().duration, ov: mask ? this.overlay(name, mask) : null };
+    this.layers.push(L);
+    return L;
+  }
+
+  endLayer(L, fade = 0.15) { if (L && L.state !== 'out') { L.state = 'out'; L.fadeOut = fade; } }
+  clearLayers(fade = 0.08) { for (const L of this.layers) this.endLayer(L, fade); this.fidget = null; this.sheathL = null; this.chg = null; }
+  clearFull(fade = 0.08) { for (const L of this.layers) if (L.kind === 'full') this.endLayer(L, fade); }
+  live(L) { return L && this.layers.includes(L) && L.state !== 'out'; }
+
+  updateLayers(dt) {
+    for (const L of this.layers) {
+      L.t += dt * L.ts;
+      if (L.loop) L.t %= L.dur; else if (L.t > L.dur) L.t = L.dur;
+      if (L.auto && L.t >= L.dur && L.state !== 'out') this.endLayer(L, 0.2);
+      if (L.state === 'in') { L.w += dt / L.fadeIn; if (L.w >= 1) { L.w = 1; L.state = 'hold'; } }
+      else if (L.state === 'out') L.w -= dt / L.fadeOut;
+    }
+    for (const L of this.layers) if (L.w <= 0 && L.state === 'out' && L.kind === 'full') L.a.setEffectiveWeight(0);
+    this.layers = this.layers.filter((L) => !(L.w <= 0 && L.state === 'out'));
+  }
+
+  // ---------------------------------------------------------------- locomotion blend space
+  idleKind() {
+    if (this.sneaking && !this.target) return 'SneakIdle';
+    if (this.tiredT > 0 || this.hearts <= 2) return 'TiredIdle';
+    return this.armed ? 'Idle' : 'IdleRelaxed';
+  }
+
+  updateLoco(dt) {
+    const sp = this.speed, T = Object.fromEntries(LOCO.map((n) => [n, 0]));
+    const lockLike = this.target || this.blocking ? 1 : 0;
+    this.lockW += (lockLike - this.lockW) * (1 - Math.exp(-dt * 10));
+    const fw = 1 - this.lockW, lw = this.lockW, idle = this.idleKind();
+    if (fw > 0) {
+      if (this.sneaking && !this.target) { const s = sm(0.05, 0.7, sp); T.Sneak += s * fw; T.SneakIdle += (1 - s) * fw; }
+      else {
+        const pts = [0, SPD.walk, SPD.run, SPD.sprint], names = [idle, 'Walk', 'Run', 'Sprint'];
+        if (sp <= 0.05) T[idle] += fw;
+        else if (sp >= pts[3]) T.Sprint += fw;
+        else for (let i = 0; i < 3; i++) if (sp <= pts[i + 1]) {
+          const t = sm(0, 1, (sp - pts[i]) / (pts[i + 1] - pts[i]));
+          T[names[i]] += (1 - t) * fw; T[names[i + 1]] += t * fw; break;
+        }
+      }
+    }
+    if (lw > 0) {
+      const F = this.F, R = this.R, f = this.hv.dot(F), s = this.hv.dot(R), mv = sm(0.05, 1.0, sp);
+      T.LockIdle += (1 - mv) * lw;
+      const a = Math.abs(f) + Math.abs(s);
+      if (a > 1e-3) {
+        T.LockFwd += mv * lw * Math.max(0, f) / a; T.LockBack += mv * lw * Math.max(0, -f) / a;
+        T.StrafeR += mv * lw * Math.max(0, s) / a; T.StrafeL += mv * lw * Math.max(0, -s) / a;
+      } else T.LockIdle += mv * lw;
+    }
+    const k = 1 - Math.exp(-dt * 11);
+    for (const n of LOCO) this.w[n] += (T[n] - this.w[n]) * k;
+    let ws = 0, st = 0;
+    for (const n of CYC) { ws += this.w[n]; st += this.w[n] * STRIDE[n]; }
+    const stride = ws > 0.01 ? st / ws : 1;
+    this.phase = (this.phase + dt * Math.min(sp / stride, 4.5)) % 1;
+    this.idleT += dt;
+  }
+
+  applyWeights() {
+    let ow = 0;
+    for (const L of this.layers) if (L.kind === 'full') ow += Math.max(0, L.w);
+    const scale = ow > 1 ? 1 / ow : 1, lw = Math.max(0, 1 - ow);
+    for (const n of LOCO) {
+      const a = this.actions[n];
+      if (!a) continue;
+      const dur = a.getClip().duration;
+      a.time = CYC.includes(n) ? this.phase * dur : this.idleT % dur;
+      a.setEffectiveWeight(this.w[n] * lw);
+    }
+    for (const L of this.layers) if (L.kind === 'full') { L.a.time = Math.min(L.t, L.dur - 1e-4); L.a.setEffectiveWeight(Math.max(0, L.w) * scale); }
+    this.mixer.update(0);
+    // upper-body overlays on top of whatever the legs are doing
+    for (const L of this.layers) {
+      if (L.kind !== 'ov' || L.w <= 0) continue;
+      const t = Math.min(L.t, L.dur - 1e-4), w = Math.min(1, L.w);
+      for (const it of L.ov) {
+        const v = it.interp.evaluate(t);
+        if (it.prop === 'quaternion') it.obj.quaternion.slerp(_q.fromArray(v), w);
+        else it.obj.position.lerp(_v.fromArray(v), w);
+      }
+    }
+  }
+
+  // procedural head turn toward something interesting
+  updateLook(dt) {
+    const L = this.look, hb = this.headBone;
+    if (!hb) return;
+    let p = null;
+    const fidgetLooking = this.fidget && this.live(this.fidget) && this.fidget.name === 'LookAround';
+    // only look around when planted; never while airborne, flipping or rolling (that's what twitched)
+    const calm = (this.state === 'free' || this.state === 'charge') && this.grounded && !fidgetLooking;
+    if (calm) {
+      if (this.target) p = this.target.center;
+      else {
+        const e = this.enemies?.nearest(this.pos, 9, (o, d) => d > 1.6);
+        if (e) p = e.center;
+        else if (this.speed < 0.3 && this.noInputT > 2.5) {
+          L.glanceT -= dt;
+          if (L.glanceT <= 0) {
+            L.glanceT = 1.8 + Math.random() * 2.5;
+            const a = this.facing + (Math.random() - 0.5) * 2.2;
+            L.glance = this.pos.clone().add(V(Math.sin(a) * 5, 0.8 + Math.random() * 1.4, Math.cos(a) * 5));
+          }
+          p = L.glance;
+        }
+      }
+    }
+    let yaw = 0, pitch = 0, wt = 0;
+    if (p) {
+      const dx = p.x - this.pos.x, dy = p.y - (this.pos.y + 1.0), dz = p.z - this.pos.z, hd = Math.hypot(dx, dz);
+      if (hd > 1.2) {
+        yaw = clamp(wrap(Math.atan2(dx, dz) - this.facing), -1.1, 1.1);
+        pitch = clamp(Math.atan2(dy, hd), -0.45, 0.4);
+        wt = 1;
+      }
+    }
+    const k = 1 - Math.exp(-dt * 6), mx = dt * 3.5;   // eased and rate-limited
+    L.yaw += clamp((yaw - L.yaw) * k, -mx, mx);
+    L.pitch += clamp((pitch - L.pitch) * k, -mx, mx);
+    L.w += (wt - L.w) * (1 - Math.exp(-dt * 4));
+    if (L.w < 0.01) return;
+    this.model.updateMatrixWorld(true);
+    const parentQ = hb.parent.getWorldQuaternion(_q2);
+    const up = V(0, 1, 0), right = this.R;
+    const qw = new THREE.Quaternion().setFromAxisAngle(up, L.yaw * L.w).multiply(new THREE.Quaternion().setFromAxisAngle(right, L.pitch * L.w * 0.8));
+    const local = parentQ.clone().invert().multiply(qw).multiply(parentQ);
+    hb.quaternion.premultiply(local);
+  }
+
+  // ---------------------------------------------------------------- per frame
+  update(dt, inp, camYaw, world, enemies) {
+    this.t += dt;
+    this.stateT += dt;
+    this.iframes = Math.max(0, this.iframes - dt);
+    this.tiredT = Math.max(0, this.tiredT - dt);
+    this.combo.t = Math.max(0, this.combo.t - dt);
+    if (this.combo.t <= 0 && this.state !== 'attack') this.combo.step = -1;
+    this.bufT -= dt;
+    if (this.bufT <= 0) this.buf = null;
+    this.jbuf -= dt;
+    this.rbuf -= dt;
+    this.world = world;
+    this.enemies = enemies;
+    let lockHeld = false;
+    if (inp && !['cine', 'dead'].includes(this.state)) {
+      if (inp.sword) { this.buf = 'sword'; this.bufT = 0.32; }
+      if (inp.tech) { this.buf = 'tech'; this.bufT = 0.32; }
+      if (inp.jump) this.jbuf = 0.2;
+      if (inp.roll) this.rbuf = 0.2;
+      this.hold.sword = inp.swordHeld ? this.hold.sword + dt : 0;
+      this.hold.tech = inp.techHeld ? this.hold.tech + dt : 0;
+      this.sneaking = inp.sneak;
+      this.rollHeld = inp.rollHeld;
+      lockHeld = inp.lockHeld;
+      this.noInputT = inp.any ? 0 : this.noInputT + dt;
+      const fx = -Math.sin(camYaw), fz = -Math.cos(camYaw), rx = Math.cos(camYaw), rz = -Math.sin(camYaw);
+      let mx = rx * inp.ix + fx * inp.iy, mz = rz * inp.ix + fz * inp.iy;
+      const len = Math.hypot(mx, mz);
+      if (len > 0) { mx /= len; mz /= len; }
+      this.inDir = { mx, mz, mag: Math.min(1, len) };
+      if (inp.use && this.state === 'free' && this.grounded && !this.blocking && !this.live(this.sheathL)) this.toggleSheathe();
+    } else { this.inDir = { mx: 0, mz: 0, mag: 0 }; this.noInputT += dt; this.hold.sword = this.hold.tech = 0; }
+    if (this.target && (this.target.dead || this.target.state === 'dying')) this.target = null;
+
+    // shield: only with the sword put away, held on LT; stays up through hops and flips
+    const wantBlock = this.hasShield && !this.armed && lockHeld && ['free', 'dodge'].includes(this.state) && !this.live(this.sheathL);
+    if (wantBlock !== this.blocking) {
+      this.blocking = wantBlock;
+      if (wantBlock) { this.attach('Shield', 'shieldFront'); this.blockL = this.layer('ShieldHold', { mask: UPPER, loop: true, fadeIn: 0.08 }); this.sfx('shield'); }
+      else { this.endLayer(this.blockL, 0.12); this.blockL = null; if (this.hasShield) this.attach('Shield', 'shieldBack'); }
+    }
+
+    switch (this.state) {
+      case 'free': this.updFree(dt); break;
+      case 'attack': this.updAttack(dt); break;
+      case 'charge': this.updCharge(dt); break;
+      case 'dodge': this.updDodge(dt); break;
+      case 'roll': this.updRoll(dt); break;
+      case 'hurt': this.decel(dt, 6); if (this.stateT > 0.38) this.toFree(0.15); break;
+      case 'down':
+        this.decel(dt, this.grounded ? 5 : 0.5);
+        if (this.stateT > 0.95 && (this.buf || this.jbuf > 0 || this.rbuf > 0)) { this.iframes = Math.max(this.iframes, 0.4); this.toFree(0.1); break; }
+        if (this.layers.find((L) => L.name === 'Knockdown')?.t >= 1.45) this.toFree(0.2);
+        break;
+      case 'land': this.decel(dt, 12); if (this.stateT > 0.26) this.toFree(0.15); break;
+      case 'dead': this.decel(dt, 5); if (this.stateT > 2.6 && !this.reviving) { this.reviving = true; this.hooks.dead?.(); } break;
+      default: this.decel(dt, 8);
+    }
+    if (this.chg) this.updCharging(dt);
+    this.updateSheathe();
+    this.updateFidget(dt);
+    this.physics(dt, world);
+    this.updateAir();
+    this.updateLoco(dt);
+    this.updateLayers(dt);
+    this.applyWeights();
+    this.sync(world);
+    this.updateLook(dt);
+    if (this.handBone && this.hooks.blade) {
+      this.model.updateMatrixWorld(true);
+      const b = this.bladeBase.clone().applyMatrix4(this.handBone.matrixWorld);
+      const t = this.bladeTip.clone().applyMatrix4(this.handBone.matrixWorld);
+      this.hooks.blade(b, t, this.armed && (this.state === 'attack' || this.state === 'charge'));
+    }
+    const blink = this.iframes > 0 && !['down', 'dodge', 'attack', 'roll'].includes(this.state);
+    this.model.visible = !blink || Math.floor(this.t * 22) % 2 === 0;
+  }
+
+  decel(dt, k) { this.hv.multiplyScalar(Math.exp(-dt * k)); }
+
+  faceTo(x, z, rate, dt) {
+    const want = Math.atan2(x - this.pos.x, z - this.pos.z);
+    this.facing += wrap(want - this.facing) * (rate >= 99 ? 1 : 1 - Math.exp(-dt * rate));
+  }
+
+  toFree(fade = 0.15) {
+    if (this.state === 'attack') this.combo.t = 0.55;
+    this.state = 'free';
+    this.stateT = 0;
+    this.mv = null;
+    this.gravScale = 1;
+    this.clearLayers(fade);
+    if (this.blocking) this.blockL = this.layer('ShieldHold', { mask: UPPER, loop: true, fadeIn: 0.1 });
+  }
+
+  // jump going up, fall loop coming down
+  updateAir() {
+    if (this.state !== 'free' || this.grounded) return;
+    const want = this.vy > 0.5 ? 'Jump' : 'Fall';
+    if (this.airL && this.live(this.airL) && (this.airL.name === want || (want === 'Jump' && this.airL.name === 'Fall'))) return;
+    this.airL = want === 'Fall'
+      ? this.layer('Fall', { loop: true, fadeIn: 0.22 })
+      : this.layer('Jump', { ts: 1.3, fadeIn: 0.08 });
+  }
+
+  updateSheathe() {
+    const L = this.sheathL;
+    if (!L) return;
+    if (!this.live(L)) { this.sheathL = null; return; }
+    const f = L.t * FPS + 1;
+    if (!L.swapped && f >= L.swapAt) {
+      L.swapped = true;
+      this.setArmed(L.name === 'Draw');
+      this.hooks[L.name === 'Draw' ? 'draw' : 'sheathe']?.();
+    }
+  }
+
+  toggleSheathe() {
+    const draw = !this.armed;
+    this.endFidget();
+    this.sheathL = this.layer(draw ? 'Draw' : 'Sheathe', { mask: UPPER, ts: 1.4, fadeIn: 0.1, auto: true });
+    this.sheathL.swapAt = draw ? 5 : 8;
+    this.sheathL.swapped = false;
+    this.sfx('whoosh');
+  }
+
+  endFidget() { if (this.fidget) { this.endLayer(this.fidget, 0.18); this.fidget = null; } }
+
+  updateFidget(dt) {
+    const calm = this.state === 'free' && this.grounded && this.speed < 0.1 && !this.target && !this.blocking && !this.sneaking && !this.live(this.sheathL);
+    if (!calm || this.noInputT < 0.05) {
+      if (this.fidget && (!calm || this.noInputT < 0.05)) this.endFidget();
+      if (!calm || this.noInputT < 0.05) this.nextFidget = Math.max(this.nextFidget, 6);
+      if (this.noInputT < 0.05) this.nextFidget = 6;
+      return;
+    }
+    if (this.fidget && !this.live(this.fidget)) { this.fidget = null; this.nextFidget = this.noInputT + 4 + Math.random() * 5; }
+    if (!this.fidget && this.noInputT > this.nextFidget) {
+      const pool = FIDGETS.filter((n) => this.actions[n] && (n !== 'CheckSword' || this.armed) && n !== this.lastFidget);
+      const n = pool[Math.floor(Math.random() * pool.length)];
+      this.lastFidget = n;
+      this.fidget = this.layer(n, { mask: n === 'ShiftWeight' ? null : UPPER, ts: 1, fadeIn: 0.35, auto: true, keep: true });
+      this.nextFidget = Infinity;
+    }
+  }
+
+  updFree(dt) {
+    const { mx, mz, mag } = this.inDir;
+    let target;
+    if (this.target || this.blocking) target = (this.target ? SPD.lock : SPD.run) * mag;
+    else if (this.sneaking) target = SPD.sneak * mag;
+    else if (this.rollHeld && mag > 0.5) target = SPD.sprint;
+    else if (mag < 0.6) target = SPD.walk * mag / 0.6;
+    else target = SPD.run;
+    // sprint stage tiredness feeds the tired idle
+    if (this.speed > SPD.run + 0.6) this.sprintT += dt;
+    else if (this.sprintT > 0) { if (this.sprintT > 1.5 && mag < 0.1) this.tiredT = 3.5; if (mag < 0.1 || target < SPD.run) this.sprintT = 0; }
+    const accel = this.grounded ? (target > this.speed ? 7 : 10) : 2.5;
+    const k = 1 - Math.exp(-dt * accel);
+    this.hv.x += (mx * target - this.hv.x) * k;
+    this.hv.z += (mz * target - this.hv.z) * k;
+    if (this.target) this.faceTo(this.target.pos.x, this.target.pos.z, 14, dt);
+    else if (mag > 0.05 && !this.blocking) this.facing += wrap(Math.atan2(mx, mz) - this.facing) * (1 - Math.exp(-dt * (this.speed > SPD.run + 0.5 ? 6 : 13)));
+
+    if (!this.chg) {
+      const hk = this.hold.sword > 0.45 ? 'sword' : this.hold.tech > 0.45 ? 'tech' : null;
+      if (hk) { this.buf = null; this.startCharge(hk); return; }
+    }
+    if (!this.grounded) {
+      if (this.buf && !this.chg) { const n = this.pickMove(this.buf); if (n) { this.buf = null; this.startMove(n); } }
+      return;
+    }
+    if (this.rbuf > 0) { this.rbuf = 0; this.chg = null; this.startRoll(); return; }
+    if (this.jbuf > 0) { this.jbuf = 0; this.jumpOrDodge(); return; }
+    if (this.buf && !this.chg) { const n = this.pickMove(this.buf); if (n) { this.buf = null; this.startMove(n); return; } }
+  }
+
+  // ---------------------------------------------------------------- charge: hold, release in context
+  chargeCtx() {
+    if (!this.grounded) return 'air';
+    if (this.target) return 'lock';
+    if (this.sneaking) return 'sneak';
+    return this.speed > 3.0 ? 'run' : 'ground';
+  }
+
+  startCharge(kind) {
+    const ctx = this.chargeCtx();
+    this.endFidget();
+    if (this.state === 'attack') { this.state = 'free'; this.stateT = 0; this.mv = null; this.clearFull(0.12); }
+    this.chg = { kind, ctx, t: 0 };
+    this.chargeLayer();
+    this.sfx('charge');
+  }
+
+  chargeLayer() {
+    const c = this.chg;
+    if (c.L) this.endLayer(c.L, 0.1);
+    if (c.ctx === 'run' || c.ctx === 'air') {
+      // keep moving: charge pose on the upper body only
+      c.L = this.layer('Charge', { mask: UPPER, loop: true, fadeIn: 0.1, keep: true });
+    } else {
+      this.state = 'charge';
+      this.stateT = 0;
+      c.L = this.layer('Charge', { loop: true, fadeIn: 0.12 });
+    }
+  }
+
+  updCharging(dt) {
+    const c = this.chg;
+    c.t += dt;
+    if (c.ctx === 'run' && !this.grounded) c.ctx = 'air';
+    else if ((c.ctx === 'air' && this.grounded) || (c.ctx === 'run' && this.speed < 1.8)) { c.ctx = 'ground'; this.chargeLayer(); }
+    this.hooks.charging?.(c.t, c.kind);
+    if (this.hold[c.kind] > 0) return;
+    // released
+    const map = CHARGED[c.kind];
+    const name = c.ctx === 'ground' && c.t > 1.1 ? map.ground2 : map[c.ctx];
+    this.endLayer(c.L, 0.08);
+    this.chg = null;
+    if (c.t < 0.2 && (c.ctx === 'ground' || c.ctx === 'lock')) { if (this.state === 'charge') this.toFree(0.15); return; }
+    this.nextStep = 0;
+    this.startMove(name);
+  }
+
+  localInput() {
+    const d = V(this.inDir.mx, 0, this.inDir.mz);
+    return { f: d.dot(this.F), s: d.dot(this.R), mag: this.inDir.mag };
+  }
+
+  jumpOrDodge() {
+    const li = this.localInput();
+    if ((this.target || this.blocking) && li.mag > 0.3) {
+      if (li.f < -0.45) return this.startDodge('back');
+      if (Math.abs(li.s) > 0.45) return this.startDodge(li.s > 0 ? 'right' : 'left');
+      if (li.f > 0.45) return this.startMove('LeapChop');
+    }
+    this.state = 'free';
+    this.stateT = 0;
+    this.mv = null;
+    this.vy = JUMP;
+    this.grounded = false;
+    this.clearFull(0.08);   // keeps a running charge alive into the air
+    this.airL = this.layer('Jump', { ts: 1.3, fadeIn: 0.08 });
+    this.sfx('jump');
+  }
+
+  startRoll() {
+    const li = this.localInput();
+    if ((this.target || this.blocking) && li.mag > 0.3) {
+      if (li.f < -0.45) return this.startDodge('back');
+      if (Math.abs(li.s) > 0.45) return this.startDodge(li.s > 0 ? 'right' : 'left');
+    }
+    const dir = this.inDir.mag > 0.2 ? V(this.inDir.mx, 0, this.inDir.mz) : this.F;
+    this.state = 'roll';
+    this.stateT = 0;
+    this.mv = null;
+    this.clearLayers(0.05);
+    this.facing = Math.atan2(dir.x, dir.z);
+    this.layer('Roll', { ts: 1.55, fadeIn: 0.05 });
+    this.hv.copy(dir.multiplyScalar(7.4));
+    this.iframes = Math.max(this.iframes, 0.32);
+    this.sfx('dodge');
+    this.hooks.roll?.();
+  }
+
+  updRoll(dt) {
+    const sp = 7.4 - this.stateT * 6;
+    const steer = this.inDir.mag > 0.2 ? Math.atan2(this.inDir.mx, this.inDir.mz) : this.facing;
+    this.facing += wrap(steer - this.facing) * (1 - Math.exp(-dt * 3));
+    this.hv.copy(this.F.multiplyScalar(Math.max(4.6, sp)));
+    if (this.stateT > 0.2) {
+      // held through the roll: charged roll attack; tapped: quick roll attack
+      const held = this.hold.sword > 0 ? 'sword' : this.hold.tech > 0 ? 'tech' : null;
+      if (held && this.hold[held] > 0.18) { this.buf = null; this.nextStep = 0; this.startMove(CHARGED[held].roll); return; }
+      if (this.buf && !held) {
+        this.nextStep = 0;
+        const n = this.buf === 'tech' ? 'ShoulderBash' : 'DashStab';
+        this.buf = null;
+        this.startMove(n);
+        return;
+      }
+    }
+    if (this.stateT > 0.3 && this.jbuf > 0) { this.jbuf = 0; this.jumpOrDodge(); this.hv.copy(this.F.multiplyScalar(6.4)); return; }
+    if (this.stateT > 0.44) {
+      // hold B/Shift after the roll to keep running
+      if (this.rollHeld && this.inDir.mag > 0.2) this.hv.copy(this.F.multiplyScalar(SPD.sprint));
+      this.toFree(0.14);
+    }
+  }
+
+  startDodge(kind) {
+    this.state = 'dodge';
+    this.stateT = 0;
+    this.mv = null;
+    this.clearFull(0.05);   // shield overlay stays up through the hop
+    this.chg = null;
+    const F = this.F, R = this.R;
+    if (kind === 'back') { this.layer('Backflip', { ts: 1.7, fadeIn: 0.05 }); this.hv.copy(F.multiplyScalar(-6.8)); this.vy = 5.4; this.iframes = 0.5; }
+    else {
+      this.layer(kind === 'right' ? 'SideHopR' : 'SideHopL', { ts: 1.5, fadeIn: 0.05 });
+      this.hv.copy(R.multiplyScalar(kind === 'right' ? 6.6 : -6.6));
+      this.vy = 4.2;
+      this.iframes = 0.38;
+    }
+    this.grounded = false;
+    this.dodgeKind = kind;
+    this.sfx('dodge');
+    this.hooks.dodge?.();
+  }
+
+  updDodge(dt) {
+    if (this.target) this.faceTo(this.target.pos.x, this.target.pos.z, 14, dt);
+    if (this.grounded) this.decel(dt, 10);
+    if (this.stateT > 0.18 && this.buf) {
+      const n = this.buf === 'sword' && this.dodgeKind !== 'back' && this.grounded ? 'Cartwheel' : this.pickMove(this.buf);
+      if (n) { this.buf = null; this.startMove(n); return; }
+    }
+    if (this.grounded && this.stateT > 0.22) this.toFree(0.18);
+  }
+
+  pickMove(kind) {
+    const chaining = this.state === 'attack' || this.combo.t > 0;
+    const step = chaining ? this.combo.step + 1 : 0;
+    this.nextStep = step;
+    if (kind === 'tech') return this.grounded ? STRINGS.tech[step % STRINGS.tech.length] : 'Plunge';
+    if (!this.grounded) return this.airCount >= STRINGS.air.length ? 'Plunge' : STRINGS.air[this.airCount];
+    if (this.target && this.localInput().f < -0.5 && this.localInput().mag > 0.3) return 'Backflip';
+    const running = !this.target && this.speed > 3.4;
+    const list = running ? STRINGS.run : STRINGS.ground;
+    return list[step % list.length];
+  }
+
+  startMove(name) {
+    const m = this.moves[name];
+    if (!m) return;
+    if (!this.armed) { this.setArmed(true); this.hooks.draw?.(); }   // quick draw
+    if (this.blocking) { this.blocking = false; if (this.hasShield) this.attach('Shield', 'shieldBack'); }
+    const chained = this.state === 'attack';
+    this.state = 'attack';
+    this.stateT = 0;
+    this.combo.step = this.nextStep ?? 0;
+    this.nextStep = undefined;
+    this.endFidget();
+    for (const L of this.layers) if (L.kind === 'ov') this.endLayer(L, 0.06);
+    this.sheathL = null;
+    const ts = name === 'Whirlwind' ? 1.25 : m.air ? 1.45 : ['Finisher', 'LungeThrust'].includes(name) ? 1.35 : 1.5;
+    const t0 = chained ? 1 / FPS : 0;
+    this.mv = { name, m: { ...m, tech: TECH.has(name) }, hitSets: m.hits.map(() => new Set()), ringDone: false };
+    this.mv.layer = this.layer(name, { ts, fadeIn: chained ? 0.05 : 0.07, t0 });
+    // snap aim: lock target, else the nearest bug roughly where you're pushing
+    const li = this.inDir;
+    const want = li.mag > 0.2 ? Math.atan2(li.mx, li.mz) : this.facing;
+    const aim = this.target || this.enemies?.nearest(this.pos, 4.2, (e) =>
+      Math.abs(wrap(Math.atan2(e.pos.x - this.pos.x, e.pos.z - this.pos.z) - want)) < 1.9);
+    this.aim = aim;
+    if (aim) this.faceTo(aim.pos.x, aim.pos.z, 99, 0);
+    else if (li.mag > 0.2) this.facing = want;
+    if (m.air) this.airCount++;
+    if (m.plunge) { this.vy = Math.max(this.vy, (m.diveAt ?? 5) > 6 ? 3 : 4); this.plunging = 'rise'; this.plungeMove = this.mv.m; }
+    if (m.dodge) { this.hv.copy(this.F.multiplyScalar(m.dodge)); this.vy = 5.4; this.grounded = false; this.iframes = 0.5; }
+    if (m.side) {
+      const d = li.mag > 0.2 ? V(li.mx, 0, li.mz) : this.R;
+      this.hv.copy(d.multiplyScalar(m.side));
+      this.vy = 4.4;
+      this.grounded = false;
+      this.iframes = 0.5;
+    }
+    this.sfx(TECH.has(name) ? 'whoosh' : 'swing');
+    this.hooks.move?.(name);
+  }
+
+  updAttack(dt) {
+    const mv = this.mv, m = mv.m, f = mv.layer.t * FPS + 1;
+    const F = this.F;
+    if (m.lunge && f >= m.lunge[0] && f <= m.lunge[1]) {
+      let s = m.lunge[2];
+      if (this.aim && !this.aim.dead) {
+        const d = Math.hypot(this.aim.pos.x - this.pos.x, this.aim.pos.z - this.pos.z) - this.aim.T.r * this.aim.T.scale;
+        s = Math.min(s, Math.max(0, (d - 0.7) * 9));
+      }
+      this.hv.set(F.x * s, 0, F.z * s);
+    } else if (!m.dodge && !m.side) this.decel(dt, this.grounded ? 9 : 1.2);
+    if (f < (m.hits[0]?.[0] ?? 0)) {
+      if (this.aim && !this.aim.dead) this.faceTo(this.aim.pos.x, this.aim.pos.z, 14, dt);
+      else if (this.inDir.mag > 0.2) this.facing += wrap(Math.atan2(this.inDir.mx, this.inDir.mz) - this.facing) * (1 - Math.exp(-dt * 10));
+    }
+    // jump attacks fall at full weight (no float)
+    this.gravScale = 1;
+    if (m.plunge && this.plunging === 'rise' && f >= (m.diveAt ?? 5)) {
+      this.plunging = 'dive';
+      this.vy = m.diveVy ?? -26;
+      if (m.diveFwd) this.hv.copy(F.clone().multiplyScalar(m.diveFwd));
+    }
+    if (m.ring && !mv.ringDone && f >= m.hits[0][0] && !m.plunge) { mv.ringDone = true; this.hooks.ring?.(m); }
+    m.hits.forEach(([a, b], i) => { if (f >= a && f < b + 1) this.hooks.hit?.(m, i, mv.hitSets[i]); });
+
+    if (f >= m.cancel) {
+      if (this.buf) { const n = this.pickMove(this.buf); if (n) { this.buf = null; this.startMove(n); return; } }
+      if (this.rbuf > 0 && this.grounded) { this.rbuf = 0; this.combo.t = 0.55; this.startRoll(); return; }
+      if (this.jbuf > 0 && this.grounded) {
+        this.jbuf = 0;
+        if (this.target || this.inDir.mag < 0.3) { this.combo.t = 0.55; this.jumpOrDodge(); }
+        else { this.nextStep = this.combo.step + 1; this.startMove('Cartwheel'); }
+        return;
+      }
+      if (!m.charged && !m.plunge) {
+        const hk = this.hold.sword > 0.3 ? 'sword' : this.hold.tech > 0.3 ? 'tech' : null;
+        if (hk) { this.startCharge(hk); return; }
+      }
+      if (this.inDir.mag > 0.5 && f >= m.cancel + 2 && this.grounded && !m.plunge) { this.toFree(0.2); return; }
+    }
+    if (mv.layer.t >= mv.layer.dur - 1e-3 && !(m.plunge && !this.grounded)) this.toFree(0.16);
+    if (m.air && this.grounded && f > 2 && !m.plunge) this.toFree(0.1);
+  }
+
+  updCharge(dt) {
+    // planted charge: shuffle slowly, turn freely, rolls and jumps still work
+    const { mx, mz, mag } = this.inDir;
+    const k = 1 - Math.exp(-dt * 8);
+    this.hv.x += (mx * 1.0 * mag - this.hv.x) * k;
+    this.hv.z += (mz * 1.0 * mag - this.hv.z) * k;
+    if (this.target) this.faceTo(this.target.pos.x, this.target.pos.z, 10, dt);
+    else if (mag > 0.2) this.facing += wrap(Math.atan2(mx, mz) - this.facing) * (1 - Math.exp(-dt * 8));
+    if (!this.chg) { this.toFree(0.15); return; }
+    if (this.rbuf > 0 && this.grounded) { this.rbuf = 0; this.chg = null; this.startRoll(); return; }
+    if (this.jbuf > 0 && this.grounded) { this.jbuf = 0; this.state = 'free'; this.jumpOrDodge(); if (this.chg) { this.chg.ctx = 'air'; this.chargeLayer(); } }
+  }
+
+  // returns false (ignored), 'blocked' or true (took damage)
+  hurt(dmg, from, heavy) {
+    if (this.iframes > 0 || ['dead', 'down', 'cine'].includes(this.state)) return false;
+    const away = this.pos.clone().sub(from).setY(0);
+    if (away.lengthSq() < 1e-4) away.copy(this.F).multiplyScalar(-1);
+    away.normalize();
+    if (this.blocking && -away.dot(this.F) > 0.25) {
+      this.layer('ShieldHit', { mask: UPPER, ts: 1.3, fadeIn: 0.03, auto: true, keep: true });
+      this.hv.copy(away.multiplyScalar(heavy ? 5 : 3));
+      this.iframes = 0.2;
+      this.hooks.block?.(heavy);
+      return 'blocked';
+    }
+    this.hearts = Math.max(0, this.hearts - dmg);
+    this.mv = null;
+    this.plunging = null;
+    this.gravScale = 1;
+    if (this.blocking && this.hasShield) this.attach('Shield', 'shieldBack');
+    this.blocking = false;
+    this.clearLayers(0.04);
+    this.stateT = 0;
+    this.combo = { step: -1, t: 0 };
+    if (this.hearts <= 0) {
+      this.state = 'dead';
+      this.dead = true;
+      this.reviving = false;
+      this.target = null;
+      this.layer('Faint', { ts: 1, fadeIn: 0.06 });
+      this.hv.copy(away.multiplyScalar(3));
+    } else if (heavy || dmg >= 2) {
+      this.state = 'down';
+      this.layer('Knockdown', { ts: 1.25, fadeIn: 0.05 });
+      this.hv.copy(away.multiplyScalar(6));
+      this.vy = 5;
+      this.grounded = false;
+      this.iframes = 2.3;
+    } else {
+      this.state = 'hurt';
+      this.layer('Hurt', { ts: 1.4, fadeIn: 0.04 });
+      this.hv.copy(away.multiplyScalar(4.5));
+      this.vy = 2;
+      this.iframes = 1.0;
+    }
+    this.hooks.hurt?.(dmg, heavy, this.dead);
+    return true;
+  }
+
+  revive(p, facing) {
+    this.hearts = this.maxHearts;
+    this.dead = false;
+    this.state = 'free';
+    this.iframes = 2;
+    this.layers.forEach((L) => L.kind === 'full' && L.a.setEffectiveWeight(0));
+    this.layers = [];
+    this.spawn(p, facing);
+  }
+
+  canStep(x, z, world) {
+    const t = world.terrain(x, z);
+    if (t < -0.9) return false;
+    const d = Math.hypot(x - this.pos.x, z - this.pos.z) || 1e-6;
+    const t0 = world.terrain(this.pos.x, this.pos.z);
+    const g = world.ground(x, z, this.pos.y);
+    if (g > t + 0.01) return g - this.pos.y <= STEP;               // stepping onto a solid
+    if ((t - t0) / d > 1.25 && t > this.pos.y - 0.1) return false;  // terrain cliff
+    return g - this.pos.y <= STEP;
+  }
+
+  physics(dt, world) {
+    if (![this.pos.x, this.pos.y, this.pos.z, this.hv.x, this.hv.z, this.vy, this.facing].every(Number.isFinite)) {
+      this.hv.set(0, 0, 0); this.vy = 0; this.facing = 0; this.pos.copy(world.start);
+    }
+    const nx = this.pos.x + this.hv.x * dt, nz = this.pos.z + this.hv.z * dt;
+    if (this.canStep(nx, nz, world)) { this.pos.x = nx; this.pos.z = nz; }
+    else if (this.canStep(nx, this.pos.z, world)) { this.pos.x = nx; this.hv.z *= 0.5; }
+    else if (this.canStep(this.pos.x, nz, world)) { this.pos.z = nz; this.hv.x *= 0.5; }
+    else { this.hv.x *= 0.2; this.hv.z *= 0.2; }
+    world.resolve(this.pos, RADIUS, this.pos.y, 1.2);
+    const y0 = this.pos.y;
+    this.vy -= GRAV * this.gravScale * dt;
+    this.pos.y += this.vy * dt;
+    const gs = world.groundSolid(this.pos.x, this.pos.z, Math.max(y0, this.pos.y));
+    const g = gs.g;
+    if (this.pos.y <= g) {
+      const impact = this.vy, was = this.grounded;
+      this.pos.y = g; this.vy = 0; this.grounded = true;
+      if (gs.s?.bounce && impact < -2 && !this.plunging && this.state !== 'dead') {   // mushroom cap
+        this.vy = Math.max(10.5, -impact * 0.95);
+        this.grounded = false;
+        this.hooks.bounce?.();
+        return;
+      }
+      if (!was) this.onLand(impact);
+    } else if (this.grounded && this.vy <= 0 && this.pos.y - g < 0.35) {
+      this.pos.y = g; this.vy = 0;
+    } else this.grounded = false;
+    this.groundS = gs.s;
+  }
+
+  onLand(v) {
+    this.airCount = 0;
+    if (this.plunging) {
+      this.plunging = null;
+      this.hooks.plunge?.(this.plungeMove);
+      this.mv = null;
+      this.state = 'land';
+      this.stateT = 0;
+      this.clearLayers(0.05);
+      this.layer('Land', { ts: 1.4, fadeIn: 0.04, auto: true });
+      return;
+    }
+    if (this.state === 'free') {
+      if (this.airL) { this.endLayer(this.airL, 0.1); this.airL = null; }
+      if (v < -9) this.layer('Land', { ts: 1.8, fadeIn: 0.04, auto: true });
+    }
+    this.hooks.land?.(v);
+  }
+
+  sync(world) {
+    this.root.position.copy(this.pos);
+    this.model.rotation.y = this.facing;
+    if (world) {
+      // shadow lies on whatever is under the hero (terrain slope, box top or roof)
+      const { g, s } = world.groundSolid(this.pos.x, this.pos.z, this.pos.y + 0.05);
+      const n = world.normalAt(this.pos.x, this.pos.z, s);
+      this.blob.position.set(this.pos.x, g, this.pos.z).addScaledVector(n, 0.025);
+      this.blob.quaternion.setFromUnitVectors(V(0, 1, 0), n);
+      this.blob.scale.setScalar(clamp(1 - (this.pos.y - g) * 0.25, 0.4, 1));
+    }
+  }
+}
+
+// ---------------------------------------------------------------- camera
+export class CameraRig {
+  constructor(camera) {
+    this.cam = camera;
+    this.yaw = 0;
+    this.pitch = 0.3;
+    this.dist = 4.0;
+    this.target = V(0, 0, 0);
+    this.snap = true;
+    this.recenter = 0;
+  }
+
+  input(inp, dt) {
+    this.yaw -= inp.camX + inp.camKeys * 1.9 * dt + inp.padCamX * 2.6 * dt;
+    this.pitch = clamp(this.pitch + inp.camY + inp.camKeysY * 1.2 * dt + inp.padCamY * 1.6 * dt, -0.12, 1.1);
+    this.dist = clamp(this.dist + inp.wheel * 0.4, 2.4, 8);
+  }
+
+  update(dt, player, world) {
+    const head = player.pos.clone().add(V(0, 0.9, 0));
+    let look = head, dist = this.dist;
+    if (player.target) {
+      const tc = player.target.center;
+      this.yaw += wrap(Math.atan2(player.pos.x - tc.x, player.pos.z - tc.z) - this.yaw) * (1 - Math.exp(-dt * 6));
+      look = head.clone().lerp(tc, 0.3);
+      dist = Math.max(this.dist, 4.4);
+    } else if (this.recenter > 0) {
+      this.recenter -= dt;
+      this.yaw += wrap(player.facing + Math.PI - this.yaw) * (1 - Math.exp(-dt * 12));
+    }
+    if (this.snap) { this.target.copy(look); this.snap = false; }
+    else this.target.lerp(look, 1 - Math.exp(-dt * 10));
+    this.curDist = this.curDist ?? dist;
+    this.curDist += (dist - this.curDist) * (1 - Math.exp(-dt * 5));
+    const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
+    const dir = V(Math.sin(this.yaw) * cp, sp, Math.cos(this.yaw) * cp);
+    // pull in when a wall, rock or roof gets between camera and hero; ease back out
+    const f = world.rayBlock(this.target, this.target.clone().addScaledVector(dir, this.curDist));
+    const want = f < 1 ? Math.max(1.0, this.curDist * f - 0.25) : this.curDist;
+    this.occ = this.occ ?? want;
+    this.occ += (want - this.occ) * (1 - Math.exp(-dt * (want < this.occ ? 22 : 3)));
+    const d = Math.min(this.curDist, this.occ);
+    const p = this.target.clone().addScaledVector(dir, d);
+    const g = world.terrain(p.x, p.z) + 0.45;
+    if (p.y < g) p.y = g;
+    this.cam.position.copy(p);
+    this.cam.lookAt(this.target);
+  }
+}

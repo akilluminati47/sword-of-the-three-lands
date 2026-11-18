@@ -1,0 +1,395 @@
+"""Render the game's sound bank and music to game/assets/audio/*.ogg.
+
+No oscillator beeps: plucked strings are Karplus-Strong physical models, bells, metal and
+wood are inharmonic modal partials, drums are struck membranes, and whooshes, impacts,
+splats, rain, wind and thunder are shaped noise. 22.05 kHz with a little reverb, PS1 style.
+
+python gen_audio.py   (needs numpy and ffmpeg)
+"""
+import os
+import subprocess
+import wave
+
+import numpy as np
+
+SR = 22050
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "game", "assets", "audio")
+os.makedirs(OUT, exist_ok=True)
+rng = np.random.default_rng(47)
+
+
+# ---------------------------------------------------------------- building blocks
+def n_(d): return int(SR * d)
+def tt(d): return np.arange(n_(d)) / SR
+def noise(d): return rng.uniform(-1, 1, n_(d))
+
+
+def fft_filter(x, resp):
+    n = len(x)
+    N = 1 << max(1, (n - 1).bit_length())
+    X = np.fft.rfft(x, N)
+    f = np.fft.rfftfreq(N, 1 / SR)
+    return np.fft.irfft(X * resp(f), N)[:n]
+
+
+def lp(x, fc, o=2): return fft_filter(x, lambda f: 1 / np.sqrt(1 + (f / fc) ** (2 * o)))
+def hp(x, fc, o=2): return fft_filter(x, lambda f: 1 / np.sqrt(1 + (fc / np.maximum(f, 1e-3)) ** (2 * o)))
+def bp(x, f0, bw): return fft_filter(x, lambda f: np.exp(-0.5 * ((f - f0) / bw) ** 2))
+
+
+def env(n, a=0.005, d=0.2, sustain=0.0):
+    t = np.arange(n) / SR
+    e = np.minimum(1, t / max(a, 1e-4)) * (sustain + (1 - sustain) * np.exp(-np.maximum(0, t - a) / max(d, 1e-4)))
+    return e
+
+
+def sweep(x, centers, rel_bw, path):
+    """Time-varying band-pass by cross-fading a bank of static filters. path: (times, positions 0..K-1)."""
+    banks = np.array([bp(x, c, c * rel_bw) for c in centers])
+    pos = np.interp(np.arange(len(x)) / SR, path[0], path[1])
+    out = np.zeros(len(x))
+    for k in range(len(centers)):
+        out += banks[k] * np.clip(1 - np.abs(pos - k), 0, 1)
+    return out
+
+
+def ks(freq, dur, bright=0.6, decay=0.996, pick=0.5):
+    """Karplus-Strong plucked string, one period at a time."""
+    N = max(2, int(round(SR / freq)))
+    n = n_(dur)
+    buf = rng.uniform(-1, 1, N)
+    k = max(1, int(N * (1 - bright) * 0.5))
+    if k > 1: buf = np.convolve(buf, np.ones(k) / k, mode='same')
+    buf -= buf.mean()
+    buf *= np.sin(np.pi * np.clip(np.arange(N) / N + pick * 0.1, 0, 1)) * 0.5 + 0.5
+    out = np.empty(n)
+    i = 0
+    while i < n:
+        m = min(N, n - i)
+        out[i:i + m] = buf[:m]
+        buf = decay * 0.5 * (buf + np.roll(buf, -1))
+        i += N
+    return out * env(n, 0.002, dur, 1.0)
+
+
+BELL = [(0.5, 1.0, 1.0), (1.0, 0.8, 0.8), (1.19, 0.5, 0.55), (1.5, 0.45, 0.5), (2.0, 0.4, 0.4),
+        (2.51, 0.28, 0.3), (2.66, 0.25, 0.28), (3.01, 0.2, 0.22), (4.16, 0.14, 0.15), (5.43, 0.1, 0.1)]
+
+
+def modal(freq, dur, partials, decay=1.0, jitter=0.004):
+    t = tt(dur)
+    out = np.zeros(len(t))
+    for r, a, dk in partials:
+        f = freq * r * (1 + rng.uniform(-jitter, jitter))
+        if f > SR / 2.2: continue
+        out += a * np.sin(2 * np.pi * f * t + rng.uniform(0, 6.28)) * np.exp(-t / (dk * decay))
+    return out * env(len(t), 0.001, 99, 1.0)
+
+
+def bell(freq, dur, decay=1.0): return modal(freq, dur, BELL, decay)
+def metal(freq, dur): return modal(freq, dur, [(1, 1, 0.25), (2.76, 0.7, 0.16), (5.4, 0.5, 0.1), (8.93, 0.35, 0.07), (13.3, 0.2, 0.05)])
+def wood(freq, dur): return modal(freq, dur, [(1, 1, 0.06), (2.3, 0.6, 0.035), (3.9, 0.35, 0.02), (6.1, 0.2, 0.012)])
+
+
+def membrane(f0, dur, drop=0.5, slap=0.3, tone=1.0):
+    """Struck drum head: pitch-falling body plus a filtered noise slap."""
+    t = tt(dur)
+    f = f0 * (1 + drop * np.exp(-t / 0.04))
+    body = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / (dur * 0.35)) * tone
+    body += 0.35 * np.sin(2 * np.pi * np.cumsum(f * 1.59) / SR) * np.exp(-t / (dur * 0.18)) * tone
+    s = lp(noise(dur), 2500) * np.exp(-t / 0.03) * slap
+    return body + s
+
+
+def brown(d):
+    x = np.cumsum(noise(d))
+    x -= np.convolve(x, np.ones(2000) / 2000, mode='same')
+    return x / (np.abs(x).max() + 1e-9)
+
+
+def ir(length=1.6, damp=3000, tail=0.5):
+    t = tt(length)
+    r = noise(length) * np.exp(-t / tail)
+    r = lp(r, damp)
+    r[:n_(0.012)] = 0
+    return r / np.abs(r).max()
+
+
+IR_SMALL, IR_HALL = ir(0.8, 3500, 0.18), ir(2.6, 2600, 0.7)
+
+
+def verb(x, wet=0.25, r=None):
+    r = IR_SMALL if r is None else r
+    n = len(x) + len(r)
+    N = 1 << (n - 1).bit_length()
+    y = np.fft.irfft(np.fft.rfft(x, N) * np.fft.rfft(r, N), N)[:n]
+    y = y / (np.abs(y).max() + 1e-9) * np.abs(x).max()
+    out = np.zeros(n)
+    out[:len(x)] += x * (1 - wet)
+    return out + y * wet
+
+
+def pad(x, d): return np.concatenate([x, np.zeros(max(0, n_(d) - len(x)))])
+def at(buf, x, t0, g=1.0):
+    i = n_(t0)
+    if i >= len(buf): return
+    m = min(len(x), len(buf) - i)
+    buf[i:i + m] += x[:m] * g
+
+
+def loopify(x, fade=1.0):
+    F = n_(fade)
+    body, tail = x[:-F].copy(), x[-F:]
+    w = np.linspace(0, 1, F)
+    body[:F] = body[:F] * w + tail * (1 - w)
+    return body
+
+
+def lofi(x):
+    x = np.tanh(x * 1.1)
+    return np.round(x * 2048) / 2048   # 12-bit-ish grit
+
+
+def save(name, x, peak=0.89):
+    x = np.asarray(x, dtype=np.float64)
+    x = x / (np.abs(x).max() + 1e-9) * peak
+    x = lofi(x)
+    wav = os.path.join(OUT, name + ".wav")
+    with wave.open(wav, "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR)
+        w.writeframes((x * 32767).astype(np.int16).tobytes())
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", wav, "-c:a", "libvorbis", "-q:a", "4", os.path.join(OUT, name + ".ogg")], check=True)
+    os.remove(wav)
+
+
+# ---------------------------------------------------------------- sound effects
+def whoosh(d, lo, hi, thick=0.35, seed_shift=0):
+    x = noise(d)
+    c = [lo, (lo * hi) ** 0.5, hi, (lo * hi) ** 0.5 * 0.8]
+    y = sweep(x, c, thick, ([0, d * 0.35, d * 0.6, d], [0, 2, 2.6, 3]))
+    t = tt(d)
+    e = np.sin(np.pi * np.clip(t / d, 0, 1)) ** 1.5
+    return y * e
+
+
+def impact(low=90, crack=1.0, body=1.0, d=0.3):
+    t = tt(d)
+    thump = np.sin(2 * np.pi * np.cumsum(low * (1 + 1.2 * np.exp(-t / 0.02))) / SR) * np.exp(-t / 0.07)
+    snap = hp(noise(d), 2500) * np.exp(-t / 0.006) * crack
+    b = lp(noise(d), 1400) * np.exp(-t / 0.045) * body
+    chit = modal(1800, d, [(1, 0.5, 0.03), (1.6, 0.4, 0.02), (2.3, 0.3, 0.015)])
+    return thump * 0.9 + snap * 0.8 + b * 0.7 + chit * 0.25
+
+
+def sfx_bank():
+    for i, (lo, hi) in enumerate([(500, 2400), (650, 2900), (420, 2100)], 1):
+        save(f"swing{i}", whoosh(0.2, lo, hi, 0.3), 0.7)
+    save("whoosh", whoosh(0.24, 300, 1500, 0.45), 0.7)
+    save("cut", whoosh(0.12, 1500, 4000, 0.4) + lp(noise(0.12), 3000) * np.exp(-tt(0.12) / 0.03) * 0.3, 0.5)
+    for i, lo in enumerate([95, 80, 110], 1):
+        save(f"hit{i}", verb(impact(lo, 1.0, 1.0), 0.15), 0.95)
+    # squelchy pop of a bug bursting
+    d = 0.5
+    t = tt(d)
+    crackle = np.zeros(n_(d))
+    for k in rng.integers(0, n_(0.25), 60): crackle[k] += rng.uniform(-1, 1)
+    crackle = bp(crackle, 2500, 1500) * 3
+    wet = sweep(noise(d), [3200, 1600, 800, 380], 0.35, ([0, 0.08, 0.2, 0.4], [0, 1, 2, 3])) * np.exp(-t / 0.16)
+    save("kill", verb(wet * 1.2 + crackle + impact(70, 0.6, 1.2, d) * 0.8, 0.2), 0.95)
+    gurgle = lp(noise(0.3), 900) * (0.6 + 0.4 * np.sin(2 * np.pi * 34 * tt(0.3))) * np.exp(-tt(0.3) / 0.09)
+    save("splat", gurgle, 0.7)
+    save("clank", verb(metal(560, 0.7) + hp(noise(0.7), 3000) * np.exp(-tt(0.7) / 0.004), 0.25), 0.85)
+    save("block", verb(wood(260, 0.3) * 1.2 + metal(780, 0.3) * 0.4 + impact(120, 0.4, 0.5, 0.3) * 0.5, 0.15), 0.85)
+    save("deflect", verb(modal(1350, 0.9, [(1, 1, 0.3), (2.41, 0.6, 0.2), (3.62, 0.4, 0.14), (5.1, 0.25, 0.09)]) + whoosh(0.9, 900, 3000, 0.3) * 0.25, 0.3), 0.8)
+    save("jump", whoosh(0.14, 800, 1900, 0.5), 0.45)
+    save("land", impact(70, 0.15, 0.9, 0.2), 0.6)
+    save("roll", lp(noise(0.38), 1800) * (0.5 + 0.5 * np.abs(np.sin(2 * np.pi * 9 * tt(0.38)))) * np.sin(np.pi * tt(0.38) / 0.38), 0.5)
+    save("dodge", whoosh(0.2, 700, 2200, 0.5), 0.55)
+    for i in range(1, 4):
+        d = 0.08
+        s = lp(noise(d), 700 + i * 150) * np.exp(-tt(d) / 0.018)
+        for k in rng.integers(0, n_(0.03), 6): s[k] += rng.uniform(-0.6, 0.6)
+        save(f"step{i}", s, 0.3)
+    # mushroom bounce: a soft tom with the pitch springing up
+    t = tt(0.45)
+    f = 120 * (1 + 0.8 * (1 - np.exp(-t / 0.08)))
+    tom = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / 0.15) * (1 + 0.3 * np.sin(2 * np.pi * 18 * t))
+    save("bounce", tom + lp(noise(0.45), 1200) * np.exp(-t / 0.02) * 0.4, 0.7)
+    rise = np.zeros(n_(0.8))
+    for i, f in enumerate([880, 988, 1175, 1319]): at(rise, bell(f, 0.6, 0.4) * (0.4 + i * 0.15), i * 0.12)
+    save("charge", verb(rise + whoosh(0.8, 300, 2400, 0.6) * 0.3, 0.3), 0.6)
+    save("charged", verb(bell(1760, 1.0, 0.6) + hp(noise(1.0), 5000) * np.exp(-tt(1.0) / 0.1) * 0.2, 0.35), 0.6)
+    scrape = bp(noise(0.4), 4200, 1500) * (0.6 + 0.4 * rng.uniform(0, 1, n_(0.4))) * np.sin(np.pi * tt(0.4) / 0.4)
+    save("draw", verb(scrape + pad(metal(1500, 0.4), 0.4) * 0.5, 0.2), 0.7)
+    save("sheathe", verb(scrape[::-1] * 0.8 + pad(np.concatenate([np.zeros(n_(0.3)), impact(140, 0.3, 0.6, 0.15)]), 0.45)[:n_(0.45)][:len(scrape)], 0.15), 0.6)
+    save("shield", wood(220, 0.25) + impact(160, 0.2, 0.4, 0.25) * 0.5, 0.6)
+    save("hurt", verb(impact(70, 0.8, 1.4, 0.35) + lp(noise(0.35), 600) * np.exp(-tt(0.35) / 0.08), 0.15), 0.9)
+    save("faint", verb(pad(impact(55, 0.3, 1.5, 0.5), 2.0) + pad(np.zeros(n_(0.25)), 0)[:0].sum() + np.concatenate([np.zeros(n_(0.3)), bell(196, 1.7, 1.2)]), 0.4), 0.8)
+    save("heart", verb(bell(1568, 0.7, 0.5) + np.concatenate([np.zeros(n_(0.09)), bell(2093, 0.61, 0.5)]), 0.3), 0.55)
+    chord = np.zeros(n_(2.4))
+    for i, f in enumerate([523, 659, 784, 1047]): at(chord, bell(f, 2.0, 1.2), i * 0.13, 0.8)
+    save("sigil", verb(chord, 0.45, IR_HALL), 0.75)
+    big = np.zeros(n_(4.0))
+    for i, f in enumerate([262, 330, 392, 523, 659, 784]): at(big, bell(f, 3.4, 1.8), i * 0.16, 0.7)
+    save("sword", verb(big + hp(noise(4.0), 4000) * np.exp(-tt(4.0) / 1.2) * 0.08, 0.5, IR_HALL), 0.85)
+    save("lock", wood(1250, 0.06), 0.4)
+    save("deny", np.concatenate([wood(160, 0.12), wood(130, 0.18)]), 0.6)
+    save("enter", verb(bell(784, 1.4, 0.8), 0.4, IR_HALL), 0.55)
+    puff = bp(noise(0.14), 650, 300) * np.exp(-tt(0.14) / 0.04)
+    save("fire", puff + impact(160, 0.2, 0.3, 0.14) * 0.4, 0.55)
+    # creature roar: growling AM noise through moving formants
+    d = 1.7
+    t = tt(d)
+    src = noise(d) * (0.55 + 0.45 * np.sign(np.sin(2 * np.pi * (52 + 10 * np.sin(2 * np.pi * 3 * t)) * t)))
+    src = lp(src, 3500)
+    vow = sweep(src, [320, 520, 780, 1100], 0.5, ([0, 0.3, 0.9, 1.7], [0, 2.5, 3, 1]))
+    vow += bp(src, 2400, 600) * 0.4
+    e = np.minimum(1, t / 0.15) * np.exp(-np.maximum(0, t - 0.9) / 0.35)
+    save("roar", verb(np.tanh(vow * e * 3), 0.35, IR_HALL), 0.95)
+    save("slam", verb(impact(48, 0.6, 1.6, 0.9) + brown(0.9) * np.exp(-tt(0.9) / 0.3) * 0.6, 0.3), 0.95)
+    q = lp(brown(3.0), 140) * (0.6 + 0.4 * np.sin(2 * np.pi * 0.7 * tt(3.0)))
+    for k in rng.integers(0, n_(2.8), 25): at(q, impact(60, 0.3, 0.5, 0.2) * 0.4, k / SR)
+    save("quake", q * np.sin(np.pi * tt(3.0) / 3.0) ** 0.5, 0.9)
+    for i in (1, 2):
+        d = 4.5
+        t = tt(d)
+        crack = hp(noise(d), 1800) * np.exp(-t / (0.04 + 0.03 * i))
+        rum = lp(brown(d), 180 + 60 * i)
+        bumps = 0.5 + 0.5 * lp(rng.uniform(0, 1, n_(d)), 3)
+        save(f"thunder{i}", verb(crack * 0.7 + rum * bumps * np.exp(-t / 1.4) * 1.2, 0.4, IR_HALL), 0.95)
+    save("steal", verb(scrape * 1.2 + whoosh(0.4, 400, 2600, 0.4) * 0.6 + pad(metal(700, 0.4), 0.4) * 0.4, 0.25), 0.8)
+    # loops
+    d = 9.0
+    rain = hp(noise(d), 1400) * 0.25
+    for k in rng.integers(0, n_(d), 1800):
+        drop = bp(noise(0.02), rng.uniform(2500, 6000), 800) * np.exp(-tt(0.02) / 0.004)
+        at(rain, drop * rng.uniform(0.2, 0.8), k / SR)
+    save("rain", loopify(rain, 1.0), 0.6)
+    d = 11.0
+    t = tt(d)
+    wind = sweep(noise(d), [260, 420, 700, 1000], 0.45, (np.linspace(0, d, 12), 1.5 + 1.4 * np.sin(np.linspace(0, 9, 12))))
+    save("wind", loopify(wind * (0.6 + 0.4 * np.sin(2 * np.pi * t / 5.5)), 1.5), 0.6)
+    castle = lp(brown(7.0), 120) * np.exp(-tt(7.0) / 3.0)
+    at(castle, bell(73, 6.0, 3.0) * 0.8, 0.4)
+    save("castle", verb(castle, 0.4, IR_HALL), 0.95)
+
+
+# ---------------------------------------------------------------- music
+def midi(m): return 440.0 * 2 ** ((m - 69) / 12)
+
+
+def lute(m, d): return ks(midi(m), d + 0.6, bright=0.75, decay=0.996) * 0.5
+def harp(m, d): return ks(midi(m), d + 1.2, bright=0.5, decay=0.998) * 0.32
+def bass(m, d): return lp(ks(midi(m), d + 0.8, bright=0.35, decay=0.997), 900) * 0.7
+def cello(m, d): return lp(ks(midi(m), d + 0.4, bright=0.3, decay=0.993), 1200) * 0.6
+
+
+def shaker(): return hp(noise(0.06), 4000) * np.exp(-tt(0.06) / 0.015) * 0.12
+def tap(): return bp(noise(0.08), 1800, 900) * np.exp(-tt(0.08) / 0.02) * 0.25
+
+
+def song(bpm, beats, parts, tail=0.0, wet=0.3, hall=False):
+    beat = 60 / bpm
+    total = beats * beat
+    buf = np.zeros(n_(total + 4))
+    for fn in parts: fn(buf, beat)
+    buf = verb(buf, wet, IR_HALL if hall else IR_SMALL)
+    # loop: fold the reverb tail back onto the start
+    L = n_(total)
+    out = buf[:L].copy()
+    tailbuf = buf[L:L + n_(3)]
+    out[:len(tailbuf)] += tailbuf
+    return out
+
+
+def overworld():
+    chords = [[50, 53, 57], [48, 52, 55], [46, 50, 53], [48, 52, 55], [50, 53, 57], [41, 45, 48], [48, 52, 55], [50, 53, 57]] * 2
+    mel = [(74, 1), (77, .5), (81, .5), (79, 1), (77, 1), (76, 1.5), (74, .5), (72, 1), (76, 1),
+           (74, 1), (77, 1), (70, .5), (72, .5), (74, 1), (72, 2), (76, 1), (79, 1),
+           (81, 1), (79, .5), (77, .5), (76, 1), (74, 1), (72, 1), (77, 1), (81, 1.5), (79, .5),
+           (79, 1), (76, 1), (72, 1), (76, .5), (79, .5), (74, 3), (None, 1)]
+
+    def melody(buf, b):
+        t = 0
+        for rep in range(2):
+            for m, d in mel:
+                if m: at(buf, lute(m + (12 if rep and d >= 1 and m < 76 else 0), d * b), t, 0.9)
+                t += d * b
+
+    def harpline(buf, b):
+        for bar, ch in enumerate(chords):
+            pat = [ch[0] + 12, ch[1] + 12, ch[2] + 12, ch[1] + 24, ch[2] + 12, ch[1] + 12, ch[0] + 24, ch[2] + 12]
+            for i, m in enumerate(pat): at(buf, harp(m, b * 0.5), (bar * 4 + i * 0.5) * b, 0.8)
+
+    def bassline(buf, b):
+        for bar, ch in enumerate(chords):
+            at(buf, bass(ch[0] - 12, b * 2), bar * 4 * b, 1)
+            at(buf, bass(ch[0] - 12 + (7 if bar % 2 else 0), b * 2), (bar * 4 + 2) * b, 0.8)
+
+    def drums(buf, b):
+        for bar in range(16):
+            at(buf, membrane(70, 0.6, 0.6, 0.35), bar * 4 * b, 0.55)
+            at(buf, membrane(90, 0.4, 0.4, 0.3), (bar * 4 + 2) * b, 0.3)
+            for i in range(8):
+                if i % 2: at(buf, tap(), (bar * 4 + i * 0.5) * b, 0.7)
+            for i in range(16): at(buf, shaker(), (bar * 4 + i * 0.25) * b, 0.6 + 0.4 * (i % 2 == 0))
+        for bar in (0, 8): at(buf, bell(587, 3.0, 1.2) * 0.25, bar * 4 * b)
+
+    return song(100, 64, [melody, harpline, bassline, drums])
+
+
+def boss_theme():
+    roots = [40, 40, 45, 47] * 4
+    riff = [0, 0, 1, 0, 0, 3, 1, 0]
+
+    def ostinato(buf, b):
+        for bar, r in enumerate(roots):
+            for i, s in enumerate(riff): at(buf, cello(r + s, b * 0.5), (bar * 4 + i * 0.5) * b, 0.9)
+
+    def taiko(buf, b):
+        for bar in range(16):
+            at(buf, membrane(55, 0.9, 0.8, 0.5), bar * 4 * b, 1.0)
+            at(buf, membrane(62, 0.7, 0.7, 0.45), (bar * 4 + 2) * b, 0.8)
+            at(buf, metal(620, 0.3) * 0.18, (bar * 4 + 1) * b)
+            at(buf, metal(660, 0.3) * 0.18, (bar * 4 + 3) * b)
+            if bar % 4 == 3:
+                for i in range(4): at(buf, membrane(80 + i * 6, 0.3, 0.5, 0.5), (bar * 4 + 3 + i * 0.25) * b, 0.6)
+        for bar in (0, 8): at(buf, bell(165, 3.5, 1.5) * 0.4, bar * 4 * b)
+
+    mel = [(76, 1), (77, .5), (76, .5), (74, 1), (71, 1), (72, .75), (71, .25), (69, 1), (71, 2),
+           (76, .5), (79, .5), (77, 1), (76, 1), (74, 1), (76, 3), (None, 1)]
+
+    def lead(buf, b):
+        t = 4 * 4 * b
+        for rep in range(3):
+            for m, d in mel:
+                if m: at(buf, lute(m, d * b) * 0.9, t)
+                t += d * b
+
+    return song(140, 64, [ostinato, taiko, lead], wet=0.25)
+
+
+def storm_theme():
+    def tolls(buf, b):
+        for bar in range(0, 12, 2): at(buf, bell(110, 6.0, 2.5) * 0.55, bar * 4 * b)
+        for bar in (3, 7, 11):
+            for i in range(10): at(buf, membrane(58, 0.5, 0.3, 0.2) * (0.15 + i * 0.03), (bar * 4 + i * 0.2) * b)
+
+    def plucks(buf, b):
+        seq = [45, 52, 48, 47, 45, 52, 53, 52, 45, 48, 47, 44]
+        for i, m in enumerate(seq): at(buf, bass(m, b * 3) * 0.6, i * 4 * b + b)
+        for bar in (2, 6, 10): at(buf, harp(76, b * 3) * 0.5, (bar * 4 + 2.5) * b)
+
+    def windbed(buf, b):
+        d = len(buf) / SR
+        w = sweep(rng.uniform(-1, 1, len(buf)), [200, 330, 520], 0.4, (np.linspace(0, d, 9), 1 + np.sin(np.linspace(0, 7, 9))))
+        buf += w * 0.08
+
+    return song(70, 48, [tolls, plucks, windbed], wet=0.45, hall=True)
+
+
+if __name__ == "__main__":
+    sfx_bank()
+    for name, fn in (("music_overworld", overworld), ("music_boss", boss_theme), ("music_storm", storm_theme)):
+        save(name, fn(), 0.8)
+    print("audio:", sorted(f for f in os.listdir(OUT) if f.endswith(".ogg")))

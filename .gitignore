@@ -1,0 +1,6 @@
+*.blend1
+__pycache__/
+turntable/
+hero_ps1_turntable.mp4
+hero_ps1_turntable.gif
+.wrangler/

@@ -1,0 +1,596 @@
+// Bugs and crabs: procedural low-poly critters with leg/claw/wing animation,
+// telegraphed attacks, knockback, juggles, guard (crabs) and juicy deaths.
+import * as THREE from 'three';
+import { mulberry32 } from './noise.js';
+import { ps1Mat } from './ps1.js';
+import { BIOMES, ISLAND_R } from './world.js';
+
+const rnd = (a, b) => a + Math.random() * (b - a);
+const wrap = (a) => (Number.isFinite(a) ? a - Math.PI * 2 * Math.round(a / (Math.PI * 2)) : 0);
+
+function tex(w, h, fn) {
+  const d = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const c = fn(x, y), i = (y * w + x) * 4;
+    for (let k = 0; k < 4; k++) d[i + k] = Math.max(0, Math.min(255, Math.round((c[k] ?? 1) * 255)));
+  }
+  const t = new THREE.DataTexture(d, w, h, THREE.RGBAFormat);
+  t.magFilter = t.minFilter = THREE.NearestFilter;
+  t.generateMipmaps = false;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.needsUpdate = true;
+  return t;
+}
+
+const r0 = mulberry32(77);
+const ET = {
+  beetle: tex(16, 16, (x, y) => { const b = (y + (x >> 2)) % 6; return b < 2 ? [0.25, 0.75, 0.35] : b < 4 ? [0.15, 0.45, 0.55] : [0.45, 0.2, 0.6]; }),
+  scarab: tex(16, 16, (x, y) => { const b = (y + (x >> 2)) % 6; return b < 3 ? [0.95, 0.72, 0.2] : [0.6, 0.38, 0.12]; }),
+  mite: tex(16, 16, (x, y) => (((x + y) % 5) === 0 ? [0.95, 1, 1] : [0.45, 0.75, 0.95])),
+  wasp: tex(8, 16, (x, y) => ((y >> 2) % 2 ? [0.1, 0.08, 0.06] : [1.0, 0.8, 0.15])),
+  crab: tex(16, 16, () => (r0() < 0.12 ? [0.98, 0.9, 0.7] : [0.88, 0.32 + r0() * 0.08, 0.16])),
+  ice: tex(16, 16, (x, y) => (((x * 3 + y) % 7) === 0 ? [1, 1, 1] : [0.55, 0.85, 1.0])),
+  pod: tex(16, 16, (x, y) => ((y + (x >> 1)) % 5 < 2 ? [0.95, 0.4, 0.6] : [0.3, 0.62, 0.2])),
+  scorp: tex(16, 16, (x, y) => (((x >> 2) + (y >> 2)) % 2 ? [0.55, 0.3, 0.12] : [0.82, 0.5, 0.18])),
+  wing: tex(16, 16, (x, y) => { const u = x / 15 - 0.5, v = y / 15 - 0.5; return [0.85, 0.95, 1, (u * u * 3 + v * v * 1.2) < 0.25 ? 0.75 : 0]; }),
+};
+
+export const TYPES = {
+  beetle: { biome: 0, hp: 3, speed: 3.4, r: 0.38, reach: 1.0, dmg: 1, aggro: 11, h: 0.45, build: 'bug', shell: 'beetle', belly: 0x1d2a1a, leg: 0x2b2416, eye: 0xffe14a, goo: 0x9cff3a, scale: 1 },
+  wasp: { biome: 0, hp: 2, speed: 4.2, r: 0.32, reach: 1.1, dmg: 1, aggro: 13, h: 0.4, build: 'wasp', fly: true, eye: 0xff4a2a, goo: 0xffe04a, scale: 1 },
+  scarab: { biome: 1, hp: 4, speed: 3.0, r: 0.42, reach: 1.05, dmg: 1, aggro: 10, h: 0.5, build: 'bug', shell: 'scarab', belly: 0x3a2410, leg: 0x2a1a0c, eye: 0x7af0ff, goo: 0xffa42a, scale: 1.1 },
+  crab: { biome: 1, hp: 5, speed: 2.5, r: 0.5, reach: 1.25, dmg: 1, aggro: 10, h: 0.55, build: 'crab', shell: 'crab', leg: 0xc0401c, eye: 0x101010, goo: 0xff7a2a, guard: true, scale: 1 },
+  icecrab: { biome: 2, hp: 9, speed: 2.1, r: 0.75, reach: 1.7, dmg: 2, heavy: true, aggro: 11, h: 0.8, build: 'crab', shell: 'ice', leg: 0x6aa8d8, eye: 0x101828, goo: 0x7ff0ff, guard: true, spikes: true, scale: 1.5 },
+  mite: { biome: 2, hp: 3, speed: 3.6, r: 0.38, reach: 1.0, dmg: 1, aggro: 11, h: 0.45, build: 'bug', shell: 'mite', belly: 0x1a2a3a, leg: 0x23364a, eye: 0xff5ad8, goo: 0x9fe8ff, scale: 1 },
+  // ranged
+  spitter: { biome: 0, hp: 3, speed: 1.4, r: 0.42, reach: 1, dmg: 1, aggro: 16, h: 0.7, build: 'spitter', ranged: true, keep: 7.5, range: 16,
+    proj: { speed: 10, grav: 9, color: 0x9cff3a, count: 1 }, eye: 0xffe14a, goo: 0x9cff3a, scale: 1 },
+  stinger: { biome: 1, hp: 4, speed: 2.4, r: 0.45, reach: 1, dmg: 1, aggro: 16, h: 0.5, build: 'stinger', ranged: true, keep: 8, range: 17,
+    proj: { speed: 15, grav: 0, color: 0xffa03a, count: 1 }, eye: 0xff3a2a, goo: 0xffa03a, scale: 1 },
+  wisp: { biome: 2, hp: 3, speed: 2.8, r: 0.38, reach: 1, dmg: 1, aggro: 16, h: 0.4, build: 'wisp', ranged: true, fly: true, keep: 8, range: 17,
+    proj: { speed: 12, grav: 0, color: 0x9feaff, count: 3, spread: 0.26 }, eye: 0x9feaff, goo: 0x9feaff, scale: 1 },
+};
+const BIOME_MIX = [['beetle', 'beetle', 'wasp', 'spitter'], ['crab', 'scarab', 'crab', 'stinger'], ['mite', 'icecrab', 'mite', 'wisp']];
+export { BIOME_MIX };
+
+const G = {
+  ico: (r) => new THREE.IcosahedronGeometry(r, 0), octa: (r) => new THREE.OctahedronGeometry(r, 0),
+  dodec: (r) => new THREE.DodecahedronGeometry(r, 0), box: (x, y, z) => new THREE.BoxGeometry(x, y, z),
+  cone: (r, h, s) => new THREE.ConeGeometry(r, h, s), cyl: (a, b, h, s) => new THREE.CylinderGeometry(a, b, h, s),
+};
+
+function part(parent, geo, mat, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z);
+  m.scale.set(sx, sy, sz);
+  parent.add(m);
+  return m;
+}
+
+// leg: pivot group at the hip, a thin box hanging down and out
+function leg(parent, mat, x, y, z, len, out) {
+  const pivot = new THREE.Group();
+  pivot.position.set(x, y, z);
+  const seg = part(pivot, G.box(0.035, len, 0.035), mat, out * 0.08, -len / 2 + 0.02, 0);
+  seg.rotation.z = out * 0.7;
+  parent.add(pivot);
+  return pivot;
+}
+
+class Enemy {
+  constructor(kind, x, z, world) {
+    const T = TYPES[kind];
+    this.kind = kind;
+    this.T = T;
+    this.home = new THREE.Vector3(x, 0, z);
+    this.pos = new THREE.Vector3(x, world.terrain(x, z), z);
+    this.vel = new THREE.Vector3();
+    this.vy = 0;
+    this.yaw = Math.random() * Math.PI * 2;
+    this.moveYaw = this.yaw;
+    this.hp = T.hp;
+    this.state = 'idle';
+    this.t = Math.random() * 3;
+    this.gait = Math.random() * 10;
+    this.cool = rnd(0.5, 1.5);
+    this.flash = 0;
+    this.stun = 0;
+    this.spin = 0;
+    this.guarding = false;
+    this.dead = false;
+    this.respawn = 0;
+    this.wander = this.home.clone();
+    this.mats = [];
+    this.root = new THREE.Group();
+    this.body = new THREE.Group();
+    this.root.add(this.body);
+    this.legs = [];
+    this.claws = [];
+    this.wings = [];
+    const m = (o) => { const mat = ps1Mat(o); this.mats.push(mat); return mat; };
+    this.colors = [];
+    if (T.build === 'bug') this.buildBug(m);
+    else if (T.build === 'crab') this.buildCrab(m);
+    else if (T.build === 'spitter') this.buildSpitter(m);
+    else if (T.build === 'stinger') this.buildStinger(m);
+    else if (T.build === 'wisp') this.buildWisp(m);
+    else this.buildWasp(m);
+    this.root.scale.setScalar(T.scale);
+    this.grounded = true;
+  }
+
+  buildSpitter(m) {
+    const pod = m({ map: ET.pod }), leaf = m({ color: 0x3a8a2a }), dark = m({ color: 0x1a0c10 });
+    this.eyeMat = m({ color: this.T.eye, emissive: true });
+    const b = this.body;
+    this.shell = part(b, G.ico(0.32), pod, 0, 0.5, 0, 1, 1.15, 1);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2, petal = part(b, G.cone(0.14, 0.42, 4), leaf, Math.sin(a) * 0.3, 0.22, Math.cos(a) * 0.3);
+      petal.rotation.set(Math.cos(a) * 1.1, 0, -Math.sin(a) * 1.1);
+    }
+    const mouth = part(b, G.cyl(0.12, 0.16, 0.16, 6), dark, 0, 0.62, 0.26);
+    mouth.rotation.x = Math.PI / 2;
+    for (const s of [-1, 1]) part(b, G.octa(0.045), this.eyeMat, s * 0.13, 0.78, 0.24);
+    for (let i = 0; i < 4; i++) this.legs.push(leg(b, leaf, Math.sin(i * 1.57 + 0.78) * 0.22, 0.2, Math.cos(i * 1.57 + 0.78) * 0.22, 0.24, Math.sign(Math.sin(i * 1.57 + 0.78))));
+    this.muzzle = new THREE.Object3D();
+    this.muzzle.position.set(0, 0.62, 0.4);
+    b.add(this.muzzle);
+    this.colors = [0x3a8a2a, 0xf06890, 0x9cff3a, 0x1a0c10];
+  }
+
+  buildStinger(m) {
+    const shell = m({ map: ET.scorp }), legM = m({ color: 0x5a3010 });
+    this.eyeMat = m({ color: this.T.eye, emissive: true });
+    const tipM = m({ color: this.T.proj.color, emissive: true });
+    const b = this.body;
+    this.shell = part(b, G.dodec(0.3), shell, 0, 0.26, 0, 1.15, 0.45, 1.5);
+    for (const s of [-1, 1]) {
+      part(b, G.octa(0.035), this.eyeMat, s * 0.08, 0.4, 0.38);
+      const claw = part(b, G.box(0.1, 0.07, 0.22), shell, s * 0.24, 0.24, 0.52);
+      claw.rotation.y = -s * 0.4;
+      for (const z of [-0.25, -0.08, 0.1, 0.26]) this.legs.push(leg(b, legM, s * 0.3, 0.24, z, 0.3, s));
+    }
+    // tail arching over the back
+    this.tail = [];
+    let prev = b;
+    const seg = [[0, 0.32, -0.42], [0, 0.16, -0.12], [0, 0.18, 0.02], [0, 0.16, 0.1], [0, 0.12, 0.12]];
+    seg.forEach(([x, y, z], i) => {
+      const g = new THREE.Group();
+      g.position.set(x, y, z);
+      part(g, G.ico(0.11 - i * 0.012), shell, 0, 0, 0);
+      prev.add(g);
+      this.tail.push(g);
+      prev = g;
+    });
+    const tip = part(prev, G.cone(0.06, 0.18, 4), tipM, 0, 0.06, 0.08);
+    tip.rotation.x = Math.PI / 2.4;
+    this.muzzle = new THREE.Object3D();
+    this.muzzle.position.set(0, 0.06, 0.14);
+    prev.add(this.muzzle);
+    this.colors = [0xd0802a, 0x8a4a18, 0xffa03a, 0x3a1a08];
+  }
+
+  buildWisp(m) {
+    const core = m({ map: ET.ice, emissive: true }), shard = m({ map: ET.mite });
+    this.eyeMat = m({ color: this.T.eye, emissive: true });
+    const b = this.body;
+    this.shell = part(b, G.octa(0.24), core, 0, 0, 0, 1, 1.4, 1);
+    this.orbit = new THREE.Group();
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2, s = part(this.orbit, G.octa(0.1), shard, Math.cos(a) * 0.42, 0, Math.sin(a) * 0.42, 0.7, 2.2, 0.7);
+      s.rotation.z = 0.3;
+    }
+    b.add(this.orbit);
+    part(b, G.octa(0.05), this.eyeMat, 0, 0.05, 0.2);
+    this.muzzle = new THREE.Object3D();
+    this.muzzle.position.set(0, 0, 0.3);
+    b.add(this.muzzle);
+    this.colors = [0x9feaff, 0xffffff, 0x6aa8d8, 0xd8f6ff];
+  }
+
+  buildBug(m) {
+    const T = this.T, shell = m({ map: ET[T.shell] }), belly = m({ color: T.belly }), legM = m({ color: T.leg });
+    const eye = m({ color: T.eye, emissive: true });
+    this.eyeMat = eye;
+    const b = this.body;
+    this.shell = part(b, G.ico(0.28), shell, 0, 0.27, -0.02, 1.0, 0.6, 1.35);
+    part(b, G.ico(0.17), belly, 0, 0.22, 0.3);
+    this.head = part(b, G.ico(0.13), belly, 0, 0.22, 0.46);
+    for (const s of [-1, 1]) {
+      const md = part(this.head, G.cone(0.025, 0.14, 4), legM, s * 0.05, -0.02, 0.12);
+      md.rotation.set(Math.PI / 2, 0, -s * 0.5);
+      part(this.head, G.octa(0.035), eye, s * 0.075, 0.03, 0.08);
+      const ant = part(this.head, G.box(0.012, 0.26, 0.012), legM, s * 0.05, 0.12, 0.05);
+      ant.rotation.set(0.8, 0, -s * 0.4);
+      for (const z of [-0.2, 0.04, 0.26]) this.legs.push(leg(b, legM, s * 0.18, 0.22, z, 0.3, s));
+    }
+    this.colors = [T.belly, 0xffffff, ...[0, 0, 0].map(() => new THREE.Color().setRGB(...(T.shell === 'beetle' ? [0.25, 0.75, 0.35] : T.shell === 'scarab' ? [0.95, 0.72, 0.2] : [0.5, 0.8, 1])).getHex()), T.goo];
+  }
+
+  buildCrab(m) {
+    const T = this.T, shell = m({ map: ET[T.shell] }), legM = m({ color: T.leg }), eye = m({ color: T.eye });
+    this.eyeMat = m({ color: 0xffffff, emissive: true });
+    const b = this.body;
+    this.shell = part(b, G.dodec(0.32), shell, 0, 0.32, 0, 1.45, 0.55, 1.0);
+    for (const s of [-1, 1]) {
+      const stalk = part(b, G.cyl(0.018, 0.018, 0.16, 4), legM, s * 0.09, 0.47, 0.18);
+      part(stalk, G.ico(0.04), eye, 0, 0.09, 0);
+      part(stalk, G.octa(0.016), this.eyeMat, 0, 0.1, 0.035);
+      for (const z of [-0.16, 0.0, 0.16]) this.legs.push(leg(b, legM, s * 0.38, 0.28, z, 0.36, s));
+      // claw: arm + fixed upper pincer + moving jaw
+      const arm = new THREE.Group();
+      arm.position.set(s * 0.32, 0.3, 0.3);
+      part(arm, G.box(0.09, 0.09, 0.26), shell, 0, 0, 0.1);
+      const pin = new THREE.Group();
+      pin.position.set(0, 0.02, 0.26);
+      part(pin, G.box(0.16, 0.1, 0.24), shell, 0, 0.03, 0.1);
+      const jaw = new THREE.Group();
+      jaw.position.set(0, -0.03, 0.0);
+      part(jaw, G.box(0.13, 0.06, 0.2), shell, 0, -0.02, 0.1);
+      pin.add(jaw);
+      arm.add(pin);
+      b.add(arm);
+      this.claws.push({ arm, pin, jaw, s });
+    }
+    if (T.spikes) for (let i = 0; i < 5; i++) {
+      const sp = part(b, G.octa(0.09), m({ color: 0xd8f6ff, emissive: true }), rnd(-0.3, 0.3), 0.48, rnd(-0.2, 0.2), 0.6, 2.2, 0.6);
+      sp.rotation.z = rnd(-0.4, 0.4);
+    }
+    this.colors = T.shell === 'ice' ? [0x9fe8ff, 0xffffff, 0x6aa8d8, 0x3a78c8] : [0xe0502a, 0xffd0a0, 0xa02a10, 0xff8a3a];
+  }
+
+  buildWasp(m) {
+    const T = this.T, stripe = m({ map: ET.wasp }), dark = m({ color: 0x1a140c }), wingM = m({ map: ET.wing, alphaTest: 0.5, side: THREE.DoubleSide, emissive: true });
+    this.eyeMat = m({ color: T.eye, emissive: true });
+    const b = this.body;
+    part(b, G.ico(0.11), dark, 0, 0, 0.12);
+    this.shell = part(b, G.ico(0.15), stripe, 0, -0.03, -0.12, 0.9, 0.9, 1.6);
+    part(b, G.cone(0.03, 0.12, 4), dark, 0, -0.06, -0.4).rotation.x = -Math.PI / 2;
+    for (const s of [-1, 1]) {
+      part(b, G.octa(0.04), this.eyeMat, s * 0.06, 0.02, 0.22);
+      const w = new THREE.Group();
+      w.position.set(s * 0.06, 0.08, 0.08);
+      part(w, new THREE.PlaneGeometry(0.34, 0.16), wingM, s * 0.17, 0, -0.04).rotation.x = -Math.PI / 2;
+      b.add(w);
+      this.wings.push({ w, s });
+      for (const z of [-0.02, 0.1]) this.legs.push(leg(b, dark, s * 0.06, -0.06, z, 0.16, s));
+    }
+    this.colors = [0xffd030, 0x1a140c, 0xffffff, 0xfff080];
+  }
+
+  get center() { return this.pos.clone().add(new THREE.Vector3(0, this.T.h * 0.6 * this.T.scale + (this.T.fly ? this.hover : 0), 0)); }
+}
+
+export class Enemies {
+  constructor(scene, world, fx, seed) {
+    this.scene = scene;
+    this.world = world;
+    this.fx = fx;
+    this.list = [];
+    this.tokens = 0;
+    const R = mulberry32(seed * 31 + 5);
+    for (let k = 0; k < 3; k++) {
+      const centers = [];
+      for (let t = 0; t < 400 && centers.length < 10; t++) {
+        const a = world.centers[k] + (R() - 0.5) * 1.6, rr = 62 + R() * (ISLAND_R - 75);
+        const x = Math.cos(a) * rr, z = Math.sin(a) * rr;
+        const reg = world.region(x, z);
+        if (reg.idx !== k || world.terrain(x, z) < 1.5) continue;
+        if (centers.some((c) => Math.hypot(c.x - x, c.z - z) < 18)) continue;
+        centers.push({ x, z });
+      }
+      const s = world.shrines[k];
+      centers.push({ x: s.x + 9, z: s.z + 4 }, { x: s.x - 8, z: s.z - 6 });
+      for (const c of centers) {
+        const n = 2 + Math.floor(R() * 3);
+        for (let i = 0; i < n; i++) {
+          const kind = BIOME_MIX[k][Math.floor(R() * BIOME_MIX[k].length)];
+          const x = c.x + (R() - 0.5) * 8, z = c.z + (R() - 0.5) * 8;
+          if (world.terrain(x, z) < 1.0) continue;
+          const e = new Enemy(kind, x, z, world);
+          e.hover = 1.4;
+          scene.add(e.root);
+          this.list.push(e);
+        }
+      }
+    }
+    this.count = this.list.length;
+  }
+
+  alive() { return this.list.filter((e) => !e.dead && e.state !== 'dying'); }
+
+  // boss waves: summon a critter that rises out of the ground already angry
+  spawn(kind, x, z) {
+    const e = new Enemy(kind, x, z, this.world);
+    e.hover = 1.4;
+    e.summoned = true;
+    e.state = 'chase';
+    e.cool = 1.2 + Math.random();
+    e.pos.y -= 1.2;
+    e.vy = 7;
+    this.scene.add(e.root);
+    this.list.push(e);
+    this.fx.dust(new THREE.Vector3(x, this.world.terrain(x, z), z), 8, 0x6a5a48);
+    this.fx.ring(new THREE.Vector3(x, 0, z), e.T.goo, 1.6, 0.4);
+    return e;
+  }
+
+  fire(e, player) {
+    const T = e.T, pj = T.proj;
+    e.root.updateMatrixWorld(true);
+    const from = e.muzzle ? e.muzzle.getWorldPosition(new THREE.Vector3()) : e.center;
+    const tgt = player.pos.clone().add(new THREE.Vector3(0, 0.6, 0)).addScaledVector(player.hv, 0.3);
+    const d = tgt.clone().sub(from), hd = Math.max(0.5, Math.hypot(d.x, d.z)), n = pj.count || 1;
+    for (let i = 0; i < n; i++) {
+      const a = Math.atan2(d.x, d.z) + (i - (n - 1) / 2) * (pj.spread || 0), t = hd / pj.speed;
+      const vy = pj.grav ? (d.y + 0.5 * pj.grav * t * t) / t : d.y / t;
+      this.proj?.fire(from, new THREE.Vector3(Math.sin(a) * pj.speed, vy, Math.cos(a) * pj.speed),
+        { color: pj.color, grav: pj.grav, dmg: T.dmg, owner: e });
+    }
+    this.onFire?.(e);
+  }
+
+  nearest(pos, maxD, filter = null) {
+    let best = null, bd = maxD;
+    for (const e of this.list) {
+      if (e.dead || e.state === 'dying') continue;
+      const d = Math.hypot(e.pos.x - pos.x, e.pos.z - pos.z);
+      if (d < bd && (!filter || filter(e, d))) { bd = d; best = e; }
+    }
+    return best;
+  }
+
+  // player's move hits everything in its arc
+  hitTest(player, move, win, hitSet, onHit) {
+    const fx = Math.sin(player.facing), fz = Math.cos(player.facing);
+    const cosA = Math.cos((Math.min(move.arc, 359) * Math.PI) / 360);
+    let n = 0;
+    for (const e of this.list) {
+      if (e.dead || e.state === 'dying' || hitSet.has(e)) continue;
+      const c = e.center, dx = c.x - player.pos.x, dz = c.z - player.pos.z, d = Math.hypot(dx, dz);
+      const reach = move.range + e.T.r * e.T.scale;
+      if (d > reach) continue;
+      if (move.arc < 360 && d > 0.6 && (dx * fx + dz * fz) / d < cosA) continue;
+      if (Math.abs(c.y - (player.pos.y + 0.6)) > 1.5) continue;
+      hitSet.add(e);
+      this.hit(e, player, move, win);
+      onHit?.(e);
+      n++;
+    }
+    return n;
+  }
+
+  hit(e, player, move, win) {
+    const dx = e.pos.x - player.pos.x, dz = e.pos.z - player.pos.z, d = Math.hypot(dx, dz) || 1;
+    const front = Math.cos(wrap(Math.atan2(-dx, -dz) - e.yaw)) > 0.5;
+    const breaker = move.tech || move.dmg >= 2;
+    const at = e.center.lerp(player.pos.clone().add(new THREE.Vector3(0, 0.6, 0)), 0.35);
+    if (e.isBoss) { e.boss.onHit(move, front, breaker, at, dx / d, dz / d); return; }
+    if (e.guarding && front && !breaker) {
+      this.fx.sparks(at, 0xffffff, 8, 5);
+      this.fx.shake = Math.max(this.fx.shake, 0.25);
+      e.vel.set(dx / d, 0, dz / d).multiplyScalar(2);
+      e.flash = 0.06;
+      this.onClank?.(e);
+      return;
+    }
+    if (e.guarding && breaker) { e.guarding = false; e.stun = 0.8; this.fx.sparks(at, 0xfff2b0, 12, 7); }
+    e.hp -= move.dmg;
+    e.flash = 0.13;
+    e.stun = Math.max(e.stun, 0.38);
+    const kb = move.kb * (e.T.heavy ? 0.45 : 1);
+    e.vel.set(dx / d, 0, dz / d).multiplyScalar(kb);
+    if (move.up && !e.T.heavy) { e.vy = move.up; e.state = 'air'; e.spin = rnd(-12, 12); }
+    else if (e.state !== 'air') e.state = 'hit';
+    this.fx.sparks(at, BIOMES[e.T.biome].color, 9, 6);
+    this.fx.sparks(at, 0xffffff, 4, 4);
+    if (e.hp <= 0) this.kill(e, player);
+  }
+
+  kill(e, player) {
+    e.state = 'dying';
+    e.t = 0;
+    e.flash = 1;
+    this.onKill?.(e);
+  }
+
+  explode(e, player) {
+    const c = e.center;
+    const big = e.T.scale > 1.2;
+    this.fx.shatter(c, e.colors, big ? 34 : 22, big ? 7 : 5.5);
+    this.fx.sparks(c, e.T.goo, 16, 8);
+    this.fx.sparks(c, 0xffffff, 8, 5);
+    this.fx.ring(c, e.T.goo, big ? 4.5 : 3, 0.5);
+    this.fx.splat(c, e.T.goo, big ? 1.6 : 1.0);
+    this.fx.motes(c, () => player.pos.clone().add(new THREE.Vector3(0, 0.8, 0)), big ? 8 : 4, e.T.goo);
+    this.fx.shake = Math.max(this.fx.shake, big ? 0.9 : 0.5);
+    e.dead = true;
+    e.root.visible = false;
+    e.respawn = 75;
+    this.onExplode?.(e, c);
+  }
+
+  update(dt, player, t) {
+    this.tokens = this.list.filter((e) => !e.dead && (e.state === 'windup' || e.state === 'attack')).length;
+    const pp = player.pos;
+    for (const e of this.list) {
+      if (e.isBoss) continue;
+      if (e.dead) {
+        if (e.summoned) continue;
+        e.respawn -= dt;
+        if (e.respawn <= 0 && Math.hypot(e.home.x - pp.x, e.home.z - pp.z) > 45) {
+          e.dead = false; e.hp = e.T.hp; e.state = 'idle'; e.pos.copy(e.home); e.pos.y = this.world.terrain(e.home.x, e.home.z);
+          e.root.visible = true; e.flash = 0; e.vel.set(0, 0, 0); e.vy = 0;
+        }
+        continue;
+      }
+      const dx = pp.x - e.pos.x, dz = pp.z - e.pos.z, d = Math.hypot(dx, dz);
+      const far = d > 80;
+      e.root.visible = !far;
+      if (far && e.state === 'idle') continue;
+      this.think(e, dt, player, d, dx, dz, t);
+      this.animate(e, dt, t, d);
+    }
+  }
+
+  think(e, dt, player, d, dx, dz, t) {
+    const T = e.T, w = this.world;
+    if (![e.pos.x, e.pos.y, e.pos.z, e.vel.x, e.vel.z, e.vy, e.yaw].every(Number.isFinite)) {
+      e.pos.copy(e.home); e.pos.y = w.terrain(e.home.x, e.home.z); e.vel.set(0, 0, 0); e.vy = 0; e.yaw = 0; e.state = 'idle';
+    }
+    e.t += dt;
+    e.cool -= dt;
+    e.flash = Math.max(0, e.flash - dt);
+    const toYaw = Math.atan2(dx, dz);
+    let want = 0, dirYaw = e.yaw, turn = 8;
+    const alive = !player.dead;
+    switch (e.state) {
+      case 'idle': {
+        if (e.t > 3) { e.t = 0; e.wander.set(e.home.x + rnd(-6, 6), 0, e.home.z + rnd(-6, 6)); }
+        const wx = e.wander.x - e.pos.x, wz = e.wander.z - e.pos.z;
+        if (Math.hypot(wx, wz) > 0.6) { dirYaw = Math.atan2(wx, wz); want = T.speed * 0.3; }
+        if (alive && d < T.aggro) { e.state = 'chase'; e.t = 0; this.onAggro?.(e); }
+        break;
+      }
+      case 'chase': {
+        if (!alive || Math.hypot(e.pos.x - e.home.x, e.pos.z - e.home.z) > (e.summoned ? 90 : 32)) { e.state = 'idle'; e.guarding = false; break; }
+        if (T.ranged) {   // keep a distance, strafe, shoot
+          dirYaw = toYaw; turn = 10;
+          const side = Math.sign(Math.sin(t * 0.6 + e.gait)) || 1;
+          if (d < T.keep - 2) { e.moveYaw = toYaw + Math.PI; want = T.speed; }
+          else if (d > T.keep + 3) { e.moveYaw = toYaw; want = T.speed; }
+          else { e.moveYaw = toYaw + side * Math.PI / 2; want = T.speed * 0.6; }
+          if (e.cool <= 0 && d < T.range) { e.state = 'windup'; e.t = 0; }
+          break;
+        }
+        dirYaw = toYaw;
+        want = T.speed;
+        if (T.guard) {
+          e.guarding = d < 3.2 && Math.sin(t * 0.9 + e.gait) > -0.2;
+          if (d < 3.5) { dirYaw = toYaw + Math.PI / 2 * Math.sign(Math.sin(t * 0.7 + e.gait)); want = T.speed * 0.6; }
+        }
+        if (T.build === 'bug' && d < 4) dirYaw += Math.sin(t * 9 + e.gait) * 0.5;
+        if (d < T.reach * T.scale + 0.25) want = 0;
+        if (d < T.reach * T.scale + 0.45 && e.cool <= 0 && this.tokens < 2) { e.state = 'windup'; e.t = 0; this.tokens++; }
+        break;
+      }
+      case 'windup':
+        dirYaw = toYaw; want = 0; turn = 12; e.guarding = false;
+        if (T.ranged) { if (e.t > 0.55) { this.fire(e, player); e.state = 'attack'; e.t = 0; e.struck = true; } break; }
+        if (e.t > (T.heavy ? 0.65 : 0.45)) { e.state = 'attack'; e.t = 0; e.struck = false; if (T.build !== 'crab') e.vel.set(Math.sin(e.yaw), 0, Math.cos(e.yaw)).multiplyScalar(T.fly ? 7 : 5); }
+        break;
+      case 'attack':
+        if (T.ranged) { if (e.t > 0.4) { e.state = 'chase'; e.t = 0; e.cool = rnd(2.2, 3.4); } break; }
+        if (!e.struck && e.t > 0.1) {
+          e.struck = true;
+          const fwd = (dx * Math.sin(e.yaw) + dz * Math.cos(e.yaw)) / (d || 1);
+          if (d < T.reach * T.scale + 0.35 && fwd > 0.3) {
+            const r = player.hurt(T.dmg, e.pos, !!T.heavy);
+            if (r === 'blocked') {   // bounced off the shield: staggered, open for a counter
+              e.state = 'hit'; e.stun = 0.7; e.flash = 0.08;
+              e.vel.set(-dx / (d || 1), 0, -dz / (d || 1)).multiplyScalar(4);
+            }
+          }
+          if (T.heavy) { this.fx.ring(e.pos.clone(), 0xd8f6ff, 2.2, 0.35); this.fx.shake = Math.max(this.fx.shake, 0.35); }
+        }
+        if (e.t > 0.45) { e.state = 'chase'; e.t = 0; e.cool = rnd(1.1, 2.0); }
+        break;
+      case 'hit':
+        e.stun -= dt;
+        if (e.stun <= 0) { e.state = 'chase'; e.t = 0; }
+        break;
+      case 'air':
+        e.spin *= 0.98;
+        break;
+      case 'dying':
+        e.vel.multiplyScalar(0.85);
+        if (e.t > 0.14) this.explode(e, player);
+        return;
+    }
+    if (e.state !== 'air' && e.state !== 'hit') e.yaw += wrap(dirYaw - e.yaw) * (1 - Math.exp(-dt * turn));
+    // steer toward the wanted velocity (knockback decays)
+    let my = e.yaw;
+    if (e.state === 'chase' || e.state === 'idle' || e.state === 'windup') {
+      my = T.ranged && e.state === 'chase' ? e.moveYaw : (T.guard && e.state === 'chase' && d < 3.5) ? dirYaw : e.yaw;
+      const tx = Math.sin(my) * want, tz = Math.cos(my) * want;
+      const k = e.grounded || T.fly ? 8 : 1.5;
+      e.vel.x += (tx - e.vel.x) * (1 - Math.exp(-dt * k));
+      e.vel.z += (tz - e.vel.z) * (1 - Math.exp(-dt * k));
+    } else e.vel.multiplyScalar(Math.exp(-dt * (e.state === 'air' ? 0.5 : 5)));
+    // separation from friends
+    for (const o of this.list) {
+      if (o === e || o.dead) continue;
+      const ox = e.pos.x - o.pos.x, oz = e.pos.z - o.pos.z, od = Math.hypot(ox, oz), m = (e.T.r + o.T.r) * 0.9;
+      if (od < m && od > 1e-3) { e.pos.x += ox / od * (m - od) * 0.5; e.pos.z += oz / od * (m - od) * 0.5; }
+    }
+    const nx = e.pos.x + e.vel.x * dt, nz = e.pos.z + e.vel.z * dt;
+    if (w.terrain(nx, nz) > 0.3) { e.pos.x = nx; e.pos.z = nz; } else { e.vel.multiplyScalar(-0.3); }
+    const pushed = w.resolve(e.pos, T.r * T.scale * 0.8, e.pos.y, T.h * T.scale + 0.3);
+    // low obstacles are climbed by the step rule; a bit taller and they hop up
+    if (pushed && e.grounded && !T.fly && want > 0.5 && (e.state === 'chase' || e.state === 'idle')) {
+      const ax = e.pos.x + Math.sin(my) * 0.9, az = e.pos.z + Math.cos(my) * 0.9;
+      const rise = w.ground(ax, az, e.pos.y + 2.3) - e.pos.y;
+      if (rise > 0.4 && rise < 2.3) {
+        e.vy = 4.2 + rise * 2.6;
+        e.grounded = false;
+        e.vel.x += Math.sin(my) * 1.6; e.vel.z += Math.cos(my) * 1.6;
+        this.onHop?.(e);
+      }
+    }
+    // keep off the player
+    const pd = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z), pm = T.r * T.scale + 0.25;
+    if (pd < pm && pd > 1e-3 && player.pos.y < e.pos.y + 0.6) {
+      e.pos.x += (e.pos.x - player.pos.x) / pd * (pm - pd);
+      e.pos.z += (e.pos.z - player.pos.z) / pd * (pm - pd);
+    }
+    // vertical: stands on terrain and solids
+    const y0 = e.pos.y;
+    e.vy -= 20 * dt;
+    e.pos.y += e.vy * dt;
+    const g = w.ground(e.pos.x, e.pos.z, Math.max(y0, e.pos.y));
+    if (e.pos.y <= g) {
+      e.pos.y = g;
+      if (e.state === 'air') {
+        if (e.vy < -6) { e.vy = -e.vy * 0.3; this.fx.dust(e.pos.clone(), 3); }
+        else { e.vy = 0; e.state = 'hit'; e.stun = 0.25; }
+      } else e.vy = 0;
+      e.grounded = e.vy <= 0;
+    } else if (e.grounded && e.vy <= 0 && e.pos.y - g < 0.4) { e.pos.y = g; e.vy = 0; }
+    else e.grounded = false;
+    this.player = player;
+  }
+
+  animate(e, dt, t, d) {
+    const T = e.T, sp = Math.hypot(e.vel.x, e.vel.z);
+    e.gait += dt * (4 + sp * 5);
+    e.root.position.copy(e.pos);
+    if (T.fly) e.root.position.y += e.state === 'attack' ? 0.5 : 1.3 + Math.sin(t * 3 + e.gait * 0.1) * 0.15;
+    e.root.rotation.y = e.yaw;
+    const air = e.state === 'air';
+    e.body.rotation.x = air ? e.body.rotation.x + e.spin * dt : (e.state === 'windup' ? -0.35 : 0) + (e.state === 'attack' ? 0.25 : 0);
+    e.body.rotation.z = air ? e.body.rotation.z + e.spin * 0.6 * dt : Math.sin(e.gait) * 0.04;
+    // squash/stretch on hit and swell before death
+    const f = e.flash;
+    const sw = e.state === 'dying' ? 1 + e.t * 3 : 1;
+    e.body.scale.set(sw * (1 + f * 1.2), sw * (1 - f * 1.4), sw * (1 + f * 1.2));
+    for (const mat of e.mats) mat.uniforms.uFlash.value = Math.min(1, f * 8);
+    // telegraph: eyes blaze red during wind-up
+    if (e.eyeMat) e.eyeMat.uniforms.uColor.value.set(e.state === 'windup' ? 0xff2020 : T.eye);
+    e.legs.forEach((l, i) => {
+      const ph = e.gait * 1.6 + (i % 2 ? Math.PI : 0) + i * 0.4;
+      l.rotation.y = Math.sin(ph) * 0.45 * Math.min(1, sp);
+      l.rotation.x = Math.max(0, Math.cos(ph)) * 0.35 * Math.min(1, sp) + (T.fly ? 0.6 : 0);
+    });
+    for (const c of e.claws) {
+      const open = e.state === 'windup' ? 0.9 : e.state === 'attack' ? 0.0 : e.guarding ? 0.15 : 0.25 + Math.sin(t * 5 + c.s) * 0.15;
+      c.jaw.rotation.x = open;
+      c.arm.rotation.x = e.guarding ? -0.6 : e.state === 'windup' ? -0.9 : e.state === 'attack' ? 0.3 : 0;
+      c.arm.rotation.y = e.guarding ? -c.s * 0.5 : 0;
+    }
+    for (const w of e.wings) w.w.rotation.z = w.s * Math.sin(t * 60) * 0.6;
+    if (e.orbit) e.orbit.rotation.y += dt * (e.state === 'windup' ? 10 : 2.5);
+    if (e.tail) e.tail.forEach((g, i) => { g.rotation.x = (e.state === 'windup' ? -0.3 : 0) + Math.sin(t * 3 + i) * 0.08; });
+    if (T.build === 'spitter' && e.state === 'windup') e.shell.scale.set(1 + e.t * 0.5, 1.15 - e.t * 0.3, 1 + e.t * 0.5);
+    else if (T.build === 'spitter') e.shell.scale.set(1, 1.15, 1);
+  }
+}

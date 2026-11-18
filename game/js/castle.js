@@ -1,0 +1,131 @@
+// The bugs' castle: rips up out of the ground after the boss falls.
+// Walls you can walk on (stairs up the front), corner towers, gatehouse, keep and a glowing spire.
+import * as THREE from 'three';
+import { ps1Mat } from './ps1.js';
+
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+
+export class Castle {
+  constructor(scene, world, fx, T) {
+    Object.assign(this, { scene, world, fx });
+    // opposite the start, between the hub and the coast
+    const a = -Math.PI / 2 + (world.R() - 0.5) * 0.6, r = 92;
+    this.c = V(Math.cos(a) * r, 0, Math.sin(a) * r);
+    let lo = 1e9;
+    for (let i = 0; i < 16; i++) { const b = (i / 16) * Math.PI * 2; lo = Math.min(lo, world.terrain(this.c.x + Math.cos(b) * 18, this.c.z + Math.sin(b) * 18)); }
+    this.base = Math.max(1.5, lo) - 0.5;
+    this.yaw = Math.atan2(-this.c.x, -this.c.z);   // gate faces the hub
+    this.group = new THREE.Group();
+    this.group.position.set(this.c.x, this.base - 45, this.c.z);
+    this.group.rotation.y = this.yaw;
+    this.group.visible = false;
+    scene.add(this.group);
+    this.progress = 0;
+    this.solidsAdded = false;
+    const stone = ps1Mat({ map: T.stone, color: 0x6a5c78 }), dark = ps1Mat({ color: 0x0c0810 });
+    const roof = ps1Mat({ map: T.roof, color: 0x8a50a0 }), glow = ps1Mat({ color: 0xffa040, emissive: true });
+    const orb = ps1Mat({ color: 0xd070ff, emissive: true }), banner = ps1Mat({ color: 0x8a1428, side: THREE.DoubleSide });
+    this.parts = [];
+    const add = (geo, mat, x, y, z, solid) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x, y, z);
+      this.group.add(m);
+      if (solid) this.parts.push({ ...solid, x, z });
+      return m;
+    };
+    const H = 18, WALL = 9, TH = 2;
+    // curtain walls (walkable tops) with crenellations
+    for (const [x, z, w, d] of [[0, H, 2 * H + TH, TH], [0, -H, 2 * H + TH, TH], [H, 0, TH, 2 * H], [-H, 0, TH, 2 * H]]) {
+      add(new THREE.BoxGeometry(w, WALL, d), stone, x, WALL / 2, z, { k: 'box', hx: w / 2, hz: d / 2, top: WALL });
+      const n = Math.floor(Math.max(w, d) / 2.2);
+      for (let i = 0; i < n; i++) {
+        const t = (i + 0.5) / n - 0.5;
+        const cx = w > d ? x + t * w : x + (x > 0 ? 0.6 : -0.6), cz = w > d ? z + (z > 0 ? 0.6 : -0.6) : z + t * d;
+        add(new THREE.BoxGeometry(0.9, 1.0, 0.9), stone, cx, WALL + 0.5, cz);
+      }
+    }
+    // corner towers
+    for (const [x, z] of [[H, H], [-H, H], [H, -H], [-H, -H]]) {
+      add(new THREE.CylinderGeometry(4, 4.4, 15, 8), stone, x, 7.5, z, { k: 'cyl', r: 4.2, top: 15 });
+      add(new THREE.ConeGeometry(4.8, 6, 8), roof, x, 18, z);
+      for (let i = 0; i < 3; i++) { const b = i * 2.1; add(new THREE.BoxGeometry(0.6, 1.2, 0.2), glow, x + Math.sin(b) * 4.05, 10 + i, z + Math.cos(b) * 4.05).rotation.y = b; }
+    }
+    // gatehouse on the hub side (+Z local), portcullis and banners
+    add(new THREE.BoxGeometry(9, 12, 4), stone, 0, 6, H, { k: 'box', hx: 4.5, hz: 2, top: 12 });
+    add(new THREE.BoxGeometry(4, 6, 0.4), dark, 0, 3, H + 2.05);
+    for (let i = -3; i <= 3; i++) add(new THREE.BoxGeometry(0.15, 6, 0.15), stone, i * 0.55, 3, H + 2.3);
+    for (const s of [-1, 1]) add(new THREE.PlaneGeometry(1.6, 4), banner, s * 3.4, 8, H + 2.05);
+    // stairs up the front wall (left of the gate)
+    for (let i = 0; i < 12; i++) {
+      const h = 0.75 * (i + 1), x = -16 + i * 0.9, z = H + TH / 2 + 0.8;
+      add(new THREE.BoxGeometry(0.9, h, 1.6), stone, x, h / 2, z, { k: 'box', hx: 0.45, hz: 0.8, top: h });
+    }
+    // keep and spire
+    add(new THREE.BoxGeometry(14, 20, 14), stone, 0, 10, -2, { k: 'box', hx: 7, hz: 7, top: 20 });
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 5; j++) {
+      const s = i % 2 ? 1 : -1, along = (j / 4 - 0.5) * 12;
+      add(new THREE.BoxGeometry(1, 1.2, 1), stone, i < 2 ? along : s * 6.6, 20.6, i < 2 ? -2 + s * 6.6 : -2 + along);
+    }
+    add(new THREE.CylinderGeometry(3, 3.4, 14, 8), stone, 0, 27, -2);
+    add(new THREE.ConeGeometry(3.8, 9, 8), roof, 0, 38.5, -2);
+    this.orb = add(new THREE.IcosahedronGeometry(1.2, 0), orb, 0, 44, -2);
+    for (let i = 0; i < 6; i++) add(new THREE.BoxGeometry(0.7, 1.4, 0.2), glow, Math.sin(i) * 7.05, 8 + (i % 3) * 4, -2 + Math.cos(i) * 7.05).rotation.y = i;
+    // rock skirt hiding the seam
+    for (let i = 0; i < 14; i++) {
+      const b = (i / 14) * Math.PI * 2, rr = 22 + Math.random() * 3;
+      const rock = add(new THREE.DodecahedronGeometry(3 + Math.random() * 2.5, 0), ps1Mat({ map: T.rock, color: 0x6a6070 }), Math.cos(b) * rr, -0.5, Math.sin(b) * rr);
+      rock.scale.y = 0.6;
+    }
+    // the rift: dark scar with a glowing rim, at ground level (not part of the rising group)
+    const rift = new THREE.Group();
+    const scar = new THREE.Mesh(new THREE.CircleGeometry(30, 18).rotateX(-Math.PI / 2), ps1Mat({ color: 0x050308, fog: true }));
+    const rim = new THREE.Mesh(new THREE.RingGeometry(29.5, 31.5, 18).rotateX(-Math.PI / 2), ps1Mat({ color: 0xff3a1a, emissive: true, side: THREE.DoubleSide }));
+    scar.material.polygonOffset = rim.material.polygonOffset = true;
+    scar.material.polygonOffsetFactor = rim.material.polygonOffsetFactor = -2;
+    rift.add(scar, rim);
+    rift.position.set(this.c.x, this.base + 0.6, this.c.z);
+    rift.visible = false;
+    scene.add(rift);
+    this.rift = rift;
+    this.beacon = this.orb;
+  }
+
+  get top() { return V(this.c.x, this.base + 44, this.c.z); }
+
+  start() {
+    this.group.visible = true;
+    this.rift.visible = true;
+    this.rising = true;
+    this.progress = 0;
+  }
+
+  update(dt, t) {
+    if (this.orb) { this.orb.rotation.y += dt; this.orb.scale.setScalar(1 + Math.sin(t * 3) * 0.12); }
+    if (!this.rising) return;
+    this.progress = Math.min(1, this.progress + dt / 11);
+    const p = this.progress, ease = 1 - (1 - p) ** 3;
+    this.group.position.y = this.base - 45 * (1 - ease);
+    this.fx.shake = Math.max(this.fx.shake, 0.5 * (1 - p) + 0.15);
+    if (Math.random() < dt * 30 * (1 - p * 0.7)) {
+      const b = Math.random() * Math.PI * 2, rr = 18 + Math.random() * 12;
+      const at = V(this.c.x + Math.cos(b) * rr, this.base, this.c.z + Math.sin(b) * rr);
+      this.fx.dust(at, 3, 0x4a3a40);
+      if (Math.random() < 0.3) this.fx.shatter(at.add(V(0, 1, 0)), [0x5a5060, 0x3a3040, 0x8a7a70], 6, 8);
+    }
+    if (p >= 1) {
+      this.rising = false;
+      this.addSolids();
+    }
+  }
+
+  addSolids() {
+    if (this.solidsAdded) return;
+    this.solidsAdded = true;
+    const c = Math.cos(this.yaw), s = Math.sin(this.yaw);
+    for (const q of this.parts) {
+      const wx = this.c.x + q.x * c + q.z * s, wz = this.c.z - q.x * s + q.z * c;
+      if (q.k === 'cyl') this.world.addCyl(wx, wz, q.r, this.base - 2, this.base + q.top);
+      else this.world.addBox(wx, wz, q.hx, q.hz, this.yaw, this.base - 2, this.base + q.top);
+    }
+  }
+}
