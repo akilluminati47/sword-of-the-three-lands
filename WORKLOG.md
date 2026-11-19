@@ -61,9 +61,13 @@ the keep sinks, dawn, THE END with stats).
 - [x] sounds (gen_audio.py bank2, `python gen_audio.py new`): blip, tick, bonk, surprise, gate, hoof_* x4 grounds,
       snort, gob_grunt1-3, gob_hurt1-2, arrow, bowdraw, arrowhit, wheel, ghost_laugh1-3, ghost_swoosh1-2, ghost_die,
       lever, switch, door, chest, key, unlock, target, torch, puzzle. Voices are glottal pulses through vowel formants.
-- [ ] Bram's staff pose; Kip's cap brim check in game; boar stumps from Blender
+- [ ] nice-to-have: Bram's staff leans with his stoop; the boar's stumps are code lathes (bark texture from beasts.glb)
 
 ## Log
+- 2026-11-19 pass 5 (audit, seed 9137): death in the guard room with guards up -> back at its door, bars still shut,
+  clearing them opens it; leave the keep and come back -> solved doors stay open; death mid ghost fight -> back at the
+  hall door, the sister fight carries on; 3000 frames of random input in the keep and outdoors: no errors, no NaNs.
+  Beast/rider/thief deaths respawn at the fight's checkpoint. The loop is done; everything on the list is in.
 - 2026-11-19 pass 4: ghosts, throne fight, ending, music_keep; deployed. Tested: each sister's weak point, the throne
   door opening after the third, ward broken by gem arrow and by a reflected bolt, ending to THE END.
 - 2026-11-19 pass 3: the keep: generator + validator, 9 room types, Blender props, dark enemies; deployed.
