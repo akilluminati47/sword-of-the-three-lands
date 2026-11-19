@@ -1,8 +1,13 @@
 // Sample playback (rendered by gen_audio.py): sfx with pitch variation, crossfaded music, ambience loops.
-const NAMES = ['block', 'bounce', 'castle', 'charge', 'charged', 'clank', 'cut', 'deflect', 'deny', 'dodge', 'draw', 'enter',
-  'faint', 'fire', 'heart', 'hit1', 'hit2', 'hit3', 'hurt', 'jump', 'kill', 'land', 'lock', 'quake', 'rain', 'roar', 'roll',
-  'sheathe', 'shield', 'sigil', 'slam', 'splat', 'steal', 'step1', 'step2', 'step3', 'swing1', 'swing2', 'swing3', 'sword',
-  'thunder1', 'thunder2', 'whoosh', 'wind', 'music_overworld', 'music_boss', 'music_storm'];
+const NAMES = ['arrow', 'arrowhit', 'blip', 'block', 'bonk', 'bounce', 'bowdraw', 'castle', 'charge', 'charged',
+  'chest', 'clank', 'cut', 'deflect', 'deny', 'dodge', 'door', 'draw', 'enter', 'faint', 'fire', 'gate', 'ghost_die',
+  'ghost_laugh1', 'ghost_laugh2', 'ghost_laugh3', 'ghost_swoosh1', 'ghost_swoosh2', 'gob_grunt1', 'gob_grunt2',
+  'gob_grunt3', 'gob_hurt1', 'gob_hurt2', 'heart', 'hit1', 'hit2', 'hit3', 'hoof_grass1', 'hoof_grass2',
+  'hoof_sand1', 'hoof_sand2', 'hoof_snow1', 'hoof_snow2', 'hoof_stone1', 'hoof_stone2', 'hurt', 'jump', 'key',
+  'kill', 'land', 'lever', 'lock', 'music_boss', 'music_overworld', 'music_storm', 'puzzle', 'quake', 'rain', 'roar',
+  'roll', 'sheathe', 'shield', 'sigil', 'slam', 'snort', 'splat', 'steal', 'step1', 'step2', 'step3', 'surprise',
+  'swing1', 'swing2', 'swing3', 'switch', 'sword', 'target', 'thunder1', 'thunder2', 'tick', 'torch', 'unlock',
+  'wheel', 'whoosh', 'wind'];
 // game event -> sample (and default volume)
 const MAP = {
   swing: ['swing', 0.55], whoosh: ['whoosh', 0.55], hit: ['hit', 0.8], kill: ['kill', 0.85], pop: ['splat', 0.5],

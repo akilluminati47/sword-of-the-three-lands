@@ -2,6 +2,11 @@
 // (All sound lives in audio.js as rendered samples.)
 const $ = (id) => document.getElementById(id);
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
+// little pixel icons for the item slots
+const ICON = {
+  sword: `<svg viewBox="0 0 16 16" shape-rendering="crispEdges"><path d="M13 1h2v2l-7 7-2-2z" fill="#dfe6f0"/><path d="M13 1h2v2l-1 1-2-2z" fill="#fff"/><path d="M4 8l4 4-1 1-4-4z" fill="#e0a83a"/><path d="M4 11l1 1-3 3-1-1z" fill="#8c1d12"/><rect x="1" y="14" width="1" height="1" fill="#e0a83a"/></svg>`,
+  bow: `<svg viewBox="0 0 16 16" shape-rendering="crispEdges"><path d="M3 1c7 2 10 5 12 12l-1 1C12 7 9 4 2 2z" fill="#8a4a20"/><path d="M3 1l11 12" stroke="#eee" stroke-width=".6"/><path d="M2 14L13 3" stroke="#c8b08a" stroke-width="1.2"/><path d="M13 3l1-2 1 1-2 1z" fill="#cfd6e0"/><path d="M2 14l1-3 1 1zM2 14l3-1-1-1z" fill="#d83a2a"/></svg>`,
+};
 
 export class Hud {
   constructor(biomes) {
@@ -84,6 +89,35 @@ export class Hud {
     $('bossbar').classList.toggle('hidden', !show);
     if (name) $('bossname').textContent = name;
     if (frac !== undefined) $('bossfill').style.width = `${Math.max(0, frac) * 100}%`;
+  }
+
+  // hold-to-pick item wheel: square slots, the picked one glows
+  wheel(on, items, sel) {
+    const w = $('wheel');
+    w.classList.toggle('on', on);
+    if (!on || !items) return;
+    if (w.children.length !== items.length) {
+      w.innerHTML = '';
+      for (const it of items) {
+        const d = document.createElement('div');
+        d.className = 'slot';
+        d.innerHTML = `${ICON[it.key]}<span>${it.locked ? '?' : it.name}</span>`;
+        w.appendChild(d);
+      }
+    }
+    [...w.children].forEach((d, i) => {
+      d.classList.toggle('sel', i === sel);
+      d.classList.toggle('locked', !!items[i].locked);
+      d.querySelector('span').textContent = items[i].locked ? '?' : items[i].name;
+    });
+  }
+
+  item(key) { if (this.itemKey !== key) { this.itemKey = key; $('item').innerHTML = ICON[key] || ''; } }
+
+  cross(on, hot) {
+    const c = $('cross');
+    c.classList.toggle('on', on);
+    c.classList.toggle('hot', !!hot);
   }
 
   combo(n) {

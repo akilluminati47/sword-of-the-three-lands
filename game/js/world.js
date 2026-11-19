@@ -134,6 +134,18 @@ export class World {
     return { idx, w, hub };
   }
 
+  // what's underfoot, for hoof and step sounds
+  groundKind(x, z) {
+    if (this.rift && Math.hypot(x - this.rift.x, z - this.rift.z) < 31) return 'stone';
+    const r = Math.hypot(x, z), h = this.terrain(x, z);
+    if (r < 10.5) return 'stone';
+    if (h < 0.7) return 'sand';
+    const { w, hub } = this.weights(x, z);
+    if (hub > 0.55) return 'grass';
+    const k = w[0] >= w[1] && w[0] >= w[2] ? 0 : w[1] >= w[2] ? 1 : 2;
+    return ['grass', 'sand', 'snow'][k];
+  }
+
   heightRaw(x, z) {
     const n = this.noise, r = Math.hypot(x, z);
     const { w, hub } = this.weights(x, z);

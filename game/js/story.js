@@ -13,7 +13,8 @@ export class TextBox {
     this.open = false;
   }
 
-  show(name, text, { color = '#ffd060', pitch = 1 } = {}) {
+  show(name, text, { color = '#ffd060', pitch = 1, silent = false } = {}) {
+    this.silent = silent;
     this.full = text;
     this.n = 0;
     this.typing = true;
@@ -26,7 +27,7 @@ export class TextBox {
     this.nextEl.style.visibility = 'hidden';
     this.el.classList.add('on');
     this.open = true;
-    this.sfx?.('blip', { rate: pitch, vol: 0.9 });
+    if (!silent) this.sfx?.('blip', { rate: pitch, vol: 0.9 });
   }
 
   hide() { this.el.classList.remove('on'); this.open = false; this.typing = false; }
@@ -40,7 +41,7 @@ export class TextBox {
       const k = Math.floor(this.n);
       this.textEl.textContent = this.full.slice(0, k);
       this.blipT -= dt;
-      if (this.blipT <= 0 && k < this.full.length && this.full[k] !== ' ') { this.blipT = 0.075; this.sfx?.('tick', { rate: this.pitch, vol: 0.5, vary: 0.05 }); }
+      if (!this.silent && this.blipT <= 0 && k < this.full.length && this.full[k] !== ' ') { this.blipT = 0.075; this.sfx?.('tick', { rate: this.pitch, vol: 0.5, vary: 0.05 }); }
       if (k >= this.full.length) { this.typing = false; this.nextEl.style.visibility = 'visible'; }
       return false;
     }

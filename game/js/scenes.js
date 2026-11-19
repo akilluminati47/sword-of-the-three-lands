@@ -231,3 +231,71 @@ export function beastBeats(c, b) {
     { say: 'PIP', text: HINT[b.kind], ...PIP, tick: (dt) => cam(dt, 8, 1.4) },
   ];
 }
+
+// ---------------------------------------------------------------- Gharn rides out of his gate
+// (his lines are silent: the goblin only makes a sound when he attacks or gets hurt)
+export const GHARN = { color: '#a8ff6a', silent: true };
+export function gateBeats(c, rider) {
+  const { player, castle, fx, sfx, audio, hud, G } = c;
+  const F = castle.fwd, side = V(F.z, 0, -F.x), gate = castle.at(0, 20);
+  const heroAt = rider.arena.clone().addScaledVector(F, 8);
+  const camGate = () => [gate.clone().addScaledVector(F, 15).addScaledVector(side, 5).add(V(0, 2.5, 0)), gate.clone().add(V(0, 3.2, 0))];
+  const onG = (dt, d = 5.5, h = 2.4) => { const r = rider.hpos; c.shot(r.clone().addScaledVector(F, d).addScaledVector(side, 2.6).add(V(0, h, 0)), r.clone().add(V(0, 2.7, 0)), dt, 4); };
+  const say = (text, anim) => ({ say: 'GHARN', text, ...GHARN, enter: () => rider.g.play(anim, 0.15), tick: (dt, t, typing) => { rider.g.talk(typing, t); onG(dt); } });
+  return [
+    {
+      enter: () => {
+        heroAt.y = c.world.ground(heroAt.x, heroAt.z);
+        player.spawn(heroAt, Math.atan2(gate.x - heroAt.x, gate.z - heroAt.z));
+        hud.flash('flash', 0.8);
+        rider.readyAtGate();
+        castle.openGate();
+        sfx('quake'); sfx('gate');
+        fx.shake = 0.8;
+        audio.music(null, 1.5);
+        const [p, l] = camGate();
+        c.camera.position.copy(p);
+        G.camLook = l;
+      },
+      until: (t) => t > 2.8,
+      tick: (dt) => { const [p, l] = camGate(); c.shot(p, l, dt, 2); },
+    },
+    { enter: () => rider.rideOut(), until: (t) => t > 3.6, tick: (dt) => c.shot(rider.hpos.clone().addScaledVector(side, 9).add(V(0, 2.4, 0)), rider.hpos.clone().add(V(0, 2.0, 0)), dt, 3) },
+    say('So. The little sword-thief of Hollowmere.', 'Point'),
+    say('You woke my beasts... then you broke them.', 'Taunt'),
+    say('Kneel, and I might let you muck out my stables!', 'Point'),
+    { say: 'PIP', text: 'His arrows! Put your sword away and raise your shield to send them back!', ...PIP,
+      tick: (dt) => c.shot(player.pos.clone().addScaledVector(F, -3.2).addScaledVector(side, 1.2).add(V(0, 1.7, 0)), player.pos.clone().add(V(0, 1, 0)).addScaledVector(F, 2), dt, 3) },
+    { enter: () => { hud.card('LORD GHARN', 'The Goblin King'); audio.music('boss'); }, until: (t) => t > 1.8, tick: (dt) => onG(dt, 8, 2) },
+  ];
+}
+
+// ---------------------------------------------------------------- beaten, he drops his bow and flees
+export function fleeBeats(c, rider) {
+  const { player, castle, sfx, audio, hud } = c;
+  const F = castle.fwd, side = V(F.z, 0, -F.x);
+  const onG = (dt) => { const r = rider.gpos; c.shot(r.clone().addScaledVector(F, 4).addScaledVector(side, 2.2).add(V(0, 1.6, 0)), r.clone().add(V(0, 1.3, 0)), dt, 4); };
+  const say = (text, anim, extra) => ({ say: 'GHARN', text, ...GHARN, enter: () => { rider.g.play(anim, 0.15); extra?.(); }, tick: (dt, t, typing) => { rider.g.talk(typing, t); onG(dt); } });
+  let bowAt = null, ot = 0;
+  return [
+    { enter: () => { audio.music(null, 2); rider.getUpBeaten(); }, until: (t) => t > 1.8, tick: onG },
+    say('Rrrgh! ENOUGH!', 'Taunt'),
+    say('Keep the bow, runt. You will need it... in my halls.', 'Point', () => { bowAt = rider.dropBow(); }),
+    { enter: () => rider.flee(), until: (t) => t > 3.0, tick: (dt) => { const g = castle.at(0, 20); c.shot(g.clone().addScaledVector(F, 16).addScaledVector(side, -6).add(V(0, 4, 0)), rider.gpos.clone().add(V(0, 1.2, 0)), dt, 3); } },
+    {
+      enter: () => {
+        const p = bowAt.clone().addScaledVector(F, 0.9);
+        player.spawn(p, Math.atan2(-F.x, -F.z));
+        c.giveBow();
+        player.layer('Raise', { ts: 1, fadeIn: 0.15 });
+        sfx('sigil');
+        hud.banner('GOBLIN BOW', 'Hold RB / LB / TAB to switch');
+        audio.music('storm', 3);
+      },
+      until: (t) => t > 2.6,
+      tick: (dt) => { ot += dt; const a = ot * 0.5, p = player.pos; c.shot(V(p.x + Math.sin(a) * 3.2, p.y + 1.4, p.z + Math.cos(a) * 3.2), p.clone().add(V(0, 1.1, 0)), dt, 3); },
+    },
+    { say: 'PIP', text: 'His bow! Hold RB, LB or Tab and pick it. Then hold attack to aim, and let go to shoot.', ...PIP },
+    { say: 'PIP', text: 'The arrows never run out. Now... into his keep. Through the gate!', ...PIP },
+  ];
+}

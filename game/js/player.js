@@ -84,7 +84,8 @@ export class Input {
       sword: p.has('KeyJ') || p.has('Mouse0'), swordHeld: k.has('KeyJ') || m.has(0),
       tech: p.has('KeyK') || p.has('Mouse1'), techHeld: k.has('KeyK') || m.has(1),
       lockHeld: k.has('KeyQ') || m.has(2), lockPressed: p.has('KeyQ') || p.has('Mouse2'),
-      use: p.has('KeyE') || p.has('KeyF'), pause: p.has('Escape') || p.has('KeyP'),
+      use: p.has('KeyE') || p.has('KeyF'), pause: p.has('Escape') || p.has('KeyP'), wheelHeld: k.has('Tab'),
+      left: p.has('KeyA') || p.has('ArrowLeft'), right: p.has('KeyD') || p.has('ArrowRight'),
       confirm: p.has('Enter') || p.has('NumpadEnter'), again: p.has('KeyR'),
       camX: this.mdx * 0.0028, camY: this.mdy * 0.0022,
       camKeys: (k.has('ArrowRight') ? 1 : 0) - (k.has('ArrowLeft') ? 1 : 0),
@@ -100,10 +101,12 @@ export class Input {
       out.padCamX = dz(gp.axes[2] || 0);
       out.padCamY = dz(gp.axes[3] || 0);
       const b = (i) => !!gp.buttons[i]?.pressed, edge = (i) => b(i) && !this.padPrev[i];
-      // A use · B roll/sprint · X sword · Y jump · LB sneak · LT lock/shield · RT kicks · Start pause
+      // A use · B roll/sprint · X sword/bow · Y jump · LB/RB items · L3 sneak · LT lock/shield · RT kicks · Start pause
       out.use ||= edge(0); out.roll ||= edge(1); out.rollHeld ||= b(1);
       out.sword ||= edge(2); out.swordHeld ||= b(2); out.jump ||= edge(3);
-      out.sneak ||= b(4); out.lockHeld ||= b(6); out.lockPressed ||= edge(6); out.tech ||= edge(7); out.techHeld ||= b(7);
+      out.sneak ||= b(10); out.wheelHeld ||= b(4) || b(5); out.lockHeld ||= b(6); out.lockPressed ||= edge(6); out.tech ||= edge(7); out.techHeld ||= b(7);
+      out.left ||= edge(14) || (lx < -0.6 && !(this.padLx < -0.6)); out.right ||= edge(15) || (lx > 0.6 && !(this.padLx > 0.6));
+      this.padLx = lx;
       out.pause ||= edge(9); out.confirm ||= edge(0) || edge(9); out.again ||= edge(3);
       out.any ||= !!(lx || ly || out.padCamX || out.padCamY || gp.buttons.some((x) => x.pressed));
       this.padPrev = gp.buttons.map((x) => x.pressed);
@@ -196,6 +199,82 @@ export class Player {
     this.hooks = {};
     this.t = 0;
     this.UPPER = UPPER;
+    this.item = 'sword';
+    this.aiming = false; this.aimT = 0; this.draw = 0; this.bowHeld = false;
+    this.aimDir = V(0, 0, 1);
+  }
+
+  // ---------------------------------------------------------------- the goblin bow
+  setupBow(scene, bow, arrow) {
+    this.bowModel = bow;
+    this.nock = arrow;
+    bow.visible = arrow.visible = false;
+    bow.scale.setScalar(1.15);
+    scene.add(bow, arrow);
+  }
+
+  setItem(it) {
+    if (it === this.item) return;
+    this.item = it;
+    this.aiming = false;
+    if (it === 'bow') { if (this.armed) this.setArmed(false); this.sfx('sheathe'); }
+    else { this.setArmed(true); this.hooks.draw?.(); }
+  }
+
+  // hold to draw (aim), let go to loose; a quick tap shoots at once
+  bowInput(inp, dt) {
+    const can = (this.state === 'free' || this.state === 'land') && !this.live(this.sheathL);
+    if (!can) { this.aiming = false; this.bowHeld = false; this.aimT = 0; return; }
+    if (inp.swordHeld) {
+      this.aimT += dt;
+      if (!this.aiming && this.aimT > 0.14) { this.aiming = true; this.draw = 0; this.sfx('bowdraw'); this.endFidget(); }
+      if (this.aiming) this.draw = Math.min(1, this.draw + dt * 2.6);
+    } else if (this.bowHeld) {
+      this.hooks.shoot?.(this.aiming ? 0.45 + this.draw * 0.55 : 0.7, !this.aiming);
+      this.aiming = false; this.aimT = 0; this.draw = 0;
+    }
+    this.bowHeld = inp.swordHeld;
+  }
+
+  // point a bone so that its child sits along dir (world), blended by w
+  pointBone(b, child, dir, w) {
+    if (!b || !child) return;
+    const bp = b.getWorldPosition(new THREE.Vector3()), cp = child.getWorldPosition(new THREE.Vector3());
+    const cur = cp.sub(bp).normalize();
+    const q = new THREE.Quaternion().setFromUnitVectors(cur, dir.clone().normalize());
+    q.slerp(new THREE.Quaternion(), 1 - w);
+    const wq = b.getWorldQuaternion(new THREE.Quaternion());
+    const pq = b.parent.getWorldQuaternion(new THREE.Quaternion());
+    b.quaternion.copy(pq.invert().multiply(q.multiply(wq)));
+    b.updateMatrixWorld(true);
+  }
+
+  poseBow() {
+    if (!this.bowModel) return;
+    const on = this.item === 'bow' && !this.dead;
+    this.bowModel.visible = on;
+    this.nock.visible = on && this.aiming;
+    if (!on) return;
+    this.model.updateMatrixWorld(true);
+    const B = (n) => this.bone(n);
+    const F = this.aimDir.clone().normalize(), up = V(0, 1, 0), R = new THREE.Vector3().crossVectors(F, up).normalize();
+    if (this.aiming) {
+      const w = Math.min(1, this.draw * 4);
+      // bow arm straight down the line; draw hand back to the cheek
+      this.pointBone(B('upperarmR'), B('forearmR'), F.clone().addScaledVector(R, 0.08), w);
+      this.pointBone(B('forearmR'), B('handR'), F, w);
+      this.pointBone(B('upperarmL'), B('forearmL'), F.clone().multiplyScalar(-0.75 + 0.35 * (1 - this.draw)).addScaledVector(R, -0.55).addScaledVector(up, 0.12), w);
+      this.pointBone(B('forearmL'), B('handL'), F.clone().multiplyScalar(0.7).addScaledVector(R, 0.62).addScaledVector(up, 0.05), w);
+    }
+    const hr = B('handR').getWorldPosition(new THREE.Vector3());
+    this.bowModel.position.copy(hr);
+    if (this.aiming) this.bowModel.lookAt(hr.clone().add(F));
+    else { this.bowModel.rotation.set(0, this.facing, 0); this.bowModel.rotateZ(-0.35); this.bowModel.rotateX(0.5); }
+    if (this.aiming) {
+      const hl = B('handL').getWorldPosition(new THREE.Vector3());
+      this.nock.position.copy(hl);
+      this.nock.lookAt(hl.clone().add(F));
+    }
   }
 
   // ---------------------------------------------------------------- props on sockets
@@ -459,6 +538,10 @@ export class Player {
     this.world = world;
     this.enemies = enemies;
     let lockHeld = false;
+    if (inp && this.item === 'bow' && !['cine', 'dead'].includes(this.state)) {
+      this.bowInput(inp, dt);
+      inp = { ...inp, sword: false, swordHeld: false };
+    } else if (this.aiming) this.aiming = false;
     if (inp && !['cine', 'dead'].includes(this.state)) {
       if (inp.sword) { this.buf = 'sword'; this.bufT = 0.32; }
       if (inp.tech) { this.buf = 'tech'; this.bufT = 0.32; }
@@ -475,7 +558,7 @@ export class Player {
       const len = Math.hypot(mx, mz);
       if (len > 0) { mx /= len; mz /= len; }
       this.inDir = { mx, mz, mag: Math.min(1, len) };
-      if (inp.use && this.state === 'free' && this.grounded && !this.blocking && !this.live(this.sheathL)) this.toggleSheathe();
+      if (inp.use && this.state === 'free' && this.grounded && !this.blocking && !this.live(this.sheathL) && this.item === 'sword') this.toggleSheathe();
     } else { this.inDir = { mx: 0, mz: 0, mag: 0 }; this.noInputT += dt; this.hold.sword = this.hold.tech = 0; }
     if (this.target && (this.target.dead || this.target.state === 'dying')) this.target = null;
 
@@ -513,6 +596,7 @@ export class Player {
     this.applyWeights();
     this.sync(world);
     this.updateLook(dt);
+    this.poseBow();
     if (this.handBone && this.hooks.blade) {
       this.model.updateMatrixWorld(true);
       const b = this.bladeBase.clone().applyMatrix4(this.handBone.matrixWorld);
@@ -594,7 +678,8 @@ export class Player {
   updFree(dt) {
     const { mx, mz, mag } = this.inDir;
     let target;
-    if (this.target || this.blocking) target = (this.target ? SPD.lock : SPD.run) * mag;
+    if (this.aiming) target = SPD.walk * 0.75 * mag;
+    else if (this.target || this.blocking) target = (this.target ? SPD.lock : SPD.run) * mag;
     else if (this.sneaking) target = SPD.sneak * mag;
     else if (this.rollHeld && mag > 0.5) target = SPD.sprint;
     else if (mag < 0.6) target = SPD.walk * mag / 0.6;
@@ -606,7 +691,8 @@ export class Player {
     const k = 1 - Math.exp(-dt * accel);
     this.hv.x += (mx * target - this.hv.x) * k;
     this.hv.z += (mz * target - this.hv.z) * k;
-    if (this.target) this.faceTo(this.target.pos.x, this.target.pos.z, 14, dt);
+    if (this.aiming) this.facing += wrap(Math.atan2(this.aimDir.x, this.aimDir.z) - this.facing) * (1 - Math.exp(-dt * 18));
+    else if (this.target) this.faceTo(this.target.pos.x, this.target.pos.z, 14, dt);
     else if (mag > 0.05 && !this.blocking) this.facing += wrap(Math.atan2(mx, mz) - this.facing) * (1 - Math.exp(-dt * (this.speed > SPD.run + 0.5 ? 6 : 13)));
 
     if (!this.chg) {
@@ -1026,7 +1112,13 @@ export class CameraRig {
   update(dt, player, world) {
     const head = player.pos.clone().add(V(0, 0.9, 0));
     let look = head, dist = this.dist;
-    if (player.target) {
+    this.aimW = (this.aimW || 0) + ((player.aiming ? 1 : 0) - (this.aimW || 0)) * (1 - Math.exp(-dt * 10));
+    if (this.aimW > 0.01) {   // over the right shoulder
+      const rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
+      look = head.clone().add(V(rx * 0.55 * this.aimW, 0.42 * this.aimW, rz * 0.55 * this.aimW));
+      dist = this.dist + (1.7 - this.dist) * this.aimW;
+    }
+    if (player.target && !player.aiming) {
       const tc = player.target.center;
       this.yaw += wrap(Math.atan2(player.pos.x - tc.x, player.pos.z - tc.z) - this.yaw) * (1 - Math.exp(-dt * 6));
       look = head.clone().lerp(tc, 0.3);

@@ -1,0 +1,99 @@
+// Shared for Blender-built people (villagers, Gharn): PS1 materials, talking mouths, and the
+// hero's clips moved onto their own skeletons (rotations as they are, hips height re-based).
+import * as THREE from 'three';
+import { ps1Mat } from './ps1.js';
+
+export function ps1ify(root) {
+  const cache = new Map();
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    o.frustumCulled = false;
+    const list = Array.isArray(o.material) ? o.material : [o.material];
+    const out = list.map((src) => {
+      if (!cache.has(src)) {
+        if (src.map) {
+          src.map.colorSpace = THREE.NoColorSpace;
+          src.map.magFilter = src.map.minFilter = THREE.NearestFilter;
+          src.map.generateMipmaps = false;
+          src.map.needsUpdate = true;
+        }
+        const m = ps1Mat({ map: src.map, color: src.map ? 0xffffff : src.color.clone().convertLinearToSRGB(), emissive: /Crystal|Jewel|Eye|Gem/.test(src.name) });
+        m.name = src.name;
+        cache.set(src, m);
+      }
+      return cache.get(src);
+    });
+    o.material = Array.isArray(o.material) ? out : out[0];
+  });
+}
+
+// closed / open mouth versions of a painted face
+export function mouthTextures(map, rect) {
+  const img = map.image, w = img.width, h = img.height;
+  const make = (open) => {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const g = c.getContext('2d');
+    g.drawImage(img, 0, 0);
+    if (open) {
+      const [x0, y0, x1] = rect;
+      g.fillStyle = '#3a0c0c'; g.fillRect(x0, y0 - 1, x1 - x0, 3);
+      g.fillStyle = '#b84a4a'; g.fillRect(x0 + 1, y0 + 1, x1 - x0 - 2, 1);
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.flipY = false;
+    t.colorSpace = THREE.NoColorSpace;
+    t.magFilter = t.minFilter = THREE.NearestFilter;
+    t.generateMipmaps = false;
+    return t;
+  };
+  return [make(false), make(true)];
+}
+
+
+export function retarget(clip, bones, heroRest) {
+  const hipsD = bones.hips && heroRest.hips ? bones.hips.position.clone().sub(heroRest.hips) : new THREE.Vector3();
+  const tracks = [];
+  for (const t of clip.tracks) {
+    if (t.name.endsWith('.quaternion') || t.name === 'root.position') tracks.push(t);
+    else if (t.name === 'hips.position') {
+      const c = t.clone();
+      for (let i = 0; i < c.values.length; i += 3) { c.values[i] += hipsD.x; c.values[i + 1] += hipsD.y; c.values[i + 2] += hipsD.z; }
+      tracks.push(c);
+    }
+  }
+  return new THREE.AnimationClip(clip.name, clip.duration, tracks);
+}
+
+// a GLB rig node -> ready-to-use puppet with named actions
+export function puppet(rig, clips, heroRest, names, once = []) {
+  rig.traverse((o) => { if (o.isBone) o.name = o.name.replace(/_\d+$/, ''); });
+  ps1ify(rig);
+  let face = null;
+  rig.traverse((o) => { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { if (/Face/.test(m.name)) face = m; }); });
+  const mouth = face && rig.userData.mouth ? mouthTextures(face.uniforms.tMap.value, rig.userData.mouth) : null;
+  if (mouth) face.uniforms.tMap.value = mouth[0];
+  const bones = {};
+  rig.traverse((o) => { if (o.isBone) bones[o.name] = o; });
+  const mixer = new THREE.AnimationMixer(rig);
+  const acts = {};
+  for (const c of clips) {
+    if (!names.includes(c.name)) continue;
+    const a = mixer.clipAction(retarget(c, bones, heroRest));
+    if (once.includes(c.name)) { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; }
+    acts[c.name] = a;
+  }
+  const P = {
+    rig, mixer, acts, bones, face, mouth, cur: null,
+    play(name, fade = 0.2, ts = 1) {
+      const a = acts[name];
+      if (!a) return;
+      if (P.cur === a && !once.includes(name)) { a.timeScale = ts; return; }
+      a.reset().setEffectiveWeight(1).setEffectiveTimeScale(ts).fadeIn(fade).play();
+      if (P.cur && P.cur !== a) P.cur.fadeOut(fade);
+      P.cur = a;
+    },
+    talk(on, t) { if (mouth) face.uniforms.tMap.value = on && Math.sin(t * 22) > 0 ? mouth[1] : mouth[0]; },
+  };
+  return P;
+}

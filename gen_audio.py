@@ -7,6 +7,7 @@ splats, rain, wind and thunder are shaped noise. 22.05 kHz with a little reverb,
 python gen_audio.py   (needs numpy and ffmpeg)
 """
 import os
+import sys
 import subprocess
 import wave
 
@@ -274,6 +275,144 @@ def sfx_bank():
     save("castle", verb(castle, 0.4, IR_HALL), 0.95)
 
 
+# ---------------------------------------------------------------- voices (source-filter, no synth tones)
+def glottal(f0_t, f0_v, d, jitter=0.012, open_q=0.6, fry=0.0):
+    """Glottal pulse train (Rosenberg-like) following an f0 path, with jitter and optional vocal fry."""
+    t = tt(d)
+    j = lp(rng.standard_normal(len(t)), 30) * 6
+    f = np.interp(t, f0_t, f0_v) * (1 + jitter * j)
+    ph = np.cumsum(f) / SR
+    frac = ph % 1.0
+    g = np.where(frac < open_q, 0.5 * (1 - np.cos(np.pi * frac / open_q)), 0.0)
+    src = np.diff(g, prepend=0.0)
+    if fry:
+        src *= 1 + fry * np.sign(np.sin(2 * np.pi * 31 * t + 3 * np.sin(2 * np.pi * 7 * t)))
+    return src / (np.abs(src).max() + 1e-9)
+
+
+def vowel(x, F):
+    return sum(bp(x, f, bw) * g for f, bw, g in F)
+
+
+UH = [(560, 90, 1.0), (1000, 110, 0.6), (2400, 170, 0.25), (3200, 260, 0.1)]
+AH = [(760, 110, 1.0), (1220, 130, 0.65), (2550, 180, 0.22), (3400, 260, 0.08)]
+EE = [(300, 60, 1.0), (2250, 150, 0.75), (3000, 210, 0.35)]
+OO = [(330, 70, 1.0), (760, 90, 0.5), (2400, 200, 0.12)]
+
+
+def grunt(f0, d, F, fry=0.6, air=0.25, push=2.6):
+    t = tt(d)
+    v = vowel(glottal([0, d * 0.25, d], [f0 * 1.08, f0, f0 * 0.78], d, fry=fry), F)
+    b = vowel(noise(d), F) * air
+    e = np.minimum(1, t / 0.025) * np.exp(-np.maximum(0, t - d * 0.35) / (d * 0.22))
+    return lp(np.tanh((v + b) * e * push), 3200)
+
+
+def snicker(f0, n, gap=0.13, d=0.09):
+    """Ghost laugh: breathy 'hee hee hee', each one a little lower, doubled and drifting for the ghostly chorus."""
+    out = np.zeros(n_(gap * n + 0.4))
+    for i in range(n):
+        t = tt(d)
+        f = f0 * (1 - 0.05 * i) * (1 + 0.04 * np.sin(2 * np.pi * 6 * t))
+        v = vowel(glottal([0, d], [f[0] * 1.06, f[-1] * 0.94], d, jitter=0.02), EE)
+        h = hp(noise(d), 2500) * np.exp(-t / 0.02) * 0.6
+        air = vowel(noise(d), EE) * 0.5
+        e = np.sin(np.pi * t / d) ** 0.8
+        at(out, (v + air) * e + h, i * gap * rng.uniform(0.9, 1.1))
+    shifted = np.interp(np.arange(len(out)) * 1.018, np.arange(len(out)), out, right=0)
+    return out + shifted * 0.6
+
+
+def mix(*xs):
+    n = max(len(x) for x in xs)
+    out = np.zeros(n)
+    for x in xs: out[:len(x)] += x
+    return out
+
+
+def bank2():
+    # text box: a wooden boop when a line opens, tiny taps while it types
+    save("blip", mix(wood(880, 0.12), bell(1760, 0.15, 0.2) * 0.15), 0.45)
+    save("tick", wood(1500, 0.03), 0.25)
+    # PIP bonks his head: hollow knock and a little ting
+    save("bonk", verb(mix(wood(330, 0.25) * 1.2, np.concatenate([np.zeros(n_(0.02)), bell(2637, 0.4, 0.3) * 0.35]), whoosh(0.25, 900, 2400, 0.4) * 0.15), 0.2), 0.7)
+    gasp = np.zeros(n_(0.6))
+    at(gasp, bell(1046, 0.4, 0.25), 0.0, 0.5)
+    at(gasp, bell(1568, 0.4, 0.25), 0.07, 0.5)
+    save("surprise", verb(gasp + pad(whoosh(0.3, 700, 1800, 0.4), 0.6) * 0.2, 0.25), 0.6)
+    # the portcullis grinding up on its chains
+    d = 2.8
+    gate = lp(brown(d), 160) * 0.8
+    for k in np.linspace(0.05, 2.5, 22):
+        at(gate, metal(rng.uniform(420, 900), 0.35) * rng.uniform(0.15, 0.4), k + rng.uniform(-0.03, 0.03))
+    at(gate, impact(55, 0.4, 1.4, 0.6) * 0.9, 2.55)
+    save("gate", verb(gate, 0.35, IR_HALL), 0.9)
+    # hooves on each kind of ground (two of each)
+    for i in (1, 2):
+        d = 0.22
+        t = tt(d)
+        thud = impact(85 + 10 * i, 0.05, 1.1, d) * 0.9
+        save(f"hoof_grass{i}", lp(thud, 900) + bp(noise(d), 3200, 1200) * np.exp(-t / 0.03) * 0.25, 0.75)
+        grains = np.zeros(n_(d))
+        for k in rng.integers(0, n_(0.12), 40): grains[k] += rng.uniform(-1, 1)
+        save(f"hoof_sand{i}", lp(thud, 600) * 0.7 + bp(grains, 4000, 2000) * 1.2 + lp(noise(d), 2500) * np.exp(-t / 0.05) * 0.4, 0.65)
+        crunch = np.zeros(n_(d))
+        for k in rng.integers(0, n_(0.1), 90): crunch[k] += rng.uniform(-1, 1)
+        save(f"hoof_snow{i}", lp(thud, 700) * 0.6 + bp(crunch, 2200, 1500) * 1.6, 0.7)
+        save(f"hoof_stone{i}", verb(mix(wood(640 + 60 * i, 0.12) * 0.9, metal(2300 + 200 * i, 0.12) * 0.35, thud * 0.6), 0.2), 0.85)
+    # the dark horse snorts
+    d = 0.55
+    t = tt(d)
+    sn = vowel(noise(d), [(850, 200, 1.0), (2300, 400, 0.5)]) * (0.6 + 0.4 * np.sin(2 * np.pi * 28 * t))
+    save("snort", verb(sn * np.minimum(1, t / 0.03) * np.exp(-t / 0.18), 0.2), 0.8)
+    # Gharn: deep grunts when he attacks, rougher ones when he's hurt
+    for i, (f0, d) in enumerate([(92, 0.32), (84, 0.38), (100, 0.28)], 1):
+        save(f"gob_grunt{i}", verb(grunt(f0, d, UH), 0.12), 0.95)
+    for i, (f0, d) in enumerate([(118, 0.5), (106, 0.55)], 1):
+        save(f"gob_hurt{i}", verb(grunt(f0, d, AH, fry=0.8, air=0.4, push=3.2), 0.15), 0.95)
+    # bow: string twang + flight, the creak of drawing, the thunk of a hit
+    d = 0.5
+    twang = ks(98, d, bright=0.8, decay=0.99) * 0.8
+    save("arrow", mix(twang, whoosh(0.3, 1500, 4500, 0.35) * 0.6), 0.75)
+    d = 0.6
+    cr = np.zeros(n_(d))
+    rate = np.linspace(40, 140, n_(d))
+    ph = np.cumsum(rate) / SR
+    cr[np.where(np.diff(np.floor(ph), prepend=0) > 0)] = 1
+    save("bowdraw", bp(cr * rng.uniform(0.5, 1, n_(d)), 1300, 600) * np.sin(np.pi * tt(d) / d), 0.4)
+    save("arrowhit", mix(wood(300, 0.15), impact(140, 0.5, 0.6, 0.15) * 0.6), 0.75)
+    save("wheel", mix(whoosh(0.18, 600, 1600, 0.5) * 0.6, wood(1200, 0.05) * 0.6), 0.45)
+    # ghosts: snickering, swooshes, a wail when they go
+    for i, (f0, n) in enumerate([(380, 5), (430, 4), (340, 6)], 1):
+        save(f"ghost_laugh{i}", verb(snicker(f0, n), 0.45, IR_HALL), 0.8)
+    for i in (1, 2):
+        d = 0.7
+        t = tt(d)
+        sw = whoosh(d, 300 + 100 * i, 2600, 0.6) + sweep(noise(d), [900, 1800, 1200], 0.06, ([0, d * 0.5, d], [0, 1, 2])) * np.sin(np.pi * t / d) * 0.35
+        save(f"ghost_swoosh{i}", verb(sw, 0.4, IR_HALL), 0.65)
+    d = 1.6
+    wail = vowel(glottal([0, 0.3, d], [520, 480, 150], d, jitter=0.03), OO) * np.exp(-tt(d) / 0.7)
+    save("ghost_die", verb(wail + whoosh(d, 200, 1800, 0.5) * 0.4, 0.5, IR_HALL), 0.8)
+    # dungeon gear
+    save("lever", verb(mix(metal(310, 0.5) * 0.7, impact(90, 0.5, 0.8, 0.4), bp(noise(0.4), 700, 300) * np.exp(-tt(0.4) / 0.1) * 0.4), 0.25), 0.85)
+    save("switch", verb(mix(bell(1318, 1.0, 0.6), bell(1976, 0.8, 0.5) * 0.5), 0.35), 0.7)
+    d = 2.0
+    grind = bp(noise(d), 420, 200) * (0.6 + 0.4 * np.sin(2 * np.pi * 13 * tt(d))) * np.sin(np.pi * tt(d) / d) ** 0.5
+    save("door", verb(lp(brown(d), 150) * 0.8 + grind * 0.7 + pad(np.concatenate([np.zeros(n_(1.75)), impact(60, 0.3, 1.2, 0.25)]), d)[:n_(d)], 0.35, IR_HALL), 0.9)
+    jingle = np.zeros(n_(1.6))
+    for i, f in enumerate([784, 988, 1175, 1568]): at(jingle, mix(ks(f, 1.0, 0.7, 0.997) * 0.5, bell(f * 2, 0.6, 0.3) * 0.2), 0.25 + i * 0.09)
+    save("chest", verb(mix(wood(180, 0.3) * 0.8, jingle), 0.35), 0.75)
+    save("key", verb(mix(metal(2600, 0.3) * 0.5, metal(3100, 0.25) * 0.4), 0.25), 0.55)
+    save("unlock", verb(pad(wood(900, 0.08), 0.4) + pad(np.concatenate([np.zeros(n_(0.1)), metal(1400, 0.3)]), 0.4) * 0.5 + pad(impact(200, 0.6, 0.4, 0.2), 0.4) * 0.6, 0.2), 0.7)
+    save("target", verb(mix(membrane(180, 0.3, 0.4, 0.4) * 0.6, bell(1568, 0.8, 0.5) * 0.6), 0.3), 0.75)
+    torch = whoosh(0.5, 150, 900, 0.6)
+    for k in rng.integers(n_(0.1), n_(0.5), 30): torch[k] += rng.uniform(-0.6, 0.6)
+    save("torch", torch, 0.7)
+    fan = np.zeros(n_(1.8))
+    for i, m in enumerate([60, 64, 67, 72, 76]): at(fan, ks(440 * 2 ** ((m - 69) / 12), 1.4, 0.7, 0.997) * 0.5, i * 0.1)
+    save("puzzle", verb(fan, 0.4, IR_HALL), 0.75)
+
+
 # ---------------------------------------------------------------- music
 def midi(m): return 440.0 * 2 ** ((m - 69) / 12)
 
@@ -389,7 +528,11 @@ def storm_theme():
 
 
 if __name__ == "__main__":
+    if "new" in sys.argv:   # just the second bank (story, bow, horse, goblin, ghosts, dungeon)
+        bank2()
+        raise SystemExit
     sfx_bank()
+    bank2()
     for name, fn in (("music_overworld", overworld), ("music_boss", boss_theme), ("music_storm", storm_theme)):
         save(name, fn(), 0.8)
     print("audio:", sorted(f for f in os.listdir(OUT) if f.endswith(".ogg")))

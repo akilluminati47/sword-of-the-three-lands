@@ -53,7 +53,12 @@ export class Castle {
     // gatehouse on the hub side (+Z local), portcullis and banners
     add(new THREE.BoxGeometry(9, 12, 4), stone, 0, 6, H, { k: 'box', hx: 4.5, hz: 2, top: 12 });
     add(new THREE.BoxGeometry(4, 6, 0.4), dark, 0, 3, H + 2.05);
-    for (let i = -3; i <= 3; i++) add(new THREE.BoxGeometry(0.15, 6, 0.15), stone, i * 0.55, 3, H + 2.3);
+    // portcullis: rises when Gharn rides out
+    this.portcullis = new THREE.Group();
+    this.portcullis.position.set(0, 0, H + 2.3);
+    this.group.add(this.portcullis);
+    for (let i = -3; i <= 3; i++) { const bar = new THREE.Mesh(new THREE.BoxGeometry(0.15, 6, 0.15), stone); bar.position.set(i * 0.55, 3, 0); this.portcullis.add(bar); }
+    for (const y of [1.2, 3, 4.8]) { const bar = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.15, 0.15), stone); bar.position.set(0, y, 0); this.portcullis.add(bar); }
     for (const s of [-1, 1]) add(new THREE.PlaneGeometry(1.6, 4), banner, s * 3.4, 8, H + 2.05);
     // stairs up the front wall (left of the gate)
     for (let i = 0; i < 12; i++) {
@@ -92,7 +97,19 @@ export class Castle {
 
   get top() { return V(this.c.x, this.base + 44, this.c.z); }
 
+  // world point at castle-local (x, z): +z is out of the gate toward the hub
+  at(lx, lz) {
+    const c = Math.cos(this.yaw), s = Math.sin(this.yaw);
+    const x = this.c.x + lx * c + lz * s, z = this.c.z - lx * s + lz * c;
+    return V(x, this.world.terrain(x, z), z);
+  }
+
+  get fwd() { return V(Math.sin(this.yaw), 0, Math.cos(this.yaw)); }
+
+  openGate() { this.gateOpening = true; }
+
   start() {
+    this.world.rift = this.c;
     this.group.visible = true;
     this.rift.visible = true;
     this.rising = true;
@@ -101,6 +118,7 @@ export class Castle {
 
   update(dt, t) {
     if (this.orb) { this.orb.rotation.y += dt; this.orb.scale.setScalar(1 + Math.sin(t * 3) * 0.12); }
+    if (this.gateOpening && this.portcullis.position.y < 5.6) this.portcullis.position.y = Math.min(5.6, this.portcullis.position.y + dt * 2.2);
     if (!this.rising) return;
     this.progress = Math.min(1, this.progress + dt / 11);
     const p = this.progress, ease = 1 - (1 - p) ** 3;

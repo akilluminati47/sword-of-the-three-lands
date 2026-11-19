@@ -13,7 +13,8 @@ import { Hud } from './hud.js';
 import { audio, sfx } from './audio.js';
 import { TextBox, Story } from './story.js';
 import { NPCs } from './npcs.js';
-import { introBeats, talkBeats, stealBeats, victoryBeats, swordBeats, beastBeats, PIP } from './scenes.js';
+import { introBeats, talkBeats, stealBeats, victoryBeats, swordBeats, beastBeats, gateBeats, fleeBeats, PIP } from './scenes.js';
+import { Rider } from './goblin.js';
 import { Beast } from './beasts.js';
 
 const $ = (id) => document.getElementById(id);
@@ -50,11 +51,12 @@ const hud = new Hud(BIOMES);
 const input = new Input(canvas);
 const fx = new Fx(scene, world, T);
 
-const [gltf, moveData, folkGltf, beastGltf] = await Promise.all([
+const [gltf, moveData, folkGltf, beastGltf, gharnGltf] = await Promise.all([
   new GLTFLoader().loadAsync('assets/hero.glb'),
   fetch('assets/moves.json').then((r) => r.json()),
   new GLTFLoader().loadAsync('assets/folk.glb'),
   new GLTFLoader().loadAsync('assets/beasts.glb'),
+  new GLTFLoader().loadAsync('assets/gharn.glb'),
 ]);
 const heroRest = {};
 gltf.scene.traverse((o) => { if (o.isBone && (o.name === 'hips' || o.name === 'root')) heroRest[o.name] = o.position.clone(); });
@@ -69,6 +71,9 @@ const boss = new Boss(scene, world, fx, enemies, proj, sfx);
 const castle = new Castle(scene, world, fx, T);
 const npcs = new NPCs(scene, world, folkGltf, gltf.animations, heroRest);
 const beasts = [0, 1, 2].map((k) => new Beast(k, scene, world, fx, enemies, proj, sfx, beastGltf));
+const rider = new Rider(scene, world, fx, enemies, proj, sfx, gharnGltf, gltf.animations, heroRest, castle);
+proj.arrowModel = rider.arrowModel;
+player.setupBow(scene, rider.bow.clone(), rider.arrowModel.clone());
 const box = new TextBox(sfx);
 hud.hearts(player.hearts, player.maxHearts);
 
@@ -186,8 +191,8 @@ const G = { state: 'title', time: 0, visited: [false, false, false], got: [false
 const atm = { fog: new THREE.Color(...HUB.fog), zen: new THREE.Color(...HUB.zen), near: HUB.near, far: HUB.far,
   sun: new THREE.Color(...HUB.sun), amb: new THREE.Color(...HUB.amb), snow: 0 };
 const NIGHT = { fog: [0.07, 0.08, 0.13], zen: [0.02, 0.02, 0.05], near: 10, far: 70, sun: [0.28, 0.3, 0.45], amb: [0.17, 0.18, 0.28] };
-window.__game = { G, world, player, rig, enemies, boss, castle, proj, fx, seed, npcs, box, beasts,
-  tp: (x, z) => player.spawn(V(x, world.ground(x, z), z), player.facing), grab: (k) => grab(k), story: (n) => ({ onBeastsDone, afterSword })[n]?.() };
+window.__game = { G, world, player, rig, enemies, boss, castle, proj, fx, seed, npcs, box, beasts, rider,
+  tp: (x, z) => player.spawn(V(x, world.ground(x, z), z), player.facing), grab: (k) => grab(k), story: (n) => ({ onBeastsDone, afterSword, giveBow })[n]?.() };
 $('loading').classList.add('hidden');
 
 // ---------------------------------------------------------------- combat wiring
@@ -259,7 +264,8 @@ player.hooks.hurt = (dmg, heavy, dead) => {
 };
 player.hooks.dead = () => {
   hud.flash('flash', 1.2);
-  player.revive(world.start.clone(), Math.PI);
+  const cp = G.checkpoint || world.start;
+  player.revive(V(cp.x, world.ground(cp.x, cp.z, cp.y + 2), cp.z), Math.PI);
   rig.yaw = 0; rig.snap = true;
   hud.hearts(player.hearts, player.maxHearts);
   for (const e of enemies.list) if (!e.dead && !e.isBoss && !e.summoned) { e.state = 'idle'; e.pos.copy(e.home); e.pos.y = world.terrain(e.home.x, e.home.z); }
@@ -386,6 +392,7 @@ function afterIntro() {
   const th = world.treehouse;
   rig.yaw = th.yaw + Math.PI; rig.pitch = 0.3; rig.snap = true;
   hud.banner(HUB.name, 'Find the 3 sigils');
+  hud.item(player.item);
 }
 
 // everything a storyboard needs
@@ -459,6 +466,7 @@ function updateCine(dt, gdt, adv) {
   player.update(gdt, null, 0, world, enemies);
   boss.update(gdt, player, U.uTime.value);
   for (const b of beasts) b.update(gdt, player, U.uTime.value);
+  rider.update(gdt, player, U.uTime.value);
   if (c.story) c.story.update(dt, adv);
 }
 
@@ -499,17 +507,101 @@ function drawSword() {
 }
 
 function onBeastsDone() {
+  const near = (dt) => shot(player.pos.clone().add(V(3, 1.8, 3)), player.pos.clone().add(V(0, 1, 0)), dt, 3);
   startStory([
-    { wait: 1.2, tick: (dt) => shot(player.pos.clone().add(V(3, 1.8, 3)), player.pos.clone().add(V(0, 1, 0)), dt, 3) },
-    { say: 'PIP', text: 'That\'s all three beasts! You did it!', ...PIP, tick: (dt) => shot(player.pos.clone().add(V(3, 1.8, 3)), player.pos.clone().add(V(0, 1, 0)), dt, 3) },
-    { say: 'PIP', text: 'Listen... the keep\'s gate is grinding open. Something is coming out.', ...PIP },
+    { wait: 1.2, tick: near },
+    { say: 'PIP', text: 'That\'s all three beasts! You did it!', ...PIP, tick: near },
+    { say: 'PIP', text: 'Listen... the keep\'s gate is grinding open. Something is coming out!', ...PIP, tick: near },
+    ...gateBeats(ctx, rider),
   ], () => {
-    // (the rider fight and the keep come next; for now the story pauses here)
-    G.state = 'ending';
-    G.endT = 0;
-    player.state = 'cine';
-    $('end').querySelector('h1').textContent = 'TO BE CONTINUED';
+    G.checkpoint = rider.arena.clone().addScaledVector(castle.fwd, 10);
+    rider.startFight();
+    hud.bossBar(true, 'LORD GHARN', 1);
+    hud.toast('PUT THE SWORD AWAY (E). HOLD THE SHIELD (Q / LT)');
   });
+}
+
+function giveBow() {
+  G.hasBow = true;
+  rider.bow.removeFromParent();
+  rider.quiver.removeFromParent();
+  player.setItem('bow');
+  hud.item('bow');
+}
+ctx.giveBow = giveBow;
+
+// Gharn
+function riderToast(m) { if (G.time - (G.riderToastT || -9) > 5) { G.riderToastT = G.time; hud.toast(m); } }
+rider.hooks.hp = (hp, max) => hud.bossBar(true, 'LORD GHARN', hp / max);
+rider.hooks.clank = () => { sfx('clank'); G.hitstop = Math.max(G.hitstop, 0.05); riderToast('HE\'S TOO HIGH UP! BLOCK HIS ARROWS BACK'); };
+rider.hooks.hurt = () => { sfx('gob_hurt'); G.hitstop = Math.max(G.hitstop, 0.06); };
+rider.hooks.swing = () => { sfx('gob_grunt'); sfx('swing', { rate: 0.55, vol: 1.3 }); };
+rider.hooks.shoot = () => { sfx('gob_grunt', { vol: 0.8 }); sfx('arrow', { rate: 0.85 }); };
+rider.hooks.hoof = (kind, sp) => sfx('hoof_' + kind, { vol: Math.min(1, 0.35 + sp / 14) });
+rider.hooks.charge = () => { sfx('snort'); riderToast('HE\'S CHARGING! SIDESTEP!'); };
+rider.hooks.rear = () => { sfx('snort', { rate: 0.8 }); fx.shake = Math.max(fx.shake, 0.5); };
+rider.hooks.thrown = () => { sfx('slam'); fx.shake = Math.max(fx.shake, 0.8); G.slow = Math.max(G.slow, 0.5); hud.toast('HE\'S DOWN! GET HIM!'); };
+rider.hooks.land = () => sfx('land', { rate: 0.7 });
+rider.hooks.remount = () => sfx('whoosh', { rate: 0.7 });
+rider.hooks.phase2 = () => { sfx('gob_grunt', { rate: 0.85 }); hud.toast('HE\'S ANGRY NOW'); };
+rider.hooks.dying = () => { G.slow = 1.6; sfx('gob_hurt', { rate: 0.85 }); audio.music(null, 2); };
+rider.hooks.defeated = () => { hud.bossBar(false); startStory(fleeBeats(ctx, rider), () => { G.gateOpen = true; hud.banner('THE HIVE KEEP', 'Enter the gate'); }); };
+
+// the hero's arrows
+player.hooks.shoot = (power, quick) => {
+  const hand = player.bone('handR').getWorldPosition(V(0, 0, 0));
+  let dir = player.aimDir.clone();
+  if (quick) {   // a tap shoots at whatever's in front
+    const t = enemies.nearest(player.pos, 22, (e) => Math.abs(wrapA(Math.atan2(e.pos.x - player.pos.x, e.pos.z - player.pos.z) - player.facing)) < 0.7);
+    dir = t ? t.center.sub(hand).normalize() : V(Math.sin(player.facing), 0.02, Math.cos(player.facing));
+  }
+  const sp = 22 + 20 * power;
+  proj.fire(hand, dir.multiplyScalar(sp), { color: 0xffe8b0, grav: 5, dmg: 2, friendly: true, arrow: true, r: 0.25, life: 3 });
+  sfx('arrow');
+};
+proj.onArrowHit = (e) => { onPlayerHit(e, { dmg: 2 }); sfx('arrowhit'); };
+const wrapA = (a) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
+
+// where the hero aims: down the camera line, snapped onto anything close to it
+function updateAim() {
+  const cf = V(0, 0, -1).applyQuaternion(camera.quaternion);
+  const from = camera.position.clone();
+  let best = null, bd = 0.11;
+  for (const e of enemies.alive()) {
+    const to = e.center.sub(from), d = to.length();
+    if (d > 45) continue;
+    const ang = to.normalize().angleTo(cf);
+    if (ang < bd) { bd = ang; best = e; }
+  }
+  const hand = player.bone('handR').getWorldPosition(V(0, 0, 0));
+  const point = best ? best.center : from.clone().addScaledVector(cf, 40);
+  player.aimDir.copy(point.sub(hand).normalize());
+  hud.cross(player.aiming, !!best);
+}
+
+// hold RB / LB / Tab: the game freezes, pick the sword or the bow, let go to switch
+const ITEMS = () => [{ key: 'sword', name: 'SWORD' }, { key: 'bow', name: 'BOW', locked: !G.hasBow }];
+function updateWheel(inp) {
+  const items = ITEMS();
+  if (!G.wheel) {
+    G.wheel = { sel: items.findIndex((x) => x.key !== player.item && !x.locked) };
+    if (G.wheel.sel < 0) G.wheel.sel = items.findIndex((x) => x.key === player.item);
+    sfx('wheel');
+  }
+  const dx = (inp.right ? 1 : 0) - (inp.left ? 1 : 0) + (Math.abs(inp.camX) > 0.03 ? Math.sign(inp.camX) : 0);
+  if (dx && G.time - (G.wheel.moveT || -9) > 0.12) {
+    G.wheel.moveT = G.time;
+    let i = G.wheel.sel;
+    for (let k = 0; k < items.length; k++) { i = (i + dx + items.length) % items.length; if (!items[i].locked) break; }
+    if (i !== G.wheel.sel) { G.wheel.sel = i; sfx('tick', { rate: 1.3 }); }
+  }
+  hud.wheel(true, items, G.wheel.sel);
+}
+function closeWheel() {
+  const it = ITEMS()[G.wheel.sel];
+  if (it && !it.locked && it.key !== player.item) { player.setItem(it.key); hud.item(it.key); sfx('wheel', { rate: 1.25 }); }
+  G.wheel = null;
+  hud.wheel(false);
 }
 
 function afterSword() {
@@ -521,6 +613,14 @@ function afterSword() {
 ctx.stealShield = stealShield;
 ctx.returnShield = returnShield;
 ctx.drawSword = drawSword;
+
+// (the keep's halls come next; for now the story pauses at the gate)
+function enterKeep() {
+  G.state = 'ending';
+  G.endT = 0;
+  player.state = 'cine';
+  $('end').querySelector('h1').textContent = 'TO BE CONTINUED';
+}
 
 // heart containers: +1 heart for good
 const contGeo = new THREE.ShapeGeometry(heartShape, 4);
@@ -561,6 +661,7 @@ function region(dt) {
 }
 
 function updatePlay(dt, gdt, inp) {
+  if (inp.wheelHeld && player.state !== 'cine') { updateWheel(inp); return; }
   G.time += dt;
   const nearSword = G.bossDone && !G.swordDrawn && Math.hypot(player.pos.x, player.pos.z) < 2.6 && player.pos.y > HUB_H + 1.2;
   const calm = player.state === 'free' && player.grounded && !player.target;
@@ -568,16 +669,27 @@ function updatePlay(dt, gdt, inp) {
   hud.prompt(nearSword ? 'E / A  DRAW THE SWORD' : folk ? `E / A  TALK TO ${folk.f.name}` : '');
   if (nearSword && inp.use) { startStory(swordBeats(ctx), afterSword); return; }
   if (folk && inp.use) { startStory(talkBeats(ctx, folk, npcs.lines(folk, G))); return; }
+  if (G.wheel) closeWheel();
   rig.input(inp, dt);
   updateLock(inp);
+  if (player.item === 'bow') updateAim(); else hud.cross(false);
   player.update(gdt, inp, rig.yaw, world, enemies);
+  rider.update(gdt, player, G.time);
+  // the keep's gate, once Gharn has fled through it
+  if (G.gateOpen && player.state === 'free') {
+    const gp = castle.at(0, 21.2);
+    if (Math.hypot(player.pos.x - gp.x, player.pos.z - gp.z) < 3) {
+      hud.prompt('E / A  ENTER THE KEEP');
+      if (inp.use) { enterKeep(); return; }
+    }
+  }
   enemies.update(gdt, player, G.time);
   boss.update(gdt, player, G.time);
   for (const b of beasts) {
     b.update(gdt, player, G.time);
     // a sleeping beast wakes when the hero comes close
     if (b.state === 'sleep' && Math.hypot(player.pos.x - b.e.pos.x, player.pos.z - b.e.pos.z) < 24 && player.state === 'free') {
-      startStory(beastBeats(ctx, b), () => { b.startFight(); audio.music('boss'); hud.bossBar(true, b.D.name, 1); });
+      startStory(beastBeats(ctx, b), () => { G.checkpoint = player.pos.clone(); b.startFight(); audio.music('boss'); hud.bossBar(true, b.D.name, 1); });
       return;
     }
   }
@@ -793,7 +905,8 @@ function tick(now) {
   const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
   last = now;
   let gdt = dt;
-  if (G.hitstop > 0) { G.hitstop -= dt; gdt = 0; }
+  if (G.wheel) gdt = 0;
+  else if (G.hitstop > 0) { G.hitstop -= dt; gdt = 0; }
   else if (G.slow > 0) { G.slow -= dt; gdt = dt * 0.3; }
   const t = (U.uTime.value += gdt);
   const inp = input.poll();

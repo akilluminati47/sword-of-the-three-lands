@@ -3,6 +3,7 @@
 // Procedural head look and turn-to-face on top; mouths flap while they talk.
 import * as THREE from 'three';
 import { ps1Mat } from './ps1.js';
+import { ps1ify, mouthTextures, retarget } from './puppet.js';
 
 const wrap = (a) => (Number.isFinite(a) ? a - Math.PI * 2 * Math.round(a / (Math.PI * 2)) : 0);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -16,53 +17,6 @@ const FOLK = [
   { key: 'kip', name: 'KIP', h: 1.02, voice: 1.5, color: '#ff8a7a', idle: 'IdleRelaxed', kid: true },
 ];
 const CLIPS = ['IdleRelaxed', 'OldIdle', 'Talk', 'Talk2', 'Wave', 'Cheer', 'Nod', 'Surprised'];
-
-function ps1ify(root) {
-  const cache = new Map();
-  root.traverse((o) => {
-    if (!o.isMesh) return;
-    o.frustumCulled = false;
-    const list = Array.isArray(o.material) ? o.material : [o.material];
-    const out = list.map((src) => {
-      if (!cache.has(src)) {
-        if (src.map) {
-          src.map.colorSpace = THREE.NoColorSpace;
-          src.map.magFilter = src.map.minFilter = THREE.NearestFilter;
-          src.map.generateMipmaps = false;
-          src.map.needsUpdate = true;
-        }
-        const m = ps1Mat({ map: src.map, color: src.map ? 0xffffff : src.color.clone().convertLinearToSRGB(), emissive: /Crystal|Jewel/.test(src.name) });
-        m.name = src.name;
-        cache.set(src, m);
-      }
-      return cache.get(src);
-    });
-    o.material = Array.isArray(o.material) ? out : out[0];
-  });
-}
-
-// closed / open mouth versions of a painted face
-function mouthTextures(map, rect) {
-  const img = map.image, w = img.width, h = img.height;
-  const make = (open) => {
-    const c = document.createElement('canvas');
-    c.width = w; c.height = h;
-    const g = c.getContext('2d');
-    g.drawImage(img, 0, 0);
-    if (open) {
-      const [x0, y0, x1] = rect;
-      g.fillStyle = '#3a0c0c'; g.fillRect(x0, y0 - 1, x1 - x0, 3);
-      g.fillStyle = '#b84a4a'; g.fillRect(x0 + 1, y0 + 1, x1 - x0 - 2, 1);
-    }
-    const t = new THREE.CanvasTexture(c);
-    t.flipY = false;
-    t.colorSpace = THREE.NoColorSpace;
-    t.magFilter = t.minFilter = THREE.NearestFilter;
-    t.generateMipmaps = false;
-    return t;
-  };
-  return [make(false), make(true)];
-}
 
 // short lines; the story stage picks the set
 const LORE = {
@@ -160,19 +114,8 @@ export class NPCs {
     // hero clips -> this body: rotations as they are; hips height moved onto this skeleton
     const mixer = new THREE.AnimationMixer(rig);
     const acts = {};
-    const hipsD = bones.hips && this.heroRest.hips ? bones.hips.position.clone().sub(this.heroRest.hips) : new THREE.Vector3();
     for (const [name, clip] of Object.entries(this.clips)) {
-      const tracks = [];
-      for (const t of clip.tracks) {
-        if (t.name.endsWith('.quaternion')) tracks.push(t);
-        else if (t.name === 'root.position') tracks.push(t);
-        else if (t.name === 'hips.position') {
-          const c = t.clone();
-          for (let i = 0; i < c.values.length; i += 3) { c.values[i] += hipsD.x; c.values[i + 1] += hipsD.y; c.values[i + 2] += hipsD.z; }
-          tracks.push(c);
-        }
-      }
-      const a = mixer.clipAction(new THREE.AnimationClip(name, clip.duration, tracks));
+      const a = mixer.clipAction(retarget(clip, bones, this.heroRest));
       if (['Wave', 'Cheer', 'Nod', 'Surprised'].includes(name)) { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = false; }
       acts[name] = a;
     }

@@ -1,8 +1,10 @@
-// Enemy shots: seeds, stingers, ice shards. The shield or a sword swing sends them back.
+// Shots: seeds, stingers, ice shards, goblin arrows. The shield or a sword swing sends them back.
+// The hero's arrows (friendly) fly the same way and hit bugs, bosses and the keep's targets.
 import * as THREE from 'three';
 import { ps1Mat } from './ps1.js';
 
-const REFLECTED = { dmg: 2, kb: 6, arc: 360, range: 1, tech: true };
+const REFLECTED = { dmg: 2, kb: 6, arc: 360, range: 1, tech: true, reflected: true };
+export const ARROW = { dmg: 2, kb: 3, arc: 360, range: 1, arrow: true };
 
 export class Projectiles {
   constructor(scene, world, fx, T) {
@@ -17,18 +19,23 @@ export class Projectiles {
       g.add(core, glow);
       g.visible = false;
       scene.add(g);
-      return { g, core, glow, pos: new THREE.Vector3(), vel: new THREE.Vector3(), alive: false };
+      return { g, core, glow, arrow: null, pos: new THREE.Vector3(), vel: new THREE.Vector3(), alive: false };
     });
   }
 
-  fire(pos, vel, { color = 0xffffff, grav = 0, dmg = 1, owner = null, r = 0.3, heavy = false, life = 4 } = {}) {
+  // arrow: true draws the arrow model (set this.arrowModel); friendly: the hero's shot
+  fire(pos, vel, { color = 0xffffff, grav = 0, dmg = 1, owner = null, r = 0.3, heavy = false, life = 4, arrow = false, friendly = false } = {}) {
     const p = this.list.find((x) => !x.alive);
     if (!p) return null;
-    Object.assign(p, { alive: true, grav, dmg, owner, r, heavy, life, reflected: false, color, trail: 0 });
+    Object.assign(p, { alive: true, grav, dmg, owner, r, heavy, life, reflected: false, friendly, color, trail: 0, isArrow: arrow && !!this.arrowModel });
     p.pos.copy(pos);
     p.vel.copy(vel);
     p.core.material.uniforms.uColor.value.set(color);
     p.glow.material.color.set(color);
+    if (p.isArrow && !p.arrow) { p.arrow = this.arrowModel.clone(); p.arrow.scale.setScalar(1.3); p.g.add(p.arrow); }
+    if (p.arrow) p.arrow.visible = p.isArrow;
+    p.core.visible = !p.isArrow;
+    p.glow.scale.setScalar(p.isArrow ? 0.45 : 0.9);
     p.g.visible = true;
     p.g.position.copy(pos);
     return p;
@@ -59,7 +66,7 @@ export class Projectiles {
     let n = 0;
     const fx = Math.sin(player.facing), fz = Math.cos(player.facing);
     for (const p of this.list) {
-      if (!p.alive || p.reflected) continue;
+      if (!p.alive || p.reflected || p.friendly) continue;
       const dx = p.pos.x - player.pos.x, dz = p.pos.z - player.pos.z, d = Math.hypot(dx, dz);
       if (d > move.range + 0.5 || Math.abs(p.pos.y - player.pos.y - 0.6) > 1.6) continue;
       if (move.arc < 360 && d > 0.5 && (dx * fx + dz * fz) / d < Math.cos((move.arc * Math.PI) / 360)) continue;
@@ -79,11 +86,13 @@ export class Projectiles {
       p.pos.addScaledVector(p.vel, dt);
       p.g.position.copy(p.pos);
       p.core.lookAt(p.pos.clone().add(p.vel));
+      if (p.isArrow) p.arrow.lookAt(p.pos.clone().add(p.vel));
       p.trail += dt;
-      if (p.trail > 0.04) { p.trail = 0; this.fx.sprite(p.pos.clone(), p.color, { life: 0.22, size: 0.35 }); }
+      if (p.trail > 0.04) { p.trail = 0; this.fx.sprite(p.pos.clone(), p.color, { life: p.isArrow ? 0.12 : 0.22, size: p.isArrow ? 0.18 : 0.35 }); }
       if (p.life <= 0) { this.pop(p, false); continue; }
+      if (p.friendly && this.onArrow?.(p)) { this.pop(p); continue; }   // the keep's eye switches, torches, ghosts
       if (p.pos.y < w.ground(p.pos.x, p.pos.z, p.pos.y + 0.3) || w.pointSolid(p.pos)) { this.pop(p); continue; }
-      if (!p.reflected) {
+      if (!p.reflected && !p.friendly) {
         const c = player.pos.clone().add(new THREE.Vector3(0, 0.6, 0));
         if (!player.dead && p.pos.distanceTo(c) < 0.45 + p.r) {
           const r = player.hurt(p.dmg, p.pos.clone().sub(p.vel.clone().normalize()), p.heavy);
@@ -94,8 +103,8 @@ export class Projectiles {
         for (const e of enemies.list) {
           if (e.dead || e.state === 'dying') continue;
           if (p.pos.distanceTo(e.center) < e.T.r * e.T.scale + 0.35) {
-            enemies.hit(e, { pos: p.pos.clone().sub(p.vel.clone().normalize()), facing: 0 }, REFLECTED, 0);
-            this.onReflectHit?.(e, p);
+            enemies.hit(e, { pos: p.pos.clone().sub(p.vel.clone().normalize()), facing: 0 }, p.friendly ? ARROW : REFLECTED, 0);
+            if (p.friendly) this.onArrowHit?.(e, p); else this.onReflectHit?.(e, p);
             this.pop(p);
             break;
           }
