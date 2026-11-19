@@ -16,7 +16,7 @@ const GRAV = 22;
 export const BEASTS = [
   { kind: 'boar', name: 'BARKBACK', sub: 'Make it ram something', hp: 30, r: 1.7, h: 2.6, goo: 0xffb040, biome: 0, roar: 0.75 },
   { kind: 'maw', name: 'DUNEMAW', sub: 'Hit the belly when it breaches', hp: 30, r: 1.7, h: 2.2, goo: 0xffc070, biome: 1, roar: 0.6 },
-  { kind: 'yak', name: 'FROSTHORN', sub: 'Crack its horns. Jump the spikes', hp: 34, r: 1.9, h: 3.0, goo: 0x9feaff, biome: 2, roar: 0.55 },
+  { kind: 'yak', name: 'FROSTHORN', sub: 'Crack its horns, then strike. Jump the spikes', hp: 34, r: 1.9, h: 3.0, goo: 0x9feaff, biome: 2, roar: 0.55 },
 ];
 
 export class Beast {
@@ -154,10 +154,11 @@ export class Beast {
     if (this.kind === 'boar') open = st === 'stunned';
     else if (this.kind === 'maw') { if (st === 'under') return; open = st === 'flipped'; }
     else {
+      // Frosthorn: only hurt once both horns are broken; heavy hits to the head crack them
       const hornsUp = this.horns.some((h) => h > 0);
       if (!hornsUp) open = true;
-      else if (front) {
-        if (breaker) {   // crack a horn
+      else {
+        if (front && breaker) {   // crack a horn
           const i = this.horns[0] > 0 && (this.horns[1] <= 0 || Math.random() < 0.5) ? 0 : 1;
           this.horns[i] -= dmg + 1;
           this.fx.sparks(at, 0x9feaff, 14, 7);
@@ -168,11 +169,23 @@ export class Beast {
         }
         this.clank(at);
         return;
-      } else open = true;   // flanks and back
+      }
     }
     if (!open) {
       if (breaker) { e.vel.x += nx * 3; e.vel.z += nz * 3; }
       this.clank(at);
+      return;
+    }
+    const half = this.hpMax / 2;
+    if (!this.halved && e.hp - dmg <= half) {   // down to half: it recovers, you have to beat the trick again
+      e.hp = half;
+      this.halved = true;
+      e.flash = 0.2;
+      this.fx.sparks(at, this.D.goo, 16, 8);
+      this.hooks.hp?.(e.hp, this.hpMax, this);
+      this.phase2 = true;
+      this.hooks.phase2?.(this);
+      this.recover();
       return;
     }
     e.hp -= dmg;
@@ -187,6 +200,20 @@ export class Beast {
   }
 
   clank(at) { this.fx.sparks(at, 0xffffff, 9, 5); this.e.flash = 0.04; this.hooks.clank?.(this); }
+
+  // half health: the boar shakes off its stun, the maw rolls back over and dives, the yak's horns grow back
+  recover() {
+    if (this.kind === 'boar') { this.go('chase'); this.dashing = false; }
+    else if (this.kind === 'maw') { this.go('dive'); this.hooks.dive?.(this); }
+    else {
+      this.horns = [6, 6];
+      this.hornMesh.forEach((h) => { h.visible = true; this.fx.shatter(h.getWorldPosition(V(0, 0, 0)), [0x9feaff, 0xffffff], 12, 4); });
+      this.armor.forEach((a) => { a.visible = true; });
+      this.go('stagger');
+      this.staggerT = 1.2;
+    }
+    this.hooks.recover?.(this);
+  }
 
   breakHorn(i) {
     const p = this.hornMesh[i].getWorldPosition(V(0, 0, 0));

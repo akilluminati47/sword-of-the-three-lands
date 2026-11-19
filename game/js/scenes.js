@@ -215,7 +215,7 @@ export function swordBeats(c) {
 const HINT = {
   boar: 'Its bark is too thick to cut! Make it charge into something hard.',
   maw: 'It swims under the sand! When it leaps out, hit the soft belly!',
-  yak: 'Those ice horns guard its head. Heavy hits crack them. Jump the spikes!',
+  yak: 'Those ice horns guard it! Kicks and charged hits to the head crack them. Then strike! Jump the spikes!',
 };
 export function beastBeats(c, b) {
   const { player, fx, sfx, hud } = c;

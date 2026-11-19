@@ -115,7 +115,7 @@ export class Ghosts {
       return;
     }
     this.damage(s, 1, at);
-    if (s.hp > 0) this.reel(s);
+    if (s.hp > 0 && s.state !== 'drift') this.reel(s);
   }
 
   reel(s) {
@@ -127,6 +127,20 @@ export class Ghosts {
   }
 
   damage(s, n, at) {
+    const half = s.D.hp / 2;
+    if (!s.halved && s.hp - n <= half) {   // half: she stops reeling and fades off laughing; knock her down again
+      s.hp = half;
+      s.e.hp = s.hp;
+      s.halved = true;
+      s.e.flash = 0.2;
+      this.fx.sparks(at, s.D.color, 14, 6);
+      this.hooks.hit?.(s);
+      this.go(s, 'drift');
+      this.clearDecoys(s);
+      this.sfx('ghost_laugh', { rate: s.D.voice });
+      this.hooks.recover?.(s);
+      return;
+    }
     s.hp -= n;
     s.e.hp = s.hp;
     s.e.flash = 0.14;

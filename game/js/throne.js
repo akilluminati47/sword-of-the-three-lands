@@ -112,7 +112,26 @@ export class Throne {
   }
 
   damage(n, at) {
-    const e = this.e;
+    const e = this.e, half = this.hpMax / 2;
+    if (!this.halved && e.hp - n <= half) {   // half: his ward snaps back up; break it again
+      e.hp = half;
+      this.halved = true;
+      e.flash = 0.2;
+      this.fx.sparks(at, 0x9a40ff, 16, 8);
+      this.hooks.hurt?.();
+      this.hooks.hp?.(e.hp, this.hpMax);
+      this.phase2 = true;
+      this.hooks.phase2?.();
+      this.go('ward');
+      this.warded = true;
+      this.ward.visible = true;
+      this.casting = false;
+      this.casts = 0;
+      this.castT = 1.4;
+      this.g.play('Taunt', 0.1, 1.2);
+      this.hooks.recover?.();
+      return;
+    }
     e.hp -= n;
     e.flash = 0.14;
     this.fx.sparks(at, 0x9a40ff, 12, 7);

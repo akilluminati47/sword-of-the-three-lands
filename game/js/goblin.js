@@ -135,20 +135,35 @@ export class Rider {
     if (!['circle', 'charge', 'thrown', 'getup', 'run', 'remount', 'wait'].includes(this.state)) return;
     if (this.mounted) {
       if (move.reflected || move.arrow || (breaker && this.state === 'charge')) {
+        const was = this.halved;
         this.damage(move.reflected ? 2 : move.dmg, at);
-        if (e.hp > 0) this.throwOff(nx, nz);
+        if (e.hp > 0 && was === this.halved) this.throwOff(nx, nz);
         return;
       }
       this.fx.sparks(at, 0xffffff, 9, 5);
       this.hooks.clank?.();
       return;
     }
+    if (!['thrown', 'getup'].includes(this.state)) { this.fx.sparks(at, 0xffffff, 8, 4); this.hooks.clank?.(); return; }   // only while he's down
     this.damage(move.dmg, at);
     if (e.hp > 0 && this.state === 'thrown') this.g.play('Hurt', 0.05);
   }
 
   damage(n, at) {
-    const e = this.e;
+    const e = this.e, half = this.hpMax / 2;
+    if (!this.halved && e.hp - n <= half) {   // half: he scrambles back to his horse; throw him again
+      e.hp = half;
+      this.halved = true;
+      e.flash = 0.2;
+      this.fx.sparks(at, 0x9a40ff, 16, 8);
+      this.hooks.hurt?.();
+      this.hooks.hp?.(e.hp, this.hpMax);
+      this.phase2 = true;
+      this.hooks.phase2?.();
+      if (!this.mounted && ['thrown', 'getup'].includes(this.state)) { this.go('run'); this.g.play('Run', 0.15, 1.3); }
+      this.hooks.recover?.();
+      return;
+    }
     e.hp -= n;
     e.flash = 0.14;
     this.fx.sparks(at, 0x9a40ff, 12, 7);

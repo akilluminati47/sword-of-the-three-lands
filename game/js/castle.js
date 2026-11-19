@@ -81,17 +81,7 @@ export class Castle {
       const rock = add(new THREE.DodecahedronGeometry(3 + Math.random() * 2.5, 0), ps1Mat({ map: T.rock, color: 0x6a6070 }), Math.cos(b) * rr, -0.5, Math.sin(b) * rr);
       rock.scale.y = 0.6;
     }
-    // the rift: dark scar with a glowing rim, at ground level (not part of the rising group)
-    const rift = new THREE.Group();
-    const scar = new THREE.Mesh(new THREE.CircleGeometry(30, 18).rotateX(-Math.PI / 2), ps1Mat({ color: 0x050308, fog: true }));
-    const rim = new THREE.Mesh(new THREE.RingGeometry(29.5, 31.5, 18).rotateX(-Math.PI / 2), ps1Mat({ color: 0xff3a1a, emissive: true, side: THREE.DoubleSide }));
-    scar.material.polygonOffset = rim.material.polygonOffset = true;
-    scar.material.polygonOffsetFactor = rim.material.polygonOffsetFactor = -2;
-    rift.add(scar, rim);
-    rift.position.set(this.c.x, this.base + 0.6, this.c.z);
-    rift.visible = false;
-    scene.add(rift);
-    this.rift = rift;
+    this.rift = new THREE.Group();   // (no ground ring: it never lay flat on the hills)
     this.beacon = this.orb;
   }
 
@@ -120,9 +110,7 @@ export class Castle {
   }
 
   start() {
-    this.world.rift = this.c;
     this.group.visible = true;
-    this.rift.visible = true;
     this.rising = true;
     this.progress = 0;
   }

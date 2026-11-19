@@ -330,6 +330,7 @@ boss.hooks.slam = (p) => { fx.ring(p, 0xc070ff, 4, 0.5); fx.dust(p, 14, 0x6a5a48
 boss.hooks.fire = () => sfx('fire', { rate: 0.7, vol: 1.2 });
 boss.hooks.wave = () => { sfx('roar', { rate: 1.1 }); hud.toast('IT CALLS ITS SWARM'); };
 boss.hooks.stagger = () => { sfx('clank', { rate: 0.7 }); hud.toast('STAGGERED. GO!'); };
+boss.hooks.recover = () => hud.toast('IT LEAPT AWAY! BREAK ITS GUARD AGAIN');
 boss.hooks.phase2 = () => { sfx('roar', { rate: 0.85 }); fx.shake = 1.2; hud.toast('IT\'S FURIOUS'); };
 boss.hooks.dying = () => { G.slow = 2.2; sfx('roar', { rate: 0.7 }); audio.music(null, 2); };
 boss.hooks.defeated = (c) => {
@@ -360,6 +361,8 @@ for (const b of beasts) {
   b.hooks.crack = () => { sfx('clank', { rate: 1.3 }); G.hitstop = Math.max(G.hitstop, 0.05); };
   b.hooks.horn = (bb) => { sfx('kill', { rate: 1.2 }); G.slow = Math.max(G.slow, 0.5); hud.toast(bb.horns.every((h) => h <= 0) ? "HORNS GONE! IT'S OPEN!" : 'A HORN BROKE!'); };
   b.hooks.hit = () => {};
+  b.hooks.recover = (bb) => { sfx('roar', { rate: bb.D.roar * 1.2 }); fx.shake = Math.max(fx.shake, 0.8);
+    hud.toast({ boar: 'IT SHOOK IT OFF! RAM IT AGAIN', maw: 'IT ROLLED BACK OVER! MAKE IT LEAP AGAIN', yak: 'ITS HORNS GREW BACK! CRACK THEM AGAIN' }[bb.kind]); };
   b.hooks.phase2 = (bb) => { sfx('roar', { rate: bb.D.roar * 0.9 }); fx.shake = 1.2; hud.toast("IT'S FURIOUS"); };
   b.hooks.dying = (bb) => { G.slow = 2.2; sfx('roar', { rate: bb.D.roar * 0.8 }); audio.music(null, 2); };
   b.hooks.defeated = (bb, at) => {
@@ -573,7 +576,7 @@ function bootFromSave(d) {
   }
   hud.item(player.item);
   if (d.ghostsDone) G.ghostsOn = G.ghostsDone = true;
-  if (d.won) { G.won = true; G.stormWant = G.storm = 0; castle.group.visible = castle.rift.visible = false; world.rift = null; }
+  if (d.won) { G.won = true; G.stormWant = G.storm = 0; castle.group.visible = false; }
   if (d.inKeep) {
     enterKeep();
     keep.restore(d.keep);
@@ -727,6 +730,7 @@ rider.hooks.rear = () => { sfx('snort', { rate: 0.8 }); fx.shake = Math.max(fx.s
 rider.hooks.thrown = () => { sfx('slam'); fx.shake = Math.max(fx.shake, 0.8); G.slow = Math.max(G.slow, 0.5); hud.toast('HE\'S DOWN! GET HIM!'); };
 rider.hooks.land = () => sfx('land', { rate: 0.7 });
 rider.hooks.remount = () => sfx('whoosh', { rate: 0.7 });
+rider.hooks.recover = () => hud.toast('HE SCRAMBLES BACK TO HIS HORSE! THROW HIM AGAIN');
 rider.hooks.phase2 = () => { sfx('gob_grunt', { rate: 0.85 }); hud.toast('HE\'S ANGRY NOW'); };
 rider.hooks.dying = () => { G.slow = 1.6; sfx('gob_hurt', { rate: 0.85 }); audio.music(null, 2); };
 rider.hooks.defeated = () => { hud.bossBar(false); startStory(fleeBeats(ctx, rider), () => { G.gateOpen = true; hud.banner('THE HIVE KEEP', 'Enter the gate'); }); };
@@ -853,6 +857,7 @@ keep.hooks.room = (r) => {
 const sisToast = (m) => { if (G.time - (G.sisT || -9) > 4) { G.sisT = G.time; hud.toast(m); } };
 ghosts.hooks.appear = (s) => hud.bossBar(true, s.D.name, Math.max(0, s.hp) / s.D.hp);
 ghosts.hooks.hit = (s) => { hud.bossBar(true, s.D.name, Math.max(0, s.hp) / s.D.hp); sfx('hit'); G.hitstop = Math.max(G.hitstop, 0.05); };
+ghosts.hooks.recover = (s) => hud.toast(`${s.D.name} SLIPS AWAY! KNOCK HER DOWN AGAIN`);
 ghosts.hooks.reel = () => sisToast('SHE\'S DOWN! CUT HER!');
 ghosts.hooks.block = () => sisToast('HER LANTERN BLOCKS IT. SEND HER FIRE BACK (Q / LT)!');
 ghosts.hooks.fake = () => sisToast('A FAKE! FIND THE ONE WITH THE LIT LANTERN');
@@ -876,6 +881,7 @@ throne.hooks.broken = () => { sfx('kill', { rate: 0.7 }); G.slow = Math.max(G.sl
 throne.hooks.hurt = () => { sfx('gob_hurt'); G.hitstop = Math.max(G.hitstop, 0.06); };
 throne.hooks.summon = () => hud.toast('HE CALLS HIS BUGS');
 throne.hooks.slam = () => { sfx('slam'); fx.shake = Math.max(fx.shake, 1); gToast('JUMP THE RING!'); };
+throne.hooks.recover = () => { sfx('charge', { rate: 0.6 }); hud.toast('HIS WARD SNAPS BACK! BREAK IT AGAIN'); };
 throne.hooks.phase2 = () => { sfx('gob_grunt', { rate: 0.85 }); hud.toast('HE\'S FURIOUS'); };
 throne.hooks.dying = () => { G.slow = 2.2; sfx('gob_hurt', { rate: 0.8 }); audio.music(null, 2); };
 throne.hooks.defeated = () => { hud.bossBar(false); startStory(endingBeats(ctx, throne), theEnd); };

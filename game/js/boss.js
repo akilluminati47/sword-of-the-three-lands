@@ -146,6 +146,7 @@ export class Boss {
   onHit(move, front, breaker, at, nx, nz) {
     const e = this.e;
     if (['dormant', 'emerge', 'cine', 'dying', 'dead'].includes(this.state)) return;
+    if (this.safeT > 0) { this.fx.sparks(at, 0xffffff, 6, 4); return; }   // just recovered: leaping clear
     // its guard (your own shield) only breaks to a charged attack
     const smash = !!move.charged;
     if (e.guarding && front && !smash) {
@@ -154,6 +155,20 @@ export class Boss {
       return;
     }
     if (e.guarding && front && smash) { this.stagger(1.5); this.fx.sparks(at, 0xfff2b0, 16, 8); }
+    const half = this.hpMax / 2;
+    if (!this.halved && e.hp - move.dmg <= half) {   // half: it leaps off to call its swarm; beat it again
+      e.hp = half;
+      this.halved = true;
+      e.flash = 0.2;
+      this.fx.sparks(at, 0xc070ff, 16, 8);
+      this.hooks.hp?.(e.hp, this.hpMax);
+      this.phase2 = true;
+      this.hooks.phase2?.();
+      this.safeT = 2.5;
+      this.retreat();
+      this.hooks.recover?.();
+      return;
+    }
     e.hp -= move.dmg;
     e.flash = 0.14;
     e.vel.x += nx * 1.2; e.vel.z += nz * 1.2;
@@ -176,6 +191,7 @@ export class Boss {
     const e = this.e, w = this.world;
     if (this.state === 'dormant') return;
     this.t += dt;
+    this.safeT = Math.max(0, (this.safeT || 0) - dt);
     e.flash = Math.max(0, e.flash - dt);
     const dx = player.pos.x - e.pos.x, dz = player.pos.z - e.pos.z, d = Math.hypot(dx, dz);
     const toYaw = Math.atan2(dx, dz);

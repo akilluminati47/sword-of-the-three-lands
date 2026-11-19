@@ -64,6 +64,11 @@ the keep sinks, dawn, THE END with stats).
 - [ ] nice-to-have: Bram's staff leans with his stoop; the boar's stumps are code lathes (bark texture from beasts.glb)
 
 ## Log
+- 2026-11-19 (asked): the rift ring at the castle is gone (it never lay flat). Every boss needs its trick at least
+  twice: one weak window can only take it to half (clamped), then it recovers (Barkback shakes off the stun, Dunemaw
+  rolls back over and dives, Frosthorn's horns regrow, the thief leaps off to call its swarm with 2.5 s of safety,
+  Gharn scrambles back to his horse, a sister fades off, the throne ward snaps back). Frosthorn now only takes damage
+  with both horns broken; mounted/running Gharn only takes damage while thrown or getting up.
 - 2026-11-19 (asked): three save slots (localStorage sotl_save_0-2) in the pause menu and on the title (L); a load
   reloads ?seed=S&slot=N and bootFromSave() rebuilds the story state, keep puzzles (keep.snapshot/restore), hearts,
   item and position; fights in progress restart. 3 starting hearts, damage in half hearts (dmg 1 = half, heavy 2 = one).
