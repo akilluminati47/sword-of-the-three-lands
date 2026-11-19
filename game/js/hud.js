@@ -5,6 +5,7 @@ const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 // little pixel icons for the item slots
 const ICON = {
   sword: `<svg viewBox="0 0 16 16" shape-rendering="crispEdges"><path d="M13 1h2v2l-7 7-2-2z" fill="#dfe6f0"/><path d="M13 1h2v2l-1 1-2-2z" fill="#fff"/><path d="M4 8l4 4-1 1-4-4z" fill="#e0a83a"/><path d="M4 11l1 1-3 3-1-1z" fill="#8c1d12"/><rect x="1" y="14" width="1" height="1" fill="#e0a83a"/></svg>`,
+  chain: `<svg viewBox="0 0 16 16" shape-rendering="crispEdges"><path d="M2 10h7v3H2z" fill="#5a5a66"/><path d="M3 13h2v2H3z" fill="#8a4a20"/><path d="M9 10h2v3H9z" fill="#e0a83a"/><path d="M11 11l2-2 1 1-2 2zM11 12l2 2-1 1-2-2z" fill="#cfd6e0"/><path d="M12 3h1v1h-1zM10 5h1v1h-1zM8 7h1v1H8zM13 1h2v2h-1z" fill="#9a9aa8"/><path d="M4 8h3v2H4z" fill="#7a7a86"/></svg>`,
   bow: `<svg viewBox="0 0 16 16" shape-rendering="crispEdges"><path d="M3 1c7 2 10 5 12 12l-1 1C12 7 9 4 2 2z" fill="#8a4a20"/><path d="M3 1l11 12" stroke="#eee" stroke-width=".6"/><path d="M2 14L13 3" stroke="#c8b08a" stroke-width="1.2"/><path d="M13 3l1-2 1 1-2 1z" fill="#cfd6e0"/><path d="M2 14l1-3 1 1zM2 14l3-1-1-1z" fill="#d83a2a"/></svg>`,
 };
 
@@ -119,10 +120,11 @@ export class Hud {
 
   item(key) { if (this.itemKey !== key) { this.itemKey = key; $('item').innerHTML = ICON[key] || ''; } }
 
-  cross(on, hot) {
+  cross(on, hot, gold) {
     const c = $('cross');
     c.classList.toggle('on', on);
     c.classList.toggle('hot', !!hot);
+    c.classList.toggle('gold', !!gold);
   }
 
   combo(n) {

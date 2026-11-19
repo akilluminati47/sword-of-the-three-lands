@@ -64,6 +64,19 @@ the keep sinks, dawn, THE END with stats).
 - [ ] nice-to-have: Bram's staff leans with his stoop; the boar's stumps are code lathes (bark texture from beasts.glb)
 
 ## Log
+- 2026-11-19 (asked): the CHAINSHOT (Blender-built in build_keep.py with a big chest, ringed grapple post, ladder,
+  Gharn's spiked shield, map and compass; its own sounds from gen_audio.py chain_bank: fire, bite, pull, miss, yank).
+  Hold attack to aim (the sight turns gold on anything with the crossed gold rings), let go to fire; a tap bites the
+  ringed thing in front. Posts haul the hero over; foes get a knock and a drag. Keep: the hall of eyes has a chest
+  with the MAP and COMPASS (top-right keep map: rooms you've seen, all of them with the map; throne and unopened chests
+  with the compass; the compass bar points at the throne room). New rooms after the four puzzles: CHAIN VAULT (shoot
+  the eye across the pit to drop a ladder, climb to the ledge, big chest = Chainshot, bite the post across the pit to
+  leave) and THE CHASM (chain to the ringed post on a high pillar, then to the far side). Throne: when his ward breaks
+  Gharn raises the spiked shield (rings at its heart); every blow glances off until the Chainshot tears it away; then
+  he reels and fights open; the shield flies back with the ward. Gharn in the field: the horse rears hard when he's
+  thrown and bolts across the field when he's beaten; his line is now "No... no! This is impossible! / The sword was
+  never supposed to be freed!" and he still drops the bow as he runs. Chest lids sat inside the boxes: fixed.
+  Saves from the older keep layout (no signature) restart the keep fresh.
 - 2026-11-19 (asked): Barkback no longer gets stuck at its shrine: in its intro it rams the low ruin pillar beside
   the shrine to rubble (the pillar made a pocket it could not leave). A charging Barkback fells trees (they tip over,
   lie a while, sink) and tramples bushes; a tree stuns it and costs it 4 HP, so leading it through the woods wears it

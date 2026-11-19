@@ -20,6 +20,7 @@ import { Rider } from './goblin.js';
 import { Keep, KEEP_Y } from './dungeon.js';
 import { BIOME_MIX } from './enemies.js';
 import { Beast } from './beasts.js';
+import { Chainshot, segDist, CHAIN_RANGE } from './chainshot.js';
 
 const $ = (id) => document.getElementById(id);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -83,6 +84,22 @@ player.setupBow(scene, rider.bow.clone(), rider.arrowModel.clone());
 const keep = new Keep(scene, world, fx, enemies, proj, sfx, keepGltf, T, seed);
 const ghosts = new Ghosts(scene, fx, enemies, proj, sfx, ghostGltf);
 const throne = new Throne(scene, world, fx, enemies, proj, sfx, rider);
+// the Chainshot, waiting in the keep's vault
+const chain = new Chainshot(scene, fx, sfx, keep.tpl.Chainshot.clone(), keep.tpl.ChainHook.clone());
+player.setupChain(scene, chain.gun);
+throne.setShield(keep.tpl.GoblinShield.clone());
+chain.points = () => (G.inKeep ? [...keep.grapples, throne.grapple] : []);
+const CHAIN_HIT = { dmg: 1, kb: -5, up: 1, arc: 360, range: 1, tech: true };
+chain.hooks.foe = (a, b) => {   // a foe on the line takes a knock and gets dragged in
+  for (const e of enemies.alive()) {
+    if (e.isBoss || segDist(a, b, e.center) > e.T.r * e.T.scale + 0.3) continue;
+    enemies.hit(e, { pos: player.pos.clone(), facing: 0 }, CHAIN_HIT, 0);
+    onPlayerHit(e, CHAIN_HIT);
+    return true;
+  }
+  return false;
+};
+chain.hooks.arrive = () => sfx('land', { rate: 0.8 });
 proj.onArrow = (p) => keep.onArrow(p) || ghosts.onArrow(p) || throne.onArrow(p);
 const box = new TextBox(sfx);
 hud.hearts(player.hearts, player.maxHearts);
@@ -197,7 +214,7 @@ const shieldOnHero = () => { const s = player.sockets.shieldBack; return s.bone.
 const G = { state: 'title', time: 0, visited: [false, false, false], got: [false, false, false],
   region: null, cand: null, candT: 0, endT: 0, denyT: 0, hitstop: 0, slow: 0, combo: 0, comboT: 0, kills: 0, tip: null,
   bossStarted: false, bossDone: false, storm: 0, stormWant: 0, lightT: 5, flashT: 0, thunderT: -1, cine: null, lastPhase: 0,
-  fairy: null, talking: null, swordDrawn: false, beastsDone: false, hasBow: false, adv: false, beasts: [false, false, false] };
+  fairy: null, talking: null, swordDrawn: false, beastsDone: false, hasBow: false, hasChain: false, adv: false, beasts: [false, false, false] };
 const atm = { fog: new THREE.Color(...HUB.fog), zen: new THREE.Color(...HUB.zen), near: HUB.near, far: HUB.far,
   sun: new THREE.Color(...HUB.sun), amb: new THREE.Color(...HUB.amb), snow: 0 };
 const NIGHT = { fog: [0.07, 0.08, 0.13], zen: [0.02, 0.02, 0.05], near: 10, far: 70, sun: [0.28, 0.3, 0.45], amb: [0.17, 0.18, 0.28] };
@@ -476,7 +493,7 @@ function stageLabel() {
 function snapshot() {
   return {
     v: 1, seed, stage: stageLabel(), time: G.time, kills: G.kills, got: G.got.slice(), bossDone: G.bossDone, swordDrawn: G.swordDrawn,
-    beasts: G.beasts.slice(), beastsDone: G.beastsDone, hasBow: G.hasBow, ghostsDone: !!G.ghostsDone, won: !!G.won,
+    beasts: G.beasts.slice(), beastsDone: G.beastsDone, hasBow: G.hasBow, hasChain: !!G.hasChain, ghostsDone: !!G.ghostsDone, won: !!G.won,
     hearts: player.hearts, maxHearts: player.maxHearts, item: player.item, inKeep: !!G.inKeep,
     pos: player.pos.toArray(), facing: player.facing, checkpoint: G.checkpoint ? G.checkpoint.toArray() : null, keep: keep.snapshot(),
   };
@@ -576,16 +593,18 @@ function bootFromSave(d) {
     rider.root.visible = rider.rig.visible = false;
     castle.openGate();
     castle.portcullis.position.y = 5.6;
-    player.setItem(d.item === 'bow' ? 'bow' : 'sword');
+    if (d.hasChain) G.hasChain = true;
+    player.setItem(d.item === 'bow' || (d.item === 'chain' && G.hasChain) ? d.item : 'sword');
   }
   hud.item(player.item);
   if (d.ghostsDone) G.ghostsOn = G.ghostsDone = true;
   if (d.won) { G.won = true; G.stormWant = G.storm = 0; castle.group.visible = false; }
   if (d.inKeep) {
     enterKeep();
-    keep.restore(d.keep);
+    const kept = keep.restore(d.keep);
+    if (!kept) { G.hasChain = false; if (player.item === 'chain') player.setItem('bow'); hud.keys(0); }
     hud.keys(keep.keys);
-    const cp = d.checkpoint ? V(...d.checkpoint) : keep.entry;
+    const cp = kept && d.checkpoint ? V(...d.checkpoint) : keep.entry;
     player.spawn(cp, 0);
     G.checkpoint = cp.clone();
   } else {
@@ -731,6 +750,8 @@ rider.hooks.shoot = () => { sfx('gob_grunt', { vol: 0.8 }); sfx('arrow', { rate:
 rider.hooks.hoof = (kind, sp) => sfx('hoof_' + kind, { vol: Math.min(1, 0.35 + sp / 14) });
 rider.hooks.charge = () => { sfx('snort'); riderToast('HE\'S CHARGING! SIDESTEP!'); };
 rider.hooks.rear = () => { sfx('snort', { rate: 0.8 }); fx.shake = Math.max(fx.shake, 0.5); };
+rider.hooks.rearUp = () => { sfx('snort', { rate: 1.25, vol: 1.3 }); sfx('hoof_stone', { rate: 0.8 }); fx.shake = Math.max(fx.shake, 0.6); };
+rider.hooks.bolt = () => { sfx('snort', { rate: 0.9 }); sfx('whoosh', { rate: 0.5 }); };
 rider.hooks.thrown = () => { sfx('slam'); fx.shake = Math.max(fx.shake, 0.8); G.slow = Math.max(G.slow, 0.5); hud.toast('HE\'S DOWN! GET HIM!'); };
 rider.hooks.land = () => sfx('land', { rate: 0.7 });
 rider.hooks.remount = () => sfx('whoosh', { rate: 0.7 });
@@ -752,12 +773,32 @@ player.hooks.shoot = (power, quick) => {
   sfx('arrow');
 };
 proj.onArrowHit = (e) => { onPlayerHit(e, { dmg: 2 }); sfx('arrowhit'); };
+// the Chainshot: a held shot flies down the aim; a tap bites the ringed thing in front, if there is one
+player.hooks.chain = (power, quick) => {
+  const hand = chain.muzzle();
+  let dir = player.aimDir.clone();
+  if (quick) {
+    const F = V(Math.sin(player.facing), 0.25, Math.cos(player.facing)).normalize();
+    const pt = chain.best(hand, F, 0.6);
+    dir = pt ? pt.p.clone().sub(hand).normalize() : V(Math.sin(player.facing), 0.05, Math.cos(player.facing));
+  }
+  chain.fire(dir);
+};
 const wrapA = (a) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
 
 // where the hero aims: down the camera line, snapped onto anything close to it
 function updateAim() {
   const cf = V(0, 0, -1).applyQuaternion(camera.quaternion);
   const from = camera.position.clone();
+  if (player.item === 'chain') {
+    const hand = player.bone('handR').getWorldPosition(V(0, 0, 0));
+    const pt = chain.best(from, cf, 0.11);
+    const inReach = pt && pt.p.distanceTo(hand) < CHAIN_RANGE;
+    const point = inReach ? pt.p.clone() : from.clone().addScaledVector(cf, CHAIN_RANGE);
+    player.aimDir.copy(point.sub(hand).normalize());
+    hud.cross(player.aiming, false, inReach);
+    return;
+  }
   let best = null, bd = 0.11;
   for (const e of enemies.alive()) {
     const to = e.center.sub(from), d = to.length();
@@ -772,7 +813,7 @@ function updateAim() {
 }
 
 // hold RB / LB / Tab: the game freezes, pick the sword or the bow, let go to switch
-const ITEMS = () => [{ key: 'sword', name: 'SWORD' }, { key: 'bow', name: 'BOW', locked: !G.hasBow }];
+const ITEMS = () => [{ key: 'sword', name: 'SWORD' }, { key: 'bow', name: 'BOW', locked: !G.hasBow }, { key: 'chain', name: 'CHAINSHOT', locked: !G.hasChain }];
 function updateWheel(inp) {
   const items = ITEMS();
   if (!G.wheel) {
@@ -880,6 +921,10 @@ ghosts.hooks.allDone = () => {
 // Gharn on foot
 const gToast = (m) => { if (G.time - (G.gT || -9) > 4.5) { G.gT = G.time; hud.toast(m); } };
 throne.hooks.hp = (hp, max) => hud.bossBar(true, 'LORD GHARN', hp / max);
+throne.hooks.guard = () => { sfx('shield', { rate: 0.7 }); sfx('gob_grunt', { rate: 0.9 }); if (!G.sawShield) { G.sawShield = true; hud.toast('HE RAISES A SPIKED SHIELD'); } };
+throne.hooks.shieldClank = () => { sfx('block', { rate: 0.7 }); G.hitstop = Math.max(G.hitstop, 0.04); gToast('IT TURNS EVERY BLOW'); };
+throne.hooks.yanked = () => { sfx('gob_hurt'); G.slow = Math.max(G.slow, 0.6); fx.shake = Math.max(fx.shake, 1); hud.toast('HIS SHIELD IS GONE! GO!'); };
+throne.hooks.shieldBack = () => sfx('charge', { rate: 0.5, vol: 0.7 });
 throne.hooks.clank = () => { G.hitstop = Math.max(G.hitstop, 0.04); gToast('HIS WARD HOLDS! BLOCK A BOLT BACK, OR SHOOT THE GEM AS HE CASTS'); };
 throne.hooks.broken = () => { sfx('kill', { rate: 0.7 }); G.slow = Math.max(G.slow, 0.5); fx.shake = Math.max(fx.shake, 0.9); hud.toast('HIS WARD SHATTERED! GO!'); };
 throne.hooks.hurt = () => { sfx('gob_hurt'); G.hitstop = Math.max(G.hitstop, 0.06); };
@@ -893,6 +938,7 @@ throne.hooks.defeated = () => { hud.bossBar(false); startStory(endingBeats(ctx, 
 // out under a dawn sky; the keep sinks; the lands calm down
 function outside() {
   G.inKeep = false;
+  drawKeepMap();
   keep.active = false;
   showOutdoors(true);
   rider.rig.visible = false;
@@ -916,6 +962,18 @@ function theEnd() {
   $('end').querySelector('h1').textContent = 'THE END';
 }
 keep.hooks.solved = () => hud.toast('THE BARS RISE');
+keep.hooks.map = () => { sfx('sigil', { vol: 0.7 }); hud.banner('MAP & COMPASS', 'The keep is on your map now'); G.mapT = 0; };
+keep.hooks.chain = (c) => {
+  G.hasChain = true;
+  player.state = 'cine';
+  const near = (dt) => shot(player.pos.clone().add(V(Math.sin(player.facing + 2.3) * 3.4, 1.9, Math.cos(player.facing + 2.3) * 3.4)), player.pos.clone().add(V(0, 1.2, 0)), dt, 3);
+  startStory([
+    { enter: () => { player.layer('Raise', { ts: 1, fadeIn: 0.15 }); sfx('sigil'); sfx('chain_bite', { vol: 0.8 }); hud.banner('CHAINSHOT', 'Hold RB / LB / TAB to switch'); }, until: (t) => t > 2.2, tick: near },
+    { say: 'PIP', text: 'The Chainshot! Its claw bites anything with the gold rings, and hauls you over.', ...PIP, tick: near },
+    { say: 'PIP', text: 'Hold attack to aim, let go to fire. Rings in reach turn your sight gold!', ...PIP, tick: near },
+  ], () => { player.setItem('chain'); hud.item('chain'); player.toFree(0.2); });
+};
+keep.hooks.ladder = () => hud.toast('A LADDER DROPS');
 keep.hooks.guards = () => hud.toast('THE BARS SLAM SHUT!');
 keep.hooks.crystal = () => hud.toast('QUICK, THE BARS ARE UP!');
 keep.hooks.key = (n) => { hud.keys(n); hud.banner('SMALL KEY', 'It opens one lock'); };
@@ -994,7 +1052,7 @@ function region(dt) {
 }
 
 function updatePlay(dt, gdt, inp) {
-  if (inp.wheelHeld && player.state !== 'cine') { updateWheel(inp); return; }
+  if (inp.wheelHeld && !['cine', 'zip', 'climb'].includes(player.state) && !chain.busy) { updateWheel(inp); return; }
   G.time += dt;
   const nearSword = G.bossDone && !G.swordDrawn && Math.hypot(player.pos.x, player.pos.z) < 2.6 && player.pos.y > HUB_H + 1.2;
   const calm = player.state === 'free' && player.grounded && !player.target;
@@ -1005,12 +1063,18 @@ function updatePlay(dt, gdt, inp) {
   if (G.wheel) closeWheel();
   rig.input(inp, dt);
   updateLock(inp);
-  if (player.item === 'bow') updateAim(); else hud.cross(false);
+  if (player.item === 'bow' || player.item === 'chain') updateAim(); else hud.cross(false);
   player.update(gdt, inp, rig.yaw, world, enemies);
+  chain.update(gdt, player, world);
   rider.update(gdt, player, G.time);
   if (G.inKeep) {
     const kp = keep.update(dt, G.time, player, inp);
     if (kp) hud.prompt(kp);
+    drawKeepMap();
+    // the compass points at the throne room once you have it
+    const fwd = Math.atan2(-Math.sin(rig.yaw), -Math.cos(rig.yaw)), tr = keep.rooms.find((x) => x.type === 'throne');
+    const a = wrapA(Math.atan2(tr.c.x - player.pos.x, tr.c.z - player.pos.z) - fwd);
+    hud.compass([{ on: false }, { on: false }, { on: false }, { rel: a, on: keep.hasCompass && keep.cur !== tr }]);
     ghosts.update(gdt, player, G.time);
     throne.update(gdt, player, G.time);
   } else roam(dt);
@@ -1111,6 +1175,34 @@ function updateFairy(dt, t) {
   wings.forEach((w, i) => { w.rotation.y = (i ? -1 : 1) * (0.3 + Math.sin(t * 40) * 0.6); });
   fairy.lookAt(camera.position);
   U.uPtPos.value.copy(fairy.position);
+}
+
+// the keep map (rooms you've seen; all of them with the map; the throne and chests with the compass)
+const kmap = $('kmap'), kctx = kmap.getContext('2d');
+function drawKeepMap() {
+  kmap.classList.toggle('hidden', !G.inKeep);
+  if (!G.inKeep) return;
+  const R = keep.rooms, C = 13, xs = R.map((r) => r.gx), zs = R.map((r) => r.gz);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+  const W = (x1 - x0 + 1) * C + 8, H = (z1 - z0 + 1) * C + 8;
+  if (kmap.width !== W || kmap.height !== H) { kmap.width = W; kmap.height = H; }
+  const px = (r) => 4 + (r.gx - x0) * C, pz = (r) => 4 + (z1 - r.gz) * C;
+  kctx.clearRect(0, 0, W, H);
+  const seen = (r) => r.visited || keep.hasMap;
+  for (const d of keep.doors) {
+    if (!seen(d.ra) || !seen(d.rb)) continue;
+    kctx.fillStyle = d.opened || d.req === 'open' ? '#b8a8c8' : '#6a5a7a';
+    const ax = px(d.ra) + C / 2, az = pz(d.ra) + C / 2, bx = px(d.rb) + C / 2, bz = pz(d.rb) + C / 2;
+    kctx.fillRect(Math.min(ax, bx) - 1, Math.min(az, bz) - 1, Math.abs(bx - ax) + 2, Math.abs(bz - az) + 2);
+  }
+  const blink = Math.floor(G.time * 3) % 2 === 0;
+  for (const r of R) {
+    if (!seen(r)) continue;
+    kctx.fillStyle = r === keep.cur ? (blink ? '#ffd060' : '#c89a30') : r.visited ? '#8a7aa0' : '#3a3050';
+    kctx.fillRect(px(r) + 1, pz(r) + 1, C - 2, C - 2);
+    if (keep.hasCompass && r.type === 'throne') { kctx.fillStyle = '#ff3a2a'; kctx.fillRect(px(r) + C / 2 - 2, pz(r) + C / 2 - 2, 4, 4); }
+    if (keep.hasCompass && r.chest && !r.chest.open) { kctx.fillStyle = '#ffe070'; kctx.fillRect(px(r) + C - 5, pz(r) + 2, 3, 3); }
+  }
 }
 
 // the twisting hall: the view rolls and breathes

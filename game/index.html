@@ -101,6 +101,10 @@
   #cross::before, #cross::after { content: ''; position: absolute; background: #fff; box-shadow: 0 0 0 2px #000; }
   #cross::before { left: 10px; top: 0; width: 2px; height: 22px; } #cross::after { top: 10px; left: 0; height: 2px; width: 22px; }
   #cross.hot::before, #cross.hot::after { background: #ff5a4a; }
+  #cross.gold::before, #cross.gold::after { background: #ffd060; }
+  #cross.gold { transform: scale(1.35) rotate(45deg); transition: transform .1s; }
+  #kmap { position: fixed; right: 16px; top: 64px; image-rendering: pixelated; width: auto; height: auto; transform: scale(1.6); transform-origin: top right;
+    background: rgba(8, 6, 20, .6); border: 2px solid #e8dcc0; box-shadow: 0 0 0 2px #000; z-index: 5; pointer-events: none; }
   #item { position: absolute; right: 18px; bottom: 18px; width: 52px; height: 52px; border: 3px solid #e8dcc0; background: rgba(10, 14, 40, .7);
     box-shadow: 0 0 0 2px #000; display: flex; align-items: center; justify-content: center; }
   #item svg { width: 34px; height: 34px; }
@@ -119,7 +123,7 @@
   <div id="hearts"></div>
   <div id="sigils"></div>
   <div id="combo"></div>
-  <div id="compass"></div>
+  <div id="compass"></div><canvas id="kmap" class="hidden" width="40" height="40"></canvas>
   <div id="time">0:00</div>
   <div id="banner"></div>
   <div id="toast"></div>

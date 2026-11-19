@@ -216,11 +216,38 @@ export class Player {
     scene.add(bow, arrow);
   }
 
+  // the Chainshot (keep.glb): held in the right hand like the bow, aimed the same way
+  setupChain(scene, gun) {
+    this.chainModel = gun;
+    gun.visible = false;
+    scene.add(gun);
+  }
+
+  // hauled along the chain to `hang` (the Chainshot moves us; no gravity on the line)
+  zip() {
+    this.clearLayers(0.08);
+    this.layer('Jump', { ts: 0.55, fadeIn: 0.08 });
+    this.state = 'zip';
+    this.stateT = 0;
+    this.aiming = false;
+    this.hv.set(0, 0, 0);
+    this.vy = 0;
+    this.grounded = false;
+  }
+
+  // off the line: a little hop onto the landing
+  unzip(land) {
+    this.toFree(0.1);
+    this.hv.set((land.x - this.pos.x) * 2.4, 0, (land.z - this.pos.z) * 2.4);
+    this.vy = 4.2;
+    this.grounded = false;
+  }
+
   setItem(it) {
     if (it === this.item) return;
     this.item = it;
     this.aiming = false;
-    if (it === 'bow') { if (this.armed) this.setArmed(false); this.sfx('sheathe'); }
+    if (it === 'bow' || it === 'chain') { if (this.armed) this.setArmed(false); this.sfx('sheathe'); }
     else { this.setArmed(true); this.hooks.draw?.(); }
   }
 
@@ -230,10 +257,10 @@ export class Player {
     if (!can) { this.aiming = false; this.bowHeld = false; this.aimT = 0; return; }
     if (inp.swordHeld) {
       this.aimT += dt;
-      if (!this.aiming && this.aimT > 0.14) { this.aiming = true; this.draw = 0; this.sfx('bowdraw'); this.endFidget(); }
+      if (!this.aiming && this.aimT > 0.14) { this.aiming = true; this.draw = 0; this.sfx(this.item === 'chain' ? 'lock' : 'bowdraw', { rate: this.item === 'chain' ? 1.5 : 1 }); this.endFidget(); }
       if (this.aiming) this.draw = Math.min(1, this.draw + dt * 2.6);
     } else if (this.bowHeld) {
-      this.hooks.shoot?.(this.aiming ? 0.45 + this.draw * 0.55 : 0.7, !this.aiming);
+      this.hooks[this.item === 'chain' ? 'chain' : 'shoot']?.(this.aiming ? 0.45 + this.draw * 0.55 : 0.7, !this.aiming);
       this.aiming = false; this.aimT = 0; this.draw = 0;
     }
     this.bowHeld = inp.swordHeld;
@@ -253,6 +280,8 @@ export class Player {
   }
 
   poseBow() {
+    if (this.chainModel) this.chainModel.visible = this.item === 'chain' && !this.dead;
+    if (this.item === 'chain') { this.poseChain(); if (this.bowModel) this.bowModel.visible = this.nock.visible = false; return; }
     if (!this.bowModel) return;
     const on = this.item === 'bow' && !this.dead;
     this.bowModel.visible = on;
@@ -278,6 +307,27 @@ export class Player {
       this.nock.position.copy(hl);
       this.nock.lookAt(hl.clone().add(F));
     }
+  }
+
+  // the Chainshot: right arm down the line, left hand under the barrel; held low when idle
+  poseChain() {
+    const g = this.chainModel;
+    if (!g || !g.visible) return;
+    this.model.updateMatrixWorld(true);
+    const B = (n) => this.bone(n);
+    const F = this.aimDir.clone().normalize(), up = V(0, 1, 0), R = new THREE.Vector3().crossVectors(F, up).normalize();
+    const hold = this.aiming || this.chainHold;
+    if (hold) {
+      const w = this.chainHold ? 1 : Math.min(1, this.draw * 5);
+      this.pointBone(B('upperarmR'), B('forearmR'), F.clone().addScaledVector(R, 0.06), w);
+      this.pointBone(B('forearmR'), B('handR'), F, w);
+      this.pointBone(B('upperarmL'), B('forearmL'), F.clone().multiplyScalar(0.5).addScaledVector(R, 0.5).addScaledVector(up, -0.3), w);
+      this.pointBone(B('forearmL'), B('handL'), F.clone().addScaledVector(R, 0.45), w);
+    }
+    const hr = B('handR').getWorldPosition(new THREE.Vector3());
+    g.position.copy(hr);
+    if (hold) g.lookAt(hr.clone().add(F));
+    else { g.rotation.set(0, this.facing, 0); g.rotateX(0.85); }
   }
 
   // ---------------------------------------------------------------- props on sockets
@@ -542,7 +592,7 @@ export class Player {
     this.world = world;
     this.enemies = enemies;
     let lockHeld = false;
-    if (inp && this.item === 'bow' && !['cine', 'dead'].includes(this.state)) {
+    if (inp && (this.item === 'bow' || this.item === 'chain') && !['cine', 'dead'].includes(this.state)) {
       this.bowInput(inp, dt);
       inp = { ...inp, sword: false, swordHeld: false };
     } else if (this.aiming) this.aiming = false;
@@ -1036,6 +1086,7 @@ export class Player {
     if (![this.pos.x, this.pos.y, this.pos.z, this.hv.x, this.hv.z, this.vy, this.facing].every(Number.isFinite)) {
       this.hv.set(0, 0, 0); this.vy = 0; this.facing = 0; this.pos.copy(world.start);
     }
+    if (this.state === 'zip' || this.state === 'climb') { this.hv.set(0, 0, 0); this.vy = 0; this.grounded = this.state === 'climb'; return; }   // moved by the chain / the ladder
     const nx = this.pos.x + this.hv.x * dt, nz = this.pos.z + this.hv.z * dt;
     if (this.canStep(nx, nz, world)) { this.pos.x = nx; this.pos.z = nz; }
     else if (this.canStep(nx, this.pos.z, world)) { this.pos.x = nx; this.hv.z *= 0.5; }

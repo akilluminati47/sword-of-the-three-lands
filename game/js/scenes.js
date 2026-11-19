@@ -281,9 +281,9 @@ export function fleeBeats(c, rider) {
   let bowAt = null, ot = 0;
   return [
     { enter: () => { audio.music(null, 2); rider.getUpBeaten(); }, until: (t) => t > 1.8, tick: onG },
-    say('Rrrgh! ENOUGH!', 'Taunt'),
-    say('Keep the bow, runt. You will need it... in my halls.', 'Point', () => { bowAt = rider.dropBow(); }),
-    { enter: () => rider.flee(), until: (t) => t > 3.0, tick: (dt) => { const g = castle.at(0, 20); c.shot(g.clone().addScaledVector(F, 16).addScaledVector(side, -6).add(V(0, 4, 0)), rider.gpos.clone().add(V(0, 1.2, 0)), dt, 3); } },
+    say('No... no! This is impossible!', 'Surprised'),
+    say('The sword was never supposed to be freed!', 'Taunt'),
+    { enter: () => { bowAt = rider.dropBow(); rider.flee(); }, until: (t) => t > 3.0, tick: (dt) => { const g = castle.at(0, 20); c.shot(g.clone().addScaledVector(F, 16).addScaledVector(side, -6).add(V(0, 4, 0)), rider.gpos.clone().add(V(0, 1.2, 0)), dt, 3); } },
     {
       enter: () => {
         const p = bowAt.clone().addScaledVector(F, 0.9);
@@ -297,7 +297,7 @@ export function fleeBeats(c, rider) {
       until: (t) => t > 2.6,
       tick: (dt) => { ot += dt; const a = ot * 0.5, p = player.pos; c.shot(V(p.x + Math.sin(a) * 3.2, p.y + 1.4, p.z + Math.cos(a) * 3.2), p.clone().add(V(0, 1.1, 0)), dt, 3); },
     },
-    { say: 'PIP', text: 'His bow! Hold RB, LB or Tab and pick it. Then hold attack to aim, and let go to shoot.', ...PIP },
+    { say: 'PIP', text: 'He dropped his bow! Hold RB, LB or Tab and pick it. Then hold attack to aim, and let go to shoot.', ...PIP },
     { say: 'PIP', text: 'The arrows never run out. Now... into his keep. Through the gate!', ...PIP },
   ];
 }

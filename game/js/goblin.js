@@ -185,12 +185,18 @@ export class Rider {
     this.g.play('Knockdown', 0.05, 0.45);
     this.go('thrown');
     this.rear = 1;
+    this.rearK = 1.6;
+    this.hooks.rearUp?.();
     this.hooks.thrown?.();
   }
 
   defeat() {
     this.go('dying');
     this.e.guarding = false;
+    this.rear = 1;   // the horse rears, throws its head, and bolts
+    this.rearK = 1.7;
+    this.boltT = 1.0;
+    this.hooks.rearUp?.();
     if (this.mounted) { this.gpos.copy(this.hpos).add(V(1.6, 0, 0)); this.unmount(); this.g.play('Knockdown', 0.05); }
     this.hooks.dying?.();
   }
@@ -273,6 +279,16 @@ export class Rider {
         if (this.t > 1.6 && !this.done1) { this.done1 = true; this.e.dead = true; this.go('defeated'); this.hooks.defeated?.(); }
         break;
     }
+    // beaten: the horse bolts off across the field and is gone
+    if (this.boltT !== undefined && this.boltT !== null && !this.horseGone) {
+      this.boltT -= dt;
+      if (this.boltT <= 0) {
+        if (this.boltYaw === undefined) { this.boltYaw = Math.atan2(this.hpos.x - player.pos.x, this.hpos.z - player.pos.z) + 0.4; this.hooks.bolt?.(); }
+        turnTo = this.boltYaw; want = 15; turn = 3;
+        if (Math.hypot(this.hpos.x - A.x, this.hpos.z - A.z) > 50) { this.root.visible = false; this.horseGone = true; this.boltT = null; }
+      } else { turnTo = null; want = 0; }
+    }
+    if (this.horseGone) { turnTo = null; want = 0; this.hspeed = 0; }
     // horse motion
     if (turnTo !== null) this.hyaw += wrap(turnTo - this.hyaw) * (1 - Math.exp(-dt * turn));
     this.hspeed += (want - this.hspeed) * (1 - Math.exp(-dt * (want > this.hspeed ? 2.5 : 4)));
@@ -360,11 +376,16 @@ export class Rider {
       this.feet[i] = down;
     });
     this.rear = Math.max(0, (this.rear || 0) - dt * 0.8);
-    const rr = Math.sin(Math.min(1, this.rear) * Math.PI);
+    if (this.rear <= 0) this.rearK = 1;
+    const rr = Math.sin(Math.min(1, this.rear) * Math.PI) * (this.rearK || 1);
     hb.body.position.y = Math.abs(Math.sin(this.phase * TAU)) * 0.12 * amp + rr * 0.7;
     hb.body.position.z = -rr * 0.35;
     hb.body.rotation.x = Math.sin(this.phase * TAU) * 0.05 * amp - rr * 0.55;
-    if (rr > 0.2) { hb.legs[0].rotation.x = hb.legs[1].rotation.x = -0.9 * rr; hb.shins[0].rotation.x = hb.shins[1].rotation.x = 1.2 * rr; }
+    if (rr > 0.2) {   // up on the hind legs, forelegs pawing the air
+      hb.legs[0].rotation.x = -0.9 * rr + Math.sin(t * 14) * 0.25 * (rr - 0.2);
+      hb.legs[1].rotation.x = -0.9 * rr - Math.sin(t * 14) * 0.25 * (rr - 0.2);
+      hb.shins[0].rotation.x = hb.shins[1].rotation.x = 1.2 * Math.min(1.2, rr);
+    }
     hb.neck.rotation.x = Math.sin(this.phase * TAU + 0.6) * 0.12 * amp + Math.sin(t * 1.3) * 0.03 - rr * 0.3;
     hb.head.rotation.x = Math.sin(t * 2.1) * 0.05;
     hb.tail.rotation.x = -0.5 * amp + Math.sin(t * 3) * 0.08;

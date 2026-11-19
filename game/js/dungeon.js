@@ -8,6 +8,10 @@
 //   torch   - shoot an arrow through the brazier flame to light the torches
 //   crystal - shoot the crystal on its pillar: the bars rise for a while
 //   key     - a side store room with a chest and a small key; a locked door further on
+//   (the hall of eyes also keeps a chest: the map and the compass)
+//   vault   - a pit, and the big chest up on a ledge: shoot the eye to drop the ladder, climb, take the
+//             Chainshot, then bite the ringed post across the pit to get out
+//   chasm   - a wide chasm: chain to the ringed post on a high pillar, then to the far side
 //   wind    - a narrow walk over pits with gusts; shelter behind pillars
 //   twist   - spinning arches, the view rolls
 //   dining  - the ghosts' hall; throne - Gharn
@@ -24,8 +28,9 @@ export const KEEP_Y = 400;
 const P = 20, HALF = 8, WALL = 7, DOOR = 1.6;
 const DIRS = [[0, 1], [1, 0], [0, -1], [-1, 0]];   // grid steps: N(+z) E(+x) S(-z) W(-x)
 const NAMES = { entry: 'GATE HALL', eye: 'HALL OF EYES', kill: 'GUARD ROOM', lever: 'THE PIT', torch: 'EMBER ROOM', crystal: 'CRYSTAL ROOM',
-  key: 'STORE ROOM', wind: 'WIND HALL', twist: 'TWISTING HALL', dining: 'DINING HALL', throne: 'THRONE ROOM' };
-const STRAIGHT = new Set(['lever', 'wind', 'twist']);
+  key: 'STORE ROOM', wind: 'WIND HALL', twist: 'TWISTING HALL', dining: 'DINING HALL', throne: 'THRONE ROOM', vault: 'CHAIN VAULT', chasm: 'THE CHASM' };
+const STRAIGHT = new Set(['lever', 'wind', 'twist', 'vault', 'chasm']);
+const LEDGE = 3.4;
 const KINDS = BIOME_MIX.flat().filter((k) => !['spitter'].includes(k));
 
 function shuffle(a, R) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
@@ -45,6 +50,8 @@ export class Keep {
       glowRed: ps1Mat({ color: 0xff3a1a, emissive: true }),
     };
     this.keys = 0;
+    this.grapples = [];   // everything with the gold rings: { p, r, land, room }
+    this.hasMap = this.hasCompass = false;
     this.active = false;
     this.hooks = {};
     this.gen(seed);
@@ -55,7 +62,7 @@ export class Keep {
   gen(seed) {
     for (let attempt = 0; attempt < 80; attempt++) {
       const R = mulberry32(seed * 977 + attempt * 131 + 7);
-      const order = ['entry', 'eye', ...shuffle(['lever', 'torch', 'crystal', 'kill'], R), 'wind', 'twist', 'dining', 'throne'];
+      const order = ['entry', 'eye', ...shuffle(['lever', 'torch', 'crystal', 'kill'], R), 'vault', 'chasm', 'wind', 'twist', 'dining', 'throne'];
       const rooms = [{ type: 'entry', gx: 0, gz: 0, din: 0 }];
       const used = new Map([['0,0', 0]]);
       let ok = true, dir = 0;
@@ -179,7 +186,7 @@ export class Keep {
   }
 
   buildShell(r) {
-    const M = this.M, c = r.c, pits = r.type === 'lever' || r.type === 'wind';
+    const M = this.M, c = r.c, pits = ['lever', 'wind', 'vault', 'chasm'].includes(r.type);
     if (!pits) this.box(HALF * 2 + 2, 1, HALF * 2 + 2, M.floor, c.x, KEEP_Y - 0.5, c.z);
     for (let d = 0; d < 4; d++) {
       const [dx, dz] = DIRS[d], door = r.doorSides?.[d];
@@ -266,6 +273,64 @@ export class Keep {
       r.eyes.push(this.eye({ p, yaw: Math.atan2(-dx, -dz) }));
     }
     r.spawn = [[-4, 0], [4, 1]];
+    this.chestAt(r, -5.6, -5.6, 'map');
+  }
+
+  // a chest facing the middle of its room (kind: key, map, chain)
+  chestAt(r, u, w, kind, big = false, y = 0) {
+    const p = this.L(r, u, w, y), yaw = Math.atan2(r.c.x - p.x, r.c.z - p.z);
+    const o = this.prop(big ? 'BigChest' : 'Chest', p, yaw, big ? 1.25 : 1.3);
+    const [hx, hz, h] = big ? [1.08, 0.68, 1.15] : [0.75, 0.5, 0.8];
+    this.world.addBox(p.x, p.z, hx, hz, yaw, p.y - 1, p.y + h);
+    r.chest = { p, o, lid: o.getObjectByName(big ? 'Keep_BigChestLid' : 'Keep_ChestLid'), open: false, kind, big };
+  }
+
+  // a post with the crossed gold rings; the Chainshot bites the rings and hauls you to `land`
+  grapplePost(r, u, w, y, lu, lw) {
+    const p = this.L(r, u, w, y);
+    this.prop('GrapplePost', p, this.yawIn(r), 1);
+    this.world.addCyl(p.x, p.z, 0.32, p.y - 1, p.y + 2.8);
+    const g = { p: p.clone().add(V(0, 3.15, 0)), r: 0.8, land: this.L(r, lu, lw, y), room: r };
+    this.grapples.push(g);
+    return g;
+  }
+
+  room_vault(r) {
+    const M = this.M, along = DIRS[r.din][0] === 0;
+    const bx = (su, h, sw, mat, u, w, y, solid = true) => { const p = this.L(r, u, w, y); return along ? this.box(su, h, sw, mat, p.x, p.y, p.z, solid) : this.box(sw, h, su, mat, p.x, p.y, p.z, solid); };
+    // floors: the near side and a narrow far landing; a 6 m pit between (too far to jump)
+    bx(HALF * 2 + 2, 1, HALF, M.floor, 0, (-HALF - 1 - 1) / 2, -0.5);
+    bx(HALF * 2 + 2, 1, HALF + 1 - 5, M.floor, 0, (5 + HALF + 1) / 2, -0.5);
+    // a stone ledge on the near left, far too high to jump; the big chest waits up there
+    bx(3.4, LEDGE, 5.5, M.wall, -6.3, -5.25, LEDGE / 2);
+    bx(3.6, 0.22, 5.7, M.trim, -6.3, -5.25, LEDGE + 0.11, false);
+    this.chestAt(r, -6.5, -5.3, 'chain', true, LEDGE);
+    // the ladder is hauled up on the ledge; the eye across the pit lets it drop
+    const f = DIRS[r.din], lp = this.L(r, -4.45, -3.8);
+    const o = this.prop('Ladder', lp, Math.atan2(-f[1], f[0]), 1);
+    r.ladder = { o, y0: lp.y, up: LEDGE - 0.5, y: LEDGE - 0.5, base: this.L(r, -3.95, -3.8), top: this.L(r, -5.5, -3.8, LEDGE), fell: false };
+    o.position.y = lp.y + r.ladder.y;
+    r.eyes = [this.eye({ p: this.L(r, -3.2, HALF - 0.05, 4.3), yaw: this.yawIn(r) + Math.PI })];
+    // the way out: bite the post on the far landing
+    this.grapplePost(r, 3.2, 6.9, 0, 3.2, 5.9);
+  }
+
+  room_chasm(r) {
+    const M = this.M, along = DIRS[r.din][0] === 0;
+    const bx = (su, h, sw, mat, u, w, y, solid = true) => { const p = this.L(r, u, w, y); return along ? this.box(su, h, sw, mat, p.x, p.y, p.z, solid) : this.box(sw, h, su, mat, p.x, p.y, p.z, solid); };
+    bx(HALF * 2 + 2, 1, HALF + 1 - 5, M.floor, 0, (-HALF - 1 - 5) / 2, -0.5);
+    bx(HALF * 2 + 2, 1, HALF + 1 - 5.5, M.floor, 0, (5.5 + HALF + 1) / 2, -0.5);
+    // a lone pillar in the middle, its top well above the floor
+    const PH = 2.2, pc = this.L(r, 0, 0);
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.1, 16, 8), M.wall);
+    col.position.set(pc.x, KEEP_Y + PH - 8, pc.z);
+    this.group.add(col);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(1.65, 1.55, 0.3, 8), M.trim);
+    cap.position.set(pc.x, KEEP_Y + PH - 0.15, pc.z);
+    this.group.add(cap);
+    this.world.addCyl(pc.x, pc.z, 1.6, KEEP_Y - 30, KEEP_Y + PH);
+    this.grapplePost(r, 0, 0.55, PH, 0, -0.5);
+    this.grapplePost(r, -3.2, 6.9, 0, -3.2, 5.9);
   }
 
   room_kill(r) {
@@ -330,9 +395,7 @@ export class Keep {
   }
 
   room_key(r) {
-    r.chest = { p: this.L(r, 0, 1.5), o: this.prop('Chest', this.L(r, 0, 1.5), this.yawIn(r) + Math.PI, 1.3), open: false };
-    r.chest.lid = r.chest.o.getObjectByName('Keep_ChestLid');
-    this.world.addBox(r.chest.p.x, r.chest.p.z, 0.75, 0.5, this.yawIn(r), KEEP_Y - 1, KEEP_Y + 0.8);
+    this.chestAt(r, 0, 1.5, 'key');
     r.spawn = [[-3, 4], [3, 4]];
   }
 
@@ -507,6 +570,20 @@ export class Keep {
     return false;
   }
 
+  openChest(r) {
+    const c = r.chest;
+    c.open = true;
+    if (c.lid) c.lid.rotation.x = -1.6;
+    this.sfx('chest');
+    const show = (name, du, dy, s) => {
+      const o = this.prop(name, c.p.clone().add(V(Math.cos(c.o.rotation.y) * du, dy, -Math.sin(c.o.rotation.y) * du)), 0, s);
+      (this.shows ||= []).push({ o, t: 2.6 });
+    };
+    if (c.kind === 'key') { this.keys++; this.sfx('key'); this.hooks.key?.(this.keys); show('Key', 0, 1.6, 2); }
+    else if (c.kind === 'map') { this.hasMap = this.hasCompass = true; show('Map', -0.4, 1.7, 1.8); show('Compass', 0.45, 1.75, 2); this.hooks.map?.(); }
+    else if (c.kind === 'chain') { show('Chainshot', 0, 2.0, 2.2); this.hooks.chain?.(c); }
+  }
+
   strikeCrystal(r) {
     r.openT = 11;
     this.sfx('switch');
@@ -524,27 +601,32 @@ export class Keep {
   // ---------------------------------------------------------------- saves
   snapshot() {
     return {
+      sig: this.sig,
       keys: this.keys,
       rooms: this.rooms.map((r) => [r.solved ? 1 : 0, r.chest?.open ? 1 : 0, (r.torches || []).map((t) => (t.lit ? 1 : 0)), (r.eyes || []).map((e) => (e.hit ? 1 : 0))]),
       doors: this.doors.map((d) => (d.opened && !d.timed ? 1 : 0)),
     };
   }
 
+  get sig() { return this.rooms.map((r) => r.type.slice(0, 2)).join(''); }
+
   restore(s) {
-    if (!s) return;
+    if (!s || s.sig !== this.sig) return false;   // a save from an older keep: start it fresh
     this.keys = s.keys || 0;
     s.rooms.forEach(([solved, chest, torches, eyes], i) => {
       const r = this.rooms[i];
       if (!r) return;
       r.solved = !!solved;
       if (r.guards && solved) r.guardsUp = [];
-      if (r.chest && chest) { r.chest.open = true; if (r.chest.lid) r.chest.lid.rotation.x = -1.6; }
+      if (r.chest && chest) { r.chest.open = true; if (r.chest.lid) r.chest.lid.rotation.x = -1.6; if (r.chest.kind === 'map') this.hasMap = this.hasCompass = true; }
       (r.torches || []).forEach((t, k) => { if (torches[k]) { t.lit = true; t.fl.m.visible = t.fl.g.visible = true; } });
       (r.eyes || []).forEach((e, k) => { if (eyes[k]) { e.hit = true; if (e.ball) e.ball.scale.y = 0.05; } });
       if (r.bridge && solved) r.bridgeT = 1;
       if (r.lever?.handle && solved) r.lever.handle.rotation.x = -0.7;
     });
     s.doors.forEach((o, i) => { const d = this.doors[i]; if (d && o) { d.opened = true; if (d.solid) d.solid.off = true; d.lift = 4.2; } });
+    for (const r of this.rooms) if (r.ladder && r.solved) { r.ladder.y = 0; r.ladder.fell = true; r.ladder.o.position.y = r.ladder.y0; }
+    return true;
   }
 
   update(dt, t, player, inp) {
@@ -576,6 +658,14 @@ export class Keep {
         if (rm.crystal.gem) { rm.crystal.gem.rotation.y += dt * (rm.openT > 0 ? 6 : 1); rm.crystal.gem.position.y = 1.55 + Math.sin(t * 2) * 0.08; }
       }
       if (rm.eyes) for (const e of rm.eyes) if (e.ball) e.ball.scale.y += ((e.hit ? 0.05 : 1) - e.ball.scale.y) * (1 - Math.exp(-dt * 10));
+      if (rm.ladder && rm.solved && !rm.ladder.fell) {
+        const L = rm.ladder;
+        if (L.y === L.up) { this.sfx('door', { rate: 1.5 }); this.sfx('lever', { rate: 0.8 }); this.hooks.ladder?.(); }
+        L.vy = (L.vy || 0) + 18 * dt;
+        L.y = Math.max(0, L.y - L.vy * dt);
+        L.o.position.y = L.y0 + L.y;
+        if (L.y <= 0) { L.fell = true; this.sfx('land', { rate: 0.6, vol: 1.4 }); this.sfx('clank', { rate: 0.7 }); this.fx.dust(L.base.clone(), 10, 0x6a5a6a); }
+      }
       if (rm.guardsUp && !rm.solved && rm.guardsUp.every((e) => e.dead)) { this.solve(rm); this.hooks.cleared?.(rm); }
       if (rm.rings) rm.rings.forEach((g, k) => { g.rotation.z = t * 0.5 * (k % 2 ? 1 : -1) + k * 0.5; });
       if (rm.bridge) {
@@ -609,20 +699,39 @@ export class Keep {
       if (this.leverT <= 0) { player.state = 'attack'; player.toFree(0.2); this.sfx('door'); this.sfx('puzzle'); }
     }
     // chest
-    if (r.chest && !r.chest.open && player.state === 'free' && player.pos.distanceTo(r.chest.p) < 1.9) {
+    if (r.chest && !r.chest.open && player.state === 'free' && player.grounded && player.pos.distanceTo(r.chest.p) < (r.chest.big ? 2.5 : 1.9)) {
       prompt = 'E / A  OPEN';
+      if (inp.use) this.openChest(r, player);
+    }
+    this.shows = (this.shows || []).filter((s) => {
+      s.t -= dt;
+      s.o.rotation.y += dt * 4;
+      s.o.position.y += dt * 0.15;
+      if (s.t <= 0) this.group.remove(s.o);
+      return s.t > 0;
+    });
+    // the vault's ladder: climb it once it's down
+    if (r.ladder?.fell && player.state === 'free' && player.grounded && player.pos.distanceTo(r.ladder.base) < 1.3) {
+      prompt = 'E / A  CLIMB';
       if (inp.use) {
-        r.chest.open = true;
-        if (r.chest.lid) r.chest.lid.rotation.x = -1.6;
-        this.keys++;
-        this.sfx('chest');
-        this.sfx('key');
-        this.hooks.key?.(this.keys);
-        const k = this.prop('Key', r.chest.p.clone().add(V(0, 1.6, 0)), 0, 2);
-        this.keyShow = { o: k, t: 2.2 };
+        this.climb = { r, t: 0 };
+        player.state = 'climb';
+        player.stateT = 0;
+        player.aiming = false;
+        player.clearLayers(0.05);
+        player.layer('LeverPull', { ts: 1.9, fadeIn: 0.08, loop: true });
+        player.facing = Math.atan2(r.ladder.top.x - player.pos.x, r.ladder.top.z - player.pos.z);
       }
     }
-    if (this.keyShow) { this.keyShow.t -= dt; this.keyShow.o.rotation.y += dt * 4; if (this.keyShow.t <= 0) { this.group.remove(this.keyShow.o); this.keyShow = null; } }
+    if (this.climb) {
+      const L = this.climb.r.ladder, b = L.base, tp = L.top;
+      this.climb.t += dt;
+      const t1 = this.climb.t;
+      if (t1 < 1.3) player.pos.set(b.x, b.y + (tp.y - b.y + 0.25) * (t1 / 1.3), b.z);
+      else { const k = Math.min(1, (t1 - 1.3) / 0.35); player.pos.set(b.x + (tp.x - b.x) * k, tp.y + 0.25 * (1 - k), b.z + (tp.z - b.z) * k); }
+      if (Math.floor(t1 * 5) !== Math.floor((t1 - dt) * 5) && t1 < 1.3) this.sfx('step', { rate: 1.2, vol: 0.7 });
+      if (t1 >= 1.65 || player.state !== 'climb') { this.climb = null; if (player.state === 'climb') { player.pos.copy(tp); player.toFree(0.15); } }
+    }
     // the way out
     if (r.type === 'entry' && player.pos.distanceTo(r.exitDoor.pos) < 2.6 && player.state === 'free') {
       prompt = 'E / A  LEAVE THE KEEP';

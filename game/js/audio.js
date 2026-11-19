@@ -1,5 +1,5 @@
 // Sample playback (rendered by gen_audio.py): sfx with pitch variation, crossfaded music, ambience loops.
-const NAMES = ['arrow', 'arrowhit', 'blip', 'block', 'bonk', 'bounce', 'bowdraw', 'castle', 'charge', 'charged',
+const NAMES = ['arrow', 'arrowhit', 'blip', 'block', 'bonk', 'bounce', 'bowdraw', 'castle', 'chain_bite', 'chain_fire', 'chain_miss', 'chain_pull', 'chain_yank', 'charge', 'charged',
   'chest', 'clank', 'cut', 'deflect', 'deny', 'dodge', 'door', 'draw', 'enter', 'faint', 'fire', 'gate', 'ghost_die',
   'ghost_laugh1', 'ghost_laugh2', 'ghost_laugh3', 'ghost_swoosh1', 'ghost_swoosh2', 'gob_grunt1', 'gob_grunt2',
   'gob_grunt3', 'gob_hurt1', 'gob_hurt2', 'heart', 'hit1', 'hit2', 'hit3', 'hoof_grass1', 'hoof_grass2',

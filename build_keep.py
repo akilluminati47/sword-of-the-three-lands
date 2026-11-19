@@ -130,8 +130,8 @@ def make_all():
     k.part("K_ChestBase", combine(withmat(box((0, 0, 0.3), (1.1, 0.7, 0.6)), 0), *[withmat(box((dx, 0, 0.3), (0.08, 0.72, 0.62)), 1) for dx in (-0.4, 0.4)]),
            [M["wood"], M["iron"]], r)
     lid = k.empty("Keep_ChestLid", (0, 0.35, 0.6), r)
-    k.part("K_ChestLid", combine(withmat(xf(lathe([(0.35, -0.55), (0.35, 0.55)], 8, arc=(0, math.pi), caps=(False, False)), Matrix.Rotation(math.pi / 2, 4, 'Y')), 0),
-                                 withmat(box((0, -0.36, 0.0), (0.16, 0.04, 0.18)), 2)), [M["wood"], M["iron"], M["gold"]], lid, pivot=(0, 0.35, 0.6))
+    k.part("K_ChestLid", combine(withmat(mv(xf(lathe([(0.35, -0.55), (0.35, 0.55)], 8, arc=(math.pi / 2, 1.5 * math.pi), caps=(False, False)), Matrix.Rotation(math.pi / 2, 4, 'Y')), (0, 0, 0.6)), 0),
+                                 withmat(box((0, -0.36, 0.7), (0.16, 0.04, 0.18)), 2)), [M["wood"], M["iron"], M["gold"]], lid, pivot=(0, 0.35, 0.6))
     x += 2
     # small key (floats over the opened chest)
     r = k.root("Keep_Key", x)
@@ -171,6 +171,85 @@ def make_all():
                                *[withmat(lathe([(0.08, 3.2), (0.0, 3.7)], 4, center=(sx * 0.5, 0.42)), 2) for sx in (-1, 0, 1)],
                                *[withmat(box((sx * 0.6, 0, 1.2), (0.12, 0.9, 0.12)), 1) for sx in (-1, 1)], withmat(box((0, 0.3, 1.6), (0.9, 0.04, 1.6)), 3)),
            [M["stone"], M["iron"], M["bone"], M["red"]], r)
+    x += 3
+    # ---- the Chainshot dungeon
+    # big chest: long and iron-bound, gold corners and lock (Lid hinges at the back, like the small one)
+    r = k.root("Keep_BigChest", x)
+    W, D, Hc = 1.7, 1.05, 0.8
+    k.part("K_BigChestBase", combine(withmat(box((0, 0, Hc / 2), (W, D, Hc)), 0),
+                                     *[withmat(box((dx, 0, Hc / 2), (0.1, D + 0.03, Hc + 0.02)), 1) for dx in (-0.55, 0.55)],
+                                     *[withmat(box((sx * (W / 2 - 0.05), sy * (D / 2 - 0.05), Hc / 2), (0.13, 0.13, Hc + 0.03)), 2) for sx in (-1, 1) for sy in (-1, 1)],
+                                     withmat(box((0, -D / 2 - 0.02, Hc - 0.14), (0.28, 0.05, 0.32)), 2)),
+           [M["wood"], M["iron"], M["gold"]], r)
+    lid = k.empty("Keep_BigChestLid", (0, D / 2, Hc), r)
+    shell = lambda rr, a, b, caps: mv(xf(lathe([(rr, a), (rr, b)], 10, arc=(math.pi / 2, 1.5 * math.pi), caps=caps), Matrix.Rotation(math.pi / 2, 4, 'Y')), (0, 0, Hc))
+    k.part("K_BigChestLid", combine(withmat(shell(D / 2, -W / 2, W / 2, (False, False)), 0), *[withmat(shell(D / 2 + 0.025, dx - 0.05, dx + 0.05, (False, False)), 2) for dx in (-0.55, 0.55)],
+                                    withmat(box((0, -D / 2 - 0.01, Hc + 0.1), (0.22, 0.05, 0.22)), 2)), [M["wood"], M["iron"], M["gold"]], lid, pivot=(0, D / 2, Hc))
+    x += 3
+    # the Chainshot: wooden grip, iron barrel (three.js +Z = Blender -Y), chain drum, the claw on the muzzle
+    r = k.root("Keep_Chainshot", x)
+    drum = xf(lathe([(0.07, -0.055), (0.07, 0.055)], 8), Matrix.Rotation(math.pi / 2, 4, 'Y'))
+    k.part("K_Chainshot", combine(withmat(tube([(0, 0.03, -0.04), (0, 0.09, -0.19)], [0.034, 0.03], 6), 0),
+                                  withmat(tube([(0, 0.1, 0.05), (0, -0.4, 0.05)], [0.052, 0.046], 7), 1),
+                                  withmat(mv(drum, (0, -0.1, -0.04)), 1),
+                                  *[withmat(mv(xf(lathe([(0.078, -0.01), (0.078, 0.01)], 8), Matrix.Rotation(math.pi / 2, 4, 'Y')), (dx, -0.1, -0.04)), 2) for dx in (-0.055, 0.055)],
+                                  withmat(box((0, -0.22, 0.05), (0.03, 0.3, 0.13)), 1),
+                                  withmat(mv(xf(lathe([(0.064, -0.025), (0.064, 0.025)], 7), Matrix.Rotation(math.pi / 2, 4, 'X')), (0, -0.39, 0.05)), 2)),
+           [M["wood"], M["iron"], M["gold"]], r)
+
+    def claw(at):   # the hook head along -Y from `at`: a spear point and three swept-back claws
+        tip = mv(xf(lathe([(0.05, 0.0), (0.035, 0.07), (0.0, 0.17)], 6), Matrix.Rotation(math.pi / 2, 4, 'X')), at)
+        prongs = []
+        for i in range(3):
+            a = i * 2 * math.pi / 3 + 0.5
+            u = Vector((math.cos(a), 0, math.sin(a)))
+            pts = [Vector(at) + u * 0.035 + Vector((0, -0.05, 0)), Vector(at) + u * 0.11 + Vector((0, 0.02, 0)), Vector(at) + u * 0.1 + Vector((0, 0.1, 0))]
+            prongs.append(tube([tuple(p) for p in pts], [0.022, 0.018, 0.008], 4, ref=(0, 1, 0)))
+        return combine(withmat(tip, 0), withmat(combine(*prongs), 0), withmat(mv(xf(lathe([(0.045, -0.03), (0.045, 0.03)], 6), Matrix.Rotation(math.pi / 2, 4, 'X')), at), 1))
+    hk = k.empty("Keep_ChainshotHook", (0, -0.42, 0.05), r)
+    k.part("K_ChainshotHook", claw((0, -0.42, 0.05)), [M["iron"], M["gold"]], hk, pivot=(0, -0.42, 0.05))
+    x += 1.5
+    r = k.root("Keep_ChainHook", x)   # the flying head
+    k.part("K_ChainHook", claw((0, 0, 0)), [M["iron"], M["gold"]], r)
+    x += 1.5
+
+    def rings(c, R, rr):   # two crossed gold rings: the mark of everything the Chainshot can bite
+        n = 14
+        a = [2 * math.pi * i / n for i in range(n + 1)]
+        r1 = tube([(c[0] + R * math.cos(t), c[1], c[2] + R * math.sin(t)) for t in a], [rr] * (n + 1), 5, ref=(0, 1, 0), caps=(False, False))
+        r2 = tube([(c[0], c[1] + R * math.cos(t), c[2] + R * math.sin(t)) for t in a], [rr] * (n + 1), 5, ref=(1, 0, 0), caps=(False, False))
+        return combine(r1, r2, sphere(c, rr * 2.2, sides=6, rings=4))
+    # grapple post: stone foot, a tarred beam, iron cap, crossed gold rings on top
+    r = k.root("Keep_GrapplePost", x)
+    k.part("K_GrapplePost", combine(withmat(lathe([(0.5, 0.0), (0.45, 0.25), (0.3, 0.35)], 8), 0), withmat(box((0, 0, 1.45), (0.3, 0.3, 2.3)), 1),
+                                    withmat(lathe([(0.24, 2.55), (0.26, 2.7), (0.12, 2.8)], 6), 2), withmat(rings((0, 0, 3.15), 0.32, 0.05), 3)),
+           [M["stone"], M["wood"], M["iron"], M["gold"]], r)
+    x += 2
+    # rope ladder's stiffer cousin: two rails and rungs, 4.2 m (hangs from its top)
+    r = k.root("Keep_Ladder", x)
+    k.part("K_Ladder", combine(*[withmat(box((sx * 0.3, 0, 2.1), (0.08, 0.08, 4.2)), 0) for sx in (-1, 1)],
+                               *[withmat(tube([(-0.3, 0, z), (0.3, 0, z)], [0.03, 0.03], 5, ref=(0, 1, 0)), 0) for z in np.arange(0.25, 4.1, 0.38)],
+                               *[withmat(box((sx * 0.3, 0, 4.15), (0.12, 0.12, 0.12)), 1) for sx in (-1, 1)]),
+           [M["wood"], M["iron"]], r)
+    x += 1.5
+    # Gharn's shield: spiked iron dome (faces -Y), dark boss plate, the crossed gold rings at its heart
+    r = k.root("Keep_GoblinShield", x)
+    dome = xf(lathe([(0.62, 0.0), (0.6, 0.07), (0.42, 0.13), (0.0, 0.17)], 10), Matrix.Rotation(math.pi / 2, 4, 'X'))
+    rim = xf(lathe([(0.64, -0.03), (0.64, 0.04)], 10, caps=(False, False)), Matrix.Rotation(math.pi / 2, 4, 'X'))
+    spikes = [mv(xf(lathe([(0.05, 0.0), (0.0, 0.16)], 4), Matrix.Rotation(math.pi / 2, 4, 'X')), (math.cos(a) * 0.48, -0.06, math.sin(a) * 0.48)) for a in np.linspace(0, 2 * math.pi, 7)[:6] + 0.26]
+    k.part("K_GoblinShield", combine(withmat(dome, 0), withmat(rim, 1), withmat(combine(*spikes), 1), withmat(rings((0, -0.26, 0), 0.15, 0.035), 2),
+                                     withmat(box((0, 0.08, 0), (0.08, 0.12, 0.4)), 1)), [M["red"], M["iron"], M["gold"]], r)
+    x += 2
+    # the map (rolled parchment, red tie) and the compass (gold case, white face, red needle)
+    r = k.root("Keep_Map", x)
+    k.part("K_Map", combine(withmat(tube([(-0.28, 0, 0), (0.28, 0, 0)], [0.07, 0.07], 8, ref=(0, 0, 1)), 0),
+                            withmat(tube([(-0.03, 0, 0), (0.03, 0, 0)], [0.075, 0.075], 8, ref=(0, 0, 1)), 1)), [M["cloth"], M["red"]], r)
+    x += 1
+    r = k.root("Keep_Compass", x)
+    case = xf(lathe([(0.17, -0.035), (0.18, 0.0), (0.17, 0.035)], 10), Matrix.Rotation(math.pi / 2, 4, 'X'))
+    face = xf(lathe([(0.145, 0.037), (0.0, 0.037)], 10, caps=(False, False)), Matrix.Rotation(math.pi / 2, 4, 'X'))
+    k.part("K_Compass", combine(withmat(case, 0), withmat(face, 1), withmat(box((0, -0.045, 0.05), (0.03, 0.01, 0.12)), 2), withmat(box((0, -0.045, -0.05), (0.03, 0.01, 0.12)), 3),
+                                withmat(rings((0, 0, 0.21), 0.035, 0.01), 0)), [M["gold"], M["cloth"], M["red"], M["iron"]], r)
     return coll
 
 

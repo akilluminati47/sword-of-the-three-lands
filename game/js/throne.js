@@ -2,8 +2,11 @@
 //   ward   - a dark sphere: blades and arrows glance off. He casts dark bolts: block one with the
 //            shield and it flies back, shattering the ward; or, while he casts (arms up, crown gem
 //            blazing), shoot the gem.
-//   open   - ward down: he wades in with cleaver combos; this is when the sword gets through
-//   reel   - the ward broke on him: he staggers, wide open
+//   guard  - ward down, but up comes his spiked shield (gold rings at its heart): every blow glances
+//            off. Bite the rings with the Chainshot and it's torn off his arm
+//   reel   - shield gone: he staggers, wide open
+//   open   - he wades in with cleaver combos; this is when the sword gets through. Then the shield
+//            flies back to him and the ward comes up again
 //   phase 2 (half health): bolts in threes, he calls dark bugs, a stomp sends a shock ring (jump it)
 // He only makes a sound when he attacks or is hurt: a deep grunt.
 import * as THREE from 'three';
@@ -40,6 +43,67 @@ export class Throne {
 
   get g() { return this.rider.g; }
 
+  // ---------------------------------------------------------------- the shield
+  setShield(o) {
+    this.shield = o;
+    o.scale.setScalar(0.95);
+    o.visible = false;
+    this.scene.add(o);
+    this.shieldOn = true;
+    this.grapple = { p: V(0, 0, 0), r: 0.85, on: () => this.state === 'guard' && this.shieldOn && this.t > 0.5, yank: (pl) => this.yankShield(pl) };
+  }
+
+  yankShield(player) {
+    this.shieldOn = false;
+    const from = this.shield.position.clone(), to = player.pos.clone().lerp(this.pos, 0.35);
+    to.y = this.y;
+    this.shieldFly = { t: 0, from, to, back: false };
+    this.fx.sparks(from, 0xffd870, 18, 7);
+    this.go('reel');
+    this.g.play('Knockdown', 0.05, 0.6);
+    this.hooks.yanked?.();
+  }
+
+  shieldReturn() {
+    if (this.shieldOn || this.shieldFly?.back) return;
+    this.shieldFly = { t: 0, from: this.shield.position.clone(), to: null, back: true };
+    this.hooks.shieldBack?.();
+  }
+
+  placeShield(dt, t) {
+    const s = this.shield;
+    if (!s) return;
+    s.visible = this.state !== 'dormant' && this.state !== 'dead' && this.rider.rig.visible;
+    const f = V(Math.sin(this.yaw), 0, Math.cos(this.yaw)), right = V(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+    const raised = this.state === 'guard';
+    const onArm = this.pos.clone().addScaledVector(f, raised ? 0.8 : 0.15).addScaledVector(right, raised ? 0.18 : -0.6).add(V(0, raised ? 1.3 : 1.1, 0));
+    if (this.shieldFly) {
+      const F = this.shieldFly;
+      F.t += dt;
+      if (F.back) {   // dark magic drags it home
+        const k = Math.min(1, F.t / 0.7);
+        s.position.lerpVectors(F.from, onArm, k * k);
+        s.rotation.set(0, this.yaw, 0);
+        if (Math.random() < dt * 30) this.fx.sprite(s.position.clone(), 0x9a40ff, { life: 0.4, size: 0.4 });
+        if (k >= 1) { this.shieldFly = null; this.shieldOn = true; }
+      } else {        // torn away: it tumbles across and clatters flat
+        const k = Math.min(1, F.t / 0.55);
+        s.position.lerpVectors(F.from, F.to, k);
+        s.position.y += Math.sin(k * Math.PI) * 1.6 + (1 - k) * 0.4;
+        s.rotation.set(-Math.PI / 2 * k, this.yaw + F.t * 9 * (1 - k), 0);
+        if (k >= 1 && !F.landed) { F.landed = true; this.sfx('clank', { rate: 0.6 }); this.fx.dust(F.to.clone(), 8, 0x3a2a40); }
+        if (k >= 1) s.position.y = this.y + 0.12;
+      }
+      return;
+    }
+    if (!this.shieldOn) return;
+    s.position.copy(onArm);
+    s.rotation.set(0, this.yaw + (raised ? 0 : -Math.PI / 2), 0);
+    this.grapple.p.copy(s.localToWorld(V(0, 0, 0.28)));
+    // the rings catch the light now and then
+    if (raised && Math.floor(t * 1.4) !== Math.floor((t - dt) * 1.4)) this.fx.sparks(this.grapple.p.clone(), 0xffe080, 5, 2);
+  }
+
   // stand Gharn in front of his throne
   setup(room, throneP, y) {
     this.room = room;
@@ -64,6 +128,8 @@ export class Throne {
     e.dead = false;
     e.hp = this.hpMax;
     this.phase2 = false;
+    this.shieldOn = true;
+    this.shieldFly = null;
     this.go('ward');
     if (!this.enemies.list.includes(e)) this.enemies.list.push(e);
     this.hooks.hp?.(e.hp, this.hpMax);
@@ -81,6 +147,12 @@ export class Throne {
   onHit(move, front, breaker, at) {
     const e = this.e;
     if (['dormant', 'idle', 'dying', 'dead'].includes(this.state)) return;
+    if (this.state === 'guard') {   // the shield turns everything
+      this.fx.sparks(this.grapple.p.clone(), 0xffffff, 10, 5);
+      this.e.flash = 0.03;
+      this.hooks.shieldClank?.();
+      return;
+    }
     if (this.warded) {
       if (move.reflected) { this.breakWard(at); this.damage(3, at); return; }
       this.fx.sparks(at, 0xb050ff, 10, 5);
@@ -106,9 +178,10 @@ export class Throne {
     this.casting = false;
     this.fx.shatter(this.pos.clone().add(V(0, 1.2, 0)), [0x8a30ff, 0xffffff, 0x3a1a4a], 30, 8);
     this.fx.ring(this.pos.clone().add(V(0, 1, 0)), 0xb050ff, 4, 0.5);
+    this.hooks.broken?.();
+    if (this.shieldOn && this.shield) { this.go('guard'); this.g.play('Hurt', 0.05); return; }   // up comes the shield
     this.go('reel');
     this.g.play('Knockdown', 0.05, 0.6);
-    this.hooks.broken?.();
   }
 
   damage(n, at) {
@@ -129,6 +202,7 @@ export class Throne {
       this.casts = 0;
       this.castT = 1.4;
       this.g.play('Taunt', 0.1, 1.2);
+      this.shieldReturn();
       this.hooks.recover?.();
       return;
     }
@@ -195,7 +269,23 @@ export class Throne {
           }
           if (this.swinging <= 0) { this.swinging = 0; this.g.play(sp > 0.5 ? 'Run' : 'LockIdle', 0.2); }
         } else this.g.play(sp > 0.5 ? 'Run' : 'LockIdle', 0.2);
-        if (this.t > 7 || this.hitsTaken >= 6) { this.hitsTaken = 0; this.go('ward'); this.g.play('LockIdle', 0.2); }
+        if (this.t > 7 || this.hitsTaken >= 6) { this.hitsTaken = 0; this.go('ward'); this.g.play('LockIdle', 0.2); this.shieldReturn(); }
+        break;
+      }
+      case 'guard': {   // shield up, pressing in; a bash if you crowd him
+        turn = 7;
+        if (this.t < 0.5) { sp = 0; break; }
+        if (!this.done) { this.done = true; this.g.play('ShieldHold', 0.15); this.hooks.guard?.(); }
+        sp = d > 2.3 ? 1.9 * fast : 0;
+        this.bashT = (this.bashT ?? 1.4) - dt;
+        if (d < 2.4 && this.bashT <= 0) {
+          this.bashT = 1.6 / fast;
+          this.sfx('gob_grunt');
+          this.sfx('shield', { rate: 0.6 });
+          this.fx.dust(this.pos.clone(), 6, 0x3a2a40);
+          if (Math.abs(wrap(toP - this.yaw)) < 1.2) player.hurt(1, this.pos, true);
+        }
+        if (this.t > 14) { this.go('ward'); this.g.play('LockIdle', 0.2); }   // he gives up waiting and casts again
         break;
       }
       case 'reel':
@@ -208,6 +298,7 @@ export class Throne {
         if (this.t > 1.6) { this.casts = 0; this.go('ward'); }
         break;
       case 'dying':
+        if (this.shield && this.shieldOn) { this.shieldOn = false; this.shieldFly = { t: 0, from: this.shield.position.clone(), to: this.pos.clone().add(V(Math.cos(this.yaw) * 1.2, 0, -Math.sin(this.yaw) * 1.2)), back: false }; this.shieldFly.to.y = this.y; }
         e.flash = (Math.floor(this.t * 14) % 2) ? 1 : 0;
         if (Math.random() < dt * 14) this.fx.sparks(this.pos.clone().add(V(rnd(-0.6, 0.6), rnd(0.5, 1.8), rnd(-0.6, 0.6))), 0x9a40ff, 8, 5);
         if (this.t > 2.4 && !this.done) { this.done = true; e.dead = true; this.enemies.list = this.enemies.list.filter((x) => x !== e); this.go('dead'); this.hooks.defeated?.(); }
@@ -237,8 +328,9 @@ export class Throne {
     }
     e.pos.copy(this.pos);
     e.yaw = this.yaw;
-    e.guarding = this.warded;
+    e.guarding = this.warded || this.state === 'guard';
     this.sync(t);
+    this.placeShield(dt, t);
   }
 
   bolt(player) {

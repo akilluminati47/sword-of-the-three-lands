@@ -342,6 +342,58 @@ def legend_bank():
     save("lting", verb(mix(bell(3136, 0.5, 0.25), bell(4186, 0.4, 0.2) * 0.5, hp(noise(0.08), 4000) * np.exp(-tt(0.08) / 0.01) * 0.3), 0.3), 0.55)
 
 
+def rattle(d, r0, r1, f=(2600, 4200), g=0.35):
+    # chain links running over a lip: a stream of tiny metal ticks, rate r0 -> r1 per second
+    buf = np.zeros(n_(d))
+    t = 0.0
+    while t < d - 0.03:
+        rate = r0 + (r1 - r0) * (t / d)
+        at(buf, metal(rng.uniform(*f), 0.03) * rng.uniform(0.5, 1.0) * g, t)
+        t += 1.0 / rate * rng.uniform(0.8, 1.2)
+    return buf
+
+
+def chain_bank():
+    # the Chainshot: spring-loaded launch, links paying out, the claw biting, the ratchet reeling in
+    d = 0.55
+    fire = np.zeros(n_(d))
+    at(fire, ks(165, 0.3, bright=0.8, decay=0.99) * 0.9, 0.0)               # the spring's twang
+    at(fire, metal(2400, 0.06) * 0.8, 0.0)                                  # the catch letting go
+    at(fire, impact(140, 1.4, 0.6, 0.15) * 0.5, 0.0)
+    at(fire, whoosh(0.3, 900, 3800, 0.3) * 0.5, 0.02)
+    at(fire, rattle(0.45, 70, 26), 0.05)
+    save("chain_fire", verb(fire, 0.18), 0.85)
+    d = 0.5
+    bite = np.zeros(n_(d))
+    at(bite, metal(690, 0.4) * 0.9, 0.0)
+    at(bite, metal(1310, 0.3) * 0.6, 0.0)
+    at(bite, impact(120, 1.3, 1.0, 0.25) * 0.8, 0.0)
+    at(bite, wood(220, 0.2) * 0.7, 0.0)
+    at(bite, bell(1975, 0.4, 0.25) * 0.25, 0.01)                             # a bright ting when it locks on
+    save("chain_bite", verb(bite, 0.22), 0.9)
+    d = 0.8
+    t = tt(d)
+    pull = rattle(d, 18, 40, (1800, 3000), 0.55)                              # the ratchet
+    pull += whoosh(d, 500, 2600, 0.4) * 0.45                                  # the zip
+    pull += lp(brown(d), 200) * np.sin(np.pi * np.clip(t / d, 0, 1)) * 0.5
+    save("chain_pull", verb(pull, 0.15), 0.8)
+    d = 0.6
+    miss = np.zeros(n_(d))
+    at(miss, metal(3100, 0.12) * 0.7, 0.0)                                   # glances off
+    at(miss, rattle(0.42, 30, 75, (2200, 3600), 0.4), 0.05)                  # rattles home
+    at(miss, metal(900, 0.15) * 0.8, 0.48)                                   # clacks back into the barrel
+    at(miss, impact(160, 0.8, 0.4, 0.1) * 0.4, 0.48)
+    save("chain_miss", verb(miss, 0.15), 0.75)
+    d = 0.7
+    t = tt(d)
+    yank = bp(noise(d), 1400, 700) * np.exp(-t / 0.18) * 0.6                 # metal tearing loose
+    yank = sweep(yank, [1800, 900, 600, 500], 0.5, ([0, d * 0.3, d * 0.6, d], [0, 1, 2, 3])) * 2
+    at(yank, metal(520, 0.5) * 0.9, 0.0)
+    at(yank, impact(80, 1.0, 1.2, 0.35), 0.0)
+    at(yank, rattle(0.4, 50, 20, (1800, 3000), 0.4), 0.1)
+    save("chain_yank", verb(yank, 0.25), 0.9)
+
+
 def bank2():
     # text box: a wooden boop when a line opens, tiny taps while it types
     save("blip", mix(wood(880, 0.12), bell(1760, 0.15, 0.2) * 0.15), 0.45)
@@ -573,12 +625,16 @@ if __name__ == "__main__":
     if "legend" in sys.argv:
         legend_bank()
         raise SystemExit
+    if "chain" in sys.argv:
+        chain_bank()
+        raise SystemExit
     if "keep" in sys.argv:
         save("music_keep", keep_theme(), 0.8)
         raise SystemExit
     sfx_bank()
     bank2()
     legend_bank()
+    chain_bank()
     for name, fn in (("music_overworld", overworld), ("music_boss", boss_theme), ("music_storm", storm_theme), ("music_keep", keep_theme)):
         save(name, fn(), 0.8)
     print("audio:", sorted(f for f in os.listdir(OUT) if f.endswith(".ogg")))
