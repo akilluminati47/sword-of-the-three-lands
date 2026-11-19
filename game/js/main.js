@@ -49,10 +49,13 @@ const hud = new Hud(BIOMES);
 const input = new Input(canvas);
 const fx = new Fx(scene, world, T);
 
-const [gltf, moveData] = await Promise.all([
+const [gltf, moveData, folkGltf] = await Promise.all([
   new GLTFLoader().loadAsync('assets/hero.glb'),
   fetch('assets/moves.json').then((r) => r.json()),
+  new GLTFLoader().loadAsync('assets/folk.glb'),
 ]);
+const heroRest = {};
+gltf.scene.traverse((o) => { if (o.isBone && (o.name === 'hips' || o.name === 'root')) heroRest[o.name] = o.position.clone(); });
 const player = new Player(gltf, sfx, moveData.moves);
 scene.add(player.root, player.blob);
 player.spawn(world.start, Math.PI);
@@ -62,7 +65,7 @@ const proj = new Projectiles(scene, world, fx, T);
 enemies.proj = proj;
 const boss = new Boss(scene, world, fx, enemies, proj, sfx);
 const castle = new Castle(scene, world, fx, T);
-const npcs = new NPCs(scene, world);
+const npcs = new NPCs(scene, world, folkGltf, gltf.animations, heroRest);
 const box = new TextBox(sfx);
 hud.hearts(player.hearts, player.maxHearts);
 

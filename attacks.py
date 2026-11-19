@@ -451,7 +451,7 @@ LYING = dict(rootx=-86, lift=-0.47, lean=0, hz=0, sa=(-160, -50, 0), oa=(-160, 5
              fl=(0, -0.18, 0.05, -30), fr=(0, -0.12, 0.08, -30), cap=40)
 # asleep on his back: sword hand tucked behind the head, off hand on the belly, one knee up
 SLEEP = dict(RELAX, rootx=-86, lift=-0.47, lean=0, hz=0, twist=0, sa=(-165, -35, 25), sf=-125,
-             oa=(-25, 18, -35), of=-95, fl=(0, -0.18, 0.05, -30), fr=(0.05, -0.02, 0.22, 10), head=(4, 28), cap=40)
+             oa=(8, 14, 0), of=-12, fl=(0, -0.18, 0.05, -30), fr=(0.05, -0.02, 0.22, 10), head=(4, 28), cap=40)
 
 
 def sleep(p):
@@ -460,6 +460,28 @@ def sleep(p):
 
 
 CYCLES["Sleep"] = (sleep, 48)
+
+
+# villagers share the hero's skeleton layout, so these play on them too
+def talk(p):
+    b, c = math.sin(TAU * p), math.sin(2 * TAU * p)
+    return dict(RELAX, lean=4 + 2 * b, hz=-0.02, twist=-6 * b, head=(4 + 5 * c, 8 * b),
+                oa=(-45 - 25 * max(0.0, b), 25 + 10 * c, -25), of=-75 - 20 * b, sa=(-8, -14, 0), sf=-25)
+
+
+def talk2(p):
+    b, c = math.sin(TAU * p), math.sin(2 * TAU * p)
+    return dict(RELAX, lean=3 + 2 * c, hz=-0.02, head=(2 + 4 * c, -6 * b),
+                oa=(-50 - 12 * c, 35, -30), of=-60, sa=(-50 - 12 * c, -35, 30), sf=-60)
+
+
+def old_idle(p):
+    b = math.sin(TAU * p)
+    return dict(RELAX, hz=-0.06 + 0.005 * b, lean=16 + 1.5 * b, head=(-10, 6 * math.sin(TAU * p + 1)),
+                sa=(-20, -10, 0), sf=-30, oa=(10 + 2 * b, 10, 0), cap=2 * b)
+
+
+CYCLES.update({"Talk": (talk, 40), "Talk2": (talk2, 48), "OldIdle": (old_idle, 56)})
 MOTIONS = {
     "SideHopL": hop(1), "SideHopR": hop(-1),
     "Hurt": [K(1, G), K(3, G, 'out', lean=-20, hz=-0.07, twist=-15, head=(-15, 0), sa=(-50, -45, 0), sf=-20,
@@ -526,6 +548,15 @@ MOTIONS = {
     "Resolve": [K(1, RELAX), K(8, RELAX, 'out', sa=(-150, -10, 0), sf=-100, head=(-10, 0), lean=-4),
                 K(12, RELAX, 'io', sa=(-112, -10, 0), sf=-122, lean=6, hz=-0.05, head=(4, 0)),
                 K(22, RELAX, 'lin', sa=(-112, -10, 0), sf=-122, lean=6, hz=-0.05, head=(4, 0)), K(32, RELAX, 'io')],
+    "Wave": [K(1, RELAX), K(6, RELAX, 'io', oa=(-168, 22, -10), of=-35, head=(-6, 0), side=-4),
+             K(10, RELAX, 'io', oa=(-168, 22, -45), of=-35, head=(-6, 0), side=-4), K(14, RELAX, 'io', oa=(-168, 22, 20), of=-35, head=(-6, 0), side=-4),
+             K(18, RELAX, 'io', oa=(-168, 22, -45), of=-35, head=(-6, 0), side=-4), K(22, RELAX, 'io', oa=(-168, 22, 20), of=-35, head=(-6, 0), side=-4),
+             K(32, RELAX, 'io')],
+    "Cheer": [K(1, RELAX), K(5, RELAX, 'out', hz=-0.1, sa=(-60, -30, 0), oa=(-60, 30, 0)),
+              K(10, RELAX, 'out', lift=0.18, sa=(-170, -25, 0), sf=-10, oa=(-170, 25, 0), of=-10, head=(-14, 0), cap=-15),
+              K(15, RELAX, 'in', hz=-0.08, sa=(-165, -25, 0), oa=(-165, 25, 0), sf=-10, of=-10),
+              K(20, RELAX, 'out', lift=0.12, sa=(-170, -25, 0), sf=-10, oa=(-170, 25, 0), of=-10, head=(-14, 0)),
+              K(25, RELAX, 'in', hz=-0.06), K(32, RELAX, 'io')],
     "LeverPull": [K(1, RELAX), K(6, RELAX, 'io', sa=(-150, -5, 0), sf=-20, oa=(-150, 5, 0), of=-20, lean=4, head=(-12, 0)),
                   K(14, RELAX, 'in', sa=(-40, -5, 0), sf=-40, oa=(-40, 5, 0), of=-40, lean=26, hz=-0.17, fl=(0, -0.12, 0, 0)),
                   K(20, RELAX, 'lin', sa=(-38, -5, 0), sf=-40, oa=(-38, 5, 0), of=-40, lean=26, hz=-0.17, fl=(0, -0.12, 0, 0)),

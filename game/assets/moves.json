@@ -869,6 +869,21 @@
    "kind": "motion",
    "loop": true
   },
+  "Talk": {
+   "frames": 41,
+   "kind": "motion",
+   "loop": true
+  },
+  "Talk2": {
+   "frames": 49,
+   "kind": "motion",
+   "loop": true
+  },
+  "OldIdle": {
+   "frames": 57,
+   "kind": "motion",
+   "loop": true
+  },
   "SideHopL": {
    "frames": 14,
    "kind": "motion"
@@ -946,6 +961,14 @@
    "kind": "motion"
   },
   "Resolve": {
+   "frames": 32,
+   "kind": "motion"
+  },
+  "Wave": {
+   "frames": 32,
+   "kind": "motion"
+  },
+  "Cheer": {
    "frames": 32,
    "kind": "motion"
   },
