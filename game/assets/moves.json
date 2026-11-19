@@ -557,7 +557,7 @@
    ],
    "charged": true
   },
-  "SkyRend": {
+  "SkyCyclone": {
    "frames": 18,
    "kind": "attack",
    "hits": [
@@ -571,8 +571,8 @@
     ]
    ],
    "cancel": 99,
-   "range": 2.2,
-   "arc": 140,
+   "range": 2.4,
+   "arc": 360,
    "dmg": 2,
    "kb": 6,
    "air": true,
@@ -864,6 +864,11 @@
    "kind": "motion",
    "loop": true
   },
+  "Sleep": {
+   "frames": 49,
+   "kind": "motion",
+   "loop": true
+  },
   "SideHopL": {
    "frames": 14,
    "kind": "motion"
@@ -922,6 +927,30 @@
   },
   "CheckSword": {
    "frames": 48,
+   "kind": "motion"
+  },
+  "Bonk": {
+   "frames": 20,
+   "kind": "motion"
+  },
+  "WakeUp": {
+   "frames": 66,
+   "kind": "motion"
+  },
+  "Nod": {
+   "frames": 18,
+   "kind": "motion"
+  },
+  "Surprised": {
+   "frames": 26,
+   "kind": "motion"
+  },
+  "Resolve": {
+   "frames": 32,
+   "kind": "motion"
+  },
+  "LeverPull": {
+   "frames": 28,
    "kind": "motion"
   }
  }

@@ -230,12 +230,12 @@ move("DashCyclone", [   # running sword hold: spinning dash
     K(17, G, 'out', twist=-35, sa=(-80, 0, -30), rootz=-725, hz=-0.08),
     K(21, G, 'io', rootz=-720)],
     hits=[[3, 7], [7, 11], [11, 15]], cancel=16, range=2.4, arc=360, dmg=2, kb=6, lunge=[2, 15, 9.0], charged=True)
-move("SkyRend", [   # air sword hold: double vertical wheel, then dive slam
-    K(1, AIR), K(2, AIR, 'io', sa=(-178, 0, 0), sf=-10),
-    K(12, AIR, 'lin', sa=(-178, 0, 0), sf=-10, rootx=720, cap=-35),
-    K(14, AIR, 'out', rootx=720, sa=(-20, -10, 0), sf=-5, lean=22, cap=-40),
-    K(18, AIR, 'lin', rootx=720, sa=(-15, -10, 0), sf=-5, lean=24, cap=-40)],
-    hits=[[3, 8], [8, 13]], cancel=99, range=2.2, arc=140, dmg=2, kb=6, air=True, plunge=True, diveAt=13, diveVy=-24,
+move("SkyCyclone", [   # air sword hold: double spin the other way round (backhand), then dive slam
+    K(1, AIR), K(3, AIR, 'io', twist=-38, sa=(-85, 0, -80), sf=-8, lean=6),
+    K(12, AIR, 'lin', twist=8, sa=(-88, 0, -58), sf=-5, rootz=720, lean=8, cap=-35),
+    K(14, AIR, 'out', rootz=725, twist=30, sa=(-80, 0, 25), sf=-5, lean=20, cap=-40),
+    K(18, AIR, 'lin', rootz=720, sa=(-18, -10, 0), sf=-5, lean=24, cap=-40)],
+    hits=[[3, 8], [8, 13]], cancel=99, range=2.4, arc=360, dmg=2, kb=6, air=True, plunge=True, diveAt=13, diveVy=-24,
     slam=3.6, ring=True, shake=1.0, charged=True)
 move("PiercingStar", [   # locked sword hold: long lunging thrust
     K(1, G), K(4, G, 'in', sa=(40, 0, 10), sf=-110, twist=45, lean=6, hz=-0.1, fr=(0, 0.12, 0, 20), cap=10),
@@ -449,6 +449,17 @@ def hop(sg):
 
 LYING = dict(rootx=-86, lift=-0.47, lean=0, hz=0, sa=(-160, -50, 0), oa=(-160, 50, 0),
              fl=(0, -0.18, 0.05, -30), fr=(0, -0.12, 0.08, -30), cap=40)
+# asleep on his back: sword hand tucked behind the head, off hand on the belly, one knee up
+SLEEP = dict(RELAX, rootx=-86, lift=-0.47, lean=0, hz=0, twist=0, sa=(-165, -35, 25), sf=-125,
+             oa=(-25, 18, -35), of=-95, fl=(0, -0.18, 0.05, -30), fr=(0.05, -0.02, 0.22, 10), head=(4, 28), cap=40)
+
+
+def sleep(p):
+    b = math.sin(TAU * p)
+    return dict(SLEEP, lean=2.5 * b, head=(4 + 1.5 * b, 28), cap=40 + 2 * b)
+
+
+CYCLES["Sleep"] = (sleep, 48)
 MOTIONS = {
     "SideHopL": hop(1), "SideHopR": hop(-1),
     "Hurt": [K(1, G), K(3, G, 'out', lean=-20, hz=-0.07, twist=-15, head=(-15, 0), sa=(-50, -45, 0), sf=-20,
@@ -495,6 +506,30 @@ MOTIONS = {
     "CheckSword": [K(1, IB), K(12, IB, 'io', sa=(-95, 0, -35), sf=-70, sh=(56, -22, 40), head=(12, -20)),
                    K(24, IB, 'lin', sa=(-95, 0, -30), sf=-72, sh=(56, -22, 55), head=(12, -24)),
                    K(30, IB, 'out', sa=(-80, 0, -10), sf=-40, sh=(56, -22, 0)), K(48, IB, 'io')],
+    # story: the fairy bonks him in his sleep, he wakes, stretches; dialogue reactions; levers
+    "Bonk": [K(1, SLEEP), K(3, SLEEP, 'out', head=(-16, 6), cap=58, twist=8, oa=(-60, 30, -20)),
+             K(9, SLEEP, 'io', head=(6, 20)), K(20, SLEEP, 'io')],
+    "WakeUp": [K(1, SLEEP), K(4, SLEEP, 'out', head=(-26, 0), sa=(-120, -60, 0), sf=-30, oa=(-120, 60, 0), of=-30, cap=62),
+               K(10, SLEEP, 'io', head=(-12, 0), sa=(-30, -30, 0), sf=-20, oa=(-150, 10, -30), of=-135),
+               K(16, SLEEP, 'io', head=(-14, 0), sa=(-30, -30, 0), sf=-20, oa=(-150, 14, -26), of=-128),
+               K(24, RELAX, 'io', rootx=-35, lift=-0.28, hz=-0.1, lean=30, sa=(-20, -40, 0), oa=(-20, 40, 0),
+                 fl=(0, -0.2, 0, -10), fr=(0, -0.15, 0, -10)),
+               K(30, RELAX, 'io', hz=-0.16, lean=20), K(36, RELAX, 'io'),
+               K(46, RELAX, 'io', sa=(-172, -18, 0), sf=-10, oa=(-172, 18, 0), of=-10, lean=-12, head=(-24, 0), hz=0.0),
+               K(54, RELAX, 'lin', sa=(-172, -18, 0), sf=-10, oa=(-172, 18, 0), of=-10, lean=-12, head=(-28, 0), hz=0.0),
+               K(66, RELAX, 'io')],
+    "Nod": [K(1, IB), K(5, IB, 'io', head=(16, 0)), K(9, IB, 'io', head=(-2, 0)), K(12, IB, 'io', head=(11, 0)), K(18, IB, 'io')],
+    "Surprised": [K(1, RELAX), K(4, RELAX, 'out', lean=-14, hz=-0.06, head=(-14, 0), sa=(-60, -50, 0), sf=-60,
+                                oa=(-60, 50, 0), of=-60, cap=25, fr=(0, 0.1, 0, 15)),
+                  K(14, RELAX, 'lin', lean=-12, hz=-0.06, head=(-12, 0), sa=(-55, -45, 0), sf=-60, oa=(-55, 45, 0), of=-60,
+                    cap=20, fr=(0, 0.1, 0, 15)), K(26, RELAX, 'io')],
+    "Resolve": [K(1, RELAX), K(8, RELAX, 'out', sa=(-150, -10, 0), sf=-100, head=(-10, 0), lean=-4),
+                K(12, RELAX, 'io', sa=(-112, -10, 0), sf=-122, lean=6, hz=-0.05, head=(4, 0)),
+                K(22, RELAX, 'lin', sa=(-112, -10, 0), sf=-122, lean=6, hz=-0.05, head=(4, 0)), K(32, RELAX, 'io')],
+    "LeverPull": [K(1, RELAX), K(6, RELAX, 'io', sa=(-150, -5, 0), sf=-20, oa=(-150, 5, 0), of=-20, lean=4, head=(-12, 0)),
+                  K(14, RELAX, 'in', sa=(-40, -5, 0), sf=-40, oa=(-40, 5, 0), of=-40, lean=26, hz=-0.17, fl=(0, -0.12, 0, 0)),
+                  K(20, RELAX, 'lin', sa=(-38, -5, 0), sf=-40, oa=(-38, 5, 0), of=-40, lean=26, hz=-0.17, fl=(0, -0.12, 0, 0)),
+                  K(28, RELAX, 'io')],
 }
 
 

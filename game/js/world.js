@@ -90,6 +90,7 @@ export class World {
     this.buildDais();
     this.buildShrines();
     this.buildVillage();
+    this.buildTreehouse();
     this.buildPlatforms();
     this.scatter();
     this.start = new THREE.Vector3(0, 0, 24);
@@ -499,6 +500,81 @@ export class World {
       this.addRoof(x, z, 2.3, 1.9, yaw, y - 1, y + 2.6, y + 4.2);
       this.perches.push(new THREE.Vector3(x, y + 4.2, z));
     }
+  }
+
+  // the hero's treehouse: hut on a deck, straw bed, porch facing the square, spiral stairs down
+  buildTreehouse() {
+    const M = this.M, T = this.T;
+    const pathAngles = this.shrines.map((s) => Math.atan2(s.z, s.x));
+    let a = Math.PI / 2, best = -1;
+    for (let k = -6; k <= 6; k++) {
+      const c = Math.PI / 2 + k * 0.05, m = Math.min(...pathAngles.map((p) => angDiff(p, c)));
+      const crowded = this.houses.some((h) => Math.hypot(h.x - Math.cos(c) * 31, h.z - Math.sin(c) * 31) < 10.5);
+      if (!crowded && m > best) { best = m; a = c; }
+    }
+    const r = 31, tx = Math.cos(a) * r, tz = Math.sin(a) * r, g0 = this.terrain(tx, tz), H = 4.2;
+    const yaw = Math.atan2(-tx, -tz), c = Math.cos(yaw), s = Math.sin(yaw);
+    const W = (lx, lz) => [tx + lx * c + lz * s, tz - lx * s + lz * c];
+    const g = new THREE.Group();
+    g.position.set(tx, g0, tz);
+    g.rotation.y = yaw;
+    this.group.add(g);
+    const straw = ps1Mat({ map: T.wood, color: 0xf0d878 }), cloth = ps1Mat({ map: T.white, color: 0xd8d0f0 });
+    this.mesh(cyl(0.9, 1.25, H + 0.4, 7), M.bark, 0, H / 2 - 0.2, 0, g);
+    for (let i = 0; i < 4; i++) { const rt = this.mesh(cone(0.5, 1.6, 5), M.bark, Math.sin(i * 1.6) * 1.1, 0.25, Math.cos(i * 1.6) * 1.1, g); rt.rotation.set(Math.cos(i * 1.6) * 1.1, 0, -Math.sin(i * 1.6) * 1.1); }
+    this.mesh(cyl(3.4, 3.2, 0.3, 10), M.wood, 0, H - 0.15, 0, g);
+    // hut: open front (toward the square), walls, window, roof
+    this.mesh(box(3.4, 2.2, 0.15), M.wood, 0, H + 1.1, -1.8, g);
+    for (const sx of [-1, 1]) this.mesh(box(0.15, 2.2, 2.6), M.wood, sx * 1.7, H + 1.1, -0.5, g);
+    this.mesh(box(0.06, 0.6, 0.7), M.dark, 1.78, H + 1.3, -0.5, g);
+    this.mesh(box(0.06, 0.6, 0.7), M.dark, -1.78, H + 1.3, -0.5, g);
+    this.mesh(roofGeo(4.0, 3.2, 1.3), M.roof, 0, H + 2.2, -0.5, g);
+    // bed: straw mattress, pillow, blanket; a lantern and a stool
+    this.mesh(box(1.0, 0.22, 1.9), straw, -0.95, H + 0.11, -0.75, g);
+    this.mesh(box(0.7, 0.12, 0.35), cloth, -0.95, H + 0.28, -1.5, g);
+    this.mesh(box(1.02, 0.06, 0.9), ps1Mat({ map: T.white, color: 0x6a8ad8 }), -0.95, H + 0.25, -0.35, g);
+    this.mesh(box(0.4, 0.45, 0.4), M.wood, 1.1, H + 0.22, -1.3, g);
+    const lamp = this.mesh(octa(0.12), ps1Mat({ color: 0xffd080, emissive: true }), 1.1, H + 0.62, -1.3, g);
+    lamp.scale.y = 1.4;
+    const lg = this.glow(0xffc060, 1.6);
+    lg.position.set(1.1, H + 0.62, -1.3);
+    g.add(lg);
+    // porch rail posts and branches up to the canopy
+    for (let i = 0; i < 12; i++) {
+      const pa = (i / 12) * Math.PI * 2;
+      if (Math.cos(pa) > 0.55 || (pa > 0.6 && pa < 1.4)) continue;   // open front and the stair landing
+      this.mesh(box(0.08, 0.7, 0.08), M.wood, Math.sin(pa) * 3.25, H + 0.35, Math.cos(pa) * 3.25, g);
+    }
+    for (const [bx, bz] of [[-2.2, -2.2], [2.3, -2.0], [0, -2.9]]) {
+      const b = this.mesh(cyl(0.16, 0.28, 4.6, 5), M.bark, bx * 0.8, H + 2.2, bz * 0.8, g);
+      b.rotation.set(bz * -0.12, 0, bx * 0.12);
+    }
+    this.mesh(ico(2.7), M.leaves, 0, H + 5.0, -0.8, g);
+    this.mesh(ico(2.0), M.leaves, 1.9, H + 4.3, -1.6, g);
+    this.mesh(ico(1.9), M.leaves, -2.0, H + 4.5, -1.2, g);
+    // colliders: trunk wall, deck floor, hut walls, roof, bed
+    this.addCyl(tx, tz, 1.1, g0 - 1, g0 + H - 0.35);
+    this.addCyl(tx, tz, 3.4, g0 + H - 0.35, g0 + H, { noCam: true });
+    let [wx, wz] = W(0, -1.8); this.addBox(wx, wz, 1.7, 0.09, yaw, g0 + H, g0 + H + 2.2);
+    for (const sx of [-1, 1]) { [wx, wz] = W(sx * 1.7, -0.5); this.addBox(wx, wz, 0.09, 1.3, yaw, g0 + H, g0 + H + 2.2); }
+    [wx, wz] = W(0, -0.5); this.addRoof(wx, wz, 2.0, 1.6, yaw, g0 + H + 2.1, g0 + H + 2.2, g0 + H + 3.5);
+    [wx, wz] = W(-0.95, -0.75); this.addBox(wx, wz, 0.5, 0.95, yaw, g0 + H, g0 + H + 0.22);
+    [wx, wz] = W(1.1, -1.3); this.addBox(wx, wz, 0.2, 0.2, yaw, g0 + H, g0 + H + 0.45);
+    // stairs: from behind the tree, round the side, up to the porch
+    const N = 10, rise = H / N, R = 4.1;
+    for (let i = 0; i < N; i++) {
+      const ph = 3.5 - i * 0.28, lx = Math.sin(ph) * R, lz = Math.cos(ph) * R, top = rise * (i + 1);
+      const st = this.mesh(box(1.25, 0.2, 0.8), M.wood, lx, top - 0.1, lz, g);
+      st.rotation.y = ph;
+      this.mesh(cyl(0.05, 0.05, top, 4), M.bark, lx, top / 2, lz, g);
+      [wx, wz] = W(lx, lz);
+      this.addBox(wx, wz, 0.62, 0.42, yaw + ph, g0 + top - 0.25, g0 + top);
+    }
+    const [bxw, bzw] = W(-0.95, -0.7), [px, pz] = W(0, 2.2), [ox, oz] = W(Math.sin(3.5) * 6, Math.cos(3.5) * 6);
+    this.treehouse = { x: tx, z: tz, yaw, H, g0, top: g0 + H,
+      bed: new THREE.Vector3(bxw, g0 + H + 0.22, bzw), porch: new THREE.Vector3(px, g0 + H, pz),
+      front: new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), foot: new THREE.Vector3(ox, this.terrain(ox, oz), oz), W };
+    this.pads.push({ x: tx, z: tz, h: g0, r: 2.5 });
   }
 
   // Mario-ish climbing: bouncy mushrooms (forest), sandstone steps (dunes), ice steps (snow)

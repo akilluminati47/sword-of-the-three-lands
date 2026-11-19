@@ -11,6 +11,9 @@ import { Castle } from './castle.js';
 import { Fx } from './fx.js';
 import { Hud } from './hud.js';
 import { audio, sfx } from './audio.js';
+import { TextBox, Story } from './story.js';
+import { NPCs } from './npcs.js';
+import { introBeats, talkBeats, PIP } from './scenes.js';
 
 const $ = (id) => document.getElementById(id);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -59,6 +62,8 @@ const proj = new Projectiles(scene, world, fx, T);
 enemies.proj = proj;
 const boss = new Boss(scene, world, fx, enemies, proj, sfx);
 const castle = new Castle(scene, world, fx, T);
+const npcs = new NPCs(scene, world);
+const box = new TextBox(sfx);
 hud.hearts(player.hearts, player.maxHearts);
 
 // fairy companion
@@ -170,11 +175,12 @@ const shieldOnHero = () => { const s = player.sockets.shieldBack; return s.bone.
 // ---------------------------------------------------------------- state
 const G = { state: 'title', time: 0, visited: [false, false, false], got: [false, false, false],
   region: null, cand: null, candT: 0, endT: 0, denyT: 0, hitstop: 0, slow: 0, combo: 0, comboT: 0, kills: 0, tip: null,
-  bossStarted: false, bossDone: false, storm: 0, stormWant: 0, lightT: 5, flashT: 0, thunderT: -1, cine: null, lastPhase: 0 };
+  bossStarted: false, bossDone: false, storm: 0, stormWant: 0, lightT: 5, flashT: 0, thunderT: -1, cine: null, lastPhase: 0,
+  fairy: null, talking: null, swordDrawn: false, beastsDone: false, hasBow: false, adv: false };
 const atm = { fog: new THREE.Color(...HUB.fog), zen: new THREE.Color(...HUB.zen), near: HUB.near, far: HUB.far,
   sun: new THREE.Color(...HUB.sun), amb: new THREE.Color(...HUB.amb), snow: 0 };
 const NIGHT = { fog: [0.07, 0.08, 0.13], zen: [0.02, 0.02, 0.05], near: 10, far: 70, sun: [0.28, 0.3, 0.45], amb: [0.17, 0.18, 0.28] };
-window.__game = { G, world, player, rig, enemies, boss, castle, proj, fx, seed,
+window.__game = { G, world, player, rig, enemies, boss, castle, proj, fx, seed, npcs, box,
   tp: (x, z) => player.spawn(V(x, world.ground(x, z), z), player.facing), grab: (k) => grab(k) };
 $('loading').classList.add('hidden');
 
@@ -313,7 +319,8 @@ function updateLock(inp) {
 
 // ---------------------------------------------------------------- flow
 function lockPointer() { canvas.requestPointerLock?.()?.catch?.(() => {}); }
-canvas.addEventListener('click', () => { audio.init(); if (G.state === 'play') lockPointer(); else if (G.state === 'pause') setPause(false); });
+canvas.addEventListener('click', () => { audio.init(); if (G.state === 'play') lockPointer(); else if (G.state === 'pause') setPause(false); else if (G.state === 'cine') G.click = true; });
+npcs.onHail = (n) => { hud.toast(`${n.f.name}: "IT'S THE HERO!"`); sfx('blip', { rate: n.f.voice }); };
 document.addEventListener('pointerlockchange', () => {
   if (G.state === 'play' && document.pointerLockElement !== canvas && G.hadLock) setPause(true);
   G.hadLock = document.pointerLockElement === canvas;
@@ -321,14 +328,32 @@ document.addEventListener('pointerlockchange', () => {
 
 function start() {
   audio.init();
-  G.state = 'play';
   $('title').classList.add('hidden');
   hud.show(true);
-  rig.yaw = 0; rig.pitch = 0.3; rig.snap = true;
-  hud.banner(HUB.name, 'Find the 3 sigils');
   sfx('enter');
   audio.music('overworld');
   lockPointer();
+  if (qs.has('skip')) { G.state = 'play'; afterIntro(); return; }
+  startStory(introBeats(ctx), afterIntro);
+}
+
+function afterIntro() {
+  const th = world.treehouse;
+  rig.yaw = th.yaw + Math.PI; rig.pitch = 0.3; rig.snap = true;
+  hud.banner(HUB.name, 'Find the 3 sigils');
+}
+
+// everything a storyboard needs
+const ctx = { G, world, player, fx, sfx, hud, audio, camera, npcs, boss, castle, enemies, shot: (p, l, dt, k) => shot(p, l, dt, k) };
+
+function startStory(beats, onDone, kind = 'story') {
+  startCine(kind);
+  G.cine.story = new Story(box, beats, () => {
+    G.talking = null;
+    G.fairy = null;
+    endCine();
+    onDone?.();
+  });
 }
 
 function setPause(on) {
@@ -362,17 +387,18 @@ function startCine(kind) {
   player.hv.set(0, 0, 0);
   player.blocking = false;
   player.clearLayers(0.15);
-  document.exitPointerLock?.();
 }
 
 function endCine() {
   G.state = 'play';
   G.cine = null;
   hud.letterbox(false);
-  player.state = 'free';
-  player.stateT = 0;
+  player.state = 'attack';   // so toFree doesn't think a combo is pending
+  player.toFree(0.25);
+  player.combo.t = 0;
+  rig.yaw = Math.atan2(camera.position.x - player.pos.x, camera.position.z - player.pos.z);
   rig.snap = true;
-  lockPointer();
+  if (document.pointerLockElement !== canvas) lockPointer();
 }
 
 function shot(pos, look, dt, k = 6) {
@@ -381,12 +407,13 @@ function shot(pos, look, dt, k = 6) {
   camera.lookAt(G.camLook);
 }
 
-function updateCine(dt, gdt) {
+function updateCine(dt, gdt, adv) {
   const c = G.cine, f = c.f, P = player.pos, B = boss.e.pos;
   c.t += dt;
   const t = c.t;
   player.update(gdt, null, 0, world, enemies);
   boss.update(gdt, player, U.uTime.value);
+  if (c.story) { c.story.update(dt, adv); return; }
   if (c.kind === 'steal') {
     if (!f.go) {
       f.go = true;
@@ -491,9 +518,12 @@ function region(dt) {
 
 function updatePlay(dt, gdt, inp) {
   G.time += dt;
-  const nearSword = G.bossDone && Math.hypot(player.pos.x, player.pos.z) < 2.6 && player.pos.y > HUB_H + 1.2;
-  hud.prompt(nearSword ? 'E / A  DRAW THE SWORD' : '');
+  const nearSword = G.bossDone && !G.swordDrawn && Math.hypot(player.pos.x, player.pos.z) < 2.6 && player.pos.y > HUB_H + 1.2;
+  const calm = player.state === 'free' && player.grounded && !player.target;
+  const folk = calm ? npcs.near(player.pos) : null;
+  hud.prompt(nearSword ? 'E / A  DRAW THE SWORD' : folk ? `E / A  TALK TO ${folk.f.name}` : '');
   if (nearSword && inp.use) { beginEnding(); return; }
+  if (folk && inp.use) { startStory(talkBeats(ctx, folk, npcs.lines(folk, G))); return; }
   rig.input(inp, dt);
   updateLock(inp);
   player.update(gdt, inp, rig.yaw, world, enemies);
@@ -557,6 +587,13 @@ function updateEnding(dt) {
 }
 
 function updateFairy(dt, t) {
+  if (G.fairy) {   // a storyboard is flying her
+    fairy.position.lerp(G.fairy, 1 - Math.exp(-dt * 30));
+    wings.forEach((w, i) => { w.rotation.y = (i ? -1 : 1) * (0.3 + Math.sin(t * 40) * 0.6); });
+    fairy.lookAt(camera.position);
+    U.uPtPos.value.copy(fairy.position);
+    return;
+  }
   const f = player.facing;
   let want = player.pos.clone().add(V(Math.cos(f) * -0.45, 1.25 + Math.sin(t * 2.3) * 0.08, -Math.sin(f) * -0.45 - Math.cos(f) * 0.1));
   if (player.target) want = player.target.center.add(V(0, 1.1 * player.target.T.scale * (player.target.isBoss ? 1.8 : 1) + Math.sin(t * 4) * 0.08, 0));
@@ -712,7 +749,8 @@ function tick(now) {
   } else if (G.state === 'pause') {
     if (inp.pause || inp.confirm) setPause(false);
   } else if (G.state === 'cine') {
-    updateCine(dt, gdt);
+    updateCine(dt, gdt, inp.use || inp.confirm || inp.sword || inp.jump || G.click);
+    G.click = false;
     enemies.update(gdt, player, U.uTime.value);
     proj.update(gdt, player, enemies);
   } else {
@@ -722,6 +760,7 @@ function tick(now) {
   }
   world.update(gdt, t);
   castle.update(gdt, t);
+  npcs.update(dt, t, player, G, G.talking, box.typing);
   updateFlights(dt);
   fx.update(gdt, camera);
   updateFairy(dt, t);

@@ -1,0 +1,86 @@
+// Text boxes and storyboards. A storyboard is a list of beats; a "say" beat types its
+// line and waits for the player, so scenes advance at the player's pace, never dumped.
+// Speakers act while their line types (talk) and hold a pose after (hold).
+const $ = (id) => document.getElementById(id);
+
+export class TextBox {
+  constructor(sfx) {
+    this.sfx = sfx;
+    this.el = $('dlg');
+    this.nameEl = $('dlgname');
+    this.textEl = $('dlgtext');
+    this.nextEl = $('dlgnext');
+    this.open = false;
+  }
+
+  show(name, text, { color = '#ffd060', pitch = 1 } = {}) {
+    this.full = text;
+    this.n = 0;
+    this.typing = true;
+    this.pitch = pitch;
+    this.blipT = 0;
+    this.nameEl.textContent = name || '';
+    this.nameEl.style.display = name ? 'block' : 'none';
+    this.nameEl.style.color = color;
+    this.textEl.textContent = '';
+    this.nextEl.style.visibility = 'hidden';
+    this.el.classList.add('on');
+    this.open = true;
+    this.sfx?.('blip', { rate: pitch, vol: 0.9 });
+  }
+
+  hide() { this.el.classList.remove('on'); this.open = false; this.typing = false; }
+
+  // returns true once the player has read the line and pressed on
+  update(dt, adv) {
+    if (!this.open) return true;
+    if (this.typing) {
+      if (adv) { this.n = this.full.length; adv = false; }
+      else this.n = Math.min(this.full.length, this.n + dt * 46);
+      const k = Math.floor(this.n);
+      this.textEl.textContent = this.full.slice(0, k);
+      this.blipT -= dt;
+      if (this.blipT <= 0 && k < this.full.length && this.full[k] !== ' ') { this.blipT = 0.075; this.sfx?.('tick', { rate: this.pitch, vol: 0.5, vary: 0.05 }); }
+      if (k >= this.full.length) { this.typing = false; this.nextEl.style.visibility = 'visible'; }
+      return false;
+    }
+    return adv;
+  }
+}
+
+// beats: { say, text, who, color, pitch, enter(), tick(dt, t), talk, hold }
+//        { wait: secs, enter(), tick(dt, t) }   { until: () => bool, enter(), tick(dt, t) }
+export class Story {
+  constructor(box, beats, onDone) {
+    this.box = box;
+    this.beats = beats;
+    this.onDone = onDone;
+    this.i = -1;
+    this.done = false;
+    this.next();
+  }
+
+  next() {
+    this.i++;
+    this.t = 0;
+    const b = this.beats[this.i];
+    if (!b) { this.box.hide(); this.done = true; this.onDone?.(); return; }
+    b.enter?.();
+    if (b.say !== undefined) this.box.show(b.say, b.text, b);
+    else if (this.box.open && !b.keepBox) this.box.hide();
+  }
+
+  update(dt, adv) {
+    if (this.done) return;
+    const b = this.beats[this.i];
+    this.t += dt;
+    b.tick?.(dt, this.t, this.box.typing);
+    if (b.say !== undefined) { if (this.box.update(dt, adv && this.t > 0.15)) this.next(); }
+    else if (b.wait !== undefined) { if (this.t >= b.wait) this.next(); }
+    else if (b.until) { if (b.until(this.t)) this.next(); }
+    else this.next();
+  }
+
+  get typing() { return this.box.typing; }
+  get beat() { return this.beats[this.i]; }
+}

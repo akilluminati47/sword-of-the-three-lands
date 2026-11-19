@@ -13,7 +13,7 @@ const CYC = Object.keys(STRIDE);
 const IDLES = ['Idle', 'IdleRelaxed', 'SneakIdle', 'TiredIdle'];
 const LOCO = [...IDLES, 'LockIdle', ...CYC];
 const GRAV = 22, JUMP = 7.2, RADIUS = 0.28, STEP = 0.62;
-const UPPER = new Set(['chest', 'neck', 'head', 'upperarmL', 'forearmL', 'handL', 'upperarmR', 'forearmR', 'handR', 'cap1', 'cap2', 'cap3']);
+export const UPPER = new Set(['chest', 'neck', 'head', 'upperarmL', 'forearmL', 'handL', 'upperarmR', 'forearmR', 'handR', 'cap1', 'cap2', 'cap3']);
 const FIDGETS = ['LookAround', 'AdjustCap', 'Stretch', 'ShiftWeight', 'CheckSword'];
 
 export const STRINGS = {
@@ -25,7 +25,7 @@ export const STRINGS = {
 const TECH = new Set([...STRINGS.tech, 'Earthbreaker', 'FlipKick', 'SlideKick', 'DiveKick', 'HurricaneKick', 'CannonRoll']);
 // hold the button, release in context
 const CHARGED = {
-  sword: { ground: 'Whirlwind', ground2: 'Tempest', run: 'DashCyclone', air: 'SkyRend', lock: 'PiercingStar', sneak: 'Ambush', roll: 'RollRiser' },
+  sword: { ground: 'Whirlwind', ground2: 'Tempest', run: 'DashCyclone', air: 'SkyCyclone', lock: 'PiercingStar', sneak: 'Ambush', roll: 'RollRiser' },
   tech: { ground: 'Earthbreaker', ground2: 'FlipKick', run: 'SlideKick', air: 'DiveKick', lock: 'HurricaneKick', sneak: 'Earthbreaker', roll: 'CannonRoll' },
 };
 
@@ -195,6 +195,7 @@ export class Player {
     this.inDir = { mx: 0, mz: 0, mag: 0 };
     this.hooks = {};
     this.t = 0;
+    this.UPPER = UPPER;
   }
 
   // ---------------------------------------------------------------- props on sockets
@@ -390,8 +391,12 @@ export class Player {
     if (!hb) return;
     let p = null;
     const fidgetLooking = this.fidget && this.live(this.fidget) && this.fidget.name === 'LookAround';
-    // only look around when planted; never while airborne, flipping or rolling (that's what twitched)
-    const calm = (this.state === 'free' || this.state === 'charge') && this.grounded && !fidgetLooking;
+    // only look around when planted; never while airborne, charging, attacking, flipping or rolling
+    const calm = this.state === 'free' && this.grounded && !fidgetLooking && !this.chg && !this.aiming;
+    if (!calm) {   // let go fast: a leftover head turn on a spinning body is what twitched
+      L.w *= Math.exp(-dt * 30);
+      if (L.w < 0.01) { L.w = 0; L.yaw = L.pitch = 0; return; }
+    }
     if (calm) {
       if (this.target) p = this.target.center;
       else {
