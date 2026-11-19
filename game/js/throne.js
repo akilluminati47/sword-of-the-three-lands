@@ -18,7 +18,7 @@ export class Throne {
   constructor(scene, world, fx, enemies, proj, sfx, rider) {
     Object.assign(this, { scene, world, fx, enemies, proj, sfx, rider });
     this.hpMax = 40;
-    this.ward = new THREE.Mesh(new THREE.IcosahedronGeometry(1.35, 1), ps1Mat({ color: 0x8a30ff, emissive: true, transparent: true, additive: true, opacity: 0.35, fog: false, side: THREE.DoubleSide }));
+    this.ward = new THREE.Mesh(new THREE.IcosahedronGeometry(1.7, 1), ps1Mat({ color: 0x8a30ff, emissive: true, transparent: true, additive: true, opacity: 0.35, fog: false, side: THREE.DoubleSide }));
     this.ward.visible = false;
     scene.add(this.ward);
     this.gem = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0xff3020, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
@@ -31,10 +31,10 @@ export class Throne {
     this.rings = [];
     this.hooks = {};
     const e = {
-      isBoss: true, boss: this, kind: 'gharn', T: { r: 0.75, scale: 1, h: 2.0, biome: 0, goo: 0x9a40ff, heavy: true, name: 'LORD GHARN' },
+      isBoss: true, boss: this, kind: 'gharn', T: { r: 0.9, scale: 1, h: 2.4, biome: 0, goo: 0x9a40ff, heavy: true, name: 'LORD GHARN' },
       pos: this.pos, vel: V(0, 0, 0), vy: 0, yaw: 0, hp: this.hpMax, state: 'dormant', dead: true, flash: 0, guarding: true, mats: rider.mats, root: rider.rig,
     };
-    Object.defineProperty(e, 'center', { get: () => this.pos.clone().add(V(0, 1.15, 0)) });
+    Object.defineProperty(e, 'center', { get: () => this.pos.clone().add(V(0, 1.5, 0)) });
     this.e = e;
   }
 
@@ -157,8 +157,8 @@ export class Throne {
         break;
       }
       case 'open': {   // ward down: cleaver combos
-        sp = d > 1.9 ? 3.4 * fast : 0;
-        if (d < 2.4 && !this.swinging && this.t > 0.4) {
+        sp = d > 2.2 ? 3.6 * fast : 0;
+        if (d < 2.8 && !this.swinging && this.t > 0.4) {
           this.swinging = 0.55 / fast;
           this.combo = (this.combo || 0) + 1;
           this.g.play(this.combo % 3 === 0 ? 'Overhead' : 'Slash', 0.06, 1.2 * fast);
@@ -172,7 +172,7 @@ export class Throne {
           if (!this.struck && this.swinging < 0.3 / fast) {
             this.struck = true;
             const heavy = this.combo % 3 === 0;
-            if (d < 2.6 && Math.abs(wrap(toP - this.yaw)) < 1.1) player.hurt(heavy ? 2 : 1, this.pos, heavy);
+            if (d < 3.0 && Math.abs(wrap(toP - this.yaw)) < 1.1) player.hurt(heavy ? 2 : 1, this.pos, heavy);
           }
           if (this.swinging <= 0) { this.swinging = 0; this.g.play(sp > 0.5 ? 'Run' : 'LockIdle', 0.2); }
         } else this.g.play(sp > 0.5 ? 'Run' : 'LockIdle', 0.2);
@@ -205,7 +205,7 @@ export class Throne {
     this.world.resolve(this.pos, 0.6, this.pos.y, 1.8);
     this.pos.y = this.y + (this.hop > 0 ? Math.sin(Math.PI * (1 - this.hop / 0.55)) * 1.4 : 0);
     // keep the hero out of him
-    const pd = Math.hypot(player.pos.x - this.pos.x, player.pos.z - this.pos.z), m = this.warded ? 1.5 : 0.9;
+    const pd = Math.hypot(player.pos.x - this.pos.x, player.pos.z - this.pos.z), m = this.warded ? 1.85 : 1.05;
     if (pd < m && pd > 1e-3 && !['dying', 'dead'].includes(this.state)) { player.pos.x = this.pos.x + (player.pos.x - this.pos.x) / pd * m; player.pos.z = this.pos.z + (player.pos.z - this.pos.z) / pd * m; }
     // shock rings
     for (let i = this.rings.length - 1; i >= 0; i--) {
@@ -223,7 +223,7 @@ export class Throne {
   }
 
   bolt(player) {
-    const from = this.pos.clone().add(V(Math.sin(this.yaw) * 0.6, 1.6, Math.cos(this.yaw) * 0.6));
+    const from = this.pos.clone().add(V(Math.sin(this.yaw) * 0.7, 2.0, Math.cos(this.yaw) * 0.7));
     const n = this.phase2 ? 3 : 1;
     for (let i = 0; i < n; i++) {
       const dir = player.pos.clone().add(V(0, 0.7, 0)).sub(from).normalize();
@@ -249,7 +249,7 @@ export class Throne {
     r.rig.position.copy(this.pos);
     r.rig.rotation.y = this.yaw;
     this.g.mixer.update(this.dt || 1 / 60);
-    this.ward.position.copy(this.pos).add(V(0, 1.1, 0));
+    this.ward.position.copy(this.pos).add(V(0, 1.4, 0));
     this.ward.rotation.y += 0.02;
     this.ward.material.uniforms.uOpacity.value = 0.28 + Math.sin(t * 5) * 0.08 + (this.casting ? 0.15 : 0);
     this.gem.visible = this.warded && this.casting;

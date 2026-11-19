@@ -64,6 +64,10 @@ the keep sinks, dawn, THE END with stats).
 - [ ] nice-to-have: Bram's staff leans with his stoop; the boar's stumps are code lathes (bark texture from beasts.glb)
 
 ## Log
+- 2026-11-19 (asked): Gharn rebuilt as a tall goblin (~2.3 m: long legs and arms, broad shoulders); the horse rebuilt
+  as an athletic warhorse (deep chest, shoulder/rump/stifle muscle, tucked waist, long legs, arched crest). A
+  Horse_Seat marker in gharn.glb tells goblin.js where his hips sit; hit centres, arrow height, ward size and cutscene
+  cameras follow his size.
 - 2026-11-19 pass 5 (audit, seed 9137): death in the guard room with guards up -> back at its door, bars still shut,
   clearing them opens it; leave the keep and come back -> solved doors stay open; death mid ghost fight -> back at the
   hall door, the sister fight carries on; 3000 frames of random input in the keep and outdoors: no errors, no NaNs.

@@ -13,7 +13,6 @@ const wrap = (a) => (Number.isFinite(a) ? a - Math.PI * 2 * Math.round(a / (Math
 const TAU = Math.PI * 2;
 const CLIPS = ['Ride', 'RideSwing', 'RideShoot', 'RideHurt', 'Taunt', 'Point', 'LockIdle', 'Hurt', 'Knockdown', 'Run', 'IdleRelaxed', 'Slash', 'Overhead', 'Faint'];
 const ONCE = ['RideSwing', 'RideShoot', 'RideHurt', 'Taunt', 'Point', 'Hurt', 'Knockdown', 'Slash', 'Overhead', 'Faint'];
-const SEAT = V(0, 1.42, -0.05);
 
 export class Rider {
   constructor(scene, world, fx, enemies, proj, sfx, gltf, clips, heroRest, castle) {
@@ -36,12 +35,19 @@ export class Rider {
     rig.position.set(0, 0, 0);
     this.g = puppet(rig, clips, heroRest, CLIPS, ONCE);
     this.rig = rig;
+    // sit his hips on the saddle's seat marker, whatever size he and the horse are
+    rig.updateMatrixWorld(true);
+    const bone = (n) => this.g.bones[n]?.getWorldPosition(V(0, 0, 0)) || V(0, 1, 0);
+    const seat = this.horse.getObjectByName('Horse_Seat')?.position.clone() || V(0, 2.4, 0);
+    this.seat = seat.clone().sub(V(0, bone('hips').y - 0.04, 0));
+    this.chestY = seat.y + (bone('chest').y - bone('hips').y) + 0.15;
+    this.backY = bone('chest').y;
     this.mount();
     // props: his bow (dropped at the end), the arrow model for every arrow in the game
     this.bow = N('Prop_Bow'); this.quiver = N('Prop_Quiver'); this.arrowModel = N('Prop_Arrow');
     for (const o of [this.bow, this.quiver, this.arrowModel]) { o.removeFromParent(); o.position.set(0, 0, 0); ps1ify(o); }
     this.bowOnBack = this.bow.clone();
-    this.bowOnBack.position.set(0.05, 1.05, -0.32);
+    this.bowOnBack.position.set(0.05, this.backY + 0.05, -0.4);
     this.bowOnBack.rotation.set(0, 0, 0.6);
     rig.add(this.bowOnBack);
     this.bowOnBack.scale.setScalar(1.25);
@@ -52,7 +58,7 @@ export class Rider {
       isBoss: true, boss: this, kind: 'rider', T: { r: 1.3, scale: 1, h: 2.6, biome: 0, goo: 0x9a40ff, heavy: true, name: 'LORD GHARN' },
       pos: V(0, 0, 0), vel: V(0, 0, 0), vy: 0, yaw: 0, hp: this.hpMax, state: 'dormant', dead: true, flash: 0, guarding: true, mats: this.mats, root: this.root,
     };
-    Object.defineProperty(e, 'center', { get: () => (this.mounted ? this.hpos.clone().add(V(0, 2.5, 0)) : this.gpos.clone().add(V(0, 1.0, 0))) });
+    Object.defineProperty(e, 'center', { get: () => (this.mounted ? this.hpos.clone().add(V(0, this.chestY, 0)) : this.gpos.clone().add(V(0, 1.35, 0))) });
     this.e = e;
     this.hpos = V(0, 0, 0); this.hyaw = 0; this.hspeed = 0;   // horse
     this.gpos = V(0, 0, 0); this.gyaw = 0; this.gvy = 0;       // Gharn on foot
@@ -67,7 +73,7 @@ export class Rider {
   // ---------------------------------------------------------------- mounting
   mount() {
     this.hb.body.add(this.rig);
-    this.rig.position.copy(SEAT);
+    this.rig.position.copy(this.seat);
     this.rig.rotation.set(0, 0, 0);
     this.mounted = true;
   }
@@ -156,7 +162,7 @@ export class Rider {
   throwOff(nx, nz) {
     // the horse rears, Gharn flies off the side
     this.gpos.copy(this.hpos).add(V(Math.cos(this.hyaw) * 1.6, 0, -Math.sin(this.hyaw) * 1.6));
-    this.gpos.y = this.hpos.y + 2.2;
+    this.gpos.y = this.hpos.y + this.seat.y + 0.6;
     this.gvel = V(nx * 3 + Math.cos(this.hyaw) * 2, 0, nz * 3 - Math.sin(this.hyaw) * 2);
     this.gvy = 5;
     this.gyaw = this.hyaw + Math.PI / 2;
@@ -269,8 +275,8 @@ export class Rider {
     }
     e.pos.copy(this.mounted ? this.hpos : this.gpos);
     e.yaw = this.mounted ? this.hyaw : this.gyaw;
-    e.T.r = this.mounted ? 1.3 : 0.6;
-    e.T.h = this.mounted ? 2.6 : 1.8;
+    e.T.r = this.mounted ? 1.4 : 0.8;
+    e.T.h = this.mounted ? this.chestY + 0.8 : 2.3;
     e.guarding = this.mounted;
     this.animate(dt, t);
   }
@@ -306,7 +312,7 @@ export class Rider {
   }
 
   loose(player) {
-    const from = this.hpos.clone().add(V(Math.sin(this.hyaw) * 0.6, 2.8, Math.cos(this.hyaw) * 0.6));
+    const from = this.hpos.clone().add(V(Math.sin(this.hyaw) * 0.6, this.chestY + 0.3, Math.cos(this.hyaw) * 0.6));
     const lead = player.pos.clone().addScaledVector(player.hv, 0.35).add(V(0, 0.7, 0));
     const n = this.phase2 ? 3 : 1, sp = 21;
     for (let i = 0; i < n; i++) {

@@ -78,7 +78,7 @@ def coat_tex():
 
 # ---------------------------------------------------------------- Gharn
 def gharn(coll):
-    p = Person("gharn", dict(leg=0.6, torso=0.5, R=0.2, armU=0.34, armF=0.31, sh=0.22, girth=1.45, belly=1.3, hipw=1.3, flare=1.2))
+    p = Person("gharn", dict(leg=0.95, torso=0.66, R=0.21, armU=0.45, armF=0.41, sh=0.25, girth=1.35, belly=1.12, hipw=1.35, flare=1.15))   # a tall goblin: ~2.3 m to the crown
     skin = (0.42, 0.56, 0.24)
     M = {
         "skin": pmat("Gob Skin", skin),
@@ -172,46 +172,67 @@ def horse(coll):
     root = bpy.data.objects.new("Horse_root", None)
     coll.objects.link(root)
     body = k.empty("Body", parent=root)
-    k.part("Barrel", barrel([(0.0, -1.3), (0.42, -1.2), (0.6, -0.7), (0.62, 0.2), (0.58, 0.85), (0.4, 1.2), (0.0, 1.28)], 10, sx=0.82, sy=1.0, at=(0, 0, 1.55)),
-           [M["coat"]], body)
-    # saddle, cloth, stirrups
-    k.part("Saddle", combine(withmat(mv(lathe([(0.42, 0.0), (0.4, 0.12)], 10, sx=0.95, sy=1.15, arc=(math.radians(-10), math.radians(190)), caps=(False, False)), (0, 0.05, 1.98)), 0),
-                             withmat(prism([(-0.5, -0.35), (0.5, -0.35), (0.55, 0.0), (0.5, 0.35), (-0.5, 0.35)], 0.04, frame((0, 0.05, 2.08), (0, -1, 0), (1, 0, 0), (0, 0, 1))), 1),
-                             withmat(combine(*[tube([(s * 0.52, 0.0, 1.9), (s * 0.56, -0.02, 1.35)], [0.015, 0.015], 4) for s in (1, -1)]), 0)),
+    L = 0.16   # long legs: everything sits this much higher
+    # an athletic warhorse: deep chest, tucked waist, big rounded hindquarters, muscle over the shoulders
+    rib = barrel([(0.0, 1.0), (0.4, 0.95), (0.6, 0.7), (0.63, 0.3), (0.56, -0.1), (0.45, -0.5), (0.42, -0.78), (0.0, -0.84)], 12, sx=0.74, sy=1.02, at=(0, 0, 1.62 + L))
+    breast = sphere((0, -0.98, 1.38 + L), 0.42, sides=10, rings=6, zs=1.15, sx=1.0, sy=0.75)
+    shoulders = [sphere((s * 0.29, -0.72, 1.62 + L), 0.34, sides=8, rings=6, zs=1.45, sx=0.62, sy=0.95) for s in (1, -1)]
+    withers = sphere((0, -0.5, 2.18 + L), 0.22, sides=8, rings=4, zs=0.7, sx=1.0, sy=1.6)
+    rump = [sphere((s * 0.24, 0.86, 1.8 + L), 0.5, sides=10, rings=6, zs=1.0, sx=0.74, sy=0.9) for s in (1, -1)]
+    croup = sphere((0, 0.72, 2.0 + L), 0.42, sides=10, rings=5, zs=0.6, sx=1.15, sy=1.3)
+    stifles = [sphere((s * 0.34, 0.62, 1.42 + L), 0.3, sides=8, rings=6, zs=1.6, sx=0.62, sy=1.0) for s in (1, -1)]
+    k.part("Barrel", combine(rib, breast, withers, croup, *shoulders, *rump, *stifles), [M["coat"]], body)
+    # saddle, cloth, stirrups; the seat marker tells the game where Gharn sits
+    k.part("Saddle", combine(withmat(mv(lathe([(0.5, 0.0), (0.47, 0.14)], 12, sx=0.92, sy=1.2, arc=(math.radians(-12), math.radians(192)), caps=(False, False)), (0, -0.08, 2.2 + L)), 0),
+                             withmat(prism([(-0.62, -0.42), (0.62, -0.42), (0.68, 0.0), (0.62, 0.42), (-0.62, 0.42)], 0.04, frame((0, -0.08, 2.32 + L), (0, -1, 0), (1, 0, 0), (0, 0, 1))), 1),
+                             withmat(combine(*[tube([(s * 0.56, -0.08, 2.14 + L), (s * 0.62, -0.1, 1.45 + L)], [0.016, 0.016], 4) for s in (1, -1)]), 0)),
            [M["leather"], M["cloth"]], body)
-    nb = Vector((0, -1.0, 1.85))
+    k.empty("Seat", at=(0, -0.08, 2.36 + L), parent=body)
+    # thick arched neck with a muscled crest
+    nb = Vector((0, -0.95, 1.85 + L))
     neck = k.empty("Neck", at=nb, parent=body)
-    k.part("NeckMesh", tube([nb + Vector((0, 0.15, -0.15)), nb + Vector((0, -0.3, 0.35)), nb + Vector((0, -0.55, 0.75))], [0.4, 0.3, 0.24], 8, ref=(1, 0, 0)), [M["coat"]], neck, pivot=nb)
+    k.part("NeckMesh", combine(tube([nb + Vector((0, 0.2, -0.1)), nb + Vector((0, -0.25, 0.42)), nb + Vector((0, -0.45, 0.82)), nb + Vector((0, -0.52, 1.02))], [0.44, 0.34, 0.26, 0.21], 9, ref=(1, 0, 0)),
+                               tube([nb + Vector((0, 0.28, 0.3)), nb + Vector((0, -0.05, 0.72)), nb + Vector((0, -0.38, 1.08))], [0.16, 0.15, 0.1], 7, ref=(1, 0, 0))),
+           [M["coat"]], neck, pivot=nb)
     tufts = []
-    for i in range(6):
-        t = i / 5
-        at = nb + Vector((0, 0.12 - 0.62 * t, 0.28 + 0.72 * t))
-        tufts.append(prism([(-0.1, 0.0), (0.1, 0.0), (0.16 + 0.04 * (i % 2), 0.26), (0.02, 0.12)], 0.07, frame(at, (0, 0.55, 0.3), (0, 0.3, 1.0), (1, 0, 0))))
+    for i in range(7):
+        t = i / 6
+        at = nb + Vector((0, 0.26 - 0.66 * t, 0.42 + 0.7 * t))
+        tufts.append(prism([(-0.1, 0.0), (0.1, 0.0), (0.17 + 0.05 * (i % 2), 0.28), (0.02, 0.13)], 0.07, frame(at, (0, 0.55, 0.3), (0, 0.3, 1.0), (1, 0, 0))))
     k.part("Mane", withmat(combine(*tufts), 0), [M["mane"]], neck, pivot=nb)
-    hb = nb + Vector((0, -0.6, 0.85))
+    hb = nb + Vector((0, -0.58, 1.08))
     head = k.empty("Head", at=hb, parent=neck)
-    k.part("Skull", tube([hb + Vector((0, 0.1, 0.05)), hb + Vector((0, -0.3, -0.12)), hb + Vector((0, -0.62, -0.42))], [0.2, 0.18, 0.14], 8, ref=(1, 0, 0)), [M["coat"]], head, pivot=hb)
+    k.part("Skull", combine(tube([hb + Vector((0, 0.1, 0.05)), hb + Vector((0, -0.3, -0.12)), hb + Vector((0, -0.64, -0.44))], [0.2, 0.17, 0.13], 8, ref=(1, 0, 0)),
+                            sphere(tuple(hb + Vector((0, -0.08, -0.13))), 0.18, sides=8, rings=5, zs=1.0, sx=1.05, sy=1.2),
+                            *[sphere(tuple(hb + Vector((s * 0.08, -0.66, -0.42))), 0.07, sides=6, rings=4) for s in (1, -1)]), [M["coat"]], head, pivot=hb)
     k.part("Chamfron", combine(prism([(-0.13, 0), (0.13, 0), (0.08, 0.45), (-0.08, 0.45)], 0.03, frame(hb + Vector((0, -0.08, 0.17)), (1, 0, 0), (0, -0.85, -0.5), (0, -0.5, 0.85))),
                                cone_at(hb + Vector((0, -0.1, 0.22)), hb + Vector((0, -0.18, 0.5)), 0.05, 4)), [M["iron"]], head, pivot=hb)
     ears = [prism([(0, 0), (0.06, 0.18), (-0.05, 0.12)], 0.03, frame(hb + Vector((s * 0.12, 0.08, 0.15)), (1, 0, 0), (s * 0.3, 0.2, 1), (0, -1, 0))) for s in (1, -1)]
     k.part("Ears", withmat(combine(*ears), 0), [M["coat"]], head, pivot=hb)
     k.part("Eyes", combine(*[sphere(tuple(hb + Vector((s * 0.15, -0.22, 0.02))), 0.05, sides=5, rings=3) for s in (1, -1)]), [M["eye"]], head, pivot=hb, smooth=False)
-    k.part("Reins", combine(*[tube([hb + Vector((s * 0.12, -0.55, -0.32)), hb + Vector((s * 0.2, 0.3, -0.4)), Vector((s * 0.12, -0.45, 2.05))], [0.012, 0.012, 0.012], 3) for s in (1, -1)]),
+    k.part("Reins", combine(*[tube([hb + Vector((s * 0.12, -0.55, -0.32)), hb + Vector((s * 0.22, 0.4, -0.45)), Vector((s * 0.14, -0.55, 2.34 + L))], [0.012, 0.012, 0.012], 3) for s in (1, -1)]),
            [M["leather"]], head, pivot=hb)
-    tb = Vector((0, 1.22, 1.85))
+    tb = Vector((0, 1.2, 2.03 + L))
     tail = k.empty("Tail", at=tb, parent=body)
-    k.part("TailMesh", tube([tb, tb + Vector((0, 0.3, -0.1)), tb + Vector((0, 0.45, -0.55)), tb + Vector((0, 0.42, -1.05))], [0.12, 0.14, 0.12, 0.02], 6), [M["mane"]], tail, pivot=tb)
-    # legs: upper (pivot at the body) and lower (pivot at the knee), hooves
-    for i, (s, y) in enumerate(((1, -0.85), (-1, -0.85), (1, 0.85), (-1, 0.85))):
-        top = Vector((s * 0.34, y, 1.4))
-        knee = top + Vector((0, 0.06 if i < 2 else -0.1, -0.62))
+    k.part("TailMesh", tube([tb, tb + Vector((0, 0.32, -0.05)), tb + Vector((0, 0.5, -0.55)), tb + Vector((0, 0.46, -1.15))], [0.13, 0.15, 0.13, 0.02], 6), [M["mane"]], tail, pivot=tb)
+    # legs: muscled forearms and gaskins, knobbly knees and hocks, slim cannons, feathered fetlocks, hooves
+    for i, (s, y) in enumerate(((1, -0.78), (-1, -0.78), (1, 0.7), (-1, 0.7))):
+        front = i < 2
+        top = Vector((s * (0.28 if front else 0.31), y, 1.36 + L))
+        knee = top + Vector((0, 0.04 if front else 0.16, -0.7))
         leg = k.empty(f"Leg{i}", at=top, parent=body)
-        k.part(f"Thigh{i}", tube([top + Vector((0, 0, 0.15)), top + (knee - top) * 0.5, knee], [0.18, 0.14, 0.09], 6), [M["coat"]], leg, pivot=top)
+        upper = tube([top + Vector((0, 0, 0.18)), top + (knee - top) * 0.45, knee], [0.2 if front else 0.23, 0.15 if front else 0.17, 0.085], 7)
+        bulge = sphere(tuple(top + (knee - top) * 0.25 + Vector((0, -0.03 if front else 0.04, 0))), 0.17 if front else 0.2, sides=7, rings=5, zs=1.7, sx=0.85, sy=1.0)
+        joint = sphere(tuple(knee + Vector((0, 0.0 if front else 0.05, 0))), 0.1 if front else 0.11, sides=6, rings=4)
+        k.part(f"Thigh{i}", combine(upper, bulge, joint), [M["coat"]], leg, pivot=top)
         shin = k.empty(f"Shin{i}", at=knee, parent=leg)
-        foot = knee + Vector((0, 0.0, -0.66))
-        k.part(f"ShinMesh{i}", combine(withmat(tube([knee, foot + Vector((0, 0, 0.1))], [0.08, 0.07], 6), 0),
-                                       withmat(lathe([(0.11, foot.z), (0.1, foot.z + 0.12)], 7, center=(foot.x, foot.y - 0.02)), 1),
-                                       withmat(lathe([(0.12, foot.z + 0.12), (0.08, foot.z + 0.3)], 7, center=(foot.x, foot.y), caps=(False, False)), 2)),
+        fet = knee + Vector((0, 0.0 if front else -0.04, -0.58))
+        foot = Vector((fet.x, fet.y - 0.06, 0.0))
+        k.part(f"ShinMesh{i}", combine(withmat(tube([knee, fet], [0.075, 0.062], 6), 0),
+                                       withmat(sphere(tuple(fet), 0.085, sides=6, rings=4), 0),
+                                       withmat(tube([fet, foot + Vector((0, 0, 0.12))], [0.07, 0.075], 6), 0),
+                                       withmat(lathe([(0.12, 0.0), (0.105, 0.13)], 8, center=(foot.x, foot.y - 0.02)), 1),
+                                       withmat(lathe([(0.13, 0.12), (0.12, 0.2), (0.07, 0.34)], 8, center=(foot.x, foot.y), caps=(False, False)), 2)),
                [M["coat"], M["hoof"], M["mane"]], shin, pivot=knee)
     return root
 

@@ -240,7 +240,7 @@ export function gateBeats(c, rider) {
   const F = castle.fwd, side = V(F.z, 0, -F.x), gate = castle.at(0, 20);
   const heroAt = rider.arena.clone().addScaledVector(F, 8);
   const camGate = () => [gate.clone().addScaledVector(F, 15).addScaledVector(side, 5).add(V(0, 2.5, 0)), gate.clone().add(V(0, 3.2, 0))];
-  const onG = (dt, d = 5.5, h = 2.4) => { const r = rider.hpos; c.shot(r.clone().addScaledVector(F, d).addScaledVector(side, 2.6).add(V(0, h, 0)), r.clone().add(V(0, 2.7, 0)), dt, 4); };
+  const onG = (dt, d = 6.2, h = 2.9) => { const r = rider.hpos; c.shot(r.clone().addScaledVector(F, d).addScaledVector(side, 2.8).add(V(0, h, 0)), r.clone().add(V(0, rider.chestY + 0.3, 0)), dt, 4); };
   const say = (text, anim) => ({ say: 'GHARN', text, ...GHARN, enter: () => rider.g.play(anim, 0.15), tick: (dt, t, typing) => { rider.g.talk(typing, t); onG(dt); } });
   return [
     {
@@ -274,7 +274,7 @@ export function gateBeats(c, rider) {
 export function fleeBeats(c, rider) {
   const { player, castle, sfx, audio, hud } = c;
   const F = castle.fwd, side = V(F.z, 0, -F.x);
-  const onG = (dt) => { const r = rider.gpos; c.shot(r.clone().addScaledVector(F, 4).addScaledVector(side, 2.2).add(V(0, 1.6, 0)), r.clone().add(V(0, 1.3, 0)), dt, 4); };
+  const onG = (dt) => { const r = rider.gpos; c.shot(r.clone().addScaledVector(F, 4.6).addScaledVector(side, 2.4).add(V(0, 2.0, 0)), r.clone().add(V(0, 1.7, 0)), dt, 4); };
   const say = (text, anim, extra) => ({ say: 'GHARN', text, ...GHARN, enter: () => { rider.g.play(anim, 0.15); extra?.(); }, tick: (dt, t, typing) => { rider.g.talk(typing, t); onG(dt); } });
   let bowAt = null, ot = 0;
   return [
@@ -320,9 +320,9 @@ export function ghostBeats(c, ghosts, room, y) {
 // ---------------------------------------------------------------- the throne room
 export function throneBeats(c, throne, room, y) {
   const { player, audio, hud } = c;
-  const onG = (dt, d = 3.6, h = 1.7) => {
+  const onG = (dt, d = 4.2, h = 2.1) => {
     const g = throne.pos, f = V(Math.sin(throne.yaw), 0, Math.cos(throne.yaw)), s = V(f.z, 0, -f.x);
-    c.shot(g.clone().addScaledVector(f, d).addScaledVector(s, 1.6).add(V(0, h, 0)), g.clone().add(V(0, 1.5, 0)), dt, 3);
+    c.shot(g.clone().addScaledVector(f, d).addScaledVector(s, 1.7).add(V(0, h, 0)), g.clone().add(V(0, 1.85, 0)), dt, 3);
   };
   const say = (text, anim) => ({ say: 'GHARN', text, ...GHARN, enter: () => throne.g.play(anim, 0.15), tick: (dt, t, typing) => { throne.g.talk(typing, t); throne.update(dt, player, t); onG(dt); } });
   return [
