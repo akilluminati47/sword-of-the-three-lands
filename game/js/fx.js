@@ -157,6 +157,9 @@ export class Fx {
     }
   }
 
+  // the legendary blade leaves a gold trail; the old one a pale blue
+  setTrail(legend) { this.trailMat.uniforms.uCol.value.set(legend ? 0xffd870 : 0xbff2ff).multiplyScalar(legend ? 1.5 : 1); }
+
   // sword trail: call each frame with blade base/tip (world) and whether it should draw
   trailPush(base, tip, on) {
     this.trailMat.uniforms.uOn.value += ((on ? 1 : 0) - this.trailMat.uniforms.uOn.value) * (on ? 1 : 0.25);

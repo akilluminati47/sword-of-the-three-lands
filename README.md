@@ -6,6 +6,7 @@ A PS1-style sword game in the browser.
 
 Wake up in the treehouse, find the sigil in each land, beat the Carapace Thief, draw the sword, hunt three beasts,
 then face Lord Gharn and his dark horse. Share a world with `?seed=1234`. Esc / Start skips the intro.
+You start with 3 hearts; most hits cost half a heart. Three save slots live in the pause menu (and L on the title).
 
 ![hero](render/hero_ps1.png)
 
@@ -22,6 +23,7 @@ then face Lord Gharn and his dark horse. Share a world with `?seed=1234`. Esc / 
 | Use, sheathe | E | A |
 | Items (hold, pick, let go) | Tab | LB / RB |
 | Sneak | C | L3 |
+| Pause, save, load (3 slots) | Esc | Start |
 
 ## Run locally
 

@@ -149,7 +149,7 @@ export function stealBeats(c, at) {
     { enter: () => { sfx('steal'); player.layer('Hurt', { ts: 1.2, fadeIn: 0.05, auto: true }); c.stealShield(); }, until: (t) => t > 1.3, tick: wide },
     { say: 'PIP', text: 'Hey! It took your shield!', ...PIP, tick: onBoss },
     { enter: () => { sfx('roar', { rate: 0.9 }); hud.card('CARAPACE THIEF', 'It stole your shield'); audio.music('boss'); }, until: (t) => t > 1.8, tick: behind },
-    { say: 'PIP', text: 'Your own shield blocks your sword! Hit it from behind, or kick through its guard!', ...PIP, tick: behind },
+    { say: 'PIP', text: 'Your own shield blocks your sword! Hit it from behind, or hold attack and smash its guard with a charged attack!', ...PIP, tick: behind },
   ];
 }
 

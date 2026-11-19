@@ -81,8 +81,11 @@ export class Hud {
       box.innerHTML = '';
       for (let i = 0; i < max; i++) { const h = document.createElement('div'); h.className = 'heart'; box.appendChild(h); }
     }
-    [...box.children].forEach((h, i) => h.classList.toggle('empty', i >= n));
-    box.classList.toggle('low', n <= 2);
+    [...box.children].forEach((h, i) => {
+      h.classList.toggle('empty', n < i + 0.5);
+      h.classList.toggle('half', n >= i + 0.5 && n < i + 1);
+    });
+    box.classList.toggle('low', n <= 1);
   }
 
   bossBar(show, name, frac) {

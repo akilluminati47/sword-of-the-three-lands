@@ -86,7 +86,8 @@ export class Input {
       lockHeld: k.has('KeyQ') || m.has(2), lockPressed: p.has('KeyQ') || p.has('Mouse2'),
       use: p.has('KeyE') || p.has('KeyF'), pause: p.has('Escape') || p.has('KeyP'), wheelHeld: k.has('Tab'),
       left: p.has('KeyA') || p.has('ArrowLeft'), right: p.has('KeyD') || p.has('ArrowRight'),
-      confirm: p.has('Enter') || p.has('NumpadEnter'), again: p.has('KeyR'),
+      confirm: p.has('Enter') || p.has('NumpadEnter'), again: p.has('KeyR'), load: p.has('KeyL'),
+      up: p.has('ArrowUp') || p.has('KeyW'), down: p.has('ArrowDown') || p.has('KeyS'), back: p.has('Escape') || p.has('Backspace'),
       camX: this.mdx * 0.0028, camY: this.mdy * 0.0022,
       camKeys: (k.has('ArrowRight') ? 1 : 0) - (k.has('ArrowLeft') ? 1 : 0),
       camKeysY: (k.has('ArrowDown') ? 1 : 0) - (k.has('ArrowUp') ? 1 : 0),
@@ -107,7 +108,9 @@ export class Input {
       out.sneak ||= b(10); out.wheelHeld ||= b(4) || b(5); out.lockHeld ||= b(6); out.lockPressed ||= edge(6); out.tech ||= edge(7); out.techHeld ||= b(7);
       out.left ||= edge(14) || (lx < -0.6 && !(this.padLx < -0.6)); out.right ||= edge(15) || (lx > 0.6 && !(this.padLx > 0.6));
       this.padLx = lx;
-      out.pause ||= edge(9); out.confirm ||= edge(0) || edge(9); out.again ||= edge(3);
+      out.pause ||= edge(9); out.confirm ||= edge(0) || edge(9); out.again ||= edge(3); out.back ||= edge(1);
+      out.up ||= edge(12) || (ly < -0.6 && !(this.padLy < -0.6)); out.down ||= edge(13) || (ly > 0.6 && !(this.padLy > 0.6));
+      this.padLy = ly;
       out.any ||= !!(lx || ly || out.padCamX || out.padCamY || gp.buttons.some((x) => x.pressed));
       this.padPrev = gp.buttons.map((x) => x.pressed);
     }
@@ -181,7 +184,7 @@ export class Player {
     this.grounded = true;
     this.state = 'free';
     this.stateT = 0;
-    this.hearts = this.maxHearts = 6;
+    this.hearts = this.maxHearts = 3;
     this.iframes = 0;
     this.dead = false;
     this.target = null;
@@ -327,6 +330,7 @@ export class Player {
     const inv = this.boneInv(this.handBone);
     this.bladeBase = B2T(hand.clone().addScaledVector(d, 0.07)).applyMatrix4(inv);
     this.bladeTip = B2T(hand.clone().addScaledVector(d, 0.39)).applyMatrix4(inv);
+    this.legendTip = B2T(hand.clone().addScaledVector(d, 0.56)).applyMatrix4(inv);   // the sword from the stone is longer
   }
 
   attach(prop, socket) {
@@ -409,7 +413,7 @@ export class Player {
   // ---------------------------------------------------------------- locomotion blend space
   idleKind() {
     if (this.sneaking && !this.target) return 'SneakIdle';
-    if (this.tiredT > 0 || this.hearts <= 2) return 'TiredIdle';
+    if (this.tiredT > 0 || this.hearts <= 1) return 'TiredIdle';
     return this.armed ? 'Idle' : 'IdleRelaxed';
   }
 
@@ -600,7 +604,7 @@ export class Player {
     if (this.handBone && this.hooks.blade) {
       this.model.updateMatrixWorld(true);
       const b = this.bladeBase.clone().applyMatrix4(this.handBone.matrixWorld);
-      const t = this.bladeTip.clone().applyMatrix4(this.handBone.matrixWorld);
+      const t = (this.bladeName === 'LegendSword' ? this.legendTip : this.bladeTip).clone().applyMatrix4(this.handBone.matrixWorld);
       this.hooks.blade(b, t, this.armed && (this.state === 'attack' || this.state === 'charge'));
     }
     const blink = this.iframes > 0 && !['down', 'dodge', 'attack', 'roll'].includes(this.state);
@@ -898,7 +902,7 @@ export class Player {
       this.grounded = false;
       this.iframes = 0.5;
     }
-    this.sfx(TECH.has(name) ? 'whoosh' : 'swing');
+    this.sfx(TECH.has(name) ? 'whoosh' : this.bladeName === 'LegendSword' ? 'lswing' : 'swing');
     this.hooks.move?.(name);
   }
 
@@ -972,7 +976,7 @@ export class Player {
       this.hooks.block?.(heavy);
       return 'blocked';
     }
-    this.hearts = Math.max(0, this.hearts - dmg);
+    this.hearts = Math.max(0, this.hearts - dmg * 0.5);   // dmg 1 = half a heart
     this.mv = null;
     this.plunging = null;
     this.gravScale = 1;

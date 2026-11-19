@@ -146,12 +146,14 @@ export class Boss {
   onHit(move, front, breaker, at, nx, nz) {
     const e = this.e;
     if (['dormant', 'emerge', 'cine', 'dying', 'dead'].includes(this.state)) return;
-    if (e.guarding && front && !breaker) {
+    // its guard (your own shield) only breaks to a charged attack
+    const smash = !!move.charged;
+    if (e.guarding && front && !smash) {
       this.fx.sparks(at, 0xffffff, 9, 5);
       this.hooks.clank?.();
       return;
     }
-    if (e.guarding && front && breaker) { this.stagger(1.5); this.fx.sparks(at, 0xfff2b0, 16, 8); }
+    if (e.guarding && front && smash) { this.stagger(1.5); this.fx.sparks(at, 0xfff2b0, 16, 8); }
     e.hp -= move.dmg;
     e.flash = 0.14;
     e.vel.x += nx * 1.2; e.vel.z += nz * 1.2;

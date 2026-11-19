@@ -521,6 +521,32 @@ export class Keep {
 
   respawnPoint() { return (this.cur?.entryPos || this.entry).clone(); }
 
+  // ---------------------------------------------------------------- saves
+  snapshot() {
+    return {
+      keys: this.keys,
+      rooms: this.rooms.map((r) => [r.solved ? 1 : 0, r.chest?.open ? 1 : 0, (r.torches || []).map((t) => (t.lit ? 1 : 0)), (r.eyes || []).map((e) => (e.hit ? 1 : 0))]),
+      doors: this.doors.map((d) => (d.opened && !d.timed ? 1 : 0)),
+    };
+  }
+
+  restore(s) {
+    if (!s) return;
+    this.keys = s.keys || 0;
+    s.rooms.forEach(([solved, chest, torches, eyes], i) => {
+      const r = this.rooms[i];
+      if (!r) return;
+      r.solved = !!solved;
+      if (r.guards && solved) r.guardsUp = [];
+      if (r.chest && chest) { r.chest.open = true; if (r.chest.lid) r.chest.lid.rotation.x = -1.6; }
+      (r.torches || []).forEach((t, k) => { if (torches[k]) { t.lit = true; t.fl.m.visible = t.fl.g.visible = true; } });
+      (r.eyes || []).forEach((e, k) => { if (eyes[k]) { e.hit = true; if (e.ball) e.ball.scale.y = 0.05; } });
+      if (r.bridge && solved) r.bridgeT = 1;
+      if (r.lever?.handle && solved) r.lever.handle.rotation.x = -0.7;
+    });
+    s.doors.forEach((o, i) => { const d = this.doors[i]; if (d && o) { d.opened = true; if (d.solid) d.solid.off = true; d.lift = 4.2; } });
+  }
+
   update(dt, t, player, inp) {
     if (!this.active) return '';
     const r = this.roomAt(player.pos);

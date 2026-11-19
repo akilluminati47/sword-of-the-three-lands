@@ -54,7 +54,7 @@ const LORE = {
   },
   kip: {
     seal: ['PIP says you snore!', 'Hold the sword button to charge, then let go. Whoosh!', 'Run and roll into a jump to go really far.'],
-    open: ['Did you see the bug?! It took your shield!'],
+    open: ['Nice shield! But I bet a charged attack still messes you up!'],
     castle: ['Is it gonna eat us?'],
     hero: ['You\'re the HERO?! PIP said you\'d never wake up!', 'Hold RB or Tab to pick your item. When you have more!'],
     rider: ['Gharn is scary. You\'re scarier!'],

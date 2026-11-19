@@ -207,6 +207,13 @@ $('loading').classList.add('hidden');
 
 // ---------------------------------------------------------------- combat wiring
 function onPlayerHit(e, m) {
+  if (m.legend) {   // gold bursts and a bright glint for the sword from the stone
+    const c = e.center;
+    fx.sparks(c, 0xffd870, 12, 7);
+    fx.sparks(c, 0xffffff, 6, 5);
+    fx.ring(c, 0xffe8a0, 1.6 + m.dmg * 0.4, 0.3);
+    sfx('lting', { vol: 0.7 });
+  }
   G.hitstop = Math.max(G.hitstop, m.dmg >= 2 ? 0.09 : 0.055);
   G.combo++;
   G.comboT = 1.8;
@@ -216,7 +223,7 @@ function onPlayerHit(e, m) {
 }
 player.hooks.hit = (m, i, set) => {
   if (!set.cut) { set.cut = true; const cut = world.cutTufts(player.pos, player.facing); cut.forEach(burst); if (cut.length) sfx('cut'); }
-  const mm = player.bladeName === 'LegendSword' && !m.tech ? { ...m, dmg: m.dmg + 1 } : m;
+  const mm = player.bladeName === 'LegendSword' && !m.tech ? { ...m, dmg: m.dmg + 1, range: m.range + 0.55, legend: true } : m;
   enemies.hitTest(player, mm, i, set, (e) => onPlayerHit(e, mm));
   if (proj.swordDeflect(player, m, enemies)) { G.hitstop = Math.max(G.hitstop, 0.06); }
 };
@@ -238,7 +245,25 @@ player.hooks.plunge = (pm) => {
   G.hitstop = Math.max(G.hitstop, 0.07);
   sfx('slam');
 };
-player.hooks.blade = (b, t, on) => { fx.trailPush(b, t, on); G.tip = t; };
+const legendGlow = world.glow(0xffd870, 0.9);
+legendGlow.visible = false;
+scene.add(legendGlow);
+player.hooks.blade = (b, t, on) => {
+  fx.trailPush(b, t, on);
+  G.tip = t;
+  const legend = player.bladeName === 'LegendSword';
+  // the sword from the stone glows in the hand and sheds gold while it swings
+  legendGlow.visible = legend && player.armed && !player.dead;
+  if (legendGlow.visible) {
+    legendGlow.position.copy(b).lerp(t, 0.6);
+    legendGlow.material.opacity = 0.35 + Math.sin(G.time * 5) * 0.12 + (on ? 0.35 : 0);
+    legendGlow.scale.setScalar(on ? 1.4 : 0.9);
+  }
+  if (legend && on) for (let i = 0; i < 2; i++) {
+    const p = b.clone().lerp(t, 0.35 + Math.random() * 0.65);
+    fx.sprite(p, Math.random() < 0.6 ? 0xffd870 : 0xffffff, { v: V(rnd(-0.4, 0.4), rnd(0.4, 1.4), rnd(-0.4, 0.4)), life: 0.4, size: 0.16 + Math.random() * 0.12 });
+  }
+};
 player.hooks.charging = (t, kind) => {
   const full = t > (player.chg?.ctx === 'ground' ? 1.1 : 0.45);
   const at = kind === 'tech' ? player.pos.clone().add(V(0, 0.25, 0)) : G.tip;
@@ -298,7 +323,7 @@ proj.onReflectHit = (e) => { e.boss?.reflectedHit?.(); onPlayerHit(e, { dmg: 2 }
 
 // boss wiring
 boss.hooks.hp = (hp, max) => hud.bossBar(true, 'CARAPACE THIEF', hp / max);
-boss.hooks.clank = () => { sfx('clank'); G.hitstop = Math.max(G.hitstop, 0.05); player.hv.addScaledVector(player.F, -3); if (G.time - (G.bclankT || -9) > 5) { G.bclankT = G.time; hud.toast('IT HAS YOUR SHIELD. HIT ITS BACK, OR KICK IT'); } };
+boss.hooks.clank = () => { sfx('clank'); G.hitstop = Math.max(G.hitstop, 0.05); player.hv.addScaledVector(player.F, -3); if (G.time - (G.bclankT || -9) > 5) { G.bclankT = G.time; hud.toast('IT HAS YOUR SHIELD. HIT ITS BACK, OR HOLD ATTACK AND CHARGE THROUGH'); } };
 boss.hooks.swing = () => sfx('swing', { rate: 0.6, vol: 1.3 });
 boss.hooks.leap = () => sfx('whoosh', { rate: 0.6, vol: 1.2 });
 boss.hooks.slam = (p) => { fx.ring(p, 0xc070ff, 4, 0.5); fx.dust(p, 14, 0x6a5a48); fx.shake = Math.max(fx.shake, 1); sfx('slam'); };
@@ -421,8 +446,155 @@ function startStory(beats, onDone, kind = 'story') {
 function setPause(on) {
   G.state = on ? 'pause' : 'play';
   $('pause').classList.toggle('hidden', !on);
-  if (!on) lockPointer();
+  if (on) { openMenu('main', 'pause'); document.exitPointerLock?.(); }
+  else lockPointer();
 }
+
+// ---------------------------------------------------------------- saves: three slots in this browser
+const SAVE_KEY = (i) => `sotl_save_${i}`;
+function readSave(i) { try { return JSON.parse(localStorage.getItem(SAVE_KEY(i)) || 'null'); } catch { return null; } }
+function writeSave(i, d) { try { localStorage.setItem(SAVE_KEY(i), JSON.stringify(d)); return true; } catch { return false; } }
+const anySave = () => [0, 1, 2].some((i) => readSave(i));
+
+function stageLabel() {
+  if (G.won) return 'THE END';
+  if (G.inKeep) return 'THE KEEP';
+  if (G.hasBow) return 'THE KEEP GATE';
+  if (G.beastsDone) return 'LORD GHARN';
+  if (G.swordDrawn) return `BEASTS ${G.beasts.filter(Boolean).length}/3`;
+  if (G.bossDone) return 'THE SWORD';
+  return `SIGILS ${G.got.filter(Boolean).length}/3`;
+}
+
+function snapshot() {
+  return {
+    v: 1, seed, stage: stageLabel(), time: G.time, kills: G.kills, got: G.got.slice(), bossDone: G.bossDone, swordDrawn: G.swordDrawn,
+    beasts: G.beasts.slice(), beastsDone: G.beastsDone, hasBow: G.hasBow, ghostsDone: !!G.ghostsDone, won: !!G.won,
+    hearts: player.hearts, maxHearts: player.maxHearts, item: player.item, inKeep: !!G.inKeep,
+    pos: player.pos.toArray(), facing: player.facing, checkpoint: G.checkpoint ? G.checkpoint.toArray() : null, keep: keep.snapshot(),
+  };
+}
+
+function slotLabel(i) {
+  const d = readSave(i);
+  if (!d) return `SLOT ${i + 1} &middot; EMPTY`;
+  const t = Math.floor(d.time || 0);
+  return `SLOT ${i + 1} &middot; ${d.stage} &middot; ${d.maxHearts} HEARTS &middot; ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')} &middot; WORLD ${d.seed}`;
+}
+
+// the pause / load menu
+const MENU = { page: 'main', sel: 0, from: 'pause', msg: '' };
+function menuItems() {
+  if (MENU.page === 'main') return [
+    { t: 'RESUME', a: () => setPause(false) },
+    { t: 'SAVE GAME', a: () => openMenu('save') },
+    { t: 'LOAD GAME', a: () => openMenu('load') },
+    { t: 'QUIT TO TITLE', a: () => { location.search = `?seed=${seed}`; } },
+  ];
+  const slots = [0, 1, 2].map((i) => (MENU.page === 'save'
+    ? { t: slotLabel(i), a: () => { if (writeSave(i, snapshot())) { MENU.msg = `SAVED TO SLOT ${i + 1}`; sfx('sigil', { vol: 0.6 }); } else MENU.msg = 'COULD NOT SAVE'; renderMenu(); } }
+    : { t: slotLabel(i), dim: !readSave(i), a: () => { const d = readSave(i); if (!d) { sfx('deny'); return; } sfx('enter'); location.search = `?seed=${d.seed}&slot=${i}`; } }));
+  return [...slots, { t: 'BACK', a: () => menuBack() }];
+}
+function openMenu(page, from) {
+  MENU.page = page; MENU.sel = 0; MENU.msg = '';
+  if (from) MENU.from = from;
+  $('menutitle').textContent = page === 'save' ? 'SAVE GAME' : page === 'load' ? 'LOAD GAME' : 'PAUSED';
+  renderMenu();
+}
+function renderMenu() {
+  const items = menuItems();
+  $('menu').innerHTML = items.map((it, k) => `<div class="mi${k === MENU.sel ? ' sel' : ''}${it.dim ? ' dim' : ''}" data-k="${k}">${it.t}</div>`).join('')
+    + (MENU.msg ? `<p class="msg">${MENU.msg}</p>` : '');
+}
+function menuBack() {
+  if (MENU.page !== 'main' && MENU.from === 'pause') { openMenu('main'); return; }
+  if (MENU.from === 'title') { G.state = 'title'; $('pause').classList.add('hidden'); $('title').classList.remove('hidden'); return; }
+  setPause(false);
+}
+function menuInput(inp) {
+  const n = menuItems().length;
+  if (inp.up) { MENU.sel = (MENU.sel + n - 1) % n; sfx('tick', { rate: 1.3 }); renderMenu(); }
+  if (inp.down) { MENU.sel = (MENU.sel + 1) % n; sfx('tick', { rate: 1.3 }); renderMenu(); }
+  if (inp.confirm || inp.use) menuItems()[MENU.sel]?.a();
+  else if (inp.back || inp.pause) menuBack();
+}
+$('menu').addEventListener('click', (ev) => {
+  const el = ev.target.closest('.mi');
+  if (!el) return;
+  MENU.sel = +el.dataset.k;
+  menuItems()[MENU.sel]?.a();
+});
+function openTitleLoad() {
+  if (!anySave()) return;
+  G.state = 'titlemenu';
+  $('title').classList.add('hidden');
+  $('pause').classList.remove('hidden');
+  openMenu('load', 'title');
+}
+$('loadhint').classList.toggle('hidden', !anySave());
+$('loadhint').addEventListener('click', () => { audio.init(); openTitleLoad(); });
+
+// start straight into a saved game (?seed=..&slot=..)
+function bootFromSave(d) {
+  $('title').classList.add('hidden');
+  hud.show(true);
+  G.state = 'play';
+  G.time = d.time || 0;
+  G.kills = d.kills || 0;
+  d.got.forEach((on, k) => { if (on) { G.got[k] = true; world.collect(k); hud.setSigil(k, true); } });
+  if (d.bossDone) {
+    G.bossStarted = G.bossDone = true;
+    castle.start();
+    castle.rising = false;
+    castle.progress = 1;
+    castle.group.position.y = castle.base;
+    castle.addSolids();
+    G.storm = G.stormWant = 1;
+  }
+  if (d.swordDrawn) {
+    G.swordDrawn = true;
+    world.takeSword();
+    player.equipLegend();
+    fx.setTrail(true);
+    beasts.forEach((b, k) => { G.beasts[k] = !!d.beasts[k]; if (!G.beasts[k]) b.wake(); });
+    for (const n of npcs.list) n.hailed = true;
+  }
+  player.maxHearts = d.maxHearts || 3;
+  player.hearts = Math.max(0.5, d.hearts || player.maxHearts);
+  hud.hearts(player.hearts, player.maxHearts);
+  if (d.hasBow) {
+    G.beastsDone = G.hasBow = G.gateOpen = true;
+    rider.state = 'gone';
+    rider.root.visible = rider.rig.visible = false;
+    castle.openGate();
+    castle.portcullis.position.y = 5.6;
+    player.setItem(d.item === 'bow' ? 'bow' : 'sword');
+  }
+  hud.item(player.item);
+  if (d.ghostsDone) G.ghostsOn = G.ghostsDone = true;
+  if (d.won) { G.won = true; G.stormWant = G.storm = 0; castle.group.visible = castle.rift.visible = false; world.rift = null; }
+  if (d.inKeep) {
+    enterKeep();
+    keep.restore(d.keep);
+    hud.keys(keep.keys);
+    const cp = d.checkpoint ? V(...d.checkpoint) : keep.entry;
+    player.spawn(cp, 0);
+    G.checkpoint = cp.clone();
+  } else {
+    const p = V(...d.pos);
+    p.y = world.ground(p.x, p.z, p.y + 1);
+    player.spawn(p, d.facing || 0);
+    G.checkpoint = p.clone();
+  }
+  rig.yaw = player.facing + Math.PI; rig.snap = true;
+  audio.music(G.inKeep ? 'keep' : d.won ? 'overworld' : d.bossDone ? 'storm' : 'overworld');
+  hud.banner('WELCOME BACK', d.stage);
+  if (d.beastsDone && !d.hasBow) { G.beastsDone = true; onBeastsDone(); }   // Gharn rides out again
+}
+// sound starts on the first key or click (browsers need a gesture)
+addEventListener('keydown', () => audio.init(), { once: true });
+addEventListener('pointerdown', () => audio.init(), { once: true });
 
 function grab(k) {
   if (G.got[k]) return;
@@ -503,6 +675,7 @@ function returnShield() {
 
 // pull the sword: hero on the top step, the legend blade raised
 function drawSword() {
+  fx.setTrail(true);
   player.target = null;
   player.spawn(V(0, world.ground(0, 1.7, 10), 1.7), Math.PI);
   player.clearLayers(0.1);
@@ -687,6 +860,7 @@ ghosts.hooks.fire = () => {};
 ghosts.hooks.dying = () => { G.slow = Math.max(G.slow, 0.8); };
 ghosts.hooks.defeated = (s) => { sfx('kill', { rate: 1.3 }); hud.banner(s.D.name, 'Snuffed out'); };
 ghosts.hooks.allDone = () => {
+  G.ghostsDone = true;
   hud.bossBar(false);
   const r = keep.rooms.find((x) => x.type === 'dining');
   keep.solve(r);
@@ -741,7 +915,7 @@ keep.hooks.leave = () => leaveKeep();
 keep.hooks.fell = (p) => {
   hud.flash('hurt', 0.7);
   sfx('hurt');
-  player.hearts = Math.max(1, player.hearts - 1);
+  player.hearts = Math.max(0.5, player.hearts - 0.5);
   hud.hearts(player.hearts, player.maxHearts);
   player.spawn(p, player.facing);
   player.vy = 0;
@@ -861,7 +1035,7 @@ function updatePlay(dt, gdt, inp) {
   } else if (!G.bossStarted && Math.hypot(player.pos.x, player.pos.z) < 13) {
     G.bossStarted = true;
     const at = player.pos.clone().setY(0).normalize().multiplyScalar(6.5);
-    startStory(stealBeats(ctx, at), () => { boss.startFight(); hud.bossBar(true, 'CARAPACE THIEF', 1); hud.toast('HIT IT FROM BEHIND. KICKS BREAK ITS GUARD'); });
+    startStory(stealBeats(ctx, at), () => { boss.startFight(); hud.bossBar(true, 'CARAPACE THIEF', 1); hud.toast('HIT ITS BACK. ONLY CHARGED ATTACKS BREAK ITS GUARD'); });
     return;
   }
   rig.update(dt, player, world);
@@ -1087,15 +1261,17 @@ function tick(now) {
   const t = (U.uTime.value += gdt);
   const inp = input.poll();
   if (G.state === 'title') {
-    if (inp.confirm) start();
+    if (inp.load) openTitleLoad();
+    else if (inp.confirm) start();
     const a = t * 0.08;
     camera.position.set(Math.sin(a) * 20, HUB_H + 7, Math.cos(a) * 20);
     camera.lookAt(0, HUB_H + 2, 0);
     player.update(dt, null, 0, world, enemies);
   } else if (G.state === 'play') {
     if (inp.pause) setPause(true); else updatePlay(dt, gdt, inp);
-  } else if (G.state === 'pause') {
-    if (inp.pause || inp.confirm) setPause(false);
+  } else if (G.state === 'pause' || G.state === 'titlemenu') {
+    menuInput(inp);
+    if (G.state === 'titlemenu') { const a = t * 0.08; camera.position.set(Math.sin(a) * 20, HUB_H + 7, Math.cos(a) * 20); camera.lookAt(0, HUB_H + 2, 0); }
   } else if (G.state === 'cine') {
     if (inp.pause && G.cine.skip) {
       const c = G.cine;
@@ -1124,5 +1300,9 @@ function tick(now) {
   updateSnow(dt);
   sky.position.copy(camera.position);
   pipe.render(scene, camera);
+}
+{   // ?slot=N: continue a saved game
+  const sq = qs.get('slot'), d = sq !== null ? readSave(+sq) : null;
+  if (d && d.seed === seed) bootFromSave(d);
 }
 requestAnimationFrame(frame);

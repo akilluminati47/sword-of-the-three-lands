@@ -64,6 +64,12 @@ the keep sinks, dawn, THE END with stats).
 - [ ] nice-to-have: Bram's staff leans with his stoop; the boar's stumps are code lathes (bark texture from beasts.glb)
 
 ## Log
+- 2026-11-19 (asked): three save slots (localStorage sotl_save_0-2) in the pause menu and on the title (L); a load
+  reloads ?seed=S&slot=N and bootFromSave() rebuilds the story state, keep puzzles (keep.snapshot/restore), hearts,
+  item and position; fights in progress restart. 3 starting hearts, damage in half hearts (dmg 1 = half, heavy 2 = one).
+  The Carapace Thief's guard breaks only to charged attacks. Kip before the fight: "Nice shield! But I bet a charged
+  attack still messes you up!". The sword from the stone: +0.55 reach, longer trail, gold trail and glitter, hand glow,
+  gold hit bursts, lswing/lting sounds.
 - 2026-11-19 (asked): Gharn rebuilt as a tall goblin (~2.3 m: long legs and arms, broad shoulders); the horse rebuilt
   as an athletic warhorse (deep chest, shoulder/rump/stifle muscle, tucked waist, long legs, arched crest). A
   Horse_Seat marker in gharn.glb tells goblin.js where his hips sit; hit centres, arrow height, ward size and cutscene

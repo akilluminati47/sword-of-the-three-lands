@@ -330,6 +330,18 @@ def mix(*xs):
     return out
 
 
+def legend_bank():
+    # the sword from the stone: a brighter, airier swing with a little bell shimmer riding it; a glint on hits
+    for i, (lo, hi, f) in enumerate([(700, 3200, 2637), (820, 3600, 2960), (620, 3000, 2349)], 1):
+        d = 0.32
+        sw = whoosh(0.22, lo, hi, 0.28)
+        shimmer = np.zeros(n_(d))
+        for k, ff in enumerate([f, f * 1.26, f * 1.5]):
+            at(shimmer, bell(ff, 0.25, 0.15) * (0.25 - k * 0.05), 0.03 + k * 0.025)
+        save(f"lswing{i}", verb(mix(sw, shimmer), 0.25), 0.7)
+    save("lting", verb(mix(bell(3136, 0.5, 0.25), bell(4186, 0.4, 0.2) * 0.5, hp(noise(0.08), 4000) * np.exp(-tt(0.08) / 0.01) * 0.3), 0.3), 0.55)
+
+
 def bank2():
     # text box: a wooden boop when a line opens, tiny taps while it types
     save("blip", mix(wood(880, 0.12), bell(1760, 0.15, 0.2) * 0.15), 0.45)
@@ -558,11 +570,15 @@ if __name__ == "__main__":
     if "new" in sys.argv:   # just the second bank (story, bow, horse, goblin, ghosts, dungeon)
         bank2()
         raise SystemExit
+    if "legend" in sys.argv:
+        legend_bank()
+        raise SystemExit
     if "keep" in sys.argv:
         save("music_keep", keep_theme(), 0.8)
         raise SystemExit
     sfx_bank()
     bank2()
+    legend_bank()
     for name, fn in (("music_overworld", overworld), ("music_boss", boss_theme), ("music_storm", storm_theme), ("music_keep", keep_theme)):
         save(name, fn(), 0.8)
     print("audio:", sorted(f for f in os.listdir(OUT) if f.endswith(".ogg")))
