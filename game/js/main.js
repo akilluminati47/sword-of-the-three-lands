@@ -15,6 +15,8 @@ import { TextBox, Story } from './story.js';
 import { NPCs } from './npcs.js';
 import { introBeats, talkBeats, stealBeats, victoryBeats, swordBeats, beastBeats, gateBeats, fleeBeats, PIP } from './scenes.js';
 import { Rider } from './goblin.js';
+import { Keep, KEEP_Y } from './dungeon.js';
+import { BIOME_MIX } from './enemies.js';
 import { Beast } from './beasts.js';
 
 const $ = (id) => document.getElementById(id);
@@ -51,12 +53,13 @@ const hud = new Hud(BIOMES);
 const input = new Input(canvas);
 const fx = new Fx(scene, world, T);
 
-const [gltf, moveData, folkGltf, beastGltf, gharnGltf] = await Promise.all([
+const [gltf, moveData, folkGltf, beastGltf, gharnGltf, keepGltf] = await Promise.all([
   new GLTFLoader().loadAsync('assets/hero.glb'),
   fetch('assets/moves.json').then((r) => r.json()),
   new GLTFLoader().loadAsync('assets/folk.glb'),
   new GLTFLoader().loadAsync('assets/beasts.glb'),
   new GLTFLoader().loadAsync('assets/gharn.glb'),
+  new GLTFLoader().loadAsync('assets/keep.glb'),
 ]);
 const heroRest = {};
 gltf.scene.traverse((o) => { if (o.isBone && (o.name === 'hips' || o.name === 'root')) heroRest[o.name] = o.position.clone(); });
@@ -74,6 +77,8 @@ const beasts = [0, 1, 2].map((k) => new Beast(k, scene, world, fx, enemies, proj
 const rider = new Rider(scene, world, fx, enemies, proj, sfx, gharnGltf, gltf.animations, heroRest, castle);
 proj.arrowModel = rider.arrowModel;
 player.setupBow(scene, rider.bow.clone(), rider.arrowModel.clone());
+const keep = new Keep(scene, world, fx, enemies, proj, sfx, keepGltf, T, seed);
+proj.onArrow = (p) => keep.onArrow(p);
 const box = new TextBox(sfx);
 hud.hearts(player.hearts, player.maxHearts);
 
@@ -191,8 +196,8 @@ const G = { state: 'title', time: 0, visited: [false, false, false], got: [false
 const atm = { fog: new THREE.Color(...HUB.fog), zen: new THREE.Color(...HUB.zen), near: HUB.near, far: HUB.far,
   sun: new THREE.Color(...HUB.sun), amb: new THREE.Color(...HUB.amb), snow: 0 };
 const NIGHT = { fog: [0.07, 0.08, 0.13], zen: [0.02, 0.02, 0.05], near: 10, far: 70, sun: [0.28, 0.3, 0.45], amb: [0.17, 0.18, 0.28] };
-window.__game = { G, world, player, rig, enemies, boss, castle, proj, fx, seed, npcs, box, beasts, rider,
-  tp: (x, z) => player.spawn(V(x, world.ground(x, z), z), player.facing), grab: (k) => grab(k), story: (n) => ({ onBeastsDone, afterSword, giveBow })[n]?.() };
+window.__game = { G, world, player, rig, enemies, boss, castle, proj, fx, seed, npcs, box, beasts, rider, keep, camera,
+  tp: (x, z) => player.spawn(V(x, world.ground(x, z), z), player.facing), grab: (k) => grab(k), story: (n) => ({ onBeastsDone, afterSword, giveBow, enterKeep, leaveKeep })[n]?.() };
 $('loading').classList.add('hidden');
 
 // ---------------------------------------------------------------- combat wiring
@@ -614,12 +619,93 @@ ctx.stealShield = stealShield;
 ctx.returnShield = returnShield;
 ctx.drawSword = drawSword;
 
-// (the keep's halls come next; for now the story pauses at the gate)
+// ---------------------------------------------------------------- the keep (dungeon.js)
+function showOutdoors(on) {
+  world.group.visible = on;
+  castle.group.visible = on && castle.progress > 0;
+  castle.rift.visible = on && castle.progress > 0;
+  sky.visible = on;
+  for (const n of npcs.list) n.root.visible = on;
+  keep.group.visible = !on;
+}
+
 function enterKeep() {
-  G.state = 'ending';
-  G.endT = 0;
-  player.state = 'cine';
-  $('end').querySelector('h1').textContent = 'TO BE CONTINUED';
+  G.inKeep = true;
+  keep.active = true;
+  showOutdoors(false);
+  hud.flash('flash', 0.8);
+  player.spawn(keep.entry, 0);
+  player.toFree(0.1);
+  rig.yaw = Math.PI; rig.snap = true;
+  G.checkpoint = keep.entry.clone();
+  hud.banner('THE HIVE KEEP', 'Find Lord Gharn');
+  hud.prompt('');
+  sfx('door');
+  audio.music('storm', 2);
+}
+
+function leaveKeep() {
+  G.inKeep = false;
+  keep.active = false;
+  showOutdoors(true);
+  hud.flash('flash', 0.8);
+  const p = castle.at(0, 24);
+  player.spawn(p, castle.yaw);
+  rig.yaw = castle.yaw + Math.PI; rig.snap = true;
+  G.checkpoint = p.clone();
+  camera.up.set(0, 1, 0);
+  sfx('door');
+}
+
+keep.hooks.room = (r) => {
+  G.checkpoint = keep.respawnPoint();
+  if (r.type !== 'entry' && !r.named) { r.named = true; hud.banner(r.name, ''); }
+  if (r.type === 'dining' && !G.diningShown) {   // (the ghosts come next; for now the story pauses here)
+    G.diningShown = true;
+    G.state = 'ending';
+    G.endT = 0;
+    player.state = 'cine';
+    $('end').querySelector('h1').textContent = 'TO BE CONTINUED';
+  }
+};
+keep.hooks.solved = () => hud.toast('THE BARS RISE');
+keep.hooks.guards = () => hud.toast('THE BARS SLAM SHUT!');
+keep.hooks.crystal = () => hud.toast('QUICK, THE BARS ARE UP!');
+keep.hooks.key = (n) => { hud.keys(n); hud.banner('SMALL KEY', 'It opens one lock'); };
+keep.hooks.keys = (n) => hud.keys(n);
+keep.hooks.lever = () => hud.toast('A BRIDGE SLIDES OUT');
+keep.hooks.leave = () => leaveKeep();
+keep.hooks.fell = (p) => {
+  hud.flash('hurt', 0.7);
+  sfx('hurt');
+  player.hearts = Math.max(1, player.hearts - 1);
+  hud.hearts(player.hearts, player.maxHearts);
+  player.spawn(p, player.facing);
+  player.vy = 0;
+  rig.snap = true;
+};
+const KEEP_ATM = { fog: [0.05, 0.035, 0.07], zen: [0.02, 0.01, 0.03], near: 7, far: 48, sun: [0.55, 0.48, 0.62], amb: [0.36, 0.3, 0.42] };
+
+// once the keep is up, dark bugs roam the lands
+function roam(dt) {
+  if (!G.bossDone || G.inKeep) return;
+  enemies.darkWorld = true;
+  G.roamT = (G.roamT ?? 8) - dt;
+  if (G.roamT > 0) return;
+  G.roamT = 14;
+  const reg = world.region(player.pos.x, player.pos.z).idx;
+  if (reg < 0) return;
+  const near = enemies.list.filter((e) => !e.dead && !e.isBoss && Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z) < 40).length;
+  if (near >= 6) return;
+  for (let i = 0; i < 2; i++) {
+    const a = Math.random() * Math.PI * 2, d = 16 + Math.random() * 8;
+    const x = player.pos.x + Math.cos(a) * d, z = player.pos.z + Math.sin(a) * d;
+    if (world.terrain(x, z) < 1) continue;
+    const kinds = BIOME_MIX[reg];
+    enemies.spawn(kinds[Math.floor(Math.random() * kinds.length)], x, z, { dark: true });
+  }
+  // let roamers that got left far behind go
+  for (const e of enemies.list) if (e.summoned && e.dark && !e.dead && e.home.y !== KEEP_Y && Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z) > 110) { e.dead = true; e.root.visible = false; }
 }
 
 // heart containers: +1 heart for good
@@ -675,8 +761,12 @@ function updatePlay(dt, gdt, inp) {
   if (player.item === 'bow') updateAim(); else hud.cross(false);
   player.update(gdt, inp, rig.yaw, world, enemies);
   rider.update(gdt, player, G.time);
+  if (G.inKeep) {
+    const kp = keep.update(dt, G.time, player, inp);
+    if (kp) hud.prompt(kp);
+  } else roam(dt);
   // the keep's gate, once Gharn has fled through it
-  if (G.gateOpen && player.state === 'free') {
+  if (G.gateOpen && !G.inKeep && player.state === 'free') {
     const gp = castle.at(0, 21.2);
     if (Math.hypot(player.pos.x - gp.x, player.pos.z - gp.z) < 3) {
       hud.prompt('E / A  ENTER THE KEEP');
@@ -710,7 +800,7 @@ function updatePlay(dt, gdt, inp) {
     return;
   }
   rig.update(dt, player, world);
-  region(dt);
+  if (G.inKeep) twistView(dt); else region(dt);
 
   for (const s of world.shrines) {
     if (s.collected) continue;
@@ -774,11 +864,31 @@ function updateFairy(dt, t) {
   U.uPtPos.value.copy(fairy.position);
 }
 
+// the twisting hall: the view rolls and breathes
+function twistView(dt) {
+  G.twistW = (G.twistW || 0) + ((keep.twist || 0) - (G.twistW || 0)) * (1 - Math.exp(-dt * 2));
+  const w = G.twistW, t = G.time;
+  if (w > 0.01) camera.rotateZ(Math.sin(t * 0.75) * 0.38 * w);
+  const fov = 55 + Math.sin(t * 1.3) * 7 * w;
+  if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+}
+
 function updateAtmosphere(dt, at) {
   const { w, hub } = world.weights(at.x, at.z);
   const ws = [hub, ...w.map((v) => v * (1 - hub))];
   const src = [HUB, ...BIOMES];
   const night = G.storm;
+  if (G.inKeep) {
+    const k = 1 - Math.exp(-dt * 3);
+    for (const key of ['fog', 'zen', 'sun', 'amb']) atm[key].lerp(new THREE.Color(...KEEP_ATM[key]), k);
+    atm.near += (KEEP_ATM.near - atm.near) * k;
+    atm.far += (KEEP_ATM.far - atm.far) * k;
+    atm.snow = 0;
+    U.uFogCol.value.copy(atm.fog); U.uSunCol.value.copy(atm.sun); U.uAmb.value.copy(atm.amb);
+    U.uFogNear.value = atm.near; U.uFogFar.value = atm.far;
+    renderer.setClearColor(atm.fog);
+    return;
+  }
   const mix = (key) => [0, 1, 2].map((c) => src.reduce((s, b, i) => s + b[key][c] * ws[i], 0) * (1 - night) + NIGHT[key][c] * night);
   const num = (key) => src.reduce((s, b, i) => s + b[key] * ws[i], 0) * (1 - night) + NIGHT[key] * night;
   const k = 1 - Math.exp(-dt * 1.5);
@@ -825,6 +935,7 @@ function updateWeather(dt) {
     a.needsUpdate = true;
     rain.position.set(c.x, c.y, c.z);
   }
+  if (G.inKeep) { rain.visible = false; audio.amb('rain', 0); audio.amb('wind', 0.15 + (keep.wind || 0) * 0.8); return; }
   audio.amb('rain', G.storm * 0.9);
   audio.amb('wind', Math.max(atm.snow * 0.6, G.storm * 0.5));
 }

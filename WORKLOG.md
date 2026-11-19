@@ -41,21 +41,26 @@ NEXT: dungeon (keep interior) -> dining hall ghosts -> magic halls -> throne: Gh
 - [x] gate cutscene + horse fight: Gharn + dark horse + bow from Blender (build_gharn.py -> gharn.glb); Gharn plays
       hero clips incl. Ride/RideSwing/RideShoot/RideHurt/Taunt/Point; hooves by world.groundKind; grunts only on hurt/attack;
       his text boxes are silent (GHARN.silent)
-- [ ] dungeon generator + puzzles + solvability check (no soft locks). Plan: interior far below the map (own fog,
-      light), entered from the gate (fade). Rooms on a grid along a main path with side rooms; gates opened by: eye
-      targets (arrow), crystal switches (sword or arrow), levers (LeverPull anim), torches lit by shooting an arrow
-      through a lit brazier, small key chests + locked doors, kill-all rooms. Constructive: every requirement is placed in
-      already-reachable space; a BFS checker runs at build time; pits respawn you at the room door; arrows unlimited.
-      Props from Blender (build_keep.py): lever, eye target, crystal switch, brazier, chest, door, key, chandelier, table.
+- [x] dungeon (dungeon.js Keep, KEEP_Y 400 above the island; props from build_keep.py -> keep.glb). Order from the
+      seed: entry, eye, shuffle(lever, torch, crystal, kill), wind, twist, dining, throne + a key store room off an
+      early room; the lock sits on a lever/wind/twist exit. validate() BFS proves the throne reachable (500 seeds: 0
+      fails). Doors stay open once solved; the crystal can be struck again; pits respawn at the room you came in by
+      (never below 1 heart); enemies that fall in are removed. Interactions: E pulls levers, opens chests, unlocks, leaves.
+      Play-tested every puzzle with real arrows and keys (seed 4242). The dining hall shows TO BE CONTINUED for now.
+- [x] wind hall (gusts push you off the walk unless a pillar shelters you), twisting hall (camera roll + fov breathing,
+      spinning red arches)
 - [ ] dining hall: three lantern ghosts (Blender), laughs/swooshes, last needs shield deflect; magic halls (wind, twist)
 - [ ] final boss (sword + arrows + shield deflect) + ending
-- [ ] dark enemy variants after the castle, higher spawn rate
+- [x] dark enemy variants (enemies.darken): purple shells, red eyes, 1.6x hp, faster; after the castle: respawns in 30 s
+      (half come back dark), roaming dark pairs spawn near the hero every 14 s in the lands; all keep enemies are dark
 - [x] sounds (gen_audio.py bank2, `python gen_audio.py new`): blip, tick, bonk, surprise, gate, hoof_* x4 grounds,
       snort, gob_grunt1-3, gob_hurt1-2, arrow, bowdraw, arrowhit, wheel, ghost_laugh1-3, ghost_swoosh1-2, ghost_die,
       lever, switch, door, chest, key, unlock, target, torch, puzzle. Voices are glottal pulses through vowel formants.
 - [ ] Bram's staff pose; Kip's cap brim check in game; boar stumps from Blender
 
 ## Log
+- 2026-11-19 pass 3: the keep: generator + validator, 9 room types, Blender props, dark enemies; deployed.
+  NEXT: dining-hall ghosts (Blender, 3 lantern sisters), throne fight (Gharn on foot), ending, a dungeon music track.
 - 2026-11-19 pass 2: Gharn/horse/bow in Blender, gate scene, horse fight (reflect arrows to throw him), flee + bow,
   item wheel, bow aiming, 38 new sounds; deployed (7cb96173). Play-tested: blocking reflects his arrows, he is thrown,
   remounts, charges; beaten -> flees -> bow given; wheel switches items.

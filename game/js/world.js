@@ -178,7 +178,7 @@ export class World {
     let g = this.terrain(x, z), hit = null;
     const list = this.grid.get(this.cellKey(x, z));
     if (list) for (const s of list) {
-      if (!this.inside(s, x, z, 0)) continue;
+      if (s.off || !this.inside(s, x, z, 0)) continue;
       const t = this.topAt(s, x, z);
       if (t > g && t <= refY + 0.62) { g = t; hit = s; }
     }

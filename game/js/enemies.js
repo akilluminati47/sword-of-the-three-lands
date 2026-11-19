@@ -300,19 +300,34 @@ export class Enemies {
   alive() { return this.list.filter((e) => !e.dead && e.state !== 'dying'); }
 
   // boss waves: summon a critter that rises out of the ground already angry
-  spawn(kind, x, z) {
+  spawn(kind, x, z, o = {}) {
     const e = new Enemy(kind, x, z, this.world);
     e.hover = 1.4;
     e.summoned = true;
     e.state = 'chase';
     e.cool = 1.2 + Math.random();
+    if (o.y !== undefined) { e.pos.y = o.y; e.home.y = o.y; }
+    const gy = e.pos.y;
     e.pos.y -= 1.2;
     e.vy = 7;
+    if (o.dark) this.darken(e);
     this.scene.add(e.root);
     this.list.push(e);
-    this.fx.dust(new THREE.Vector3(x, this.world.terrain(x, z), z), 8, 0x6a5a48);
-    this.fx.ring(new THREE.Vector3(x, 0, z), e.T.goo, 1.6, 0.4);
+    this.fx.dust(new THREE.Vector3(x, gy, z), 8, 0x6a5a48);
+    this.fx.ring(new THREE.Vector3(x, gy, z), e.T.goo, 1.6, 0.4);
     return e;
+  }
+
+  // the keep's corruption: darker shell, red eyes, tougher, quicker
+  darken(e) {
+    if (e.dark) return;
+    e.dark = true;
+    const T = e.T;
+    e.T = { ...T, hp: Math.round(T.hp * 1.6), speed: T.speed * 1.15, aggro: T.aggro + 5, eye: 0xff2a2a, goo: 0xb050ff };
+    e.hp = e.T.hp;
+    const purple = new THREE.Color(0x24122e);
+    for (const m of e.mats) if (m !== e.eyeMat && m.uniforms?.uColor) m.uniforms.uColor.value.lerp(purple, 0.55);
+    e.colors = (e.colors || []).map(() => (Math.random() < 0.5 ? 0x3a1a4a : 0x9a40ff));
   }
 
   fire(e, player) {
@@ -406,19 +421,21 @@ export class Enemies {
     this.fx.shake = Math.max(this.fx.shake, big ? 0.9 : 0.5);
     e.dead = true;
     e.root.visible = false;
-    e.respawn = 75;
+    e.respawn = this.darkWorld ? 30 : 75;
     this.onExplode?.(e, c);
   }
 
   update(dt, player, t) {
+    if (this.list.some((e) => e.removed)) this.list = this.list.filter((e) => !e.removed);
     this.tokens = this.list.filter((e) => !e.dead && (e.state === 'windup' || e.state === 'attack')).length;
     const pp = player.pos;
     for (const e of this.list) {
       if (e.isBoss) continue;
       if (e.dead) {
-        if (e.summoned) continue;
+        if (e.summoned) { e.gone = (e.gone || 0) + dt; if (e.gone > 1 && !e.removed) { e.removed = true; this.scene.remove(e.root); } continue; }
         e.respawn -= dt;
         if (e.respawn <= 0 && Math.hypot(e.home.x - pp.x, e.home.z - pp.z) > 45) {
+          if (this.darkWorld && Math.random() < 0.5) this.darken(e);
           e.dead = false; e.hp = e.T.hp; e.state = 'idle'; e.pos.copy(e.home); e.pos.y = this.world.terrain(e.home.x, e.home.z);
           e.root.visible = true; e.flash = 0; e.vel.set(0, 0, 0); e.vy = 0;
         }
@@ -524,7 +541,7 @@ export class Enemies {
       if (od < m && od > 1e-3) { e.pos.x += ox / od * (m - od) * 0.5; e.pos.z += oz / od * (m - od) * 0.5; }
     }
     const nx = e.pos.x + e.vel.x * dt, nz = e.pos.z + e.vel.z * dt;
-    if (w.terrain(nx, nz) > 0.3) { e.pos.x = nx; e.pos.z = nz; } else { e.vel.multiplyScalar(-0.3); }
+    if (e.pos.y > 300 || w.terrain(nx, nz) > 0.3) { e.pos.x = nx; e.pos.z = nz; } else { e.vel.multiplyScalar(-0.3); }
     const pushed = w.resolve(e.pos, T.r * T.scale * 0.8, e.pos.y, T.h * T.scale + 0.3);
     // low obstacles are climbed by the step rule; a bit taller and they hop up
     if (pushed && e.grounded && !T.fly && want > 0.5 && (e.state === 'chase' || e.state === 'idle')) {

@@ -1017,6 +1017,7 @@ export class Player {
   }
 
   canStep(x, z, world) {
+    if (this.pos.y > 300) return world.ground(x, z, this.pos.y) - this.pos.y <= STEP;   // up in the keep: floors only
     const t = world.terrain(x, z);
     if (t < -0.9) return false;
     const d = Math.hypot(x - this.pos.x, z - this.pos.z) || 1e-6;

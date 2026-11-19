@@ -112,6 +112,8 @@ export class Hud {
     });
   }
 
+  keys(n) { $('keys').textContent = n ? `KEY x${n}` : ''; }
+
   item(key) { if (this.itemKey !== key) { this.itemKey = key; $('item').innerHTML = ICON[key] || ''; } }
 
   cross(on, hot) {
