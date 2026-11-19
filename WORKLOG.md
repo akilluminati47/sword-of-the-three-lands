@@ -21,8 +21,10 @@ build_hero_ps1.py, painted nearest textures, curvature, elf ears on folk), never
 ## Story flow (G flags)
 intro (treehouse, PIP bonks the sleeping hero) -> sigils (G.got) -> thief steals shield (G.bossStarted) -> beaten
 (G.bossDone): storm, keep rises -> draw the sword (G.swordDrawn, legend blade +1 dmg) -> 3 beasts wake at the shrines
-(G.beasts[k]) -> heart containers -> all three (G.beastsDone) -> [placeholder: TO BE CONTINUED]
-NEXT: gate cutscene, Gharn on his dark horse, horse fight -> bow (G.hasBow) -> dungeon -> ghosts -> final boss.
+(G.beasts[k]) -> heart containers -> all three (G.beastsDone) -> gate cutscene, Gharn rides out (goblin.js Rider,
+scenes.gateBeats) -> horse fight -> he flees, drops his bow (scenes.fleeBeats, G.hasBow, G.gateOpen) ->
+gate trigger "ENTER THE KEEP" (main.enterKeep) -> [placeholder: TO BE CONTINUED]
+NEXT: dungeon (keep interior) -> dining hall ghosts -> magic halls -> throne: Gharn on foot -> ending.
 
 ## Checklist
 - [x] dialogue box + storyboard runner (story.js: TextBox, Story; scenes.js has the boards)
@@ -33,17 +35,30 @@ NEXT: gate cutscene, Gharn on his dark horse, horse fight -> bow (G.hasBow) -> d
 - [x] steal / victory / sword / beast-intro cutscenes use text boxes
 - [x] three beasts (beasts.js + beasts.glb) with gimmicks, intros, boss bar, heart containers (+1 max heart)
 - [x] head twitch: head look off while charging/attacking/airborne, decays fast
-- [ ] item wheel (hold RB/LB or Tab): vignette, pause, square sword/bow icons, release to switch (CSS is in index.html: #wheel, .slot, #cross, #item)
-- [ ] bow: aim (hold X/J), arrows, aim assist, arrow hits (enemies, targets, ghosts, bosses)
-- [ ] gate cutscene + horse fight: Gharn (goblin) + dark horse modelled in Blender; hooves by ground; deep grunts only on hurt/attack
-- [ ] dungeon generator + puzzles + solvability check (no soft locks)
+- [x] item wheel (hold Tab / LB / RB): freezes the game, square SWORD/BOW slots, release to switch (main.updateWheel)
+- [x] bow: hold attack to aim (over-shoulder camera, procedural arms, nocked arrow), tap to snap-shoot; aim assist;
+      arrows (projectiles friendly, Blender arrow model) hit bugs and bosses; proj.onArrow(p) hook for keep targets
+- [x] gate cutscene + horse fight: Gharn + dark horse + bow from Blender (build_gharn.py -> gharn.glb); Gharn plays
+      hero clips incl. Ride/RideSwing/RideShoot/RideHurt/Taunt/Point; hooves by world.groundKind; grunts only on hurt/attack;
+      his text boxes are silent (GHARN.silent)
+- [ ] dungeon generator + puzzles + solvability check (no soft locks). Plan: interior far below the map (own fog,
+      light), entered from the gate (fade). Rooms on a grid along a main path with side rooms; gates opened by: eye
+      targets (arrow), crystal switches (sword or arrow), levers (LeverPull anim), torches lit by shooting an arrow
+      through a lit brazier, small key chests + locked doors, kill-all rooms. Constructive: every requirement is placed in
+      already-reachable space; a BFS checker runs at build time; pits respawn you at the room door; arrows unlimited.
+      Props from Blender (build_keep.py): lever, eye target, crystal switch, brazier, chest, door, key, chandelier, table.
 - [ ] dining hall: three lantern ghosts (Blender), laughs/swooshes, last needs shield deflect; magic halls (wind, twist)
 - [ ] final boss (sword + arrows + shield deflect) + ending
 - [ ] dark enemy variants after the castle, higher spawn rate
-- [ ] sounds: blip/tick (text), bonk, surprise, hooves x4, goblin grunts, ghost laughs/swoosh, bow/arrow, lever/door/chest, container fanfare
+- [x] sounds (gen_audio.py bank2, `python gen_audio.py new`): blip, tick, bonk, surprise, gate, hoof_* x4 grounds,
+      snort, gob_grunt1-3, gob_hurt1-2, arrow, bowdraw, arrowhit, wheel, ghost_laugh1-3, ghost_swoosh1-2, ghost_die,
+      lever, switch, door, chest, key, unlock, target, torch, puzzle. Voices are glottal pulses through vowel formants.
 - [ ] Bram's staff pose; Kip's cap brim check in game; boar stumps from Blender
 
 ## Log
+- 2026-11-19 pass 2: Gharn/horse/bow in Blender, gate scene, horse fight (reflect arrows to throw him), flee + bow,
+  item wheel, bow aiming, 38 new sounds; deployed (7cb96173). Play-tested: blocking reflects his arrows, he is thrown,
+  remounts, charges; beaten -> flees -> bow given; wheel switches items.
 - 2026-11-19 pass 1: story system, treehouse intro, villagers (first as code boxes; the user asked for Blender-made
   ones "like the boy", redone as folk.glb), beasts (redone as beasts.glb), scenes with text, heart containers,
   deployed (57ea0447).
