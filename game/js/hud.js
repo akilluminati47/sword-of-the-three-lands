@@ -3,11 +3,9 @@
 const $ = (id) => document.getElementById(id);
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 // little pixel icons for the item slots
-const ICON = {
-  sword: `<svg viewBox="0 0 16 16" shape-rendering="crispEdges"><path d="M13 1h2v2l-7 7-2-2z" fill="#dfe6f0"/><path d="M13 1h2v2l-1 1-2-2z" fill="#fff"/><path d="M4 8l4 4-1 1-4-4z" fill="#e0a83a"/><path d="M4 11l1 1-3 3-1-1z" fill="#8c1d12"/><rect x="1" y="14" width="1" height="1" fill="#e0a83a"/></svg>`,
-  chain: `<svg viewBox="0 0 16 16" shape-rendering="crispEdges"><path d="M2 10h7v3H2z" fill="#5a5a66"/><path d="M3 13h2v2H3z" fill="#8a4a20"/><path d="M9 10h2v3H9z" fill="#e0a83a"/><path d="M11 11l2-2 1 1-2 2zM11 12l2 2-1 1-2-2z" fill="#cfd6e0"/><path d="M12 3h1v1h-1zM10 5h1v1h-1zM8 7h1v1H8zM13 1h2v2h-1z" fill="#9a9aa8"/><path d="M4 8h3v2H4z" fill="#7a7a86"/></svg>`,
-  bow: `<svg viewBox="0 0 16 16" shape-rendering="crispEdges"><path d="M3 1c7 2 10 5 12 12l-1 1C12 7 9 4 2 2z" fill="#8a4a20"/><path d="M3 1l11 12" stroke="#eee" stroke-width=".6"/><path d="M2 14L13 3" stroke="#c8b08a" stroke-width="1.2"/><path d="M13 3l1-2 1 1-2 1z" fill="#cfd6e0"/><path d="M2 14l1-3 1 1zM2 14l3-1-1-1z" fill="#d83a2a"/></svg>`,
-};
+// item icons: rendered from the game's own models (render_icons.py)
+const img = (n) => `<img src="assets/icons/${n}.png" alt="">`;
+const ICON = { sword: img('sword'), legend: img('legend'), bow: img('bow'), chain: img('chain') };
 
 export class Hud {
   constructor(biomes) {
@@ -100,12 +98,14 @@ export class Hud {
     const w = $('wheel');
     w.classList.toggle('on', on);
     if (!on || !items) return;
-    if (w.children.length !== items.length) {
+    const sig = items.map((it) => it.key + (it.locked ? '?' : '')).join() + this.legend;
+    if (w.dataset.sig !== sig) {
+      w.dataset.sig = sig;
       w.innerHTML = '';
       for (const it of items) {
         const d = document.createElement('div');
         d.className = 'slot';
-        d.innerHTML = `${ICON[it.key]}<span>${it.locked ? '?' : it.name}</span>`;
+        d.innerHTML = `${this.icon(it.key)}<span>${it.locked ? '?' : it.name}</span>`;
         w.appendChild(d);
       }
     }
@@ -119,9 +119,17 @@ export class Hud {
     });
   }
 
+  mp(v, max, on) {
+    const e = $('mp');
+    e.classList.toggle('hidden', !on);
+    const w = `${Math.round((v / max) * 100)}%`;
+    if (e.firstChild.style.width !== w) e.firstChild.style.width = w;
+  }
+
   keys(n) { $('keys').textContent = n ? `KEY x${n}` : ''; }
 
-  item(key) { if (this.itemKey !== key) { this.itemKey = key; $('item').innerHTML = ICON[key] || ''; } }
+  icon(key) { return (key === 'sword' && this.legend ? ICON.legend : ICON[key]) || ''; }
+  item(key) { const k = key + this.legend; if (this.itemKey !== k) { this.itemKey = k; $('item').innerHTML = this.icon(key); } }
 
   cross(on, hot, gold) {
     const c = $('cross');

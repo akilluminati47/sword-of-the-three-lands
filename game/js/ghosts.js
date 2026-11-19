@@ -194,8 +194,9 @@ export class Ghosts {
 
   clamp(p) {
     const c = this.room.c;
-    p.x = Math.max(c.x - 6.8, Math.min(c.x + 6.8, p.x));
-    p.z = Math.max(c.z - 6.8, Math.min(c.z + 6.8, p.z));
+    const h = (this.room.h || 8) - 1.2;
+    p.x = Math.max(c.x - h, Math.min(c.x + h, p.x));
+    p.z = Math.max(c.z - h, Math.min(c.z + h, p.z));
   }
 
   // ---------------------------------------------------------------- brain

@@ -247,23 +247,43 @@ export class Player {
     if (it === this.item) return;
     this.item = it;
     this.aiming = false;
-    if (it === 'bow' || it === 'chain') { if (this.armed) this.setArmed(false); this.sfx('sheathe'); }
+    if (it === 'bow' || it === 'chain') {
+      if (this.sheathL) { this.endLayer(this.sheathL, 0.05); this.sheathL = null; }
+      if (this.armed) this.setArmed(false);
+      this.sfx('sheathe');
+    }
     else { this.setArmed(true); this.hooks.draw?.(); }
   }
 
-  // hold to draw (aim), let go to loose; a quick tap shoots at once
+  // the bow: hold to draw, let go to loose. A weak pull just lets the string down (no spamming); a full
+  // draw flies far and flat and hits hard. With magic, K / RT draws a fire arrow instead.
+  // the Chainshot: hold to aim, let go to fire; a tap bites the ringed thing in front
   bowInput(inp, dt) {
+    const chain = this.item === 'chain';
     const can = (this.state === 'free' || this.state === 'land') && !this.live(this.sheathL);
-    if (!can) { this.aiming = false; this.bowHeld = false; this.aimT = 0; return; }
-    if (inp.swordHeld) {
+    this.bowCool = Math.max(0, (this.bowCool || 0) - dt);
+    const fireOk = !chain && !!this.canFire?.();
+    const held = inp.swordHeld || (fireOk && inp.techHeld);
+    if (!can) { this.aiming = false; this.bowHeld = false; this.aimT = 0; this.draw = 0; return; }
+    if (held && (this.bowHeld || this.bowCool <= 0)) {
+      if (!this.bowHeld) { this.drawFire = !inp.swordHeld; this.aimT = 0; this.draw = 0; this.fullDrawn = false; }
+      this.bowHeld = true;
       this.aimT += dt;
-      if (!this.aiming && this.aimT > 0.14) { this.aiming = true; this.draw = 0; this.sfx(this.item === 'chain' ? 'lock' : 'bowdraw', { rate: this.item === 'chain' ? 1.5 : 1 }); this.endFidget(); }
-      if (this.aiming) this.draw = Math.min(1, this.draw + dt * 2.6);
+      if (!this.aiming && this.aimT > (chain ? 0.14 : 0.05)) {
+        this.aiming = true;
+        this.sfx(chain ? 'lock' : 'bowdraw', { rate: chain ? 1.5 : this.drawFire ? 0.85 : 1 });
+        if (this.drawFire) this.sfx('fire', { rate: 1.6, vol: 0.5 });
+        this.endFidget();
+      }
+      if (this.aiming) this.draw = Math.min(1, this.draw + dt * (chain ? 4 : 1.7));
+      if (!chain && this.draw >= 1 && !this.fullDrawn) { this.fullDrawn = true; this.hooks.fullDraw?.(this.drawFire); }
     } else if (this.bowHeld) {
-      this.hooks[this.item === 'chain' ? 'chain' : 'shoot']?.(this.aiming ? 0.45 + this.draw * 0.55 : 0.7, !this.aiming);
+      this.bowHeld = false;
+      if (chain) this.hooks.chain?.(1, !this.aiming);
+      else if (this.draw >= 0.3) { this.hooks.shoot?.(this.draw, this.drawFire); this.bowCool = 0.3; }
+      else if (this.aiming) this.sfx('bowdraw', { rate: 1.7, vol: 0.35 });   // let the string down
       this.aiming = false; this.aimT = 0; this.draw = 0;
     }
-    this.bowHeld = inp.swordHeld;
   }
 
   // point a bone so that its child sits along dir (world), blended by w
@@ -594,7 +614,8 @@ export class Player {
     let lockHeld = false;
     if (inp && (this.item === 'bow' || this.item === 'chain') && !['cine', 'dead'].includes(this.state)) {
       this.bowInput(inp, dt);
-      inp = { ...inp, sword: false, swordHeld: false };
+      const eatTech = this.item === 'bow' && !!this.canFire?.();   // K / RT is the fire arrow now, not a kick
+      inp = { ...inp, sword: false, swordHeld: false, ...(eatTech ? { tech: false, techHeld: false } : {}) };
     } else if (this.aiming) this.aiming = false;
     if (inp && !['cine', 'dead'].includes(this.state)) {
       if (inp.sword) { this.buf = 'sword'; this.bufT = 0.32; }
@@ -650,6 +671,7 @@ export class Player {
     this.applyWeights();
     this.sync(world);
     this.updateLook(dt);
+    if (this.item !== 'sword' && this.armed) this.setArmed(false);   // never the sword and the bow at once
     this.poseBow();
     if (this.handBone && this.hooks.blade) {
       this.model.updateMatrixWorld(true);
@@ -1161,7 +1183,7 @@ export class CameraRig {
 
   input(inp, dt) {
     this.yaw -= inp.camX + inp.camKeys * 1.9 * dt + inp.padCamX * 2.6 * dt;
-    this.pitch = clamp(this.pitch + inp.camY + inp.camKeysY * 1.2 * dt + inp.padCamY * 1.6 * dt, -0.12, 1.1);
+    this.pitch = clamp(this.pitch + inp.camY + inp.camKeysY * 1.2 * dt + inp.padCamY * 1.6 * dt, this.aimLo ?? -0.12, 1.1);
     this.dist = clamp(this.dist + inp.wheel * 0.4, 2.4, 8);
   }
 
@@ -1169,6 +1191,8 @@ export class CameraRig {
     const head = player.pos.clone().add(V(0, 0.9, 0));
     let look = head, dist = this.dist;
     this.aimW = (this.aimW || 0) + ((player.aiming ? 1 : 0) - (this.aimW || 0)) * (1 - Math.exp(-dt * 10));
+    this.aimLo = player.aiming ? -0.9 : -0.12;   // aiming: tilt well up for switches high on the walls
+    if (!player.aiming && this.pitch < -0.12) this.pitch += (-0.12 - this.pitch) * (1 - Math.exp(-dt * 5));
     if (this.aimW > 0.01) {   // over the right shoulder
       const rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
       look = head.clone().add(V(rx * 0.55 * this.aimW, 0.42 * this.aimW, rz * 0.55 * this.aimW));

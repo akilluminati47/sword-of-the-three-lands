@@ -64,6 +64,18 @@ the keep sinks, dawn, THE END with stats).
 - [ ] nice-to-have: Bram's staff leans with his stoop; the boar's stumps are code lathes (bark texture from beasts.glb)
 
 ## Log
+- 2026-11-19 (asked): the BOW draws: hold to pull, let go to loose; a weak pull lets the string down (no tap
+  spam, a short cooldown between shots); a full draw flies fast and flat and hits for 3. The sword is never in hand with
+  the bow out. Aiming tilts the camera well up (switches high on walls), the shot flies at whatever the sight is really
+  on (walls stop the line: no parallax misses), and the sight snaps gold onto the keep's switches.
+  MAGIC: the Supper Sisters are now a mid-keep fight in a bigger dining hall (22 m, pillars, three chandeliers); the last
+  lantern's flame leaps into the hero's arrows: a magic bar and FIRE ARROWS on K / RT with the bow (4 of 32 magic,
+  +1 damage, burning trail). Green magic jars drop from foes once you have magic; magic always creeps back to one shot,
+  so a red eye can never lock you out. Keep order: entry, eyes, (lever, crystal, guards), DINING, torches, vault, chasm,
+  wind, twist, throne. The vault's eye is a RED EYE: only a fire arrow wakes it. SECRET TORCHES: unlit sconces that open
+  no door; light them all with fire and a hidden chest grows out of the floor (twisting hall: the throne key; the
+  chasm: a big magic jar). The throne door is locked, and a second lock sits after the chasm (the store-room key).
+  Item icons are rendered from the real models (render_icons.py: old sword, sword from the stone, bow, Chainshot).
 - 2026-11-19 (asked): leaving the keep dropped the hero back onto the keep's invisible floors 400 m up (the keep's
   update ran on after the leave and took the drop for a pit fall): it stops the moment you leave now, and the keep map,
   compass mark and keep music go too. Keep floors and walls are cut into ~2 m pieces and tiled by world size (no more

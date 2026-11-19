@@ -90,6 +90,10 @@ player.setupChain(scene, chain.gun);
 throne.setShield(keep.tpl.GoblinShield.clone());
 chain.points = () => (G.inKeep ? [...keep.grapples, throne.grapple] : []);
 const CHAIN_HIT = { dmg: 1, kb: -5, up: 1, arc: 360, range: 1, tech: true };
+// magic: the last supper sister's lantern lights your arrows; fire arrows burn it, green jars refill it
+const MP_MAX = 32, MP_COST = 4;
+player.canFire = () => !!G.hasMagic;
+function setMP(v) { G.mp = Math.max(0, Math.min(MP_MAX, v)); hud.mp(G.mp, MP_MAX, !!G.hasMagic); }
 chain.hooks.foe = (a, b) => {   // a foe on the line takes a knock and gets dragged in
   for (const e of enemies.alive()) {
     if (e.isBoss || segDist(a, b, e.center) > e.T.r * e.T.scale + 0.3) continue;
@@ -161,6 +165,16 @@ function spawnHeart(p, still = false) {
   pickups.push(m);
 }
 world.rewards.forEach((p) => spawnHeart(p, true));
+const jarGeo = new THREE.LatheGeometry([[0, 0], [0.09, 0.01], [0.115, 0.07], [0.1, 0.14], [0.05, 0.17], [0.045, 0.21], [0.065, 0.225], [0, 0.235]].map(([r, y]) => new THREE.Vector2(r, y)), 7);
+const jarMat = ps1Mat({ color: 0x4ae070, emissive: true });
+function spawnJar(p, big = false) {
+  const m = new THREE.Mesh(jarGeo, jarMat);
+  m.position.copy(p);
+  m.scale.setScalar(big ? 2.4 : 1.6);
+  m.userData = { vy: 4, life: 18, still: false, base: p.y, mp: big ? MP_MAX : 8 };
+  scene.add(m);
+  pickups.push(m);
+}
 
 // weather: snow (cold biome) and rain (storm)
 const snowN = 700;
@@ -214,7 +228,7 @@ const shieldOnHero = () => { const s = player.sockets.shieldBack; return s.bone.
 const G = { state: 'title', time: 0, visited: [false, false, false], got: [false, false, false],
   region: null, cand: null, candT: 0, endT: 0, denyT: 0, hitstop: 0, slow: 0, combo: 0, comboT: 0, kills: 0, tip: null,
   bossStarted: false, bossDone: false, storm: 0, stormWant: 0, lightT: 5, flashT: 0, thunderT: -1, cine: null, lastPhase: 0,
-  fairy: null, talking: null, swordDrawn: false, beastsDone: false, hasBow: false, hasChain: false, adv: false, beasts: [false, false, false] };
+  fairy: null, talking: null, swordDrawn: false, beastsDone: false, hasBow: false, hasChain: false, hasMagic: false, mp: 0, adv: false, beasts: [false, false, false] };
 const atm = { fog: new THREE.Color(...HUB.fog), zen: new THREE.Color(...HUB.zen), near: HUB.near, far: HUB.far,
   sun: new THREE.Color(...HUB.sun), amb: new THREE.Color(...HUB.amb), snow: 0 };
 const NIGHT = { fog: [0.07, 0.08, 0.13], zen: [0.02, 0.02, 0.05], near: 10, far: 70, sun: [0.28, 0.3, 0.45], amb: [0.17, 0.18, 0.28] };
@@ -327,6 +341,7 @@ enemies.onKill = () => { G.slow = Math.max(G.slow, 0.22); G.kills++; sfx('kill')
 enemies.onExplode = (e, c) => {
   sfx('pop');
   if (player.hearts < player.maxHearts ? Math.random() < 0.4 : Math.random() < 0.12) spawnHeart(c.clone());
+  else if (G.hasMagic && Math.random() < (G.mp < MP_MAX ? 0.4 : 0.1)) spawnJar(c.clone(), Math.random() < 0.15);
 };
 enemies.onClank = () => {
   sfx('clank');
@@ -493,7 +508,7 @@ function stageLabel() {
 function snapshot() {
   return {
     v: 1, seed, stage: stageLabel(), time: G.time, kills: G.kills, got: G.got.slice(), bossDone: G.bossDone, swordDrawn: G.swordDrawn,
-    beasts: G.beasts.slice(), beastsDone: G.beastsDone, hasBow: G.hasBow, hasChain: !!G.hasChain, ghostsDone: !!G.ghostsDone, won: !!G.won,
+    beasts: G.beasts.slice(), beastsDone: G.beastsDone, hasBow: G.hasBow, hasChain: !!G.hasChain, hasMagic: !!G.hasMagic, mp: G.mp || 0, ghostsDone: !!G.ghostsDone, won: !!G.won,
     hearts: player.hearts, maxHearts: player.maxHearts, item: player.item, inKeep: !!G.inKeep,
     pos: player.pos.toArray(), facing: player.facing, checkpoint: G.checkpoint ? G.checkpoint.toArray() : null, keep: keep.snapshot(),
   };
@@ -581,6 +596,7 @@ function bootFromSave(d) {
     world.takeSword();
     player.equipLegend();
     fx.setTrail(true);
+    hud.legend = true;
     beasts.forEach((b, k) => { G.beasts[k] = !!d.beasts[k]; if (!G.beasts[k]) b.wake(); });
     for (const n of npcs.list) n.hailed = true;
   }
@@ -594,6 +610,7 @@ function bootFromSave(d) {
     castle.openGate();
     castle.portcullis.position.y = 5.6;
     if (d.hasChain) G.hasChain = true;
+    if (d.hasMagic) { G.hasMagic = true; setMP(d.mp ?? MP_MAX); }
     player.setItem(d.item === 'bow' || (d.item === 'chain' && G.hasChain) ? d.item : 'sword');
   }
   hud.item(player.item);
@@ -602,7 +619,7 @@ function bootFromSave(d) {
   if (d.inKeep) {
     enterKeep();
     const kept = keep.restore(d.keep);
-    if (!kept) { G.hasChain = false; if (player.item === 'chain') player.setItem('bow'); hud.keys(0); }
+    if (!kept) { G.hasChain = G.hasMagic = false; setMP(0); if (player.item === 'chain') player.setItem('bow'); hud.keys(0); }
     hud.keys(keep.keys);
     const cp = kept && d.checkpoint ? V(...d.checkpoint) : keep.entry;
     player.spawn(cp, 0);
@@ -702,6 +719,8 @@ function returnShield() {
 // pull the sword: hero on the top step, the legend blade raised
 function drawSword() {
   fx.setTrail(true);
+  hud.legend = true;
+  hud.item(player.item);
   player.target = null;
   player.spawn(V(0, world.ground(0, 1.7, 10), 1.7), Math.PI);
   player.clearLayers(0.1);
@@ -761,18 +780,30 @@ rider.hooks.dying = () => { G.slow = 1.6; sfx('gob_hurt', { rate: 0.85 }); audio
 rider.hooks.defeated = () => { hud.bossBar(false); startStory(fleeBeats(ctx, rider), () => { G.gateOpen = true; hud.banner('THE HIVE KEEP', 'Enter the gate'); }); };
 
 // the hero's arrows
-player.hooks.shoot = (power, quick) => {
-  const hand = player.bone('handR').getWorldPosition(V(0, 0, 0));
-  let dir = player.aimDir.clone();
-  if (quick) {   // a tap shoots at whatever's in front
-    const t = enemies.nearest(player.pos, 22, (e) => Math.abs(wrapA(Math.atan2(e.pos.x - player.pos.x, e.pos.z - player.pos.z) - player.facing)) < 0.7);
-    dir = t ? t.center.sub(hand).normalize() : V(Math.sin(player.facing), 0.02, Math.cos(player.facing));
+// a drawn arrow: the fuller the draw, the faster, flatter and harder; fire costs magic
+player.hooks.shoot = (draw, fire) => {
+  if (fire) {
+    if (G.mp < MP_COST) { sfx('deny'); hud.toast('NOT ENOUGH MAGIC'); return; }
+    setMP(G.mp - MP_COST);
   }
-  const sp = 22 + 20 * power;
-  proj.fire(hand, dir.multiplyScalar(sp), { color: 0xffe8b0, grav: 5, dmg: 2, friendly: true, arrow: true, r: 0.25, life: 3 });
-  sfx('arrow');
+  const hand = player.bone('handR').getWorldPosition(V(0, 0, 0));
+  const sp = 18 + 30 * draw, grav = 7 * (1.15 - draw);
+  // fly at the point under the sight, lifted for the drop over that distance
+  const tgt = (G.aimPoint || hand.clone().addScaledVector(player.aimDir, 30)).clone();
+  const t = tgt.distanceTo(hand) / sp;
+  tgt.y += 0.5 * grav * t * t;
+  const dir = tgt.sub(hand).normalize();
+  const dmg = (draw >= 1 ? 3 : draw >= 0.6 ? 2 : 1) + (fire ? 1 : 0);
+  proj.fire(hand, dir.multiplyScalar(sp), { color: fire ? 0xff7020 : 0xffe8b0, grav, dmg, friendly: true, arrow: true, r: 0.25, life: 3, fire });
+  sfx('arrow', { rate: 0.8 + draw * 0.4 });
+  if (fire) sfx('fire', { rate: 1.3 });
 };
-proj.onArrowHit = (e) => { onPlayerHit(e, { dmg: 2 }); sfx('arrowhit'); };
+player.hooks.fullDraw = (fire) => { sfx('lock', { rate: 1.9, vol: 0.6 }); if (player.nock) fx.sparks(player.nock.position.clone(), fire ? 0xff9030 : 0xffffff, 5, 2); };
+proj.onArrowHit = (e, p) => {
+  onPlayerHit(e, { dmg: p?.dmg || 2 });
+  sfx('arrowhit');
+  if (p?.fire) { fx.sparks(e.center, 0xff7020, 14, 5); fx.sparks(e.center, 0xffd040, 6, 3); sfx('fire', { rate: 1.5 }); }
+};
 // the Chainshot: a held shot flies down the aim; a tap bites the ringed thing in front, if there is one
 player.hooks.chain = (power, quick) => {
   const hand = chain.muzzle();
@@ -807,9 +838,20 @@ function updateAim() {
     if (ang < bd) { bd = ang; best = e; }
   }
   const hand = player.bone('handR').getWorldPosition(V(0, 0, 0));
-  const point = best ? best.center : from.clone().addScaledVector(cf, 40);
+  let point = best ? best.center : null, snap = false;
+  if (!point) {
+    let bt = null, ba = 0.07;
+    for (const p of keep.aimTargets()) { const to = p.clone().sub(from), a = to.normalize().angleTo(cf); if (a < ba && p.distanceTo(from) < 45) { ba = a; bt = p; } }
+    if (bt) { point = bt.clone(); snap = true; }
+  }
+  if (!point) {   // whatever the sight is on: a wall stops the line there (no parallax misses up close)
+    const far = from.clone().addScaledVector(cf, 45);
+    point = from.clone().addScaledVector(cf, 45 * world.rayBlock(from, far, 90));
+  }
+  G.aimPoint = point.clone();
   player.aimDir.copy(point.sub(hand).normalize());
-  hud.cross(player.aiming, !!best);
+  hud.cross(player.aiming, !!best, snap);
+  if (player.aiming && player.drawFire && player.nock?.visible && Math.random() < 0.5) fx.sprite(player.nock.position.clone().addScaledVector(player.aimDir, 0.45), Math.random() < 0.5 ? 0xff7020 : 0xffc040, { v: V(0, 1, 0), life: 0.25, size: 0.18 });
 }
 
 // hold RB / LB / Tab: the game freezes, pick the sword or the bow, let go to switch
@@ -930,7 +972,15 @@ ghosts.hooks.allDone = () => {
   const r = keep.rooms.find((x) => x.type === 'dining');
   keep.solve(r);
   audio.music('keep', 2);
-  hud.banner('THE SISTERS ARE GONE', 'The way to the throne is open');
+  // the last lantern's flame leaps into the hero's quiver: magic, and fire arrows
+  const near = (dt) => shot(player.pos.clone().add(V(Math.sin(player.facing + 2.4) * 3.4, 2.0, Math.cos(player.facing + 2.4) * 3.4)), player.pos.clone().add(V(0, 1.1, 0)), dt, 3);
+  startStory([
+    { enter: () => { hud.banner('THE SISTERS ARE GONE', 'The bars rise'); }, until: (t) => t > 1.4, tick: near },
+    { enter: () => { G.hasMagic = true; setMP(MP_MAX); fx.ring(player.pos.clone().add(V(0, 1, 0)), 0xff7020, 3, 0.6); fx.sparks(player.pos.clone().add(V(0, 1.2, 0)), 0xff9030, 24, 5); sfx('sigil'); sfx('fire', { rate: 0.8 }); hud.banner('FIRE ARROWS', 'Hold K / RT with the bow'); },
+      until: (t) => t > 2.2, tick: (dt, t) => { near(dt); if (Math.random() < 0.6) fx.sprite(player.pos.clone().add(V((Math.random() - 0.5) * 0.6, 0.6 + Math.random() * 1.2, (Math.random() - 0.5) * 0.6)), 0xff8030, { v: V(0, 1.4, 0), life: 0.4, size: 0.25 }); } },
+    { say: 'PIP', text: 'Her lantern flame jumped into your arrows! Hold K or RT with the bow to loose a fire arrow.', ...PIP, tick: near },
+    { say: 'PIP', text: 'Fire burns magic, that green bar. Green jars from foes fill it back up.', ...PIP, tick: near },
+  ]);
 };
 
 // Gharn on foot
@@ -989,6 +1039,9 @@ keep.hooks.chain = (c) => {
   ], () => { player.setItem('chain'); hud.item('chain'); player.toFree(0.2); });
 };
 keep.hooks.ladder = () => hud.toast('A LADDER DROPS');
+keep.hooks.needFire = () => gToast('THE RED EYE SHRUGS IT OFF');
+keep.hooks.secret = () => hud.toast('A CHEST APPEARS!');
+keep.hooks.magic = (c) => { spawnJar(c.p.clone().add(V(0, 1.4, 0)), true); hud.banner('MAGIC JAR', 'Magic refilled'); };
 keep.hooks.guards = () => hud.toast('THE BARS SLAM SHUT!');
 keep.hooks.crystal = () => hud.toast('QUICK, THE BARS ARE UP!');
 keep.hooks.key = (n) => { hud.keys(n); hud.banner('SMALL KEY', 'It opens one lock'); };
@@ -1082,6 +1135,7 @@ function updatePlay(dt, gdt, inp) {
   player.update(gdt, inp, rig.yaw, world, enemies);
   chain.update(gdt, player, world);
   rider.update(gdt, player, G.time);
+  if (G.hasMagic && G.mp < MP_COST) setMP(Math.min(MP_COST, G.mp + dt / 3));
   if (G.inKeep) {
     const kp = keep.update(dt, G.time, player, inp);
     if (kp) hud.prompt(kp);
@@ -1319,6 +1373,14 @@ function updateBits(dt) {
     const c = player.pos.clone().add(V(0, 0.6, 0)), d = m.position.distanceTo(c);
     if (d < (u.still ? 1.2 : 2.6)) m.position.lerp(c, 1 - Math.exp(-dt * 8));
     if (d < 0.6 && !player.dead) {
+      if (u.mp) {
+        setMP(G.mp + u.mp);
+        fx.sparks(m.position.clone(), 0x4ae070, 10, 3);
+        sfx('heart', { rate: 1.35 });
+        u.life = 0;
+        scene.remove(m); pickups.splice(i, 1);
+        continue;
+      }
       if (u.container) {
         player.maxHearts = Math.min(12, player.maxHearts + 1);
         player.hearts = player.maxHearts;

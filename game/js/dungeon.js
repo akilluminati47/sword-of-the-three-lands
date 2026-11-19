@@ -14,7 +14,11 @@
 //   chasm   - a wide chasm: chain to the ringed post on a high pillar, then to the far side
 //   wind    - a narrow walk over pits with gusts; shelter behind pillars
 //   twist   - spinning arches, the view rolls
-//   dining  - the ghosts' hall; throne - Gharn
+//   dining  - the ghosts' hall, a big room in the middle of the keep: the last sister's lantern lights
+//             the hero's arrows (magic and fire arrows from then on)
+//   throne  - Gharn, behind a locked door: its key is in the twisting hall's hidden chest
+// Secret torches: unlit sconces that open no door. Light them all with fire and a hidden chest appears
+// (twisting hall: the throne key; the chasm: a magic refill). Red eyes only wake to a fire arrow.
 // No soft locks: puzzle elements are always on the reachable side, arrows never run out,
 // doors stay open once solved, the crystal can be struck again, pits put you back at the door.
 import * as THREE from 'three';
@@ -25,7 +29,8 @@ import { BIOME_MIX } from './enemies.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 export const KEEP_Y = 400;
-const P = 20, HALF = 8, WALL = 7, DOOR = 1.6;
+const P = 22, HALF = 8, WALL = 7, DOOR = 1.6;
+const ROOM_H = { dining: 11 };   // half-size per room type (the dining hall is the big one)
 const DIRS = [[0, 1], [1, 0], [0, -1], [-1, 0]];   // grid steps: N(+z) E(+x) S(-z) W(-x)
 const NAMES = { entry: 'GATE HALL', eye: 'HALL OF EYES', kill: 'GUARD ROOM', lever: 'THE PIT', torch: 'EMBER ROOM', crystal: 'CRYSTAL ROOM',
   key: 'STORE ROOM', wind: 'WIND HALL', twist: 'TWISTING HALL', dining: 'DINING HALL', throne: 'THRONE ROOM', vault: 'CHAIN VAULT', chasm: 'THE CHASM' };
@@ -79,7 +84,7 @@ export class Keep {
   gen(seed) {
     for (let attempt = 0; attempt < 80; attempt++) {
       const R = mulberry32(seed * 977 + attempt * 131 + 7);
-      const order = ['entry', 'eye', ...shuffle(['lever', 'torch', 'crystal', 'kill'], R), 'vault', 'chasm', 'wind', 'twist', 'dining', 'throne'];
+      const order = ['entry', 'eye', ...shuffle(['lever', 'crystal', 'kill'], R), 'dining', 'torch', 'vault', 'chasm', 'wind', 'twist', 'throne'];
       const rooms = [{ type: 'entry', gx: 0, gz: 0, din: 0 }];
       const used = new Map([['0,0', 0]]);
       let ok = true, dir = 0;
@@ -116,15 +121,16 @@ export class Keep {
       used.set(`${ko.gx},${ko.gz}`, rooms.length - 1);
       // the lock goes on a later door that isn't already barred by a puzzle
       const lockOpts = [];
-      for (let i = ko.i + 1; i < rooms.length - 2; i++) if (['lever', 'wind', 'twist'].includes(rooms[i].type)) lockOpts.push(i);
+      for (let i = ko.i + 1; i < rooms.length - 2; i++) if (['lever', 'wind', 'chasm'].includes(rooms[i].type)) lockOpts.push(i);
       if (!lockOpts.length) continue;
       const lockAt = lockOpts[Math.floor(R() * lockOpts.length)];
       // doors
       const doors = [];
       const main = rooms.filter((r) => !r.side);
+      const bossAt = main.findIndex((r) => r.type === 'twist');   // the throne door: its key is the twisting hall's secret
       for (let i = 0; i < main.length - 1; i++) {
         const a = main[i];
-        const req = i === lockAt ? 'locked' : ['eye', 'kill', 'torch', 'crystal', 'dining'].includes(a.type) ? 'barred' : 'open';
+        const req = i === lockAt || i === bossAt ? 'locked' : ['eye', 'kill', 'torch', 'crystal', 'dining'].includes(a.type) ? 'barred' : 'open';
         doors.push({ a: i, b: i + 1, d: a.dout, req });
       }
       doors.push({ a: ko.i, b: rooms.indexOf(keyRoom), d: ko.d, req: 'open' });
@@ -144,7 +150,12 @@ export class Keep {
     let keys = 0, gotKey = false, changed = true;
     while (changed) {
       changed = false;
-      for (const i of reach) if (!solved.has(i)) { solved.add(i); changed = true; if (rooms[i].type === 'key' && !gotKey) { gotKey = true; keys++; } }
+      for (const i of reach) if (!solved.has(i)) {
+        solved.add(i);
+        changed = true;
+        if (rooms[i].type === 'key' && !gotKey) { gotKey = true; keys++; }
+        if (rooms[i].type === 'twist') keys++;   // the hidden chest's key (fire arrows come before it, from the dining hall)
+      }
       for (const dr of doors) {
         if (!reach.has(dr.a) || reach.has(dr.b)) continue;
         let pass = dr.req === 'open' || (dr.req === 'barred' && solved.has(dr.a)) || unlocked.has(dr);
@@ -188,7 +199,7 @@ export class Keep {
 
   build() {
     const M = this.M;
-    this.rooms.forEach((r, i) => { r.i = i; r.c = this.center(r); r.name = NAMES[r.type]; r.solved = false; r.visited = false; });
+    this.rooms.forEach((r, i) => { r.i = i; r.c = this.center(r); r.h = ROOM_H[r.type] || HALF; r.name = NAMES[r.type]; r.solved = false; r.visited = false; });
     // which sides of each room have doors
     for (const dr of this.doors) {
       const a = this.rooms[dr.a], b = this.rooms[dr.b];
@@ -203,20 +214,20 @@ export class Keep {
   }
 
   buildShell(r) {
-    const M = this.M, c = r.c, pits = ['lever', 'wind', 'vault', 'chasm'].includes(r.type);
-    if (!pits) this.box(HALF * 2 + 2, 1, HALF * 2 + 2, M.floor, c.x, KEEP_Y - 0.5, c.z);
+    const M = this.M, c = r.c, H = r.h, pits = ['lever', 'wind', 'vault', 'chasm'].includes(r.type);
+    if (!pits) this.box(H * 2 + 2, 1, H * 2 + 2, M.floor, c.x, KEEP_Y - 0.5, c.z);
     for (let d = 0; d < 4; d++) {
       const [dx, dz] = DIRS[d], door = r.doorSides?.[d];
-      const wx = c.x + dx * (HALF + 0.5), wz = c.z + dz * (HALF + 0.5);
+      const wx = c.x + dx * (H + 0.5), wz = c.z + dz * (H + 0.5);
       const along = dx === 0;   // wall runs along x
       const seg = (from, to) => {
         const mid = (from + to) / 2, len = to - from;
         if (along) this.box(len, WALL, 1, M.wall, c.x + mid, KEEP_Y + WALL / 2, wz);
         else this.box(1, WALL, len, M.wall, wx, KEEP_Y + WALL / 2, c.z + mid);
       };
-      if (!door) seg(-HALF - 1, HALF + 1);
+      if (!door) seg(-H - 1, H + 1);
       else {
-        seg(-HALF - 1, -DOOR); seg(DOOR, HALF + 1);
+        seg(-H - 1, -DOOR); seg(DOOR, H + 1);
         if (along) this.box(DOOR * 2, WALL - 4, 1, M.wall, c.x, KEEP_Y + 4 + (WALL - 4) / 2, wz);
         else this.box(1, WALL - 4, DOOR * 2, M.wall, wx, KEEP_Y + 4 + (WALL - 4) / 2, c.z);
         // trim round the door
@@ -228,7 +239,7 @@ export class Keep {
     }
     // a band of trim and torches round the top, dark beams overhead
     const glow = (p) => { const g = this.world.glow(0xff9a40, 2.2); g.position.copy(p); this.group.add(g); };
-    for (const [u, w] of [[-HALF + 0.3, -4], [HALF - 0.3, 4]]) {
+    for (const [u, w] of [[-H + 0.3, -4], [H - 0.3, 4]]) {
       const side = u < 0 ? 3 : 1;
       const d = (r.din + side) % 4;
       if (r.doorSides?.[d] && Math.abs(w) < 2.5) continue;
@@ -239,24 +250,25 @@ export class Keep {
       f.m.position.copy(this.L(r, u + (u < 0 ? 0.4 : -0.4), w, 4.15));
       glow(f.m.position);
     }
-    for (let k = -1; k <= 1; k++) this.box(HALF * 2 + 2, 0.5, 0.6, this.M.dark, c.x, KEEP_Y + WALL + 0.25, c.z + k * 6, false);
+    for (let k = -1; k <= 1; k++) this.box(H * 2 + 2, 0.5, 0.6, this.M.dark, c.x, KEEP_Y + WALL + 0.25, c.z + k * 6, false);
   }
 
   buildDoor(dr) {
-    const a = dr.ra, c = a.c, [dx, dz] = DIRS[dr.d];
-    // short passage between the two rooms
-    const mx = c.x + dx * P / 2, mz = c.z + dz * P / 2, along = dx === 0;
+    const a = dr.ra, b = dr.rb, c = a.c, [dx, dz] = DIRS[dr.d];
+    // short passage between the two rooms (from a's wall to b's)
+    const s0 = a.h, s1 = P - b.h, mid = (s0 + s1) / 2, len = s1 - s0;
+    const mx = c.x + dx * mid, mz = c.z + dz * mid, along = dx === 0;
     if (along) {
-      this.box(DOOR * 2 + 0.4, 1, P - HALF * 2, this.M.floor, mx, KEEP_Y - 0.5, mz);
-      for (const s of [-1, 1]) this.box(1, WALL, P - HALF * 2 - 2, this.M.wall, mx + s * (DOOR + 0.5), KEEP_Y + WALL / 2, mz);
+      this.box(DOOR * 2 + 0.4, 1, len, this.M.floor, mx, KEEP_Y - 0.5, mz);
+      for (const s of [-1, 1]) this.box(1, WALL, len - 2, this.M.wall, mx + s * (DOOR + 0.5), KEEP_Y + WALL / 2, mz);
     } else {
-      this.box(P - HALF * 2, 1, DOOR * 2 + 0.4, this.M.floor, mx, KEEP_Y - 0.5, mz);
-      for (const s of [-1, 1]) this.box(P - HALF * 2 - 2, WALL, 1, this.M.wall, mx, KEEP_Y + WALL / 2, mz + s * (DOOR + 0.5));
+      this.box(len, 1, DOOR * 2 + 0.4, this.M.floor, mx, KEEP_Y - 0.5, mz);
+      for (const s of [-1, 1]) this.box(len - 2, WALL, 1, this.M.wall, mx, KEEP_Y + WALL / 2, mz + s * (DOOR + 0.5));
     }
     if (dr.req === 'open') return;
     // bars across the doorway on room a's side
     const yaw = Math.atan2(dx, dz);
-    const p = V(c.x + dx * (HALF + 0.5), KEEP_Y, c.z + dz * (HALF + 0.5));
+    const p = V(c.x + dx * (a.h + 0.5), KEEP_Y, c.z + dz * (a.h + 0.5));
     dr.bars = this.prop('Bars', p, yaw, 1.05);
     dr.solid = this.world.addBox(p.x, p.z, along ? DOOR : 0.3, along ? 0.3 : DOOR, 0, KEEP_Y - 1, KEEP_Y + 4.2);
     dr.lift = 0;
@@ -296,10 +308,58 @@ export class Keep {
   // a chest facing the middle of its room (kind: key, map, chain)
   chestAt(r, u, w, kind, big = false, y = 0) {
     const p = this.L(r, u, w, y), yaw = Math.atan2(r.c.x - p.x, r.c.z - p.z);
-    const o = this.prop(big ? 'BigChest' : 'Chest', p, yaw, big ? 1.25 : 1.3);
+    const s = big ? 1.25 : 1.3, o = this.prop(big ? 'BigChest' : 'Chest', p, yaw, s);
     const [hx, hz, h] = big ? [1.08, 0.68, 1.15] : [0.75, 0.5, 0.8];
-    this.world.addBox(p.x, p.z, hx, hz, yaw, p.y - 1, p.y + h);
-    r.chest = { p, o, lid: o.getObjectByName(big ? 'Keep_BigChestLid' : 'Keep_ChestLid'), open: false, kind, big };
+    const solid = this.world.addBox(p.x, p.z, hx, hz, yaw, p.y - 1, p.y + h);
+    r.chest = { p, o, s, solid, lid: o.getObjectByName(big ? 'Keep_BigChestLid' : 'Keep_ChestLid'), open: false, kind, big };
+  }
+
+  // unlit sconces that open no door: light them all with fire and the hidden chest appears.
+  // spots: [u, w, wall] (wall: 'l', 'r', 'far')
+  secretTorches(r, spots, cu, cw, kind) {
+    this.chestAt(r, cu, cw, kind);
+    const c = r.chest;
+    c.hidden = true;
+    c.o.visible = false;
+    c.solid.off = true;
+    r.secret = {
+      torches: spots.map(([u, w, wall]) => {
+        const yaw = this.yawIn(r) + (wall === 'l' ? Math.PI / 2 : wall === 'r' ? -Math.PI / 2 : Math.PI);
+        const p = this.L(r, u, w, 2.4);
+        this.prop('Sconce', p, yaw, 1.6);
+        const fp = p.clone().add(V(Math.sin(yaw) * 0.4, 0.9, Math.cos(yaw) * 0.4));
+        const fl = this.flame(fp, 0.8);
+        fl.m.visible = fl.g.visible = false;
+        return { p: fp, fl, lit: false };
+      }),
+    };
+  }
+
+  reveal(r, quiet = false) {
+    const c = r.chest;
+    if (!c?.hidden) return;
+    c.hidden = false;
+    c.o.visible = true;
+    c.solid.off = false;
+    if (quiet) return;
+    c.grow = 0;
+    c.o.scale.setScalar(0.01);
+    this.fx.ring(c.p.clone().add(V(0, 0.4, 0)), 0xffe8a0, 2.6, 0.5);
+    this.fx.sparks(c.p.clone().add(V(0, 0.8, 0)), 0xffe070, 20, 5);
+    this.sfx('puzzle');
+    this.hooks.secret?.(r);
+  }
+
+  // what the bow's sight may snap to in this room
+  aimTargets() {
+    const r = this.cur, out = [];
+    if (!r || !this.active) return out;
+    for (const e of r.eyes || []) if (!e.hit) out.push(e.p);
+    if (r.crystal) out.push(r.crystal.hitP);
+    for (const t of r.torches || []) if (!t.lit) out.push(t.p);
+    for (const t of r.secret?.torches || []) if (!t.lit) out.push(t.p);
+    if (r.flame) out.push(r.flame.p);
+    return out;
   }
 
   // a post with the crossed gold rings; the Chainshot bites the rings and hauls you to `land`
@@ -327,7 +387,7 @@ export class Keep {
     const o = this.prop('Ladder', lp, Math.atan2(-f[1], f[0]), 1);
     r.ladder = { o, y0: lp.y, up: LEDGE - 0.5, y: LEDGE - 0.5, base: this.L(r, -3.95, -3.8), top: this.L(r, -5.5, -3.8, LEDGE), fell: false };
     o.position.y = lp.y + r.ladder.y;
-    r.eyes = [this.eye({ p: this.L(r, -3.2, HALF - 0.05, 4.3), yaw: this.yawIn(r) + Math.PI })];
+    r.eyes = [this.eye({ p: this.L(r, -3.2, HALF - 0.05, 4.3), yaw: this.yawIn(r) + Math.PI }, true)];
     // the way out: bite the post on the far landing
     this.grapplePost(r, 3.2, 6.9, 0, 3.2, 5.9);
   }
@@ -348,6 +408,7 @@ export class Keep {
     this.world.addCyl(pc.x, pc.z, 1.6, KEEP_Y - 30, KEEP_Y + PH);
     this.grapplePost(r, 0, 0.55, PH, 0, -0.5);
     this.grapplePost(r, -3.2, 6.9, 0, -3.2, 5.9);
+    this.secretTorches(r, [[-4.5, HALF - 0.3, 'far'], [4.5, HALF - 0.3, 'far']], 4.6, 6.6, 'magic');
   }
 
   room_kill(r) {
@@ -452,6 +513,7 @@ export class Keep {
       r.rings.push(g);
     }
     r.spawn = [[-3, 2], [3, -2]];
+    this.secretTorches(r, [[-HALF + 0.3, 2.5, 'l'], [HALF - 0.3, -2.5, 'r']], -5.2, 6.2, 'key');
   }
 
   room_dining(r) {
@@ -459,12 +521,13 @@ export class Keep {
     this.prop('Table', this.L(r, 0, 0), yaw + Math.PI / 2, 1.3);
     this.world.addBox(r.c.x, r.c.z, ...(DIRS[r.din][0] === 0 ? [1.2, 3.3] : [3.3, 1.2]), 0, KEEP_Y - 1, KEEP_Y + 1.1);
     for (const w of [-2.4, -0.8, 0.8, 2.4]) for (const s of [-1, 1]) this.prop('Chair', this.L(r, s * 1.9, w), yaw + (s < 0 ? Math.PI / 2 : -Math.PI / 2), 1.2);
-    for (const w of [-3.5, 3.5]) {
-      const p = this.L(r, 0, w, 4.6);
+    for (const w of [-5, 0, 5]) {
+      const p = this.L(r, 0, w, 5.2);
       this.prop('Chandelier', p, 0, 1.2);
       for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; this.flame(p.clone().add(V(Math.cos(a) * 1.08, -0.15, Math.sin(a) * 1.08)), 0.35, false); }
     }
-    for (const s of [-1, 1]) this.banner(this.L(r, s * 7.4, 0, 3.5), yaw + s * Math.PI / 2);
+    for (const s of [-1, 1]) for (const w of [-4, 4]) this.banner(this.L(r, s * (r.h - 0.6), w, 3.5), yaw + s * Math.PI / 2);
+    for (const [u, w] of [[-7, -7], [7, -7], [-7, 7], [7, 7]]) { this.prop('Pillar', this.L(r, u, w), 0, 1.2); this.cyl(this.L(r, u, w), 0.85, 6); }
   }
 
   room_throne(r) {
@@ -508,13 +571,21 @@ export class Keep {
     return { top: { p: V(c.x + dx * (HALF - 0.05), KEEP_Y + 5.2, c.z + dz * (HALF - 0.05)), yaw: Math.atan2(-dx, -dz) } };
   }
 
-  eye({ p, yaw }) {
+  // fire: a red eye that only wakes to a burning arrow
+  eye({ p, yaw }, fire = false) {
     const o = this.prop('EyeTarget', p, yaw, 1.5);
     o.rotation.x = Math.PI / 2;   // the target faces out of the wall
     o.rotation.order = 'YXZ';
     o.rotation.y = yaw;
     const ball = o.getObjectByName('Keep_EyeBall');
-    return { p: p.clone().add(V(Math.sin(yaw) * 0.4, 0, Math.cos(yaw) * 0.4)), o, ball, hit: false };
+    if (fire) o.traverse((m) => {
+      if (!m.isMesh || !/Eye/.test(m.material?.name || '') || /Pupil/.test(m.material.name)) return;
+      m.material = m.material.clone();
+      m.material.uniforms?.uColor?.value.set(0xff4a1a);
+    });
+    const at = p.clone().add(V(Math.sin(yaw) * 0.4, 0, Math.cos(yaw) * 0.4));
+    if (fire) { const g = this.world.glow(0xff5020, 1.6); g.position.copy(at); this.group.add(g); }
+    return { p: at, o, ball, hit: false, fire };
   }
 
   doorOf(r, out = true) { return this.doors.find((d) => (out ? d.ra === r : d.rb === r)); }
@@ -523,7 +594,7 @@ export class Keep {
   get entry() { return this.L(this.rooms[0], 0, -HALF + 2); }
 
   roomAt(p) {
-    for (const r of this.rooms) if (Math.abs(p.x - r.c.x) < HALF + 1 && Math.abs(p.z - r.c.z) < HALF + 1) return r;
+    for (const r of this.rooms) if (Math.abs(p.x - r.c.x) < r.h + 1 && Math.abs(p.z - r.c.z) < r.h + 1) return r;
     return null;
   }
 
@@ -563,6 +634,7 @@ export class Keep {
     const r = this.roomAt(p.pos);
     if (!r) return false;
     if (r.eyes) for (const e of r.eyes) if (!e.hit && p.pos.distanceTo(e.p) < 0.85) {
+      if (e.fire && !p.fire) { this.sfx('clank', { rate: 1.5 }); this.fx.sparks(e.p.clone(), 0xffffff, 8, 4); this.hooks.needFire?.(); return true; }
       e.hit = true;
       this.sfx('target');
       this.fx.sparks(e.p.clone(), 0xffd040, 14, 5);
@@ -575,6 +647,14 @@ export class Keep {
       p.color = 0xff8020;
       p.glow.material.color.set(p.color);
       this.sfx('torch', { vol: 0.6 });
+    }
+    if (r.secret && p.fire) for (const t of r.secret.torches) if (!t.lit && p.pos.distanceTo(t.p) < 0.8) {
+      t.lit = true;
+      t.fl.m.visible = t.fl.g.visible = true;
+      this.sfx('torch');
+      this.fx.sparks(t.p.clone(), 0xffa040, 12, 4);
+      if (r.secret.torches.every((x) => x.lit)) this.reveal(r);
+      return true;
     }
     if (r.torches && p.fire) for (const t of r.torches) if (!t.lit && p.pos.distanceTo(t.p) < 0.8) {
       t.lit = true;
@@ -599,6 +679,7 @@ export class Keep {
     if (c.kind === 'key') { this.keys++; this.sfx('key'); this.hooks.key?.(this.keys); show('Key', 0, 1.6, 2); }
     else if (c.kind === 'map') { this.hasMap = this.hasCompass = true; show('Map', -0.4, 1.7, 1.8); show('Compass', 0.45, 1.75, 2); this.hooks.map?.(); }
     else if (c.kind === 'chain') { show('Chainshot', 0, 2.0, 2.2); this.hooks.chain?.(c); }
+    else if (c.kind === 'magic') this.hooks.magic?.(c);
   }
 
   strikeCrystal(r) {
@@ -620,7 +701,8 @@ export class Keep {
     return {
       sig: this.sig,
       keys: this.keys,
-      rooms: this.rooms.map((r) => [r.solved ? 1 : 0, r.chest?.open ? 1 : 0, (r.torches || []).map((t) => (t.lit ? 1 : 0)), (r.eyes || []).map((e) => (e.hit ? 1 : 0))]),
+      rooms: this.rooms.map((r) => [r.solved ? 1 : 0, r.chest?.open ? 1 : 0, (r.torches || []).map((t) => (t.lit ? 1 : 0)), (r.eyes || []).map((e) => (e.hit ? 1 : 0)),
+        (r.secret?.torches || []).map((t) => (t.lit ? 1 : 0))]),
       doors: this.doors.map((d) => (d.opened && !d.timed ? 1 : 0)),
     };
   }
@@ -630,9 +712,11 @@ export class Keep {
   restore(s) {
     if (!s || s.sig !== this.sig) return false;   // a save from an older keep: start it fresh
     this.keys = s.keys || 0;
-    s.rooms.forEach(([solved, chest, torches, eyes], i) => {
+    s.rooms.forEach(([solved, chest, torches, eyes, secret], i) => {
       const r = this.rooms[i];
       if (!r) return;
+      (r.secret?.torches || []).forEach((t, k) => { if (secret?.[k]) { t.lit = true; t.fl.m.visible = t.fl.g.visible = true; } });
+      if (r.secret && r.secret.torches.every((t) => t.lit)) this.reveal(r, true);
       r.solved = !!solved;
       if (r.guards && solved) r.guardsUp = [];
       if (r.chest && chest) { r.chest.open = true; if (r.chest.lid) r.chest.lid.rotation.x = -1.6; if (r.chest.kind === 'map') this.hasMap = this.hasCompass = true; }
@@ -675,6 +759,11 @@ export class Keep {
         if (rm.crystal.gem) { rm.crystal.gem.rotation.y += dt * (rm.openT > 0 ? 6 : 1); rm.crystal.gem.position.y = 1.55 + Math.sin(t * 2) * 0.08; }
       }
       if (rm.eyes) for (const e of rm.eyes) if (e.ball) e.ball.scale.y += ((e.hit ? 0.05 : 1) - e.ball.scale.y) * (1 - Math.exp(-dt * 10));
+      if (rm.chest && rm.chest.grow !== undefined && rm.chest.grow < 1) {
+        rm.chest.grow = Math.min(1, rm.chest.grow + dt * 2.2);
+        const k = rm.chest.grow;
+        rm.chest.o.scale.setScalar(rm.chest.s * (1 + Math.sin(k * Math.PI) * 0.25) * k);
+      }
       if (rm.ladder && rm.solved && !rm.ladder.fell) {
         const L = rm.ladder;
         if (L.y === L.up) { this.sfx('door', { rate: 1.5 }); this.sfx('lever', { rate: 0.8 }); this.hooks.ladder?.(); }
@@ -716,7 +805,7 @@ export class Keep {
       if (this.leverT <= 0) { player.state = 'attack'; player.toFree(0.2); this.sfx('door'); this.sfx('puzzle'); }
     }
     // chest
-    if (r.chest && !r.chest.open && player.state === 'free' && player.grounded && player.pos.distanceTo(r.chest.p) < (r.chest.big ? 2.5 : 1.9)) {
+    if (r.chest && !r.chest.open && !r.chest.hidden && player.state === 'free' && player.grounded && player.pos.distanceTo(r.chest.p) < (r.chest.big ? 2.5 : 1.9)) {
       prompt = 'E / A  OPEN';
       if (inp.use) this.openChest(r, player);
     }
