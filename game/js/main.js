@@ -13,7 +13,9 @@ import { Hud } from './hud.js';
 import { audio, sfx } from './audio.js';
 import { TextBox, Story } from './story.js';
 import { NPCs } from './npcs.js';
-import { introBeats, talkBeats, stealBeats, victoryBeats, swordBeats, beastBeats, gateBeats, fleeBeats, PIP } from './scenes.js';
+import { introBeats, talkBeats, stealBeats, victoryBeats, swordBeats, beastBeats, gateBeats, fleeBeats, ghostBeats, throneBeats, endingBeats, PIP } from './scenes.js';
+import { Ghosts } from './ghosts.js';
+import { Throne } from './throne.js';
 import { Rider } from './goblin.js';
 import { Keep, KEEP_Y } from './dungeon.js';
 import { BIOME_MIX } from './enemies.js';
@@ -53,13 +55,14 @@ const hud = new Hud(BIOMES);
 const input = new Input(canvas);
 const fx = new Fx(scene, world, T);
 
-const [gltf, moveData, folkGltf, beastGltf, gharnGltf, keepGltf] = await Promise.all([
+const [gltf, moveData, folkGltf, beastGltf, gharnGltf, keepGltf, ghostGltf] = await Promise.all([
   new GLTFLoader().loadAsync('assets/hero.glb'),
   fetch('assets/moves.json').then((r) => r.json()),
   new GLTFLoader().loadAsync('assets/folk.glb'),
   new GLTFLoader().loadAsync('assets/beasts.glb'),
   new GLTFLoader().loadAsync('assets/gharn.glb'),
   new GLTFLoader().loadAsync('assets/keep.glb'),
+  new GLTFLoader().loadAsync('assets/ghost.glb'),
 ]);
 const heroRest = {};
 gltf.scene.traverse((o) => { if (o.isBone && (o.name === 'hips' || o.name === 'root')) heroRest[o.name] = o.position.clone(); });
@@ -78,7 +81,9 @@ const rider = new Rider(scene, world, fx, enemies, proj, sfx, gharnGltf, gltf.an
 proj.arrowModel = rider.arrowModel;
 player.setupBow(scene, rider.bow.clone(), rider.arrowModel.clone());
 const keep = new Keep(scene, world, fx, enemies, proj, sfx, keepGltf, T, seed);
-proj.onArrow = (p) => keep.onArrow(p);
+const ghosts = new Ghosts(scene, fx, enemies, proj, sfx, ghostGltf);
+const throne = new Throne(scene, world, fx, enemies, proj, sfx, rider);
+proj.onArrow = (p) => keep.onArrow(p) || ghosts.onArrow(p) || throne.onArrow(p);
 const box = new TextBox(sfx);
 hud.hearts(player.hearts, player.maxHearts);
 
@@ -196,7 +201,7 @@ const G = { state: 'title', time: 0, visited: [false, false, false], got: [false
 const atm = { fog: new THREE.Color(...HUB.fog), zen: new THREE.Color(...HUB.zen), near: HUB.near, far: HUB.far,
   sun: new THREE.Color(...HUB.sun), amb: new THREE.Color(...HUB.amb), snow: 0 };
 const NIGHT = { fog: [0.07, 0.08, 0.13], zen: [0.02, 0.02, 0.05], near: 10, far: 70, sun: [0.28, 0.3, 0.45], amb: [0.17, 0.18, 0.28] };
-window.__game = { G, world, player, rig, enemies, boss, castle, proj, fx, seed, npcs, box, beasts, rider, keep, camera,
+window.__game = { G, world, player, rig, enemies, boss, castle, proj, fx, seed, npcs, box, beasts, rider, keep, camera, ghosts, throne,
   tp: (x, z) => player.spawn(V(x, world.ground(x, z), z), player.facing), grab: (k) => grab(k), story: (n) => ({ onBeastsDone, afterSword, giveBow, enterKeep, leaveKeep })[n]?.() };
 $('loading').classList.add('hidden');
 
@@ -472,6 +477,7 @@ function updateCine(dt, gdt, adv) {
   boss.update(gdt, player, U.uTime.value);
   for (const b of beasts) b.update(gdt, player, U.uTime.value);
   rider.update(gdt, player, U.uTime.value);
+  if (G.inKeep && !G.cine?.story?.beat?.tick) throne.update(gdt, player, U.uTime.value);
   if (c.story) c.story.update(dt, adv);
 }
 
@@ -641,7 +647,7 @@ function enterKeep() {
   hud.banner('THE HIVE KEEP', 'Find Lord Gharn');
   hud.prompt('');
   sfx('door');
-  audio.music('storm', 2);
+  audio.music('keep', 2);
 }
 
 function leaveKeep() {
@@ -660,14 +666,71 @@ function leaveKeep() {
 keep.hooks.room = (r) => {
   G.checkpoint = keep.respawnPoint();
   if (r.type !== 'entry' && !r.named) { r.named = true; hud.banner(r.name, ''); }
-  if (r.type === 'dining' && !G.diningShown) {   // (the ghosts come next; for now the story pauses here)
-    G.diningShown = true;
-    G.state = 'ending';
-    G.endT = 0;
-    player.state = 'cine';
-    $('end').querySelector('h1').textContent = 'TO BE CONTINUED';
+  if (r.type === 'dining' && !G.ghostsOn) {
+    G.ghostsOn = true;
+    startStory(ghostBeats(ctx, ghosts, r, KEEP_Y), () => { ghosts.endPreview(); ghosts.start(r, KEEP_Y); audio.music('boss', 1.5); });
+  }
+  if (r.type === 'throne' && !G.throneOn) {
+    G.throneOn = true;
+    startStory(throneBeats(ctx, throne, r, KEEP_Y), () => { throne.startFight(); hud.bossBar(true, 'LORD GHARN', 1); hud.toast('BLOCK HIS BOLTS (Q / LT) OR SHOOT HIS CROWN GEM'); });
   }
 };
+
+// the Supper Sisters
+const sisToast = (m) => { if (G.time - (G.sisT || -9) > 4) { G.sisT = G.time; hud.toast(m); } };
+ghosts.hooks.appear = (s) => hud.bossBar(true, s.D.name, Math.max(0, s.hp) / s.D.hp);
+ghosts.hooks.hit = (s) => { hud.bossBar(true, s.D.name, Math.max(0, s.hp) / s.D.hp); sfx('hit'); G.hitstop = Math.max(G.hitstop, 0.05); };
+ghosts.hooks.reel = () => sisToast('SHE\'S DOWN! CUT HER!');
+ghosts.hooks.block = () => sisToast('HER LANTERN BLOCKS IT. SEND HER FIRE BACK (Q / LT)!');
+ghosts.hooks.fake = () => sisToast('A FAKE! FIND THE ONE WITH THE LIT LANTERN');
+ghosts.hooks.fire = () => {};
+ghosts.hooks.dying = () => { G.slow = Math.max(G.slow, 0.8); };
+ghosts.hooks.defeated = (s) => { sfx('kill', { rate: 1.3 }); hud.banner(s.D.name, 'Snuffed out'); };
+ghosts.hooks.allDone = () => {
+  hud.bossBar(false);
+  const r = keep.rooms.find((x) => x.type === 'dining');
+  keep.solve(r);
+  audio.music('keep', 2);
+  hud.banner('THE SISTERS ARE GONE', 'The way to the throne is open');
+};
+
+// Gharn on foot
+const gToast = (m) => { if (G.time - (G.gT || -9) > 4.5) { G.gT = G.time; hud.toast(m); } };
+throne.hooks.hp = (hp, max) => hud.bossBar(true, 'LORD GHARN', hp / max);
+throne.hooks.clank = () => { G.hitstop = Math.max(G.hitstop, 0.04); gToast('HIS WARD HOLDS! BLOCK A BOLT BACK, OR SHOOT THE GEM AS HE CASTS'); };
+throne.hooks.broken = () => { sfx('kill', { rate: 0.7 }); G.slow = Math.max(G.slow, 0.5); fx.shake = Math.max(fx.shake, 0.9); hud.toast('HIS WARD SHATTERED! GO!'); };
+throne.hooks.hurt = () => { sfx('gob_hurt'); G.hitstop = Math.max(G.hitstop, 0.06); };
+throne.hooks.summon = () => hud.toast('HE CALLS HIS BUGS');
+throne.hooks.slam = () => { sfx('slam'); fx.shake = Math.max(fx.shake, 1); gToast('JUMP THE RING!'); };
+throne.hooks.phase2 = () => { sfx('gob_grunt', { rate: 0.85 }); hud.toast('HE\'S FURIOUS'); };
+throne.hooks.dying = () => { G.slow = 2.2; sfx('gob_hurt', { rate: 0.8 }); audio.music(null, 2); };
+throne.hooks.defeated = () => { hud.bossBar(false); startStory(endingBeats(ctx, throne), theEnd); };
+
+// out under a dawn sky; the keep sinks; the lands calm down
+function outside() {
+  G.inKeep = false;
+  keep.active = false;
+  showOutdoors(true);
+  rider.rig.visible = false;
+  const p = castle.at(0, 46);
+  player.spawn(p, castle.yaw + Math.PI);
+  player.clearLayers(0.05);
+  camera.up.set(0, 1, 0);
+  G.stormWant = 0;
+  G.storm = 0.6;
+  castle.sink();
+  enemies.darkWorld = false;
+  for (const e of enemies.list) if (e.summoned && !e.dead && !e.isBoss) { e.dead = true; e.root.visible = false; fx.sparks(e.center, 0xffffff, 6, 3); }
+}
+ctx.outside = outside;
+
+function theEnd() {
+  G.won = true;
+  G.state = 'ending';
+  G.endT = 0;
+  player.state = 'cine';
+  $('end').querySelector('h1').textContent = 'THE END';
+}
 keep.hooks.solved = () => hud.toast('THE BARS RISE');
 keep.hooks.guards = () => hud.toast('THE BARS SLAM SHUT!');
 keep.hooks.crystal = () => hud.toast('QUICK, THE BARS ARE UP!');
@@ -764,6 +827,8 @@ function updatePlay(dt, gdt, inp) {
   if (G.inKeep) {
     const kp = keep.update(dt, G.time, player, inp);
     if (kp) hud.prompt(kp);
+    ghosts.update(gdt, player, G.time);
+    throne.update(gdt, player, G.time);
   } else roam(dt);
   // the keep's gate, once Gharn has fled through it
   if (G.gateOpen && !G.inKeep && player.state === 'free') {
@@ -833,7 +898,7 @@ function updateEnding(dt) {
   if (G.state === 'ending' && G.endT > 3.5) {
     G.state = 'end';
     const s = Math.floor(G.time);
-    $('endstats').innerHTML = `TIME ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}<br>BUGS SMASHED ${G.kills}<br>WORLD ${seed}<br><br>THE HIVE KEEP AWAITS...`;
+    $('endstats').innerHTML = `TIME ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}<br>BUGS SMASHED ${G.kills}<br>HEARTS ${player.maxHearts}<br>WORLD ${seed}<br><br>${G.won ? 'THE THREE LANDS ARE FREE' : 'THE HIVE KEEP AWAITS...'}`;
     $('end').classList.remove('hidden');
     hud.show(false);
   }

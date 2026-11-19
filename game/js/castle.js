@@ -108,6 +108,17 @@ export class Castle {
 
   openGate() { this.gateOpening = true; }
 
+  // Gharn falls: the keep sinks back into the rift and the rift closes
+  sink() {
+    this.sinking = true;
+    this.sinkT = 0;
+    this.world.rift = null;
+    const c = Math.cos(this.yaw), s = Math.sin(this.yaw);
+    for (const list of this.world.grid.values()) for (const so of list) {
+      if (Math.hypot(so.x - this.c.x, so.z - this.c.z) < 30 && so.y1 > this.base + 2) so.off = true;
+    }
+  }
+
   start() {
     this.world.rift = this.c;
     this.group.visible = true;
@@ -119,6 +130,15 @@ export class Castle {
   update(dt, t) {
     if (this.orb) { this.orb.rotation.y += dt; this.orb.scale.setScalar(1 + Math.sin(t * 3) * 0.12); }
     if (this.gateOpening && this.portcullis.position.y < 5.6) this.portcullis.position.y = Math.min(5.6, this.portcullis.position.y + dt * 2.2);
+    if (this.sinking) {
+      this.sinkT += dt;
+      const k = Math.min(1, this.sinkT / 14), ease = k * k * (3 - 2 * k);
+      this.group.position.y = this.base - 48 * ease;
+      this.fx.shake = Math.max(this.fx.shake, 0.4 * (1 - k));
+      this.rift.scale.setScalar(Math.max(0.01, 1 - ease));
+      if (Math.random() < dt * 20 * (1 - k)) { const b = Math.random() * Math.PI * 2, rr = 18 + Math.random() * 10; this.fx.dust(V(this.c.x + Math.cos(b) * rr, this.base, this.c.z + Math.sin(b) * rr), 3, 0x4a3a40); }
+      if (k >= 1) { this.sinking = false; this.group.visible = false; this.rift.visible = false; }
+    }
     if (!this.rising) return;
     this.progress = Math.min(1, this.progress + dt / 11);
     const p = this.progress, ease = 1 - (1 - p) ** 3;

@@ -299,3 +299,66 @@ export function fleeBeats(c, rider) {
     { say: 'PIP', text: 'The arrows never run out. Now... into his keep. Through the gate!', ...PIP },
   ];
 }
+
+// ---------------------------------------------------------------- the dining hall: the sisters
+const SIS = [{ color: '#ff8a7a', pitch: 1.6 }, { color: '#8ab8ff', pitch: 1.75 }, { color: '#c890ff', pitch: 1.45 }];
+export function ghostBeats(c, ghosts, room, y) {
+  const { player, sfx, audio } = c;
+  let ot = 0;
+  const cam = (dt, h = 4.6) => { ot += dt; const a = ot * 0.25 + Math.atan2(player.pos.x - room.c.x, player.pos.z - room.c.z); c.shot(room.c.clone().add(V(Math.sin(a) * 6.5, h, Math.cos(a) * 6.5)).setY(y + h), room.c.clone().setY(y + 1.4), dt, 2.5); };
+  const tick = (dt, t) => { ghosts.updatePreview(dt, t); cam(dt); };
+  const line = (k, name, text) => ({ say: name, text, ...SIS[k], enter: () => { ghosts.talking = k; sfx('ghost_laugh' + (k + 1)); }, tick });
+  return [
+    { enter: () => { audio.music(null, 1.2); ghosts.preview(room, y); sfx('ghost_swoosh'); }, until: (t) => t > 2.2, tick },
+    line(0, 'WICK', 'Hee hee! A guest for supper!'),
+    line(1, 'TALLOW', 'He looks crunchy. Hee!'),
+    line(2, 'EMBER', 'Lights out, little hero!'),
+    { say: 'PIP', text: 'Ghosts! Shoot one when she shows herself, then cut her down while she reels!', ...PIP, enter: () => { ghosts.talking = -1; }, tick },
+  ];
+}
+
+// ---------------------------------------------------------------- the throne room
+export function throneBeats(c, throne, room, y) {
+  const { player, audio, hud } = c;
+  const onG = (dt, d = 3.6, h = 1.7) => {
+    const g = throne.pos, f = V(Math.sin(throne.yaw), 0, Math.cos(throne.yaw)), s = V(f.z, 0, -f.x);
+    c.shot(g.clone().addScaledVector(f, d).addScaledVector(s, 1.6).add(V(0, h, 0)), g.clone().add(V(0, 1.5, 0)), dt, 3);
+  };
+  const say = (text, anim) => ({ say: 'GHARN', text, ...GHARN, enter: () => throne.g.play(anim, 0.15), tick: (dt, t, typing) => { throne.g.talk(typing, t); throne.update(dt, player, t); onG(dt); } });
+  return [
+    { enter: () => { throne.setup(room, room.throne, y); audio.music(null, 1.5); player.faceTo(throne.pos.x, throne.pos.z, 99, 0); }, until: (t) => t > 1.8, tick: (dt, t) => { throne.update(dt, player, t); onG(dt, 6, 2.4); } },
+    say('So. You got past my sisters. My wind. My pit.', 'Point'),
+    say('The beasts were mine. The bugs are mine. These lands will be MINE.', 'Taunt'),
+    say('Come, runt. Your shiny sword will hang on my wall!', 'Point'),
+    { say: 'PIP', text: 'His dark ward stops your sword! Block his magic back at him, or shoot the gem on his crown while he casts!', ...PIP,
+      tick: (dt, t) => { throne.update(dt, player, t); c.shot(player.pos.clone().add(V(0, 1.8, 0)).addScaledVector(V(Math.sin(player.facing), 0, Math.cos(player.facing)), -3.2), throne.pos.clone().add(V(0, 1.4, 0)), dt, 3); } },
+    { enter: () => { hud.card('LORD GHARN', 'King of the Hive'); audio.music('boss'); }, until: (t) => t > 1.8, tick: (dt, t) => { throne.update(dt, player, t); onG(dt, 5, 1.2); } },
+  ];
+}
+
+// ---------------------------------------------------------------- the end: the keep falls, dawn
+export function endingBeats(c, throne) {
+  const { player, fx, sfx, audio, hud, castle } = c;
+  const onG = (dt) => { const g = throne.pos, f = V(Math.sin(throne.yaw), 0, Math.cos(throne.yaw)); c.shot(g.clone().addScaledVector(f, 3.2).add(V(0.8, 1.3, 0)), g.clone().add(V(0, 0.8, 0)), dt, 3); };
+  const say = (text) => ({ say: 'GHARN', text, ...GHARN, tick: (dt, t, typing) => { throne.g.talk(typing, t); throne.g.mixer.update(dt); onG(dt); } });
+  let ot = 0;
+  const dawn = (dt) => {
+    ot += dt;
+    const cc = castle.c, dir = cc.clone().setY(0).normalize();
+    const eye = cc.clone().addScaledVector(dir, -45 - ot).add(V(0, 0, 0)).setY(castle.base + 10);
+    c.shot(eye, V(cc.x, castle.base + 8, cc.z), dt, 2);
+  };
+  return [
+    { until: (t) => t > 2.2, tick: (dt) => { throne.g.mixer.update(dt); onG(dt); } },
+    say('No... my hive... my keep...'),
+    say('Without my crown... it all... comes... down...'),
+    { enter: () => { fx.shake = 1.6; sfx('quake'); sfx('castle'); hud.flash('flash', 2.6); }, until: (t) => t > 2.4, tick: (dt) => { fx.shake = Math.max(fx.shake, 1); onG(dt); } },
+    { enter: () => { c.outside(); audio.music('overworld', 3); }, until: (t) => t > 5, tick: dawn },
+    { say: 'PIP', text: 'The keep is sinking back into the ground!', ...PIP, tick: dawn },
+    { say: 'PIP', text: 'The sky is clearing. The bugs are calm. You did it, hero!', ...PIP,
+      enter: () => player.layer('Resolve', { fadeIn: 0.15, auto: true, keep: true }),
+      tick: (dt) => { ot += dt; const p = player.pos; c.shot(V(p.x + Math.sin(ot * 0.4) * 3.4, p.y + 1.4, p.z + Math.cos(ot * 0.4) * 3.4), p.clone().add(V(0, 1, 0)), dt, 3); } },
+    { say: 'PIP', text: 'Come on. All of Hollowmere is waiting for you.', ...PIP,
+      tick: (dt) => { ot += dt; const p = player.pos; c.shot(V(p.x + Math.sin(ot * 0.4) * 3.4, p.y + 1.4, p.z + Math.cos(ot * 0.4) * 3.4), p.clone().add(V(0, 1, 0)), dt, 3); } },
+  ];
+}

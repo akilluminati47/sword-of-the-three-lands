@@ -23,8 +23,9 @@ intro (treehouse, PIP bonks the sleeping hero) -> sigils (G.got) -> thief steals
 (G.bossDone): storm, keep rises -> draw the sword (G.swordDrawn, legend blade +1 dmg) -> 3 beasts wake at the shrines
 (G.beasts[k]) -> heart containers -> all three (G.beastsDone) -> gate cutscene, Gharn rides out (goblin.js Rider,
 scenes.gateBeats) -> horse fight -> he flees, drops his bow (scenes.fleeBeats, G.hasBow, G.gateOpen) ->
-gate trigger "ENTER THE KEEP" (main.enterKeep) -> [placeholder: TO BE CONTINUED]
-NEXT: dungeon (keep interior) -> dining hall ghosts -> magic halls -> throne: Gharn on foot -> ending.
+gate trigger "ENTER THE KEEP" (main.enterKeep) -> the keep (dungeon.js) -> dining hall: the Supper Sisters
+(ghosts.js, scenes.ghostBeats) -> throne: Gharn on foot (throne.js, scenes.throneBeats) -> ending (scenes.endingBeats:
+the keep sinks, dawn, THE END with stats).
 
 ## Checklist
 - [x] dialogue box + storyboard runner (story.js: TextBox, Story; scenes.js has the boards)
@@ -49,8 +50,12 @@ NEXT: dungeon (keep interior) -> dining hall ghosts -> magic halls -> throne: Gh
       Play-tested every puzzle with real arrows and keys (seed 4242). The dining hall shows TO BE CONTINUED for now.
 - [x] wind hall (gusts push you off the walk unless a pillar shelters you), twisting hall (camera roll + fov breathing,
       spinning red arches)
-- [ ] dining hall: three lantern ghosts (Blender), laughs/swooshes, last needs shield deflect; magic halls (wind, twist)
-- [ ] final boss (sword + arrows + shield deflect) + ending
+- [x] dining hall: the Supper Sisters (build_ghost.py -> ghost.glb, tinted per sister): WICK (arrow while she shows ->
+      reel -> cut), TALLOW (two fakes, only the real lantern burns), EMBER (lantern blocks arrows and blades; block her
+      fireball back). Snickers on show, swooshes on moves, a wail on death. Preview in the cutscene, each speaks.
+- [x] final boss: Gharn on foot behind a dark ward; block a bolt back or shoot his crown gem while he casts -> reel;
+      ward down -> cleaver combos and sword gets through; phase 2: triple bolts, summons dark bugs, stomp ring (jump).
+      Grunts only on attack/hurt; his text boxes silent. Ending storyboard -> THE END (G.won).
 - [x] dark enemy variants (enemies.darken): purple shells, red eyes, 1.6x hp, faster; after the castle: respawns in 30 s
       (half come back dark), roaming dark pairs spawn near the hero every 14 s in the lands; all keep enemies are dark
 - [x] sounds (gen_audio.py bank2, `python gen_audio.py new`): blip, tick, bonk, surprise, gate, hoof_* x4 grounds,
@@ -59,6 +64,8 @@ NEXT: dungeon (keep interior) -> dining hall ghosts -> magic halls -> throne: Gh
 - [ ] Bram's staff pose; Kip's cap brim check in game; boar stumps from Blender
 
 ## Log
+- 2026-11-19 pass 4: ghosts, throne fight, ending, music_keep; deployed. Tested: each sister's weak point, the throne
+  door opening after the third, ward broken by gem arrow and by a reflected bolt, ending to THE END.
 - 2026-11-19 pass 3: the keep: generator + validator, 9 room types, Blender props, dark enemies; deployed.
   NEXT: dining-hall ghosts (Blender, 3 lantern sisters), throne fight (Gharn on foot), ending, a dungeon music track.
 - 2026-11-19 pass 2: Gharn/horse/bow in Blender, gate scene, horse fight (reflect arrows to throw him), flee + bow,

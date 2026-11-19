@@ -11,8 +11,8 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const rnd = (a, b) => a + Math.random() * (b - a);
 const wrap = (a) => (Number.isFinite(a) ? a - Math.PI * 2 * Math.round(a / (Math.PI * 2)) : 0);
 const TAU = Math.PI * 2;
-const CLIPS = ['Ride', 'RideSwing', 'RideShoot', 'RideHurt', 'Taunt', 'Point', 'LockIdle', 'Hurt', 'Knockdown', 'Run', 'IdleRelaxed', 'Slash', 'Faint'];
-const ONCE = ['RideSwing', 'RideShoot', 'RideHurt', 'Taunt', 'Point', 'Hurt', 'Knockdown', 'Slash', 'Faint'];
+const CLIPS = ['Ride', 'RideSwing', 'RideShoot', 'RideHurt', 'Taunt', 'Point', 'LockIdle', 'Hurt', 'Knockdown', 'Run', 'IdleRelaxed', 'Slash', 'Overhead', 'Faint'];
+const ONCE = ['RideSwing', 'RideShoot', 'RideHurt', 'Taunt', 'Point', 'Hurt', 'Knockdown', 'Slash', 'Overhead', 'Faint'];
 const SEAT = V(0, 1.42, -0.05);
 
 export class Rider {

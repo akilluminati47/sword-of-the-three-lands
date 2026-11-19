@@ -527,12 +527,42 @@ def storm_theme():
     return song(70, 48, [tolls, plucks, windbed], wet=0.45, hall=True)
 
 
+def keep_theme():
+    """Gharn's keep: D minor, slow; cello and bass walking down, a harp turning over, a far bell."""
+    def low(buf, b):
+        line = [50, 48, 46, 45, 50, 48, 46, 49]
+        for i, m in enumerate(line):
+            at(buf, cello(m, b * 7.5) * 0.55, i * 8 * b)
+            at(buf, bass(m - 12, b * 7.5) * 0.5, i * 8 * b)
+
+    def harpline(buf, b):
+        arps = [[62, 65, 69, 74], [60, 65, 69, 72], [58, 62, 65, 70], [57, 61, 64, 69]]
+        for bar in range(16):
+            ch = arps[(bar // 2) % 4]
+            for k, m in enumerate(ch + ch[-2:0:-1]):
+                if (bar + k) % 7 == 6: continue
+                at(buf, harp(m, b * 1.5) * (0.32 if k == 0 else 0.22), (bar * 4 + k * 0.66) * b)
+
+    def bells(buf, b):
+        for bar in (3, 11): at(buf, bell(147, 5.0, 2.5) * 0.35, bar * 4 * b)
+        for bar in (7, 15): at(buf, bell(220, 4.0, 2.0) * 0.25, bar * 4 * b + 2 * b)
+
+    def drips(buf, b):
+        for k in rng.integers(0, len(buf) - n_(0.3), 24):
+            at(buf, bell(rng.uniform(1800, 2600), 0.25, 0.15) * 0.05, k / SR)
+
+    return song(76, 64, [low, harpline, bells, drips], wet=0.5, hall=True)
+
+
 if __name__ == "__main__":
     if "new" in sys.argv:   # just the second bank (story, bow, horse, goblin, ghosts, dungeon)
         bank2()
         raise SystemExit
+    if "keep" in sys.argv:
+        save("music_keep", keep_theme(), 0.8)
+        raise SystemExit
     sfx_bank()
     bank2()
-    for name, fn in (("music_overworld", overworld), ("music_boss", boss_theme), ("music_storm", storm_theme)):
+    for name, fn in (("music_overworld", overworld), ("music_boss", boss_theme), ("music_storm", storm_theme), ("music_keep", keep_theme)):
         save(name, fn(), 0.8)
     print("audio:", sorted(f for f in os.listdir(OUT) if f.endswith(".ogg")))
