@@ -187,7 +187,7 @@ const atm = { fog: new THREE.Color(...HUB.fog), zen: new THREE.Color(...HUB.zen)
   sun: new THREE.Color(...HUB.sun), amb: new THREE.Color(...HUB.amb), snow: 0 };
 const NIGHT = { fog: [0.07, 0.08, 0.13], zen: [0.02, 0.02, 0.05], near: 10, far: 70, sun: [0.28, 0.3, 0.45], amb: [0.17, 0.18, 0.28] };
 window.__game = { G, world, player, rig, enemies, boss, castle, proj, fx, seed, npcs, box, beasts,
-  tp: (x, z) => player.spawn(V(x, world.ground(x, z), z), player.facing), grab: (k) => grab(k) };
+  tp: (x, z) => player.spawn(V(x, world.ground(x, z), z), player.facing), grab: (k) => grab(k), story: (n) => ({ onBeastsDone, afterSword })[n]?.() };
 $('loading').classList.add('hidden');
 
 // ---------------------------------------------------------------- combat wiring
@@ -375,6 +375,11 @@ function start() {
   lockPointer();
   if (qs.has('skip')) { G.state = 'play'; afterIntro(); return; }
   startStory(introBeats(ctx), afterIntro);
+  G.cine.skip = () => {   // Esc / Start: wake up already
+    const th = world.treehouse, [x, z] = th.W(-0.05, -0.55);
+    player.clearLayers(0.01);
+    player.spawn(V(x, th.top, z), th.yaw);
+  };
 }
 
 function afterIntro() {
@@ -803,7 +808,13 @@ function tick(now) {
   } else if (G.state === 'pause') {
     if (inp.pause || inp.confirm) setPause(false);
   } else if (G.state === 'cine') {
-    updateCine(dt, gdt, inp.use || inp.confirm || inp.sword || inp.jump || G.click);
+    if (inp.pause && G.cine.skip) {
+      const c = G.cine;
+      c.skip();
+      c.story.done = true;
+      box.hide();
+      c.story.onDone?.();
+    } else updateCine(dt, gdt, inp.use || inp.confirm || inp.sword || inp.jump || G.click);
     G.click = false;
     enemies.update(gdt, player, U.uTime.value);
     proj.update(gdt, player, enemies);
