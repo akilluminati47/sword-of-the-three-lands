@@ -84,7 +84,7 @@ export class Input {
       sword: p.has('KeyJ') || p.has('Mouse0'), swordHeld: k.has('KeyJ') || m.has(0),
       tech: p.has('KeyK') || p.has('Mouse1'), techHeld: k.has('KeyK') || m.has(1),
       lockHeld: k.has('KeyQ') || m.has(2), lockPressed: p.has('KeyQ') || p.has('Mouse2'),
-      use: p.has('KeyE') || p.has('KeyF'), pause: p.has('Escape') || p.has('KeyP'), wheelHeld: k.has('Tab'),
+      use: p.has('KeyE') || p.has('KeyF'), useHeld: k.has('KeyE') || k.has('KeyF'), pause: p.has('Escape') || p.has('KeyP'), wheelHeld: k.has('Tab'),
       left: p.has('KeyA') || p.has('ArrowLeft'), right: p.has('KeyD') || p.has('ArrowRight'),
       confirm: p.has('Enter') || p.has('NumpadEnter'), again: p.has('KeyR'), load: p.has('KeyL'),
       up: p.has('ArrowUp') || p.has('KeyW'), down: p.has('ArrowDown') || p.has('KeyS'), back: p.has('Escape') || p.has('Backspace'),
@@ -103,7 +103,7 @@ export class Input {
       out.padCamY = dz(gp.axes[3] || 0);
       const b = (i) => !!gp.buttons[i]?.pressed, edge = (i) => b(i) && !this.padPrev[i];
       // A use · B roll/sprint · X sword/bow · Y jump · LB/RB items · L3 sneak · LT lock/shield · RT kicks · Start pause
-      out.use ||= edge(0); out.roll ||= edge(1); out.rollHeld ||= b(1);
+      out.use ||= edge(0); out.useHeld ||= b(0); out.roll ||= edge(1); out.rollHeld ||= b(1);
       out.sword ||= edge(2); out.swordHeld ||= b(2); out.jump ||= edge(3);
       out.sneak ||= b(10); out.wheelHeld ||= b(4) || b(5); out.lockHeld ||= b(6); out.lockPressed ||= edge(6); out.tech ||= edge(7); out.techHeld ||= b(7);
       out.left ||= edge(14) || (lx < -0.6 && !(this.padLx < -0.6)); out.right ||= edge(15) || (lx > 0.6 && !(this.padLx > 0.6));

@@ -226,6 +226,8 @@ export function beastBeats(c, b) {
   };
   return [
     { enter: () => { b.emerge(player.pos); sfx('quake'); fx.shake = 0.8; }, until: (t) => t > 1.2, tick: (dt) => cam(dt, 9, 1.5) },
+    // Barkback shows off: it rams the old ruin pillar by its shrine to rubble
+    ...(b.kind === 'boar' ? [{ enter: () => b.smashIntro(), until: (t) => (b.state === 'intro' && b.t > 0.8) || t > 5, tick: (dt) => cam(dt, 11, 2.6) }] : []),
     { enter: () => { sfx('roar', { rate: b.D.roar }); fx.shake = 1.2; fx.ring(E().clone(), b.D.goo, 6, 0.6); }, until: (t) => t > 1.6, tick: (dt) => cam(dt, 6, 0.8) },
     { enter: () => hud.card(b.D.name, b.D.sub), until: (t) => t > 1.8, tick: (dt) => cam(dt, 7, 1.0) },
     { say: 'PIP', text: HINT[b.kind], ...PIP, tick: (dt) => cam(dt, 8, 1.4) },

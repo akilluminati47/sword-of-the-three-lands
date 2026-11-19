@@ -64,6 +64,12 @@ the keep sinks, dawn, THE END with stats).
 - [ ] nice-to-have: Bram's staff leans with his stoop; the boar's stumps are code lathes (bark texture from beasts.glb)
 
 ## Log
+- 2026-11-19 (asked): Barkback no longer gets stuck at its shrine: in its intro it rams the low ruin pillar beside
+  the shrine to rubble (the pillar made a pocket it could not leave). A charging Barkback fells trees (they tip over,
+  lie a while, sink) and tramples bushes; a tree stuns it and costs it 4 HP, so leading it through the woods wears it
+  down. Beasts that stop making progress in a chase unstick themselves: Barkback paws and charges, Frosthorn leaps.
+  Talking: SHIFT / B starts a talk (shown in the prompt) and reads at the normal pace (finish line, then next);
+  E / A jumps straight to the next line, holding it rushes through.
 - 2026-11-19 (asked): the rift ring at the castle is gone (it never lay flat). Every boss needs its trick at least
   twice: one weak window can only take it to half (clamped), then it recovers (Barkback shakes off the stun, Dunemaw
   rolls back over and dives, Frosthorn's horns regrow, the thief leaps off to call its swarm with 2.5 s of safety,

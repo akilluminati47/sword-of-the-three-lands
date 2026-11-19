@@ -86,6 +86,7 @@
   #dlgname { position: absolute; left: 16px; top: -16px; background: #1a1030; border: 3px solid #e8dcc0; border-radius: 6px;
     padding: 5px 10px; font-size: 11px; box-shadow: 0 0 0 2px #000; }
   #dlgnext { position: absolute; right: 16px; bottom: 8px; color: var(--gold); font-size: 12px; animation: bob .6s ease-in-out infinite alternate; }
+  #dlghint { position: absolute; right: 40px; bottom: 6px; font-size: 8px; opacity: .55; line-height: 1; }
   @keyframes bob { from { transform: translateY(0); } to { transform: translateY(4px); } }
   #wheel { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .12s; z-index: 6;
     background: radial-gradient(ellipse at center, rgba(0,0,0,0) 30%, rgba(0,0,0,.78) 100%); display: flex; align-items: center; justify-content: center; gap: 28px; }
@@ -128,7 +129,7 @@
   <div id="bossbar" class="hidden"><div id="bossname"></div><div id="bosstrack"><div id="bossfill"></div></div></div>
 </div>
 <div id="lb"></div>
-<div id="dlg"><div id="dlgname"></div><div id="dlgtext"></div><div id="dlgnext">&#9660;</div></div>
+<div id="dlg"><div id="dlgname"></div><div id="dlgtext"></div><div id="dlghint">SHIFT / B next &middot; E / A skip</div><div id="dlgnext">&#9660;</div></div>
 <div id="wheel"></div>
 <div id="cross"></div>
 <div id="card"></div>
@@ -141,6 +142,7 @@
   <p>WASD move &middot; SPACE jump &middot; SHIFT roll, hold to sprint &middot; C sneak<br>
      J / click sword or bow (hold: charge, aim) &middot; K / middle-click kicks<br>
      Q / right-click lock on (sword away: shield) &middot; E use, sheathe &middot; hold TAB items &middot; ESC pause, save<br>
+     Talk: SHIFT / B next line &middot; E / A skip<br>
      Pad: Y jump &middot; B roll &middot; X sword &middot; RT kicks &middot; LT lock &middot; A use &middot; hold LB / RB items</p>
   <p id="loadhint" class="hidden">L &middot; LOAD GAME</p>
   <p id="seed"></p>

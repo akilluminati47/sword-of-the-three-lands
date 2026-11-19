@@ -32,19 +32,23 @@ export class TextBox {
 
   hide() { this.el.classList.remove('on'); this.open = false; this.typing = false; }
 
-  // returns true once the player has read the line and pressed on
-  update(dt, adv) {
+  // returns true once the player has read the line and pressed on.
+  // adv (roll): finish the line, then next. fast (sheathe): straight to the next line; held: rush through
+  update(dt, adv, fast = false, held = false) {
     if (!this.open) return true;
+    if (fast) return true;
     if (this.typing) {
       if (adv) { this.n = this.full.length; adv = false; }
-      else this.n = Math.min(this.full.length, this.n + dt * 46);
+      else this.n = Math.min(this.full.length, this.n + dt * (held ? 240 : 46));
       const k = Math.floor(this.n);
       this.textEl.textContent = this.full.slice(0, k);
       this.blipT -= dt;
       if (!this.silent && this.blipT <= 0 && k < this.full.length && this.full[k] !== ' ') { this.blipT = 0.075; this.sfx?.('tick', { rate: this.pitch, vol: 0.5, vary: 0.05 }); }
-      if (k >= this.full.length) { this.typing = false; this.nextEl.style.visibility = 'visible'; }
+      if (k >= this.full.length) { this.typing = false; this.nextEl.style.visibility = 'visible'; this.readT = 0; }
       return false;
     }
+    this.readT += dt;
+    if (held && this.readT > 0.35) return true;
     return adv;
   }
 }
@@ -71,12 +75,12 @@ export class Story {
     else if (this.box.open && !b.keepBox) this.box.hide();
   }
 
-  update(dt, adv) {
+  update(dt, adv, fast = false, held = false) {
     if (this.done) return;
     const b = this.beats[this.i];
     this.t += dt;
     b.tick?.(dt, this.t, this.box.typing);
-    if (b.say !== undefined) { if (this.box.update(dt, adv && this.t > 0.15)) this.next(); }
+    if (b.say !== undefined) { const ok = this.t > 0.15; if (this.box.update(dt, adv && ok, fast && ok, held && ok)) this.next(); }
     else if (b.wait !== undefined) { if (this.t >= b.wait) this.next(); }
     else if (b.until) { if (b.until(this.t)) this.next(); }
     else this.next();

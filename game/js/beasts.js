@@ -240,6 +240,7 @@ export class Beast {
     const st = this.state;
     if (st === 'sleep') { this.animate(dt, t); return; }
     if (st === 'intro') { turn = 3; }
+    else if (st === 'introSmash') ({ turn, want } = this.brainSmash(dt));
     else if (st === 'dying') {
       e.vel.multiplyScalar(0.9);
       e.flash = (Math.floor(this.t * 14) % 2) ? 1 : 0;
@@ -276,8 +277,9 @@ export class Beast {
       if (r > 21) { e.pos.x = this.home.x + ox * 21 / r; e.pos.z = this.home.z + oz * 21 / r; if (this.dashing) this.onWall(); }
       if (!this.airborne && this.state !== 'under') {
         const pushed = w.resolve(e.pos, this.D.r * 0.8, e.pos.y, 2.5);
-        if (pushed && this.dashing) this.onWall();
+        if (pushed && this.dashing) this.onWall(w.lastPush);
       }
+      this.unstuck(dt, player, d);
       const y0 = e.pos.y;
       e.vy -= GRAV * dt;
       e.pos.y += e.vy * dt;
@@ -300,8 +302,21 @@ export class Beast {
     this.airborne = true;
   }
 
-  onWall() {
+  onWall(s) {
     if (!this.dashing) return;
+    if (this.kind === 'boar' && s?.plant) {   // Barkback goes through trees, but they hurt it
+      const p = V(s.x, s.o.y + 1.6 * s.o.s, s.z);
+      this.world.fell(s, Math.sin(this.e.yaw), Math.cos(this.e.yaw));
+      this.fx.shatter(p, s.plant === 'cactus' ? [0x5a8a3a, 0x3a6a2a, 0xe8e0a0] : [0x4a8a2a, 0x6a4a2a, 0x8ac04a, 0x3a6a20], s.plant === 'bush' ? 10 : 24, 6);
+      this.hooks.fell?.(p, this, s.plant);
+      if (s.plant === 'bush') return;   // bushes just get trampled
+      this.dashing = false;
+      this.e.vel.multiplyScalar(-0.25);
+      this.go('stunned');
+      this.hooks.treeStun?.(this);
+      this.selfHurt(4, p);
+      return;
+    }
     this.dashing = false;
     this.e.vel.multiplyScalar(-0.25);
     const p = this.e.pos.clone().add(V(Math.sin(this.e.yaw) * this.D.r, 1.2, Math.cos(this.e.yaw) * this.D.r));
@@ -310,6 +325,66 @@ export class Beast {
     this.hooks.slam?.(p, this);
     if (this.kind === 'boar') { this.go('stunned'); this.hooks.stunned?.(this); }
     else this.go('chase');
+  }
+
+  // hurt by its own charge (a tree): the first time it can only go down to half
+  selfHurt(n, at) {
+    const e = this.e, half = this.hpMax / 2;
+    if (!this.halved && e.hp - n <= half) { e.hp = half; this.halved = true; }
+    else e.hp -= n;
+    e.flash = 0.2;
+    this.fx.sparks(at, this.D.goo, 12, 7);
+    this.hooks.hp?.(Math.max(0, e.hp), this.hpMax, this);
+    if (!this.phase2 && e.hp <= half) { this.phase2 = true; this.hooks.phase2?.(this); }
+    if (e.hp <= 0) this.die();
+  }
+
+  // never stand stuck behind a ruin or a tree: Barkback rams through, Frosthorn leaps over
+  unstuck(dt, player, d) {
+    const e = this.e;
+    this.lastP ??= e.pos.clone();
+    if (this.state !== 'chase' || d < 4.5) { this.stuckT = 0; this.lastP.copy(e.pos); return; }
+    this.stuckT = (this.stuckT || 0) + dt;
+    if (this.stuckT < 0.9) return;
+    const moved = Math.hypot(e.pos.x - this.lastP.x, e.pos.z - this.lastP.z);
+    this.stuckT = 0;
+    this.lastP.copy(e.pos);
+    if (moved > 1.2) return;
+    if (this.kind === 'boar') this.go('scrape');
+    else if (this.kind === 'yak') {
+      this.go('stomp');
+      this.done1 = true;
+      const k = Math.min(9, d - 3) / d;
+      this.leapTo(V(e.pos.x + (player.pos.x - e.pos.x) * k, 0, e.pos.z + (player.pos.z - e.pos.z) * k), 0.9);
+      this.hooks.leap?.(this);
+    }
+  }
+
+  // the intro: Barkback turns on the old ruin pillar by its shrine and smashes it flat
+  smashIntro() { this.go('introSmash'); }
+
+  brainSmash(dt) {
+    const e = this.e, s = this.world.shrines[this.k].stone;
+    if (!s || s.broken) { if (this.t > 0.6) this.go('intro'); return { turn: 3, want: 0 }; }
+    const dx = s.x - e.pos.x, dz = s.z - e.pos.z, d = Math.hypot(dx, dz);
+    this.faceYaw = Math.atan2(dx, dz);
+    if (this.t < 0.9) {   // paw the ground
+      if (!this.done1) { this.done1 = true; this.hooks.snort?.(this); }
+      if (Math.random() < dt * 16) this.fx.dust(e.pos.clone().add(V(Math.sin(e.yaw) * 1.4, 0, Math.cos(e.yaw) * 1.4)), 2, 0x6a5a48);
+      return { turn: 9, want: 0 };
+    }
+    if (!this.struck) { this.struck = true; this.hooks.charge?.(this); }
+    if (Math.random() < dt * 20) this.fx.dust(e.pos.clone(), 2, 0x6a5a48);
+    if (d < s.r + this.D.r * 0.8 + 0.5 || this.t > 3.5) {
+      const p = V(s.x, s.y + 1.0, s.z);
+      this.world.smashRuin(s, Math.sin(e.yaw), Math.cos(e.yaw));
+      this.fx.shatter(p, [0xb8c8a8, 0x8a9a7a, 0x6a6a5a], 34, 8);
+      this.fx.ring(p, 0xfff0c0, 5, 0.5);
+      e.vel.multiplyScalar(-0.2);
+      this.hooks.smash?.(p, this);
+      this.go('intro');
+    }
+    return { turn: 9, want: 13 };
   }
 
   onLand(v) {

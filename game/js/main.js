@@ -341,6 +341,7 @@ boss.hooks.defeated = (c) => {
 };
 
 // beasts
+world.onFall = (p) => { sfx('land', { rate: 0.5, vol: 1.4 }); fx.dust(p, 14, 0x5a4a30); fx.shake = Math.max(fx.shake, 0.5); };
 function beastToast(msg, b) { if (G.time - (b.toastT || -9) > 5) { b.toastT = G.time; hud.toast(msg); } }
 for (const b of beasts) {
   b.hooks.hp = (hp, max, bb) => hud.bossBar(true, bb.D.name, hp / max);
@@ -361,6 +362,9 @@ for (const b of beasts) {
   b.hooks.crack = () => { sfx('clank', { rate: 1.3 }); G.hitstop = Math.max(G.hitstop, 0.05); };
   b.hooks.horn = (bb) => { sfx('kill', { rate: 1.2 }); G.slow = Math.max(G.slow, 0.5); hud.toast(bb.horns.every((h) => h <= 0) ? "HORNS GONE! IT'S OPEN!" : 'A HORN BROKE!'); };
   b.hooks.hit = () => {};
+  b.hooks.smash = (p) => { sfx('slam'); sfx('kill', { rate: 0.5, vol: 1.2 }); fx.shake = Math.max(fx.shake, 1.5); fx.dust(p, 18, 0x8a8a7a); };
+  b.hooks.fell = (p, bb, plant) => { if (plant === 'bush') sfx('cut', { rate: 0.8 }); else { sfx('slam', { rate: 0.7 }); fx.shake = Math.max(fx.shake, 1); } };
+  b.hooks.treeStun = (bb) => { sfx('roar', { rate: bb.D.roar * 1.3 }); G.slow = Math.max(G.slow, 0.4); hud.toast('IT HURT ITSELF ON THE TREE! GO!'); };
   b.hooks.recover = (bb) => { sfx('roar', { rate: bb.D.roar * 1.2 }); fx.shake = Math.max(fx.shake, 0.8);
     hud.toast({ boar: 'IT SHOOK IT OFF! RAM IT AGAIN', maw: 'IT ROLLED BACK OVER! MAKE IT LEAP AGAIN', yak: 'ITS HORNS GREW BACK! CRACK THEM AGAIN' }[bb.kind]); };
   b.hooks.phase2 = (bb) => { sfx('roar', { rate: bb.D.roar * 0.9 }); fx.shake = 1.2; hud.toast("IT'S FURIOUS"); };
@@ -644,7 +648,7 @@ function shot(pos, look, dt, k = 6) {
   camera.lookAt(G.camLook);
 }
 
-function updateCine(dt, gdt, adv) {
+function updateCine(dt, gdt, adv, fast, held) {
   const c = G.cine, f = c.f, P = player.pos, B = boss.e.pos;
   c.t += dt;
   const t = c.t;
@@ -653,7 +657,7 @@ function updateCine(dt, gdt, adv) {
   for (const b of beasts) b.update(gdt, player, U.uTime.value);
   rider.update(gdt, player, U.uTime.value);
   if (G.inKeep && !G.cine?.story?.beat?.tick) throne.update(gdt, player, U.uTime.value);
-  if (c.story) c.story.update(dt, adv);
+  if (c.story) c.story.update(dt, adv, fast, held);
 }
 
 // ---------------------------------------------------------------- story helpers
@@ -995,9 +999,9 @@ function updatePlay(dt, gdt, inp) {
   const nearSword = G.bossDone && !G.swordDrawn && Math.hypot(player.pos.x, player.pos.z) < 2.6 && player.pos.y > HUB_H + 1.2;
   const calm = player.state === 'free' && player.grounded && !player.target;
   const folk = calm ? npcs.near(player.pos) : null;
-  hud.prompt(nearSword ? 'E / A  DRAW THE SWORD' : folk ? `E / A  TALK TO ${folk.f.name}` : '');
+  hud.prompt(nearSword ? 'E / A  DRAW THE SWORD' : folk ? `SHIFT / B  TALK TO ${folk.f.name}` : '');
   if (nearSword && inp.use) { startStory(swordBeats(ctx), afterSword); return; }
-  if (folk && inp.use) { startStory(talkBeats(ctx, folk, npcs.lines(folk, G))); return; }
+  if (folk && (inp.roll || inp.use)) { startStory(talkBeats(ctx, folk, npcs.lines(folk, G))); return; }
   if (G.wheel) closeWheel();
   rig.input(inp, dt);
   updateLock(inp);
@@ -1285,7 +1289,7 @@ function tick(now) {
       c.story.done = true;
       box.hide();
       c.story.onDone?.();
-    } else updateCine(dt, gdt, inp.use || inp.confirm || inp.sword || inp.jump || G.click);
+    } else updateCine(dt, gdt, inp.roll || inp.confirm || inp.sword || inp.jump || G.click, inp.use, inp.useHeld);
     G.click = false;
     enemies.update(gdt, player, U.uTime.value);
     proj.update(gdt, player, enemies);

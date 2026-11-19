@@ -76,6 +76,7 @@ export class World {
     this.grid = new Map();
     this.houses = [];
     this.perches = [];
+    this.fallers = [];
     this.unlocked = false;
     this.a0 = this.R() * Math.PI * 2;
     this.centers = [0, 1, 2].map((k) => this.a0 + (k * Math.PI * 2) / 3);
@@ -333,6 +334,7 @@ export class World {
   // push a body (feet at feetY, height h) out of anything it can't step onto
   resolve(p, rad, feetY = -1e9, h = 1.2) {
     const list = this.grid.get(this.cellKey(p.x, p.z));
+    this.lastPush = null;
     if (!list) return false;
     let pushed = false;
     for (const s of list) {
@@ -343,7 +345,7 @@ export class World {
         const m = s.r + rad;
         if (d < m) {
           if (d < 1e-4) { dx = 1; dz = 0; d = 1; }
-          p.x += (dx / d) * (m - d); p.z += (dz / d) * (m - d); pushed = true;
+          p.x += (dx / d) * (m - d); p.z += (dz / d) * (m - d); pushed = true; this.lastPush = s;
         }
         continue;
       }
@@ -362,6 +364,7 @@ export class World {
       p.x += px * s.c + pz * s.s;
       p.z += -px * s.s + pz * s.c;
       pushed = true;
+      this.lastPush = s;
     }
     return pushed;
   }
@@ -471,8 +474,8 @@ export class World {
       }
       // a stepping stone beside the shrine
       const sx = s.x + Math.cos(s.k) * 5.2, sz = s.z + Math.sin(s.k) * 5.2, sy = this.terrain(sx, sz);
-      this.mesh(cyl(0.9, 1.0, 2.4, 6), stone, sx, sy + 0.4, sz);
-      this.addCyl(sx, sz, 0.9, sy - 1, sy + 1.6);
+      // a low ruin pillar beside the shrine (Barkback smashes its own on the way out)
+      s.stone = { x: sx, z: sz, y: sy, r: 0.9, mat: stone, m: this.mesh(cyl(0.9, 1.0, 2.4, 6), stone, sx, sy + 0.4, sz), solid: this.addCyl(sx, sz, 0.9, sy - 1, sy + 1.6) };
       s.sigil = this.mesh(octa(0.45), ps1Mat({ color: b.color, emissive: true }), 0, 2.3, 0, g);
       s.sigil.scale.set(1, 1.4, 1);
       s.glow = this.glow(b.color, 2.6);
@@ -661,7 +664,7 @@ export class World {
       flower: { geo: tuftGeo, mats: [M.flower], col: 0, cut: true },
       dry: { geo: tuftGeo, mats: [M.dry], col: 0, cut: true },
     };
-    const L = {};
+    const L = {}, PLANTS = new Set(['tree', 'pine', 'cactus', 'bush']);   // a charging Barkback knocks these down
     for (const k in defs) L[k] = [];
     for (let i = 0; i < 9500; i++) {
       const a = R() * Math.PI * 2, rr = Math.sqrt(R()) * (ISLAND_R + 15);
@@ -692,7 +695,7 @@ export class World {
         qt.setFromEuler(e.set(0, o.ry, 0));
         m4.compose(p.set(o.x, o.y, o.z), qt, sc.setScalar(o.s));
         im.setMatrixAt(i, m4);
-        if (def.col) this.addCyl(o.x, o.z, def.col * o.s, o.y - 1, o.y + def.top * o.s, { noCam: !!def.noCam });
+        if (def.col) this.addCyl(o.x, o.z, def.col * o.s, o.y - 1, o.y + def.top * o.s, { noCam: !!def.noCam, ...(PLANTS.has(key) ? { plant: key, im, idx: i, o } : {}) });
       });
       im.frustumCulled = false;
       this.group.add(im);
@@ -724,12 +727,57 @@ export class World {
     if (this.shrines.every((x) => x.collected)) this.unlocked = true;
   }
 
+  // the ruin pillar by a shrine, knocked down to a stub and a few chunks
+  smashRuin(s, dx, dz) {
+    if (s.broken) return;
+    s.broken = true;
+    s.solid.off = true;
+    s.m.scale.y = 0.2;
+    s.m.position.y = s.y + 0.05;
+    const a0 = Math.atan2(dx, dz);
+    for (let i = 0; i < 4; i++) {
+      const a = a0 + (i - 1.5) * 0.5, r = 1.5 + i * 0.6, x = s.x + Math.sin(a) * r, z = s.z + Math.cos(a) * r;
+      const c = this.mesh(dodec(0.3 + (i % 2) * 0.14), s.mat, x, this.terrain(x, z) + 0.12, z);
+      c.rotation.set(i, i * 2, 0);
+    }
+  }
+
+  // a charging beast knocks a tree flat: it tips away from the hit, lies a while, then sinks
+  fell(s, dx, dz) {
+    if (s.off) return;
+    s.off = true;
+    const { im, idx, o } = s;
+    im.setMatrixAt(idx, new THREE.Matrix4().makeScale(0, 0, 0));
+    im.instanceMatrix.needsUpdate = true;
+    if (s.plant === 'bush') return;
+    const g = new THREE.Group(), m = new THREE.Mesh(im.geometry, im.material);
+    m.rotation.y = o.ry;
+    m.scale.setScalar(o.s);
+    g.add(m);
+    g.position.set(o.x, o.y, o.z);
+    this.group.add(g);
+    const l = Math.hypot(dx, dz) || 1;
+    this.fallers.push({ g, s: o.s, axis: new THREE.Vector3(dz / l, 0, -dx / l), t: 0, landed: false });
+  }
+
   takeSword() {
     this.swordStone.visible = false;
     this.swordBeam.visible = true;
   }
 
   update(dt, t) {
+    for (let i = this.fallers.length - 1; i >= 0; i--) {
+      const f = this.fallers[i];
+      f.t += dt;
+      const k = Math.min(1, f.t / 0.85);
+      f.g.quaternion.setFromAxisAngle(f.axis, k * k * (Math.PI / 2 - 0.12));
+      if (k >= 1 && !f.landed) {
+        f.landed = true;
+        this.onFall?.(f.g.position.clone().add(new THREE.Vector3(-f.axis.z, 0.3, f.axis.x).multiplyScalar(3 * f.s)));
+      }
+      if (f.t > 4) f.g.position.y -= dt * 0.9;
+      if (f.t > 6.5) { this.group.remove(f.g); this.fallers.splice(i, 1); }
+    }
     for (const s of this.shrines) if (!s.collected) {
       s.sigil.rotation.y += dt * 1.6;
       s.sigil.position.y = s.glow.position.y = 2.3 + Math.sin(t * 2 + s.k) * 0.15;
