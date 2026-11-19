@@ -13,39 +13,6 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 const wrap = (a) => (Number.isFinite(a) ? a - Math.PI * 2 * Math.round(a / (Math.PI * 2)) : 0);
 const GRAV = 22;
 
-function tex(w, h, fn) {
-  const d = new Uint8Array(w * h * 4);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const c = fn(x, y), i = (y * w + x) * 4;
-    for (let k = 0; k < 4; k++) d[i + k] = Math.max(0, Math.min(255, Math.round((c[k] ?? 1) * 255)));
-  }
-  const t = new THREE.DataTexture(d, w, h, THREE.RGBAFormat);
-  t.magFilter = t.minFilter = THREE.NearestFilter;
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.needsUpdate = true;
-  return t;
-}
-let seed = 9;
-const r0 = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-const TX = {
-  bark: tex(16, 16, (x, y) => { const s = ((x * 5 + (y >> 1) * 3) % 7) / 7; return r0() < 0.18 ? [0.3, 0.5, 0.18] : [0.32 + s * 0.12, 0.2 + s * 0.08, 0.12]; }),
-  plate: tex(16, 16, (x, y) => ((y % 5) === 0 ? [0.5, 0.36, 0.2] : [0.86 - (x % 4) * 0.03, 0.66, 0.4])),
-  fur: tex(16, 16, (x, y) => { const s = r0(); return [0.82 + s * 0.12, 0.84 + s * 0.1, 0.9 + s * 0.08]; }),
-  ice: tex(8, 8, (x, y) => (((x + y * 3) % 5) === 0 ? [1, 1, 1] : [0.55, 0.9, 1])),
-};
-
-function part(parent, geo, mat, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) {
-  const m = new THREE.Mesh(geo, mat);
-  m.position.set(x, y, z);
-  m.scale.set(sx, sy, sz);
-  parent.add(m);
-  return m;
-}
-const G = {
-  ico: (r) => new THREE.IcosahedronGeometry(r, 0), dodec: (r) => new THREE.DodecahedronGeometry(r, 0), octa: (r) => new THREE.OctahedronGeometry(r, 0),
-  box: (x, y, z) => new THREE.BoxGeometry(x, y, z), cone: (r, h, s = 5) => new THREE.ConeGeometry(r, h, s), cyl: (a, b, h, s = 6) => new THREE.CylinderGeometry(a, b, h, s),
-};
-
 export const BEASTS = [
   { kind: 'boar', name: 'BARKBACK', sub: 'Make it ram something', hp: 30, r: 1.7, h: 2.6, goo: 0xffb040, biome: 0, roar: 0.75 },
   { kind: 'maw', name: 'DUNEMAW', sub: 'Hit the belly when it breaches', hp: 30, r: 1.7, h: 2.2, goo: 0xffc070, biome: 1, roar: 0.6 },
@@ -53,7 +20,7 @@ export const BEASTS = [
 ];
 
 export class Beast {
-  constructor(k, scene, world, fx, enemies, proj, sfx) {
+  constructor(k, scene, world, fx, enemies, proj, sfx, gltf) {
     const D = BEASTS[k];
     Object.assign(this, { D, k, kind: D.kind, scene, world, fx, enemies, proj, sfx });
     const s = world.shrines[k];
@@ -65,7 +32,7 @@ export class Beast {
     scene.add(this.root);
     this.mats = [];
     this.hpMax = D.hp;
-    this[{ boar: 'buildBoar', maw: 'buildMaw', yak: 'buildYak' }[D.kind]]();
+    this.fromGLB(gltf);
     const e = {
       isBoss: true, boss: this, kind: 'beast', T: { r: D.r, scale: 1, h: D.h, biome: D.biome, goo: D.goo, heavy: true, name: D.name },
       pos: this.home.clone().add(V(0, 0, 6)), vel: V(0, 0, 0), vy: 0, yaw: 0, hp: this.hpMax, state: 'dormant', dead: true, flash: 0, guarding: true,
@@ -85,120 +52,46 @@ export class Beast {
 
   M(o) { const m = ps1Mat(o); this.mats.push(m); return m; }
 
-  // ---------------------------------------------------------------- builds
-  buildBoar() {
-    const bark = this.M({ map: TX.bark }), dark = this.M({ color: 0x1a120a }), tusk = this.M({ color: 0xeee2c4 });
-    const moss = this.M({ color: 0x4a8a2a }), cap = this.M({ color: 0xd8382a }), white = this.M({ color: 0xf0e8d8 });
-    this.eyeMat = this.M({ color: 0xffb020, emissive: true });
-    this.coreMat = this.M({ color: 0xff8a20, emissive: true });
-    const b = this.body;
-    part(b, G.dodec(1), bark, 0, 1.55, 0, 1.25, 1.0, 1.75);
-    part(b, G.ico(0.9), bark, 0, 1.9, -0.4, 1.2, 0.8, 1.3);
-    part(b, G.ico(0.7), moss, 0, 2.35, -0.3, 1.1, 0.35, 1.4);
-    for (const [x, z] of [[-0.4, -0.6], [0.35, 0.1], [0.05, -1.1]]) { part(b, G.cyl(0.05, 0.07, 0.25, 5), white, x, 2.55, z); part(b, G.cone(0.2, 0.18, 6), cap, x, 2.7, z); }
-    // heartwood: shows when the bark splits
-    this.core = part(b, G.box(0.5, 0.25, 1.4), this.coreMat, 0, 2.38, -0.2);
-    this.core.visible = false;
-    this.head = new THREE.Group();
-    this.head.position.set(0, 1.5, 1.55);
-    b.add(this.head);
-    part(this.head, G.dodec(0.62), bark, 0, 0.05, 0.1, 1.1, 0.9, 1.15);
-    part(this.head, G.cyl(0.36, 0.42, 0.55, 7), bark, 0, -0.12, 0.75).rotation.x = Math.PI / 2;
-    part(this.head, G.cyl(0.32, 0.32, 0.06, 7), dark, 0, -0.12, 1.03).rotation.x = Math.PI / 2;
-    for (const s of [-1, 1]) {
-      part(this.head, G.octa(0.08), this.eyeMat, s * 0.36, 0.28, 0.45);
-      const t = part(this.head, G.cone(0.13, 1.1, 5), tusk, s * 0.38, -0.25, 0.95);
-      t.rotation.set(-1.0, 0, -s * 0.35);
-      const ear = part(this.head, G.cone(0.16, 0.4, 4), bark, s * 0.45, 0.5, -0.2);
-      ear.rotation.z = -s * 0.7;
-    }
-    this.legs = [];
-    for (const s of [-1, 1]) for (const z of [-1.0, 0.95]) {
-      const p = new THREE.Group();
-      p.position.set(s * 0.85, 1.2, z);
-      part(p, G.box(0.42, 1.25, 0.42), bark, 0, -0.55, 0);
-      part(p, G.box(0.46, 0.18, 0.5), dark, 0, -1.12, 0.04);
-      b.add(p);
-      this.legs.push(p);
-    }
-  }
-
-  buildMaw() {
-    const plate = this.M({ map: TX.plate }), dark = this.M({ color: 0x2a1a0e }), tooth = this.M({ color: 0xfaf0dc });
-    this.eyeMat = this.M({ color: 0x40ff60, emissive: true });
-    this.coreMat = this.M({ color: 0xffd080, emissive: true });
-    const b = this.body;
-    this.bands = [];
-    for (let i = 0; i < 5; i++) {
-      const z = 1.0 - i * 0.6, s = 1 - Math.abs(i - 1.5) * 0.12;
-      this.bands.push(part(b, G.cyl(0.95 * s, 1.0 * s, 0.62, 8), plate, 0, 1.1, z));
-      this.bands[i].rotation.x = Math.PI / 2;
-    }
-    this.belly = part(b, G.box(1.1, 0.2, 2.6), this.coreMat, 0, 0.18, -0.2);
-    this.fin = part(b, G.cone(0.5, 1.4, 4), plate, 0, 2.35, 0.1, 0.35, 1, 1.4);
-    this.head = new THREE.Group();
-    this.head.position.set(0, 1.15, 1.45);
-    b.add(this.head);
-    part(this.head, G.box(1.3, 0.55, 1.1), plate, 0, 0.28, 0.4);
-    this.jaw = new THREE.Group();
-    this.jaw.position.set(0, -0.05, -0.05);
-    this.head.add(this.jaw);
-    part(this.jaw, G.box(1.25, 0.32, 1.15), plate, 0, -0.15, 0.45);
-    for (let i = 0; i < 5; i++) {
-      part(this.head, G.cone(0.08, 0.26, 4), tooth, -0.48 + i * 0.24, -0.06, 0.92).rotation.x = Math.PI;
-      part(this.jaw, G.cone(0.08, 0.24, 4), tooth, -0.48 + i * 0.24, 0.08, 0.96);
-    }
-    for (const s of [-1, 1]) part(this.head, G.octa(0.09), this.eyeMat, s * 0.52, 0.52, 0.55);
-    this.tail = new THREE.Group();
-    this.tail.position.set(0, 1.05, -1.7);
-    b.add(this.tail);
-    part(this.tail, G.cyl(0.3, 0.45, 1.4, 6), plate, 0, 0, -0.6).rotation.x = Math.PI / 2;
-    part(this.tail, G.dodec(0.42), dark, 0, 0, -1.4);
-    for (const s of [-1, 1]) part(this.tail, G.cone(0.1, 0.4, 4), tooth, s * 0.38, 0, -1.4).rotation.z = -s * Math.PI / 2;
-    this.legs = [];
-    for (const s of [-1, 1]) for (const z of [0.7, -0.9]) {
-      const p = new THREE.Group();
-      p.position.set(s * 0.9, 0.7, z);
-      part(p, G.box(0.35, 0.7, 0.45), dark, s * 0.15, -0.3, 0).rotation.z = s * 0.4;
-      b.add(p);
-      this.legs.push(p);
-    }
-  }
-
-  buildYak() {
-    const fur = this.M({ map: TX.fur }), dark = this.M({ color: 0x2a2a3a }), hoof = this.M({ color: 0x1a1a22 });
-    this.iceMat = this.M({ map: TX.ice, emissive: true });
-    this.eyeMat = this.M({ color: 0x9feaff, emissive: true });
-    this.coreMat = this.iceMat;
-    const b = this.body;
-    part(b, G.ico(1.2), fur, 0, 2.1, -0.2, 1.35, 1.1, 1.6);
-    part(b, G.ico(1.0), fur, 0, 2.55, 0.6, 1.3, 1.0, 1.0);
-    for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; part(b, G.cone(0.28, 0.9, 4), fur, Math.cos(a) * 1.35, 1.25, Math.sin(a) * 1.6 - 0.2).rotation.x = Math.PI; }
-    this.armor = [-1, 1].map((s) => { const a = part(b, G.box(0.9, 0.5, 1.2), this.iceMat, s * 1.0, 2.9, 0.55); a.rotation.z = -s * 0.5; return a; });
-    this.head = new THREE.Group();
-    this.head.position.set(0, 1.85, 1.75);
-    b.add(this.head);
-    part(this.head, G.box(0.85, 0.75, 0.9), dark, 0, 0, 0.25);
-    part(this.head, G.ico(0.5), fur, 0, 0.35, -0.05, 1.5, 0.9, 1.1);
-    for (const s of [-1, 1]) part(this.head, G.octa(0.08), this.eyeMat, s * 0.3, 0.12, 0.7);
-    this.hornMesh = [-1, 1].map((s) => {
-      const h = new THREE.Group();
-      h.position.set(s * 0.45, 0.35, 0.1);
-      this.head.add(h);
-      const a = part(h, G.octa(0.3), this.iceMat, s * 0.35, 0.1, 0, 2.2, 0.8, 0.8);
-      const c = part(h, G.octa(0.22), this.iceMat, s * 0.9, 0.45, 0.25, 0.8, 2.0, 0.8);
-      c.rotation.z = -s * 0.5;
-      return h;
+  // ---------------------------------------------------------------- model (build_beasts.py -> beasts.glb)
+  fromGLB(gltf) {
+    const P = { boar: 'Boar', maw: 'Maw', yak: 'Yak' }[this.kind];
+    const src = gltf.scene.getObjectByName('Beast_' + this.kind);
+    src.removeFromParent();
+    src.position.set(0, 0, 0);
+    this.root.add(src);
+    const cache = new Map();
+    src.traverse((o) => {
+      if (!o.isMesh) return;
+      o.frustumCulled = false;
+      const list = Array.isArray(o.material) ? o.material : [o.material];
+      const out = list.map((m) => {
+        if (!cache.has(m)) {
+          if (m.map) { m.map.colorSpace = THREE.NoColorSpace; m.map.magFilter = m.map.minFilter = THREE.NearestFilter; m.map.generateMipmaps = false; m.map.needsUpdate = true; }
+          const pm = ps1Mat({ map: m.map, color: m.map ? 0xffffff : m.color.clone().convertLinearToSRGB(), emissive: /Eye|Core|Ice/.test(m.name) });
+          pm.name = m.name;
+          cache.set(m, pm);
+          this.mats.push(pm);
+        }
+        return cache.get(m);
+      });
+      o.material = Array.isArray(o.material) ? out : out[0];
     });
-    this.legs = [];
-    for (const s of [-1, 1]) for (const z of [-1.2, 1.1]) {
-      const p = new THREE.Group();
-      p.position.set(s * 0.95, 1.3, z);
-      part(p, G.box(0.55, 1.35, 0.55), fur, 0, -0.55, 0);
-      part(p, G.box(0.5, 0.25, 0.55), hoof, 0, -1.2, 0.03);
-      b.add(p);
-      this.legs.push(p);
-    }
+    const N = (n) => src.getObjectByName(`${P}_${n}`);
+    const mat = (re) => this.mats.find((m) => re.test(m.name));
+    this.body = N('Body');
+    this.head = N('Head');
+    this.legs = [0, 1, 2, 3].map((i) => N('Leg' + i));
+    this.eyeMat = mat(/^Beast Eye/);
+    this.coreMat = mat(/^Beast (Core|Ice)/);
+    this.iceMat = mat(/^Beast Ice/);
+    this.core = N('Core');
+    this.belly = N('Belly');
+    this.fin = N('Fin');
+    this.jaw = N('Jaw');
+    this.tail = N('Tail');
+    this.hornMesh = [N('HornL'), N('HornR')];
+    this.armor = [N('ArmorL'), N('ArmorR')];
+    if (this.core) this.core.visible = false;
   }
 
   // ---------------------------------------------------------------- flow
@@ -229,13 +122,19 @@ export class Beast {
   }
 
   raiseStumps() {
-    const mat = this.M({ map: TX.bark });
+    const bark = this.mats.find((m) => m.name === 'Beast Bark');
+    const mat = ps1Mat({ map: bark?.uniforms.tMap.value, color: 0xc8b8a8 });
+    // a gnarled stump: flared roots, waisted trunk, broken top
+    const geo = new THREE.LatheGeometry([[1.45, 0], [1.15, 0.25], [0.95, 0.7], [0.88, 1.4], [0.92, 2.1], [0.82, 2.45], [0.5, 2.55], [0.0, 2.5]].map(([r, y]) => new THREE.Vector2(r, y)), 8);
     this.stumps = [];
     for (let i = 0; i < 5; i++) {
       const a = (i / 5) * Math.PI * 2 + 0.3, r = 10.5;
       const x = this.home.x + Math.cos(a) * r, z = this.home.z + Math.sin(a) * r, g = this.world.terrain(x, z);
-      const m = part(this.scene, G.cyl(0.9, 1.1, 2.6, 7), mat, x, g - 2.6, z);
-      this.stumps.push({ m, y: g + 1.1, solid: this.world.addCyl(x, z, 1.0, g - 1, g + 2.4) });
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x, g - 2.6, z);
+      m.rotation.y = i * 1.3;
+      this.scene.add(m);
+      this.stumps.push({ m, y: g - 0.1, solid: this.world.addCyl(x, z, 1.0, g - 1, g + 2.4) });
       this.fx.dust(V(x, g, z), 6, 0x6a5a48);
     }
   }
@@ -604,6 +503,7 @@ export class Beast {
     this.root.position.copy(e.pos);
     this.root.rotation.y = e.yaw;
     const b = this.body;
+    if (!b) return;
     let by = Math.sin(t * 2) * 0.04, rx = 0, rz = Math.sin(this.gait) * 0.03;
     if (this.kind === 'boar') {
       if (st === 'sleep') { by = -0.55; rz = 0.15; rx = 0.05; }

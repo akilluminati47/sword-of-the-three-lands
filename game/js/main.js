@@ -13,7 +13,8 @@ import { Hud } from './hud.js';
 import { audio, sfx } from './audio.js';
 import { TextBox, Story } from './story.js';
 import { NPCs } from './npcs.js';
-import { introBeats, talkBeats, PIP } from './scenes.js';
+import { introBeats, talkBeats, stealBeats, victoryBeats, swordBeats, beastBeats, PIP } from './scenes.js';
+import { Beast } from './beasts.js';
 
 const $ = (id) => document.getElementById(id);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -49,10 +50,11 @@ const hud = new Hud(BIOMES);
 const input = new Input(canvas);
 const fx = new Fx(scene, world, T);
 
-const [gltf, moveData, folkGltf] = await Promise.all([
+const [gltf, moveData, folkGltf, beastGltf] = await Promise.all([
   new GLTFLoader().loadAsync('assets/hero.glb'),
   fetch('assets/moves.json').then((r) => r.json()),
   new GLTFLoader().loadAsync('assets/folk.glb'),
+  new GLTFLoader().loadAsync('assets/beasts.glb'),
 ]);
 const heroRest = {};
 gltf.scene.traverse((o) => { if (o.isBone && (o.name === 'hips' || o.name === 'root')) heroRest[o.name] = o.position.clone(); });
@@ -66,6 +68,7 @@ enemies.proj = proj;
 const boss = new Boss(scene, world, fx, enemies, proj, sfx);
 const castle = new Castle(scene, world, fx, T);
 const npcs = new NPCs(scene, world, folkGltf, gltf.animations, heroRest);
+const beasts = [0, 1, 2].map((k) => new Beast(k, scene, world, fx, enemies, proj, sfx, beastGltf));
 const box = new TextBox(sfx);
 hud.hearts(player.hearts, player.maxHearts);
 
@@ -179,11 +182,11 @@ const shieldOnHero = () => { const s = player.sockets.shieldBack; return s.bone.
 const G = { state: 'title', time: 0, visited: [false, false, false], got: [false, false, false],
   region: null, cand: null, candT: 0, endT: 0, denyT: 0, hitstop: 0, slow: 0, combo: 0, comboT: 0, kills: 0, tip: null,
   bossStarted: false, bossDone: false, storm: 0, stormWant: 0, lightT: 5, flashT: 0, thunderT: -1, cine: null, lastPhase: 0,
-  fairy: null, talking: null, swordDrawn: false, beastsDone: false, hasBow: false, adv: false };
+  fairy: null, talking: null, swordDrawn: false, beastsDone: false, hasBow: false, adv: false, beasts: [false, false, false] };
 const atm = { fog: new THREE.Color(...HUB.fog), zen: new THREE.Color(...HUB.zen), near: HUB.near, far: HUB.far,
   sun: new THREE.Color(...HUB.sun), amb: new THREE.Color(...HUB.amb), snow: 0 };
 const NIGHT = { fog: [0.07, 0.08, 0.13], zen: [0.02, 0.02, 0.05], near: 10, far: 70, sun: [0.28, 0.3, 0.45], amb: [0.17, 0.18, 0.28] };
-window.__game = { G, world, player, rig, enemies, boss, castle, proj, fx, seed, npcs, box,
+window.__game = { G, world, player, rig, enemies, boss, castle, proj, fx, seed, npcs, box, beasts,
   tp: (x, z) => player.spawn(V(x, world.ground(x, z), z), player.facing), grab: (k) => grab(k) };
 $('loading').classList.add('hidden');
 
@@ -198,7 +201,8 @@ function onPlayerHit(e, m) {
 }
 player.hooks.hit = (m, i, set) => {
   if (!set.cut) { set.cut = true; const cut = world.cutTufts(player.pos, player.facing); cut.forEach(burst); if (cut.length) sfx('cut'); }
-  enemies.hitTest(player, m, i, set, (e) => onPlayerHit(e, m));
+  const mm = player.bladeName === 'LegendSword' && !m.tech ? { ...m, dmg: m.dmg + 1 } : m;
+  enemies.hitTest(player, mm, i, set, (e) => onPlayerHit(e, mm));
   if (proj.swordDeflect(player, m, enemies)) { G.hitstop = Math.max(G.hitstop, 0.06); }
 };
 player.hooks.ring = (m) => {
@@ -274,7 +278,7 @@ enemies.onClank = () => {
 };
 enemies.onFire = () => sfx('fire', { vol: 0.8 });
 proj.onDeflect = () => { sfx('deflect'); G.hitstop = Math.max(G.hitstop, 0.04); };
-proj.onReflectHit = (e) => { onPlayerHit(e, { dmg: 2 }); };
+proj.onReflectHit = (e) => { e.boss?.reflectedHit?.(); onPlayerHit(e, { dmg: 2 }); };
 
 // boss wiring
 boss.hooks.hp = (hp, max) => hud.bossBar(true, 'CARAPACE THIEF', hp / max);
@@ -291,8 +295,41 @@ boss.hooks.defeated = (c) => {
   sfx('kill', { rate: 0.6, vol: 1.4 });
   G.bossDone = true;
   hud.bossBar(false);
-  startCine('victory');
+  startStory(victoryBeats(ctx), () => hud.banner('NIGHT FALLS', 'Draw the sword'));
 };
+
+// beasts
+function beastToast(msg, b) { if (G.time - (b.toastT || -9) > 5) { b.toastT = G.time; hud.toast(msg); } }
+for (const b of beasts) {
+  b.hooks.hp = (hp, max, bb) => hud.bossBar(true, bb.D.name, hp / max);
+  b.hooks.clank = (bb) => { sfx('clank'); G.hitstop = Math.max(G.hitstop, 0.05); player.hv.addScaledVector(player.F, -2.5);
+    beastToast({ boar: 'TOO TOUGH! MAKE IT RAM SOMETHING', maw: 'ARMOURED! WAIT FOR THE BELLY', yak: 'ITS HORNS GUARD! KICK OR CHARGE' }[bb.kind], bb); };
+  b.hooks.slam = (p) => { fx.ring(p, 0xfff0c0, 4, 0.5); fx.dust(p, 14, 0x6a5a48); fx.shake = Math.max(fx.shake, 1); sfx('slam'); };
+  b.hooks.swing = () => sfx('swing', { rate: 0.55, vol: 1.3 });
+  b.hooks.snort = (bb) => sfx('roar', { rate: bb.D.roar * 1.6, vol: 0.6 });
+  b.hooks.charge = () => sfx('whoosh', { rate: 0.5, vol: 1.3 });
+  b.hooks.leap = () => sfx('whoosh', { rate: 0.6, vol: 1.2 });
+  b.hooks.stunned = (bb) => { sfx('roar', { rate: bb.D.roar * 1.3 }); G.slow = Math.max(G.slow, 0.4); hud.toast('ITS BARK SPLIT! GO!'); };
+  b.hooks.exposed = (bb) => { sfx('roar', { rate: bb.D.roar * 1.4 }); hud.toast('THE BELLY! HIT IT!'); };
+  b.hooks.rumble = () => sfx('quake', { vol: 0.7 });
+  b.hooks.breach = () => { sfx('slam'); sfx('roar', { rate: 0.6, vol: 0.8 }); fx.shake = Math.max(fx.shake, 0.9); };
+  b.hooks.dive = () => sfx('whoosh', { rate: 0.5 });
+  b.hooks.fire = () => sfx('fire', { rate: 0.6 });
+  b.hooks.breath = () => sfx('wind', { vol: 0.9, rate: 1.4 });
+  b.hooks.crack = () => { sfx('clank', { rate: 1.3 }); G.hitstop = Math.max(G.hitstop, 0.05); };
+  b.hooks.horn = (bb) => { sfx('kill', { rate: 1.2 }); G.slow = Math.max(G.slow, 0.5); hud.toast(bb.horns.every((h) => h <= 0) ? "HORNS GONE! IT'S OPEN!" : 'A HORN BROKE!'); };
+  b.hooks.hit = () => {};
+  b.hooks.phase2 = (bb) => { sfx('roar', { rate: bb.D.roar * 0.9 }); fx.shake = 1.2; hud.toast("IT'S FURIOUS"); };
+  b.hooks.dying = (bb) => { G.slow = 2.2; sfx('roar', { rate: bb.D.roar * 0.8 }); audio.music(null, 2); };
+  b.hooks.defeated = (bb, at) => {
+    sfx('kill', { rate: 0.6, vol: 1.4 });
+    G.beasts[bb.k] = true;
+    hud.bossBar(false);
+    spawnContainer(at.clone().add(V(0, 1.2, 0)));
+    audio.music('storm', 3);
+    hud.banner(bb.D.name, 'Defeated');
+  };
+}
 
 function updateLock(inp) {
   if (inp.lockPressed) {
@@ -416,89 +453,88 @@ function updateCine(dt, gdt, adv) {
   const t = c.t;
   player.update(gdt, null, 0, world, enemies);
   boss.update(gdt, player, U.uTime.value);
-  if (c.story) { c.story.update(dt, adv); return; }
-  if (c.kind === 'steal') {
-    if (!f.go) {
-      f.go = true;
-      if (player.hasShield) player.attach('Shield', 'shieldBack');
-      player.setArmed(true);
-      boss.emerge(V(f.at.x, 0, f.at.z), P);
-      player.facing = Math.atan2(f.at.x - P.x, f.at.z - P.z);
-      sfx('quake');
-      audio.music(null, 1);
-    }
-    const toB = B.clone().sub(P).setY(0).normalize(), side = V(-toB.z, 0, toB.x);
-    if (t < 1.6) { fx.shake = Math.max(fx.shake, 0.5); shot(P.clone().addScaledVector(toB, -4).add(V(0, 2.3, 0)), B.clone().add(V(0, 1.4, 0)), dt); }
-    else if (t < 2.5) shot(B.clone().addScaledVector(side, 5).add(V(0, 0.7, 0)), B.clone().add(V(0, 2, 0)), dt, 8);
-    else if (t < 4.2) { const mid = P.clone().lerp(B, 0.5); shot(mid.clone().addScaledVector(side, 6.5).add(V(0, 1.6, 0)), mid.add(V(0, 1, 0)), dt, 5); }
-    else shot(P.clone().addScaledVector(toB, -4.5).add(V(0, 2.2, 0)), B.clone().add(V(0, 1.5, 0)), dt, 4);
-    if (t > 1.4 && !f.roar) { f.roar = true; boss.state = 'cine'; sfx('roar'); fx.shake = 1; }
-    if (t > 1.7 && !f.leap) { f.leap = true; boss.leapTo(P.clone().addScaledVector(toB, 2.9), 0.6); sfx('whoosh', { rate: 0.6 }); }
-    if (t > 2.5 && !f.steal) {
-      f.steal = true;
-      sfx('steal');
-      player.layer('Hurt', { ts: 1.2, fadeIn: 0.05, auto: true });
-      flyProp(player.props.Shield, shieldOnBoss, 0.6, () => {
-        boss.shieldSocket.add(player.props.Shield);
-        player.props.Shield.matrix.copy(new THREE.Matrix4().makeScale(2.2, 2.2, 2.2).multiply(player.shieldRestInv));
-        player.hasShield = false;
-        fx.sparks(boss.shieldSocket.getWorldPosition(V(0, 0, 0)), 0xffffff, 10, 4);
-        sfx('clank');
-      });
-    }
-    if (t > 3.4 && !f.card) { f.card = true; sfx('roar', { rate: 0.9 }); hud.card('CARAPACE THIEF', 'It stole your shield'); audio.music('boss'); }
-    if (t > 5.2) { boss.startFight(); hud.bossBar(true, 'CARAPACE THIEF', 1); endCine(); hud.toast('HIT IT FROM BEHIND. KICKS BREAK ITS GUARD'); }
-  } else if (c.kind === 'victory') {
-    if (!f.ret) {
-      f.ret = true;
-      flyProp(player.props.Shield, shieldOnHero, 1.1, () => {
-        player.attach('Shield', 'shieldBack');
-        player.hasShield = true;
-        hud.banner('SHIELD RECOVERED', '');
-        sfx('heart');
-      });
-    }
-    const a = t * 0.4;
-    if (t < 4) shot(P.clone().add(V(Math.sin(a) * 4, 1.8, Math.cos(a) * 4)), P.clone().add(V(0, 1, 0)), dt, 4);
-    if (t > 2.2 && !f.storm) { f.storm = true; G.stormWant = 1; G.lightT = 0.3; audio.music('storm', 4); }
-    if (t > 4 && !f.rise) { f.rise = true; castle.start(); sfx('castle'); sfx('quake'); }
-    if (t >= 4) {
-      const cc = castle.c.clone();
-      const dir = cc.clone().setY(0).normalize();
-      const eye = dir.clone().multiplyScalar(cc.length() - 70 - Math.min(t - 4, 10) * 1.5).add(V(0, world.terrain(0, 0) + 9, 0));
-      shot(eye, V(cc.x, castle.base + 12 + Math.min(t - 4, 10) * 1.2, cc.z), dt, 2.5);
-      if (Math.random() < dt * 14) {
-        const live = enemies.list.filter((e) => !e.dead && !e.isBoss);
-        const e = live[Math.floor(Math.random() * live.length)];
-        if (e) fx.motes(e.center, () => castle.top, 2, 0x9a40ff);
-      }
-      if (t > 6 && t < 14 && Math.random() < dt * 0.6) sfx('quake', { vol: 0.6 });
-    }
-    if (t > 15 && !f.card) { f.card = true; hud.card('THE HIVE KEEP', 'The bugs built a castle'); }
-    if (t > 18) { endCine(); hud.banner('NIGHT FALLS', 'Draw the sword'); }
-  }
+  for (const b of beasts) b.update(gdt, player, U.uTime.value);
+  if (c.story) c.story.update(dt, adv);
 }
 
-function beginEnding() {
-  G.state = 'ending';
-  G.endT = 0;
-  hud.prompt('');
-  hud.letterbox(true);
+// ---------------------------------------------------------------- story helpers
+function stealShield() {
+  flyProp(player.props.Shield, shieldOnBoss, 0.6, () => {
+    boss.shieldSocket.add(player.props.Shield);
+    player.props.Shield.matrix.copy(new THREE.Matrix4().makeScale(2.2, 2.2, 2.2).multiply(player.shieldRestInv));
+    player.hasShield = false;
+    fx.sparks(boss.shieldSocket.getWorldPosition(V(0, 0, 0)), 0xffffff, 10, 4);
+    sfx('clank');
+  });
+}
+
+function returnShield() {
+  flyProp(player.props.Shield, shieldOnHero, 1.1, () => {
+    player.attach('Shield', 'shieldBack');
+    player.hasShield = true;
+    hud.banner('SHIELD RECOVERED', '');
+    sfx('heart');
+  });
+}
+
+// pull the sword: hero on the top step, the legend blade raised
+function drawSword() {
   player.target = null;
-  player.state = 'cine';
   player.spawn(V(0, world.ground(0, 1.7, 10), 1.7), Math.PI);
   player.clearLayers(0.1);
   player.blocking = false;
   if (player.hasShield) player.attach('Shield', 'shieldBack');
-  player.setArmed(true);
   world.takeSword();
-  if (player.sword) player.sword.visible = false;
-  if (player.legend) player.legend.visible = true;
+  player.equipLegend();
+  player.setArmed(true);
   player.layer('Raise', { ts: 1, fadeIn: 0.2 });
   hud.flash();
   sfx('sword');
   G.flashT = 0.3;
-  document.exitPointerLock?.();
+}
+
+function onBeastsDone() {
+  startStory([
+    { wait: 1.2, tick: (dt) => shot(player.pos.clone().add(V(3, 1.8, 3)), player.pos.clone().add(V(0, 1, 0)), dt, 3) },
+    { say: 'PIP', text: 'That\'s all three beasts! You did it!', ...PIP, tick: (dt) => shot(player.pos.clone().add(V(3, 1.8, 3)), player.pos.clone().add(V(0, 1, 0)), dt, 3) },
+    { say: 'PIP', text: 'Listen... the keep\'s gate is grinding open. Something is coming out.', ...PIP },
+  ], () => {
+    // (the rider fight and the keep come next; for now the story pauses here)
+    G.state = 'ending';
+    G.endT = 0;
+    player.state = 'cine';
+    $('end').querySelector('h1').textContent = 'TO BE CONTINUED';
+  });
+}
+
+function afterSword() {
+  G.swordDrawn = true;
+  for (const b of beasts) b.wake();
+  hud.banner('THE SWORD IS YOURS', 'Three beasts woke up');
+}
+
+ctx.stealShield = stealShield;
+ctx.returnShield = returnShield;
+ctx.drawSword = drawSword;
+
+// heart containers: +1 heart for good
+const contGeo = new THREE.ShapeGeometry(heartShape, 4);
+function spawnContainer(p) {
+  const g = new THREE.Group();
+  const m = new THREE.Mesh(contGeo, ps1Mat({ color: 0xff3048, emissive: true, side: THREE.DoubleSide }));
+  m.scale.setScalar(3.2);
+  g.add(m);
+  const rim = new THREE.Mesh(contGeo, ps1Mat({ color: 0xffd060, emissive: true, side: THREE.DoubleSide }));
+  rim.scale.setScalar(3.8);
+  rim.position.z = -0.02;
+  g.add(rim);
+  const glow = world.glow(0xff6070, 3.4);
+  g.add(glow);
+  g.position.copy(p);
+  g.userData = { vy: 0, life: Infinity, still: true, base: p.y, container: true };
+  scene.add(g);
+  pickups.push(g);
+  fx.ring(p.clone(), 0xff6070, 3, 0.6);
 }
 
 function region(dt) {
@@ -525,13 +561,21 @@ function updatePlay(dt, gdt, inp) {
   const calm = player.state === 'free' && player.grounded && !player.target;
   const folk = calm ? npcs.near(player.pos) : null;
   hud.prompt(nearSword ? 'E / A  DRAW THE SWORD' : folk ? `E / A  TALK TO ${folk.f.name}` : '');
-  if (nearSword && inp.use) { beginEnding(); return; }
+  if (nearSword && inp.use) { startStory(swordBeats(ctx), afterSword); return; }
   if (folk && inp.use) { startStory(talkBeats(ctx, folk, npcs.lines(folk, G))); return; }
   rig.input(inp, dt);
   updateLock(inp);
   player.update(gdt, inp, rig.yaw, world, enemies);
   enemies.update(gdt, player, G.time);
   boss.update(gdt, player, G.time);
+  for (const b of beasts) {
+    b.update(gdt, player, G.time);
+    // a sleeping beast wakes when the hero comes close
+    if (b.state === 'sleep' && Math.hypot(player.pos.x - b.e.pos.x, player.pos.z - b.e.pos.z) < 24 && player.state === 'free') {
+      startStory(beastBeats(ctx, b), () => { b.startFight(); audio.music('boss'); hud.bossBar(true, b.D.name, 1); });
+      return;
+    }
+  }
   proj.update(gdt, player, enemies);
 
   if (!world.unlocked) {
@@ -544,9 +588,8 @@ function updatePlay(dt, gdt, inp) {
     }
   } else if (!G.bossStarted && Math.hypot(player.pos.x, player.pos.z) < 13) {
     G.bossStarted = true;
-    const toP = player.pos.clone().setY(0).normalize();
-    startCine('steal');
-    G.cine.f.at = toP.multiplyScalar(6.5);
+    const at = player.pos.clone().setY(0).normalize().multiplyScalar(6.5);
+    startStory(stealBeats(ctx, at), () => { boss.startFight(); hud.bossBar(true, 'CARAPACE THIEF', 1); hud.toast('HIT IT FROM BEHIND. KICKS BREAK ITS GUARD'); });
     return;
   }
   rig.update(dt, player, world);
@@ -570,7 +613,7 @@ function updatePlay(dt, gdt, inp) {
 
   const fwd = Math.atan2(-Math.sin(rig.yaw), -Math.cos(rig.yaw));
   const rel = (x, z) => { const a = Math.atan2(x - player.pos.x, z - player.pos.z) - fwd; return Number.isFinite(a) ? a - 2 * Math.PI * Math.round(a / (2 * Math.PI)) : 0; };
-  hud.compass([...world.shrines.map((s) => ({ rel: rel(s.x, s.z), on: !s.collected })), { rel: rel(0, 0), on: true }]);
+  hud.compass([...world.shrines.map((s) => ({ rel: rel(s.x, s.z), on: G.swordDrawn ? !G.beasts[s.k] : !s.collected })), { rel: rel(0, 0), on: !G.swordDrawn }]);
   hud.time(G.time);
 }
 
@@ -603,7 +646,7 @@ function updateFairy(dt, t) {
   else if (G.state === 'play' && player.speed < 0.2 && player.state === 'free') {
     G.idleT = (G.idleT || 0) + dt;
     if (G.idleT > 2.5) {
-      const open = world.shrines.filter((s) => !s.collected);
+      const open = world.shrines.filter((s) => (G.swordDrawn ? !G.beasts[s.k] : !s.collected));
       const tgt = open.length ? open.sort((a, b) => Math.hypot(a.x - player.pos.x, a.z - player.pos.z) - Math.hypot(b.x - player.pos.x, b.z - player.pos.z))[0] : { x: 0, z: 0 };
       want.addScaledVector(V(tgt.x - player.pos.x, 0, tgt.z - player.pos.z).normalize(), 1.1 + Math.sin(t * 3) * 0.2);
     }
@@ -692,7 +735,15 @@ function updateBits(dt) {
     const c = player.pos.clone().add(V(0, 0.6, 0)), d = m.position.distanceTo(c);
     if (d < (u.still ? 1.2 : 2.6)) m.position.lerp(c, 1 - Math.exp(-dt * 8));
     if (d < 0.6 && !player.dead) {
-      player.hearts = Math.min(player.maxHearts, player.hearts + (u.still ? player.maxHearts : 1));
+      if (u.container) {
+        player.maxHearts = Math.min(12, player.maxHearts + 1);
+        player.hearts = player.maxHearts;
+        hud.banner('HEART CONTAINER', 'One more heart');
+        fx.sparks(m.position.clone(), 0xffd060, 20, 5);
+        fx.ring(player.pos.clone(), 0xff6070, 3, 0.5);
+        sfx('sigil');
+        if (G.beasts.every(Boolean) && !G.beastsDone) { G.beastsDone = true; onBeastsDone(); }
+      } else player.hearts = Math.min(player.maxHearts, player.hearts + (u.still ? player.maxHearts : 1));
       hud.hearts(player.hearts, player.maxHearts);
       fx.sparks(m.position.clone(), 0xff6070, 8, 3);
       sfx('heart');

@@ -260,7 +260,16 @@ export class Player {
 
   setArmed(a) {
     this.armed = a;
-    this.attach('Sword', a ? 'swordHand' : 'swordBack');
+    this.attach(this.bladeName || 'Sword', a ? 'swordHand' : 'swordBack');
+  }
+
+  // the sword from the stone replaces the old blade for good
+  equipLegend() {
+    if (!this.legend) return;
+    this.sword.visible = false;
+    this.bladeName = 'LegendSword';
+    this.legend.visible = true;
+    this.setArmed(this.armed);
   }
 
   get F() { return V(Math.sin(this.facing), 0, Math.cos(this.facing)); }

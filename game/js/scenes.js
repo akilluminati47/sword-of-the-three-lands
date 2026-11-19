@@ -120,3 +120,114 @@ export function talkBeats(c, npc, lines) {
     },
   }));
 }
+
+// ---------------------------------------------------------------- the thief takes the shield
+export function stealBeats(c, at) {
+  const { player, boss, fx, sfx, audio, hud } = c;
+  const P = () => player.pos, B = () => boss.e.pos;
+  let toB = V(0, 0, 1), side = V(1, 0, 0);
+  const frame = () => { toB = B().clone().sub(P()).setY(0).normalize(); side = V(-toB.z, 0, toB.x); };
+  const wide = (dt) => { frame(); const mid = P().clone().lerp(B(), 0.5); c.shot(mid.clone().addScaledVector(side, 6.5).add(V(0, 1.6, 0)), mid.add(V(0, 1, 0)), dt, 5); };
+  const onBoss = (dt) => { frame(); c.shot(B().clone().addScaledVector(side, 5).add(V(0, 0.9, 0)), B().clone().add(V(0, 2, 0)), dt, 6); };
+  const behind = (dt) => { frame(); c.shot(P().clone().addScaledVector(toB, -4.5).add(V(0, 2.2, 0)), B().clone().add(V(0, 1.5, 0)), dt, 4); };
+  return [
+    {
+      enter: () => {
+        if (player.hasShield) player.attach('Shield', 'shieldBack');
+        player.setArmed(true);
+        boss.emerge(V(at.x, 0, at.z), P());
+        player.facing = Math.atan2(at.x - P().x, at.z - P().z);
+        sfx('quake');
+        audio.music(null, 1);
+      },
+      until: (t) => t > 1.5,
+      tick: (dt) => { frame(); fx.shake = Math.max(fx.shake, 0.5); c.shot(P().clone().addScaledVector(toB, -4).add(V(0, 2.3, 0)), B().clone().add(V(0, 1.4, 0)), dt); },
+    },
+    { enter: () => { boss.state = 'cine'; sfx('roar'); fx.shake = 1; player.layer('Surprised', { fadeIn: 0.1, auto: true, keep: true }); }, until: (t) => t > 1.1, tick: onBoss },
+    { say: 'PIP', text: 'Whoa! Something HUGE came out of the ground!', ...PIP, tick: onBoss },
+    { enter: () => { frame(); boss.leapTo(P().clone().addScaledVector(toB, 2.9), 0.6); sfx('whoosh', { rate: 0.6 }); }, until: (t) => t > 0.8, tick: wide },
+    { enter: () => { sfx('steal'); player.layer('Hurt', { ts: 1.2, fadeIn: 0.05, auto: true }); c.stealShield(); }, until: (t) => t > 1.3, tick: wide },
+    { say: 'PIP', text: 'Hey! It took your shield!', ...PIP, tick: onBoss },
+    { enter: () => { sfx('roar', { rate: 0.9 }); hud.card('CARAPACE THIEF', 'It stole your shield'); audio.music('boss'); }, until: (t) => t > 1.8, tick: behind },
+    { say: 'PIP', text: 'Your own shield blocks your sword! Hit it from behind, or kick through its guard!', ...PIP, tick: behind },
+  ];
+}
+
+// ---------------------------------------------------------------- shield back, storm, the keep rises
+export function victoryBeats(c) {
+  const { player, fx, sfx, audio, hud, castle, world, enemies, G } = c;
+  const P = () => player.pos;
+  let ot = 0, ct = 0;
+  const orbit = (dt) => { ot += dt; const a = ot * 0.4; c.shot(P().clone().add(V(Math.sin(a) * 4, 1.8, Math.cos(a) * 4)), P().clone().add(V(0, 1, 0)), dt, 4); };
+  const keep = (dt) => {
+    ct += dt;
+    const cc = castle.c.clone(), dir = cc.clone().setY(0).normalize();
+    const eye = dir.clone().multiplyScalar(cc.length() - 70 - Math.min(ct, 10) * 1.5).add(V(0, world.terrain(0, 0) + 9, 0));
+    c.shot(eye, V(cc.x, castle.base + 12 + Math.min(ct, 10) * 1.2, cc.z), dt, 2.5);
+    if (Math.random() < dt * 14) {
+      const live = enemies.list.filter((e) => !e.dead && !e.isBoss);
+      const e = live[Math.floor(Math.random() * live.length)];
+      if (e) fx.motes(e.center, () => castle.top, 2, 0x9a40ff);
+    }
+    if (ct > 2 && ct < 10 && Math.random() < dt * 0.6) sfx('quake', { vol: 0.6 });
+  };
+  return [
+    { enter: () => c.returnShield(), until: (t) => t > 1.5, tick: orbit },
+    { say: 'PIP', text: 'Your shield! Good as new.', ...PIP, tick: orbit },
+    { enter: () => { G.stormWant = 1; G.lightT = 0.3; audio.music('storm', 4); }, until: (t) => t > 2.2, tick: orbit },
+    { say: 'PIP', text: 'Wait... the sky... do you feel that?', ...PIP, tick: orbit },
+    { enter: () => { castle.start(); sfx('castle'); sfx('quake'); }, until: (t) => t > 7.5, tick: keep },
+    { say: 'PIP', text: 'A castle... tearing up out of the ground!', ...PIP, tick: keep },
+    { say: 'PIP', text: 'The bugs are all flying into it. Something in there is calling them.', ...PIP, tick: keep },
+    { enter: () => hud.card('THE HIVE KEEP', 'It rose from the old goblin pits'), until: (t) => t > 2.6, tick: keep },
+    { say: 'PIP', text: 'The seal on the sword is gone. Grab it, quick!', ...PIP, tick: keep },
+  ];
+}
+
+// ---------------------------------------------------------------- drawing the sword wakes the beasts
+export function swordBeats(c) {
+  const { player, fx, sfx, world, G } = c;
+  const P = () => player.pos;
+  let a0 = 0, ot = 0;
+  const orbit = (dt, r = 3.4, h = 1.25) => { ot += dt; const a = a0 + ot * 0.4, p = P(); c.shot(V(p.x + Math.sin(a) * r, p.y + h + Math.min(ot, 4) * 0.2, p.z + Math.cos(a) * r), p.clone().add(V(0, 1.0, 0)), dt, 3); };
+  const sky = (dt) => { ot += dt; const p = P(); c.shot(V(p.x + Math.sin(a0) * 9, p.y + 6, p.z + Math.cos(a0) * 9), V(p.x - Math.sin(a0) * 30, p.y + 8, p.z - Math.cos(a0) * 30), dt, 1.5); };
+  const roared = [false, false, false];
+  return [
+    { enter: () => { c.drawSword(); a0 = Math.atan2(c.camera.position.x - P().x, c.camera.position.z - P().z); }, until: (t) => t > 3.4, tick: (dt) => orbit(dt) },
+    { say: 'PIP', text: 'It came free! The sword chose YOU!', ...PIP, tick: (dt) => orbit(dt) },
+    {
+      enter: () => { sfx('quake'); fx.shake = 1.4; },
+      until: (t) => t > 3.0,
+      tick: (dt, t) => {
+        sky(dt);
+        [0.3, 1.1, 1.9].forEach((x, i) => {
+          if (t > x && !roared[i]) { roared[i] = true; sfx('roar', { rate: [0.75, 0.6, 0.55][i], vol: 0.7 }); fx.shake = Math.max(fx.shake, 0.6); }
+        });
+      },
+    },
+    { say: 'PIP', text: 'Those roars came from all three lands!', ...PIP, tick: sky },
+    { say: 'PIP', text: 'The seal kept something asleep out there. Something big.', ...PIP, tick: sky },
+    { say: 'PIP', text: 'Everyone will want to see you now. Then let\'s hunt them down!', ...PIP, tick: (dt) => orbit(dt) },
+  ];
+}
+
+// ---------------------------------------------------------------- a beast rises
+const HINT = {
+  boar: 'Its bark is too thick to cut! Make it charge into something hard.',
+  maw: 'It swims under the sand! When it leaps out, hit the soft belly!',
+  yak: 'Those ice horns guard its head. Heavy hits crack them. Jump the spikes!',
+};
+export function beastBeats(c, b) {
+  const { player, fx, sfx, hud } = c;
+  const E = () => b.e.pos;
+  const cam = (dt, d = 7, h = 1.2) => {
+    const to = player.pos.clone().sub(E()).setY(0).normalize(), side = V(-to.z, 0, to.x);
+    c.shot(E().clone().addScaledVector(to, d).addScaledVector(side, 2.5).add(V(0, h, 0)), E().clone().add(V(0, b.D.h * 0.6, 0)), dt, 3);
+  };
+  return [
+    { enter: () => { b.emerge(player.pos); sfx('quake'); fx.shake = 0.8; }, until: (t) => t > 1.2, tick: (dt) => cam(dt, 9, 1.5) },
+    { enter: () => { sfx('roar', { rate: b.D.roar }); fx.shake = 1.2; fx.ring(E().clone(), b.D.goo, 6, 0.6); }, until: (t) => t > 1.6, tick: (dt) => cam(dt, 6, 0.8) },
+    { enter: () => hud.card(b.D.name, b.D.sub), until: (t) => t > 1.8, tick: (dt) => cam(dt, 7, 1.0) },
+    { say: 'PIP', text: HINT[b.kind], ...PIP, tick: (dt) => cam(dt, 8, 1.4) },
+  ];
+}
