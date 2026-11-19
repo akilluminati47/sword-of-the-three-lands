@@ -64,6 +64,11 @@ the keep sinks, dawn, THE END with stats).
 - [ ] nice-to-have: Bram's staff leans with his stoop; the boar's stumps are code lathes (bark texture from beasts.glb)
 
 ## Log
+- 2026-11-19 (asked): leaving the keep dropped the hero back onto the keep's invisible floors 400 m up (the keep's
+  update ran on after the leave and took the drop for a pit fall): it stops the moment you leave now, and the keep map,
+  compass mark and keep music go too. Keep floors and walls are cut into ~2 m pieces and tiled by world size (no more
+  stretched, swimming textures). The item wheel is radial: hold it and point the stick, WASD or the mouse at any slot,
+  change your mind freely; whatever is lit when you let go is equipped.
 - 2026-11-19 (asked): the CHAINSHOT (Blender-built in build_keep.py with a big chest, ringed grapple post, ladder,
   Gharn's spiked shield, map and compass; its own sounds from gen_audio.py chain_bank: fire, bite, pull, miss, yank).
   Hold attack to aim (the sight turns gold on anything with the crossed gold rings), let go to fire; a tap bites the

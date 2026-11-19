@@ -814,21 +814,32 @@ function updateAim() {
 
 // hold RB / LB / Tab: the game freezes, pick the sword or the bow, let go to switch
 const ITEMS = () => [{ key: 'sword', name: 'SWORD' }, { key: 'bow', name: 'BOW', locked: !G.hasBow }, { key: 'chain', name: 'CHAINSHOT', locked: !G.hasChain }];
+// a radial wheel: point the stick, WASD or the mouse at any slot, change your mind as often as you
+// like; whatever is lit when you let go is what you hold
+const wheelAngs = (n) => (n >= 3 ? [Math.PI, Math.PI / 2, 0] : [Math.PI, 0]);
 function updateWheel(inp) {
-  const items = ITEMS();
-  if (!G.wheel) {
-    G.wheel = { sel: items.findIndex((x) => x.key !== player.item && !x.locked) };
-    if (G.wheel.sel < 0) G.wheel.sel = items.findIndex((x) => x.key === player.item);
-    sfx('wheel');
-  }
-  const dx = (inp.right ? 1 : 0) - (inp.left ? 1 : 0) + (Math.abs(inp.camX) > 0.03 ? Math.sign(inp.camX) : 0);
-  if (dx && G.time - (G.wheel.moveT || -9) > 0.12) {
-    G.wheel.moveT = G.time;
-    let i = G.wheel.sel;
+  const items = ITEMS(), angs = wheelAngs(items.length);
+  if (!G.wheel) { G.wheel = { sel: items.findIndex((x) => x.key === player.item), cx: 0, cy: 0 }; sfx('wheel'); }
+  const W = G.wheel;
+  const pick = (a) => {   // the unlocked slot nearest that direction
+    let best = -1, bd = 9;
+    items.forEach((it, i) => { if (it.locked) return; const d = Math.abs(wrapA(a - angs[i])); if (d < bd) { bd = d; best = i; } });
+    return best;
+  };
+  let want = -1;
+  if (Math.hypot(inp.ix, inp.iy) > 0.5) want = pick(Math.atan2(inp.iy, inp.ix));
+  W.cx += inp.camX * 1.6; W.cy -= inp.camY * 1.6;
+  const m = Math.hypot(W.cx, W.cy);
+  if (m > 1) { W.cx /= m; W.cy /= m; }
+  if (want < 0 && m > 0.35) want = pick(Math.atan2(W.cy, W.cx));
+  if (want < 0 && (inp.left || inp.right)) {   // arrow keys / d-pad still step along
+    const dx = inp.right ? 1 : -1;
+    let i = W.sel;
     for (let k = 0; k < items.length; k++) { i = (i + dx + items.length) % items.length; if (!items[i].locked) break; }
-    if (i !== G.wheel.sel) { G.wheel.sel = i; sfx('tick', { rate: 1.3 }); }
+    want = i;
   }
-  hud.wheel(true, items, G.wheel.sel);
+  if (want >= 0 && want !== W.sel) { W.sel = want; sfx('tick', { rate: 1.3 }); }
+  hud.wheel(true, items, W.sel, angs);
 }
 function closeWheel() {
   const it = ITEMS()[G.wheel.sel];
@@ -875,7 +886,11 @@ function enterKeep() {
 function leaveKeep() {
   G.inKeep = false;
   keep.active = false;
+  keep.climb = null;
   showOutdoors(true);
+  drawKeepMap();
+  hud.compass([{ on: false }, { on: false }, { on: false }, { on: false }]);
+  audio.music(G.bossDone && !G.won ? 'storm' : 'overworld', 2);
   hud.flash('flash', 0.8);
   const p = castle.at(0, 24);
   player.spawn(p, castle.yaw);

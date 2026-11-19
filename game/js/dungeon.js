@@ -33,6 +33,23 @@ const STRAIGHT = new Set(['lever', 'wind', 'twist', 'vault', 'chasm']);
 const LEDGE = 3.4;
 const KINDS = BIOME_MIX.flat().filter((k) => !['spitter'].includes(k));
 
+// keep slabs: cut into ~2 m pieces (big PS1 polygons swim under the affine warp) and tiled by
+// world size, so floors and walls keep the same texel size however big they are (no stretching)
+const TILE = 3;
+function slab(w, h, d, x, y, z, yaw) {
+  const seg = (n) => Math.max(1, Math.min(10, Math.round(n / 2)));
+  const g = new THREE.BoxGeometry(w, h, d, seg(w), seg(h), seg(d));
+  const pos = g.attributes.position, nrm = g.attributes.normal, uv = g.attributes.uv;
+  const c = Math.cos(yaw), s = Math.sin(yaw), ox = x * c - z * s, oz = x * s + z * c;
+  for (let i = 0; i < pos.count; i++) {
+    const hx = ox + pos.getX(i), hz = oz + pos.getZ(i), wy = y + pos.getY(i);
+    if (Math.abs(nrm.getY(i)) > 0.5) uv.setXY(i, hx / TILE, hz / TILE);
+    else if (Math.abs(nrm.getX(i)) > 0.5) uv.setXY(i, hz / TILE, wy / TILE);
+    else uv.setXY(i, hx / TILE, wy / TILE);
+  }
+  return g;
+}
+
 function shuffle(a, R) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
 export class Keep {
@@ -151,7 +168,7 @@ export class Keep {
   yawIn(r) { const f = DIRS[r.din]; return Math.atan2(f[0], f[1]); }
 
   box(w, h, d, mat, x, y, z, solid = true, yaw = 0) {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    const m = new THREE.Mesh(slab(w, h, d, x, y, z, yaw), mat);
     m.position.set(x, y, z);
     m.rotation.y = yaw;
     this.group.add(m);
@@ -735,7 +752,7 @@ export class Keep {
     // the way out
     if (r.type === 'entry' && player.pos.distanceTo(r.exitDoor.pos) < 2.6 && player.state === 'free') {
       prompt = 'E / A  LEAVE THE KEEP';
-      if (inp.use) this.hooks.leave?.();
+      if (inp.use) { this.hooks.leave?.(); return ''; }   // gone: nothing else in here may touch the hero this frame
     }
     // wind hall: gusts across the walk, pillars give shelter
     if (r.type === 'wind') {
@@ -756,7 +773,7 @@ export class Keep {
     // anything that walks off into a pit is gone
     for (const e of this.enemies.list) if (!e.dead && e.summoned && e.home.y === KEEP_Y && e.pos.y < KEEP_Y - 9) { e.dead = true; e.root.visible = false; }
     // fell into a pit: back to the door you came in by
-    if (player.pos.y < KEEP_Y - 9 && !player.dead) this.hooks.fell?.(this.respawnPoint());
+    if (this.active && player.pos.y < KEEP_Y - 9 && player.pos.y > KEEP_Y - 80 && !player.dead) this.hooks.fell?.(this.respawnPoint());
     return prompt;
   }
 }

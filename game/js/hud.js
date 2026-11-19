@@ -96,7 +96,7 @@ export class Hud {
   }
 
   // hold-to-pick item wheel: square slots, the picked one glows
-  wheel(on, items, sel) {
+  wheel(on, items, sel, angs = []) {
     const w = $('wheel');
     w.classList.toggle('on', on);
     if (!on || !items) return;
@@ -110,6 +110,9 @@ export class Hud {
       }
     }
     [...w.children].forEach((d, i) => {
+      const a = angs[i] ?? 0;
+      d.style.setProperty('--x', `${Math.round(Math.cos(a) * 130)}px`);
+      d.style.setProperty('--y', `${Math.round(-Math.sin(a) * 110)}px`);
       d.classList.toggle('sel', i === sel);
       d.classList.toggle('locked', !!items[i].locked);
       d.querySelector('span').textContent = items[i].locked ? '?' : items[i].name;
