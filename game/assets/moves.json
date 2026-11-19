@@ -884,6 +884,11 @@
    "kind": "motion",
    "loop": true
   },
+  "Ride": {
+   "frames": 17,
+   "kind": "motion",
+   "loop": true
+  },
   "SideHopL": {
    "frames": 14,
    "kind": "motion"
@@ -969,6 +974,26 @@
    "kind": "motion"
   },
   "Cheer": {
+   "frames": 32,
+   "kind": "motion"
+  },
+  "RideSwing": {
+   "frames": 20,
+   "kind": "motion"
+  },
+  "RideShoot": {
+   "frames": 26,
+   "kind": "motion"
+  },
+  "RideHurt": {
+   "frames": 14,
+   "kind": "motion"
+  },
+  "Taunt": {
+   "frames": 36,
+   "kind": "motion"
+  },
+  "Point": {
    "frames": 32,
    "kind": "motion"
   },

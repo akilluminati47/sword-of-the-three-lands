@@ -482,6 +482,17 @@ def old_idle(p):
 
 
 CYCLES.update({"Talk": (talk, 40), "Talk2": (talk2, 48), "OldIdle": (old_idle, 56)})
+
+
+# astride a galloping horse (Gharn): knees out round the barrel, hands on the reins
+def ride(p):
+    b = math.sin(TAU * p)
+    return dict(G, hz=-0.05 + 0.035 * b, lean=14 + 5 * b, twist=0, sa=(-55, -15, 10), sf=-70, oa=(-55, 15, -10), of=-70,
+                head=(-6 - 4 * b, 0), cap=6 * b, fl=(0.2, -0.14, 0.14 + 0.02 * b, 10), fr=(-0.2, -0.14, 0.14 + 0.02 * b, 10))
+
+
+CYCLES["Ride"] = (ride, 16)
+R0 = ride(0.0)
 MOTIONS = {
     "SideHopL": hop(1), "SideHopR": hop(-1),
     "Hurt": [K(1, G), K(3, G, 'out', lean=-20, hz=-0.07, twist=-15, head=(-15, 0), sa=(-50, -45, 0), sf=-20,
@@ -557,6 +568,18 @@ MOTIONS = {
               K(15, RELAX, 'in', hz=-0.08, sa=(-165, -25, 0), oa=(-165, 25, 0), sf=-10, of=-10),
               K(20, RELAX, 'out', lift=0.12, sa=(-170, -25, 0), sf=-10, oa=(-170, 25, 0), of=-10, head=(-14, 0)),
               K(25, RELAX, 'in', hz=-0.06), K(32, RELAX, 'io')],
+    "RideSwing": [K(1, R0), K(6, R0, 'io', twist=40, sa=(-165, -10, 35), sf=-35, lean=6), K(10, R0, 'out', twist=-45, sa=(-60, 0, -75), sf=-10, lean=24),
+                  K(13, R0, 'lin', twist=-45, sa=(-55, 0, -80), sf=-10, lean=24), K(20, R0, 'io')],
+    "RideShoot": [K(1, R0), K(7, R0, 'io', twist=35, oa=(-95, 0, -30), of=-5, sa=(-95, -10, 40), sf=-130, head=(2, -20)),
+                  K(18, R0, 'lin', twist=38, oa=(-95, 0, -30), of=-5, sa=(-97, -10, 42), sf=-134, head=(2, -20)),
+                  K(20, R0, 'out', twist=30, oa=(-95, 0, -30), of=-5, sa=(-85, -10, 20), sf=-90), K(26, R0, 'io')],
+    "RideHurt": [K(1, R0), K(3, R0, 'out', lean=-20, head=(-18, 0), sa=(-90, -50, 0), oa=(-90, 50, 0), cap=25), K(14, R0, 'io')],
+    "Taunt": [K(1, RELAX), K(8, RELAX, 'io', lean=-10, sa=(-60, -60, 0), sf=-30, oa=(-60, 60, 0), of=-30, head=(-18, 0)),
+              K(12, RELAX, 'io', lean=-6, sa=(-60, -60, 0), sf=-30, oa=(-60, 60, 0), of=-30, head=(-12, 0)),
+              K(16, RELAX, 'io', lean=-10, sa=(-60, -60, 0), sf=-30, oa=(-60, 60, 0), of=-30, head=(-18, 0)),
+              K(20, RELAX, 'io', lean=-6, sa=(-60, -60, 0), sf=-30, oa=(-60, 60, 0), of=-30, head=(-12, 0)), K(36, RELAX, 'io')],
+    "Point": [K(1, RELAX), K(8, RELAX, 'io', oa=(-95, 10, -20), of=-5, head=(-4, 0), lean=6), K(24, RELAX, 'lin', oa=(-97, 10, -20), of=-5, head=(-4, 0), lean=6),
+              K(32, RELAX, 'io')],
     "LeverPull": [K(1, RELAX), K(6, RELAX, 'io', sa=(-150, -5, 0), sf=-20, oa=(-150, 5, 0), of=-20, lean=4, head=(-12, 0)),
                   K(14, RELAX, 'in', sa=(-40, -5, 0), sf=-40, oa=(-40, 5, 0), of=-40, lean=26, hz=-0.17, fl=(0, -0.12, 0, 0)),
                   K(20, RELAX, 'lin', sa=(-38, -5, 0), sf=-40, oa=(-38, 5, 0), of=-40, lean=26, hz=-0.17, fl=(0, -0.12, 0, 0)),
