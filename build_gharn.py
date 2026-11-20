@@ -48,7 +48,7 @@ def coll_get(name):
             bpy.data.objects.remove(o, do_unlink=True)
         for block in (bpy.data.meshes, bpy.data.armatures):
             for d in list(block):
-                if d.users == 0 and d.name.startswith(("Folk_gharn", "Rig_gharn", "Horse_", "Prop_")):
+                if d.users == 0 and d.name.startswith(("Folk_gharn", "Rig_gharn", "Horse_", "Steed_", "Prop_")):
                     block.remove(d)
     else:
         coll = bpy.data.collections.new(name)
@@ -237,6 +237,189 @@ def horse(coll):
     return root
 
 
+# ---------------------------------------------------------------- the hero's horse (Ollo sells it)
+def loft(spine, secs, sides=12, caps=(True, True), side=(1, 0, 0)):
+    """one smooth hull through a run of elliptical sections: spine points, secs [(half-width, half-height)] each.
+    No overlapping blobs, so no creases. Sections face along the spine; `side` is the width axis."""
+    sv = Vector(side)
+    V, F, U = [], [], []
+    n = len(spine)
+    for j, (c, (w, h)) in enumerate(zip(spine, secs)):
+        c = Vector(c)
+        t = (Vector(spine[min(j + 1, n - 1)]) - Vector(spine[max(j - 1, 0)])).normalized()
+        up = t.cross(sv).normalized()
+        if up.z < 0:
+            up = -up
+        for i in range(sides):
+            a = 2 * math.pi * i / sides
+            V.append(tuple(c + sv * (w * math.cos(a)) + up * (h * math.sin(a))))
+    for j in range(n - 1):
+        for i in range(sides):
+            i1 = (i + 1) % sides
+            F.append((j * sides + i, j * sides + i1, (j + 1) * sides + i1, (j + 1) * sides + i))
+            U.append([(i / sides, j / (n - 1)), ((i + 1) / sides, j / (n - 1)), ((i + 1) / sides, (j + 1) / (n - 1)), (i / sides, (j + 1) / (n - 1))])
+    cuv = lambda i: (0.5 + 0.45 * math.cos(2 * math.pi * i / sides), 0.5 + 0.45 * math.sin(2 * math.pi * i / sides))
+    if caps[0]:
+        F.append(tuple(reversed(range(sides)))); U.append([cuv(i) for i in reversed(range(sides))])
+    if caps[1]:
+        b = (n - 1) * sides
+        F.append(tuple(b + i for i in range(sides))); U.append([cuv(i) for i in range(sides)])
+    return V, F, U, [0] * len(F)
+
+
+def fuse(ob, voxel, faces, smooth=3, uv=True):
+    """merge a part's overlapping shapes into one skin (no creases where they meet): voxel remesh, decimate to a PS1
+    budget, soften the seams, new UVs for the painted texture"""
+    dg = bpy.context.evaluated_depsgraph_get()
+    def bake():
+        nonlocal dg
+        dg = bpy.context.evaluated_depsgraph_get()
+        me = bpy.data.meshes.new_from_object(ob.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg)
+        mats = list(ob.data.materials)
+        ob.modifiers.clear()
+        old = ob.data
+        ob.data = me
+        if not me.materials:
+            for m in mats:
+                me.materials.append(m)
+        if old.users == 0:
+            bpy.data.meshes.remove(old)
+    rm = ob.modifiers.new("fuse", 'REMESH')
+    rm.mode = 'VOXEL'
+    rm.voxel_size = voxel
+    bake()
+    n = max(1, len(ob.data.polygons))
+    if n > faces:
+        dm = ob.modifiers.new("budget", 'DECIMATE')
+        dm.ratio = faces / n
+    sm = ob.modifiers.new("soften", 'SMOOTH')
+    sm.factor = 0.5
+    sm.iterations = smooth
+    bake()
+    for poly in ob.data.polygons:
+        poly.use_smooth = True
+    if uv:
+        bpy.ops.object.select_all(action='DESELECT')
+        bpy.context.view_layer.objects.active = ob
+        ob.select_set(True)
+        bpy.ops.object.mode_set(mode='EDIT')
+        bpy.ops.mesh.select_all(action='SELECT')
+        bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=0.02)
+        bpy.ops.object.mode_set(mode='OBJECT')
+    return ob
+
+
+def steed(coll):
+    """A riding horse: the warhorse's own build (deep chest, shoulders, withers, croup, rounded quarters, muscled legs,
+    a crested neck), slimmer but still strong, each part's shapes fused into one skin so nothing creases. Bay: a brown coat, a
+    black muzzle, a white mane and forelock that fall naturally, white fur over the hooves, a tail black at the root
+    and white below. Same pivots and seat as the warhorse (Steed_Body, _Neck, _Head, _Tail, _Leg0-3, _Shin0-3, _Seat),
+    so the game's horse code drives it the same way."""
+    def tex(c, amt):
+        yy, xx = np.mgrid[0:32, 0:32]
+        a = base(32, 32, c)
+        f = 0.9 + amt * nz(32, 32) + 0.05 * np.sin(yy * 0.6 + xx * 0.15)
+        return save_tex("steed_" + "_".join(str(int(v * 100)) for v in c), mulf(a, f))
+    M = {"coat": pmat("Steed Coat", (0.52, 0.31, 0.16), tex((0.52, 0.31, 0.16), 0.12)), "muzzle": pmat("Steed Muzzle", (0.06, 0.05, 0.05)),
+         "mane": pmat("Steed Mane", (0.95, 0.94, 0.9), tex((0.95, 0.94, 0.9), 0.1)), "tailroot": pmat("Steed Tail", (0.07, 0.06, 0.06)),
+         "eye": pmat("Steed Eye", (0.12, 0.07, 0.04)), "hoof": pmat("Steed Hoof", (0.1, 0.08, 0.07)),
+         "leather": pmat("Steed Leather", (0.35, 0.2, 0.1), plain("steed_leather", (0.35, 0.2, 0.1), 0.2)),
+         "cloth": pmat("Steed Cloth", (0.15, 0.32, 0.55), cloth("steed_cloth", (0.15, 0.32, 0.55), (0.9, 0.78, 0.4)))}
+    k = Parts(coll, "Steed")
+    root = bpy.data.objects.new("Steed_root", None)
+    coll.objects.link(root)
+    body = k.empty("Body", parent=root)
+    L = 0.16
+    # the body: the warhorse's shapes, about 15% narrower, fused into one skin
+    rib = barrel([(0.0, 1.0), (0.4, 0.95), (0.6, 0.7), (0.63, 0.3), (0.56, -0.1), (0.45, -0.5), (0.42, -0.78), (0.0, -0.84)], 14, sx=0.64, sy=1.0, at=(0, 0, 1.62 + L))
+    breast = sphere((0, -0.98, 1.4 + L), 0.39, sides=12, rings=8, zs=1.15, sx=0.86, sy=0.75)
+    shoulders = [sphere((s * 0.24, -0.72, 1.64 + L), 0.31, sides=10, rings=8, zs=1.45, sx=0.56, sy=0.95) for s in (1, -1)]
+    withers = sphere((0, -0.5, 2.15 + L), 0.2, sides=10, rings=6, zs=0.7, sx=0.85, sy=1.6)
+    rump = [sphere((s * 0.2, 0.86, 1.8 + L), 0.46, sides=12, rings=8, zs=1.0, sx=0.66, sy=0.9) for s in (1, -1)]
+    croup = sphere((0, 0.72, 1.98 + L), 0.4, sides=12, rings=6, zs=0.6, sx=0.98, sy=1.3)
+    stifles = [sphere((s * 0.28, 0.62, 1.44 + L), 0.27, sides=10, rings=8, zs=1.6, sx=0.55, sy=1.0) for s in (1, -1)]
+    fuse(k.part("Barrel", combine(rib, breast, withers, croup, *shoulders, *rump, *stifles), [M["coat"]], body), 0.035, 1500)
+    k.part("Saddle", combine(withmat(mv(lathe([(0.44, 0.0), (0.42, 0.13)], 12, sx=0.92, sy=1.2, arc=(math.radians(-12), math.radians(192)), caps=(False, False)), (0, -0.08, 2.08 + L)), 0),
+                             withmat(prism([(-0.56, -0.4), (0.56, -0.4), (0.62, 0.0), (0.56, 0.4), (-0.56, 0.4)], 0.04, frame((0, -0.08, 2.19 + L), (0, -1, 0), (1, 0, 0), (0, 0, 1))), 1),
+                             withmat(combine(*[tube([(s * 0.5, -0.08, 2.02 + L), (s * 0.56, -0.1, 1.42 + L)], [0.016, 0.016], 4) for s in (1, -1)]), 0)),
+           [M["leather"], M["cloth"]], body)
+    k.empty("Seat", at=(0, -0.08, 2.36 + L), parent=body)
+    # the neck: slim and gently arched, rising from inside the shoulders to the poll
+    nb = Vector((0, -0.95, 1.85 + L))
+    neck = k.empty("Neck", at=nb, parent=body)
+    # the warhorse's arched neck and crest, a little slimmer, fused
+    crest_line = [nb + Vector((0, 0.28, 0.3)), nb + Vector((0, -0.05, 0.72)), nb + Vector((0, -0.38, 1.08))]
+    crest_r = [0.135, 0.125, 0.085]
+    fuse(k.part("NeckMesh", combine(tube([nb + Vector((0, 0.2, -0.1)), nb + Vector((0, -0.25, 0.42)), nb + Vector((0, -0.45, 0.82)), nb + Vector((0, -0.52, 1.02))], [0.38, 0.29, 0.22, 0.18], 10, ref=(1, 0, 0)),
+                                    tube(crest_line, crest_r, 8, ref=(1, 0, 0))),
+                [M["coat"]], neck, pivot=nb), 0.03, 600)
+    # the mane: a rolled crest, locks that fall down one side in a loose wave (longer mid-neck, a few over the other side)
+    def crest(t):   # along the top of the crest
+        f = t * (len(crest_line) - 1)
+        i = min(int(f), len(crest_line) - 2)
+        u = f - i
+        return crest_line[i].lerp(crest_line[i + 1], u) + Vector((0, 0, (crest_r[i] * (1 - u) + crest_r[i + 1] * u) * 0.95))
+    hair = [withmat(tube([crest(t) for t in np.linspace(0, 1, 8)], [0.05, 0.055, 0.055, 0.05, 0.047, 0.042, 0.038, 0.034], 5), 0)]
+    n = 21
+    for i in range(n):
+        t = i / (n - 1)
+        sd = -1 if i % 4 == 1 else 1
+        Ln = 0.28 + 0.16 * math.sin(math.pi * t) + 0.04 * ((i * 7) % 3)
+        b = crest(t)
+        wv = 0.03 * math.sin(i * 1.7)
+        pts = [b + Vector((sd * 0.02, 0, 0.02)), b + Vector((sd * 0.09, 0.02, -0.05)), b + Vector((sd * 0.15, 0.04 - wv, -0.16)),
+               b + Vector((sd * 0.18, 0.06 + wv, -Ln * 0.72)), b + Vector((sd * 0.17, 0.09 - wv * 0.5, -Ln))]
+        hair.append(withmat(tube(pts, [0.058, 0.055, 0.044, 0.026, 0.008], 5), 0))
+    k.part("Mane", combine(*hair), [M["mane"]], neck, pivot=nb)
+    # the head: a lean taper from the jowl to the muzzle; the muzzle black; the forelock over the brow
+    hb = nb + Vector((0, -0.58, 1.08))
+    head = k.empty("Head", at=hb, parent=neck)
+    # the warhorse's head (skull, jowl, nostrils), a touch finer, fused; the front of the face goes black
+    sk = fuse(k.part("Skull", combine(tube([hb + Vector((0, 0.1, 0.05)), hb + Vector((0, -0.3, -0.12)), hb + Vector((0, -0.64, -0.44))], [0.185, 0.155, 0.12], 10, ref=(1, 0, 0)),
+                                       sphere(tuple(hb + Vector((0, -0.08, -0.13))), 0.165, sides=10, rings=6, zs=1.0, sx=1.0, sy=1.2),
+                                       *[sphere(tuple(hb + Vector((s * 0.075, -0.65, -0.42))), 0.065, sides=8, rings=5) for s in (1, -1)]),
+                      [M["coat"], M["muzzle"]], head, pivot=hb), 0.016, 420)
+    if len(sk.data.materials) < 2:
+        sk.data.materials.append(M["muzzle"])
+    for poly in sk.data.polygons:   # (local space: the head points down -y)
+        if poly.center.y < -0.47:
+            poly.material_index = 1
+    fl = hb + Vector((0, 0.06, 0.2))
+    k.part("Forelock", withmat(tube([fl, fl + Vector((0.02, -0.1, 0.0)), fl + Vector((0.03, -0.18, -0.12)), fl + Vector((0.02, -0.21, -0.25))], [0.05, 0.045, 0.03, 0.006], 4), 0),
+           [M["mane"]], head, pivot=hb)
+    ears = [prism([(0, 0), (0.05, 0.17), (-0.04, 0.11)], 0.03, frame(hb + Vector((s * 0.1, 0.08, 0.15)), (1, 0, 0), (s * 0.25, 0.2, 1), (0, -1, 0))) for s in (1, -1)]
+    k.part("Ears", withmat(combine(*ears), 0), [M["coat"]], head, pivot=hb)
+    k.part("Eyes", combine(*[sphere(tuple(hb + Vector((s * 0.15, -0.2, 0.03))), 0.04, sides=6, rings=4) for s in (1, -1)]), [M["eye"]], head, pivot=hb)
+    k.part("Reins", combine(*[tube([hb + Vector((s * 0.1, -0.56, -0.34)), hb + Vector((s * 0.2, 0.4, -0.45)), Vector((s * 0.14, -0.55, 2.22 + L))], [0.012, 0.012, 0.012], 3) for s in (1, -1)]),
+           [M["leather"]], head, pivot=hb)
+    # the tail: black where it leaves the body, white below, hanging in a soft curve
+    tb = Vector((0, 1.2, 2.0 + L))
+    tail = k.empty("Tail", at=tb, parent=body)
+    mid = tb + Vector((0, 0.32, -0.34))
+    k.part("TailMesh", combine(withmat(tube([tb, tb + Vector((0, 0.2, -0.05)), mid], [0.07, 0.09, 0.1], 6), 0),
+                               withmat(tube([mid, tb + Vector((0, 0.42, -0.72)), tb + Vector((0, 0.4, -1.12))], [0.1, 0.1, 0.025], 6), 1)),
+           [M["tailroot"], M["mane"]], tail, pivot=tb)
+    # legs: lean, one taper each (no muscle blobs), white fur over the hooves
+    for i, (s, y) in enumerate(((1, -0.78), (-1, -0.78), (1, 0.7), (-1, 0.7))):
+        front = i < 2
+        top = Vector((s * (0.25 if front else 0.27), y, 1.36 + L))
+        knee = top + Vector((0, 0.04 if front else 0.16, -0.7))
+        leg = k.empty(f"Leg{i}", at=top, parent=body)
+        upper = tube([top + Vector((0, 0, 0.18)), top + (knee - top) * 0.45, knee], [0.175 if front else 0.2, 0.13 if front else 0.15, 0.08], 8)
+        bulge = sphere(tuple(top + (knee - top) * 0.25 + Vector((0, -0.03 if front else 0.04, 0))), 0.15 if front else 0.175, sides=8, rings=6, zs=1.7, sx=0.85, sy=1.0)
+        joint = sphere(tuple(knee + Vector((0, 0.0 if front else 0.05, 0))), 0.095 if front else 0.105, sides=8, rings=5)
+        fuse(k.part(f"Thigh{i}", combine(upper, bulge, joint), [M["coat"]], leg, pivot=top), 0.014, 300)
+        shin = k.empty(f"Shin{i}", at=knee, parent=leg)
+        fet = knee + Vector((0, 0.0 if front else -0.04, -0.58))
+        foot = Vector((fet.x, fet.y - 0.06, 0.0))
+        fuse(k.part(f"ShinMesh{i}", combine(tube([knee, fet], [0.072, 0.06], 7), sphere(tuple(fet), 0.08, sides=8, rings=5), tube([fet, foot + Vector((0, 0, 0.12))], [0.066, 0.07], 7)),
+                    [M["coat"]], shin, pivot=knee), 0.01, 200)
+        k.part(f"Hoof{i}", combine(withmat(lathe([(0.11, 0.0), (0.095, 0.13)], 8, center=(foot.x, foot.y - 0.02)), 0),
+                                   withmat(lathe([(0.12, 0.11), (0.11, 0.2), (0.068, 0.33)], 8, center=(foot.x, foot.y), caps=(False, False)), 1)),
+               [M["hoof"], M["mane"]], shin, pivot=knee)
+    return root
+
+
 # ---------------------------------------------------------------- bow, arrow, quiver
 def props(coll):
     M = {"wood": pmat("Bow Wood", (0.45, 0.24, 0.12), plain("bow_wood", (0.45, 0.24, 0.12), 0.18)), "string": pmat("Bow String", (0.9, 0.88, 0.8)),
@@ -267,6 +450,8 @@ def make_all():
     rig, body = gharn(coll)
     h = horse(coll)
     h.location.x = -2.6
+    st = steed(coll)
+    st.location.x = -6.0
     props(coll)
     return coll
 

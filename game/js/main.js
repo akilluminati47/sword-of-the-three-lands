@@ -757,7 +757,7 @@ function snapshot() {
     wispDone: !!G.wispDone, shellDone: !!G.shellDone, sky: skyBase.snapshot(),
     coins: G.coins, jars: G.jars.slice(), jarsBought: G.jarsBought, stinkers: G.stinkers || 0, metOllo: !!G.metOllo,
     olloSpent: G.olloSpent || 0, fish: G.fishCaught || 0, fairies: G.fairiesJarred || 0, at: Date.now(),
-    hasHorse: !!G.hasHorse, horse: G.hasHorse ? [steed.pos.x, steed.pos.y, steed.pos.z, steed.yaw] : null,
+    hasHorse: !!G.hasHorse, hasOcarina: !!G.hasOcarina, horse: G.hasHorse ? [steed.pos.x, steed.pos.y, steed.pos.z, steed.yaw] : null,
     // (saved inside a grotto: you'll be standing beside its hole)
     ...(G.inGrotto ? { pos: grottos.exitOf(G.grottoHole).toArray() } : {}),
     ...(G.summit ? { checkpoint: null } : {}),   // (saved on the summit: back at the sky landing)
@@ -1050,6 +1050,7 @@ function bootFromSave(d) {
   G.fishCaught = d.fish || 0;
   G.fairiesJarred = d.fairies || 0;
   updateRiches(true);
+  G.hasOcarina = !!(d.hasOcarina ?? d.hasHorse);
   if (d.hasHorse) { G.hasHorse = steed.owned = true; const h = d.horse || [olloAt.x + 3, HUB_H, olloAt.z, 0]; steed.place(V(h[0], Math.min(h[1], HUB_H + 60), h[2]), h[3]); }
   hud.jars(G.jars);
   hud.item(player.item);
@@ -1330,7 +1331,7 @@ const JAR_NAME = { empty: 'EMPTY JAR', potion: 'POTION', poop: 'STINKER', fish: 
 // the gear, then the jars (square slots round the same circle; pick one to drink it)
 const ITEMS = () => [{ key: 'sword', name: 'SWORD' }, { key: 'bow', name: 'BOW', locked: !G.hasBow }, { key: 'chain', name: 'CHAINSHOT', locked: !G.hasChain },
   ...(G.hasHammer || G.skyOpen ? [{ key: 'hammer', name: 'QUAKE HAMMER', locked: !G.hasHammer }] : []),
-  ...(G.hasHorse ? [{ key: 'horse', name: 'CALL HORSE', call: true }] : []),
+  ...(G.hasOcarina ? [{ key: 'ocarina', name: 'OCARINA', call: true }] : []),
   ...G.jars.map((j, i) => ({ key: `jar${i}`, name: JAR_NAME[j], jar: j, idx: i }))];
 // a radial wheel: point the stick, WASD or the mouse at any slot, change your mind as often as you
 // like; whatever is lit when you let go is what you hold
@@ -1401,22 +1402,76 @@ function useJar(it) {
   else if (it.jar === 'pixie') { if (fullH) hud.toast('YOUR HEARTS ARE FULL'); else freeFairy(); }
   else hud.toast({ empty: 'AN EMPTY JAR', poop: 'A STINKER. OLLO WANTS IT', fish: 'A FISH. OLLO PAYS 10' }[it.jar] || '');
 }
-// the horse comes to you (outdoors), a little way behind
-function callHorse() {
-  if (G.inKeep || G.inGrotto || G.summit) { hud.toast('YOUR HORSE CAN\'T COME HERE'); return; }
-  if (steed.riding) return;
-  const back = V(-Math.sin(player.facing), 0, -Math.cos(player.facing));
-  for (const d of [5, 4, 3, 6]) {
-    const p = player.pos.clone().addScaledVector(back, d);
-    if (world.terrain(p.x, p.z) > 0.3) { steed.place(p.setY(player.pos.y + 1), player.facing); break; }
+// the ocarina: its tune calls the horse. Outside, it comes at a gallop into view, rears up beside you, and you're in
+// the saddle; in a dungeon or a grotto nothing can hear it
+function playOcarina() {
+  if (G.state !== 'play' || steed.riding || player.state !== 'free') return;
+  const inside = G.inKeep || G.inGrotto || G.summit;
+  const oc = XT.Ocarina.clone();
+  oc.scale.setScalar(1.7);
+  scene.add(oc);
+  const head = player.bone('head');
+  let note = -1;
+  const F0 = V(Math.sin(player.facing), 0, Math.cos(player.facing)), side = V(F0.z, 0, -F0.x);
+  const atMouth = () => {
+    player.model.updateMatrixWorld(true);
+    const h = head.getWorldPosition(V(0, 0, 0)), F = V(Math.sin(player.facing), 0, Math.cos(player.facing));
+    oc.position.copy(h).addScaledVector(F, 0.17).add(V(0, -0.1, 0));
+    oc.rotation.set(0, player.facing + Math.PI / 2, 0.3);
+  };
+  const near = (dt) => { const p = player.pos, a = player.facing + 0.75; shot(V(p.x + Math.sin(a) * 2.3, p.y + 1.35, p.z + Math.cos(a) * 2.3), p.clone().add(V(0, 1.05, 0)), dt, 4); };
+  const beats = [{
+    enter: () => { player.clearLayers(0.1); player.layer('Talk', { loop: true, fadeIn: 0.15 }); sfx('horsecall', { vol: 1 }); },
+    until: (t) => t > 3.45,
+    tick: (dt, t) => {
+      atMouth(); near(dt);
+      if (Math.floor(t * 6.2) !== note) { note = Math.floor(t * 6.2); fx.sprite(oc.position.clone().add(V(rnd(-0.08, 0.08), 0.12, rnd(-0.08, 0.08))), note % 2 ? 0x8a94ff : 0xffffff, { v: V(rnd(-0.35, 0.35), 0.9, rnd(-0.35, 0.35)), life: 1.2, size: 0.2 }); }
+    },
+  }];
+  if (inside || !G.hasHorse) {
+    startStory(beats, () => { scene.remove(oc); player.toFree(0.2); hud.toast(inside ? 'NO HORSE CAN HEAR YOU IN HERE' : 'A LOVELY TUNE'); });
+    G.cine.freeze = true;
+    return;
   }
-  fx.dust(steed.pos.clone(), 10); sfx('snort'); sfx('hoof_grass', { vol: 0.8 });
-  hud.toast('YOUR HORSE IS HERE');
+  // it comes from open ground out in front, gallops in, and pulls up beside you
+  let from = null;
+  for (const [a, d] of [[0.55, 26], [-0.55, 26], [1.3, 22], [-1.3, 22], [0, 18], [Math.PI * 0.8, 20], [-Math.PI * 0.8, 20]]) {
+    const dir = F0.clone().applyAxisAngle(V(0, 1, 0), a), p = player.pos.clone().addScaledVector(dir, d);
+    if (world.terrain(p.x, p.z) > 0.4 && Math.abs(world.terrain(p.x, p.z) - player.pos.y) < 6) { from = p; break; }
+  }
+  if (!from) from = player.pos.clone().addScaledVector(F0, 10);
+  const stop = player.pos.clone().addScaledVector(side, 2.5).addScaledVector(F0, 0.8);
+  const yaw = Math.atan2(stop.x - from.x, stop.z - from.z), dist = from.distanceTo(stop), dur = Math.max(1.8, dist / 9);
+  beats.push({
+    enter: () => { scene.remove(oc); player.clearLayers(0.2); steed.place(from.clone().setY(player.pos.y + 2), yaw); sfx('snort', { rate: 0.9 }); },
+    until: (t) => t > dur,
+    tick: (dt, t) => {
+      const k = Math.min(1, t / dur), e = 1 - (1 - k) ** 2, p = from.clone().lerp(stop, e);
+      p.y = world.ground(p.x, p.z, steed.pos.y + 1.5);
+      steed.pos.copy(p); steed.yaw = yaw; steed.sync();
+      steed.m.animate(dt, (2 * dist * (1 - k)) / dur, G.time, {});
+      if (Math.random() < dt * 10) fx.dust(steed.pos.clone(), 1);
+      player.faceTo(steed.pos.x, steed.pos.z, 5, dt);
+      const toH = steed.pos.clone().sub(player.pos).setY(0).normalize();
+      shot(player.pos.clone().addScaledVector(toH, -2.6).addScaledVector(V(toH.z, 0, -toH.x), 1.2).add(V(0, 1.6, 0)), steed.pos.clone().lerp(player.pos, 0.25).add(V(0, 0.9, 0)), dt, 3);
+    },
+  }, {
+    enter: () => { sfx('snort', { rate: 1.25, vol: 1.2 }); fx.dust(steed.pos.clone(), 12); fx.shake = Math.max(fx.shake, 0.3); },
+    until: (t) => t > 1.35,
+    tick: (dt, t) => {
+      steed.m.animate(dt, 0, G.time, { rear: Math.sin(Math.min(1, t / 1.15) * Math.PI) });
+      steed.sync();
+      const mid = steed.pos.clone().lerp(player.pos, 0.5), sd = V(Math.cos(steed.yaw), 0, -Math.sin(steed.yaw));
+      shot(mid.clone().addScaledVector(sd, 4.2).add(V(0, 1.3, 0)), mid.clone().add(V(0, 0.9, 0)), dt, 3);
+    },
+  });
+  startStory(beats, () => { scene.remove(oc); steed.mount(player); });
+  G.cine.freeze = true;
 }
 function closeWheel() {
   const it = ITEMS()[G.wheel.sel];
   if (it?.jar) useJar(it);
-  else if (it?.call) callHorse();
+  else if (it?.call) setTimeout(() => playOcarina(), 0);
   else if (it && !it.locked && it.key !== player.item) { player.setItem(it.key); hud.item(it.key); sfx('wheel', { rate: 1.25 }); }
   G.wheel = null;
   hud.wheel(false);
@@ -1550,6 +1605,7 @@ function makeJar(kind) {
   gem.traverse((o) => { if (o.isMesh) o.material = gemMat[1]; });
   hud.icons = { gem: fit(gem, 0.28, 0.35, 0, 64), key: fit(keep.tpl.Key, 0, 0.5, 0.75), bossKey: fit(XT.BossKey, 0.15, 0.45, 0.6) };
   { const hv = steed.root.visible; steed.root.visible = true; hud.icons.horse = fit(steed.root, 0.1, -0.9, 0, 72); steed.root.visible = hv; }
+  hud.icons.ocarina = fit(XT.Ocarina, 0.55, 0.5, 0.25, 72);
   U.uSnap.value = snap; U.uSunCol.value.copy(sun); U.uAmb.value.copy(amb);
   r.dispose(); r.forceContextLoss?.();
 }
@@ -1563,7 +1619,7 @@ function holdUp(kind, title, lines, after, model = null) {
   let ot = 0;
   const near = (dt) => { ot += dt; place(); const p = player.pos, a = player.facing + 0.5; shot(V(p.x + Math.sin(a) * 2.6, p.y + 1.5, p.z + Math.cos(a) * 2.6), p.clone().add(V(0, 1.4, 0)), dt, 4); };
   startStory([
-    { enter: () => { player.clearLayers(0.05); player.layer('Raise', { ts: 1, fadeIn: 0.12, keep: true }); hud.banner(title, ''); sfx(kind === 'poop' ? 'scoop' : kind === 'fish' ? 'fish' : kind === 'pixie' ? 'fairy' : 'sigil', { vol: 0.8 }); }, until: (t) => t > 1.5, tick: near },
+    { enter: () => { player.clearLayers(0.05); player.layer('Raise', { ts: 1, fadeIn: 0.12, keep: true }); hud.banner(title, ''); sfx(kind === 'poop' ? 'scoop' : kind === 'fish' ? 'fish' : kind === 'pixie' ? 'fairy' : 'sigil', { vol: 0.8 }); if (kind === 'ocarina') setTimeout(() => sfx('horsecall', { vol: 0.5 }), 300); }, until: (t) => t > 1.5, tick: near },
     ...lines.map((text) => ({ say: 'PIP', text, ...PIP, tick: near })),
   ], () => { scene.remove(jar); player.toFree(0.2); after?.(); });
 }
@@ -1745,6 +1801,7 @@ function shopItems() {
 // a horse of your own: Ollo whistles, it trots up beside the carpet
 function buyHorse() {
   G.hasHorse = true;
+  G.hasOcarina = true;
   steed.owned = true;
   const yaw = Math.atan2(-olloAt.x, -olloAt.z), sd = V(Math.cos(yaw), 0, -Math.sin(yaw));
   const at = olloAt.clone().addScaledVector(sd, -3.2);
@@ -1754,8 +1811,13 @@ function buyHorse() {
     { enter: () => { sfx('snort'); sfx('sigil', { vol: 0.7 }); hud.banner('YOUR HORSE', 'Brown and white, and fast'); }, until: (t) => t > 2.0, tick: look },
     { say: 'OLLO', text: 'Best horse in the three lands. Mostly.', color: '#ffb0e0', pitch: 0.8, tick: look },
     { say: 'PIP', text: 'A horse! E / A to get on. SHIFT / B kicks it into a gallop!', ...PIP, tick: look },
-    { say: 'PIP', text: 'Swing, shoot and pound from the saddle. Call it from the item wheel.', ...PIP, tick: look },
-  ]);
+    { say: 'PIP', text: 'Swing, shoot and pound from the saddle.', ...PIP, tick: look },
+    { say: 'OLLO', text: 'And take this. Play it anywhere outside, and she comes running.', color: '#ffb0e0', pitch: 0.8, tick: look },
+  ], () => {
+    const o = XT.Ocarina.clone();
+    o.scale.setScalar(0.9);
+    holdUp('ocarina', 'OCARINA', ['An ocarina! Pick it in the item wheel to play its tune.', 'Your horse hears it from anywhere outside the dungeons.'], undefined, o);
+  });
 }
 function closeShop() { $('pause').classList.add('hidden'); G.state = 'play'; lockPointer(); }
 

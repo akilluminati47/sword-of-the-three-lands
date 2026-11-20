@@ -48,13 +48,13 @@ export function vivid(r, g, b) {
 }
 
 export class HorseModel {
-  constructor(horseRoot, { wings = null, fx = null } = {}) {
+  constructor(horseRoot, { wings = null, fx = null, prefix = 'Horse' } = {}) {
     this.horse = horseRoot;
     this.horse.position.set(0, 0, 0);
     ps1ify(this.horse);
     this.root = new THREE.Group();
     this.root.add(this.horse);
-    const H = (n) => this.horse.getObjectByName('Horse_' + n);
+    const H = (n) => this.horse.getObjectByName(`${prefix}_${n}`);
     this.hb = { body: H('Body'), neck: H('Neck'), head: H('Head'), tail: H('Tail'), legs: [0, 1, 2, 3].map((i) => H('Leg' + i)), shins: [0, 1, 2, 3].map((i) => H('Shin' + i)) };
     this.seat = H('Seat')?.position.clone() || V(0, 2.4, 0);
     this.phase = 0;
@@ -71,8 +71,8 @@ export class HorseModel {
     }
   }
 
-  // sp: ground speed (m/s); fly: 0..1 (wings beat, legs tuck); low: 0..1 (head hung low)
-  animate(dt, sp, t, { fly = 0, low = 0, flap = 1 } = {}) {
+  // sp: ground speed (m/s); fly: 0..1 (wings beat, legs tuck); low: 0..1 (head hung low); rear: 0..1 (up on the hind legs)
+  animate(dt, sp, t, { fly = 0, low = 0, flap = 1, rear = 0 } = {}) {
     const hb = this.hb;
     this.phase = (this.phase + dt * Math.max(sp, 0.001) / 3.0) % 1;
     const amp = Math.min(1, sp / 6) * (1 - fly), off = [0, 0.12, 0.55, 0.68];
@@ -88,6 +88,15 @@ export class HorseModel {
     if (hb.neck) hb.neck.rotation.x = Math.sin(this.phase * TAU + 0.6) * 0.12 * amp + Math.sin(t * 1.3) * 0.03 + low * 0.55;
     if (hb.head) hb.head.rotation.x = Math.sin(t * 2.1) * 0.05 + low * 0.35;
     if (hb.tail) { hb.tail.rotation.x = -0.5 * amp + Math.sin(t * 3) * 0.08 + low * 0.3; hb.tail.rotation.z = Math.sin(t * 2.3) * 0.15; }
+    if (rear > 0.01 && hb.body) {   // up on the hind legs, forelegs pawing the air
+      hb.body.position.y += rear * 0.7; hb.body.position.z -= rear * 0.35; hb.body.rotation.x -= rear * 0.55;
+      if (rear > 0.2) {
+        hb.legs[0].rotation.x = -0.9 * rear + Math.sin(t * 14) * 0.25 * (rear - 0.2);
+        hb.legs[1].rotation.x = -0.9 * rear - Math.sin(t * 14) * 0.25 * (rear - 0.2);
+        hb.shins[0].rotation.x = hb.shins[1].rotation.x = 1.2 * Math.min(1.2, rear);
+      }
+      if (hb.neck) hb.neck.rotation.x -= rear * 0.3;
+    }
     for (const w of this.wings) {   // folded on the ground, a slow strong beat in the air
       const beat = fly > 0.05 ? Math.sin(t * 5.5 * flap) * 0.75 : 0;
       w.pivot.rotation.z = w.s * (fly > 0.05 ? 0.15 + beat : -1.25 + 0.05 * Math.sin(t * 2));

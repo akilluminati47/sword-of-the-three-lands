@@ -573,6 +573,25 @@ def grotto_bank():
     for k in range(9):
         at(crys, bell(rng.uniform(1800, 4200), 0.6, 0.25) * 0.14, rng.uniform(0, 0.25))
     save("crystal", verb(crys, 0.35), 0.7)
+    # the ocarina's horse call: an original disco-funk riff (124 bpm, syncopated 16ths, an octave pop), ocarina tone
+    def ocarina(m, d):
+        f, t = midi(m), tt(d)
+        vib = 1 + 0.012 * np.sin(2 * np.pi * 5.5 * t) * np.clip((t - 0.1) / 0.1, 0, 1)
+        ph = 2 * np.pi * np.cumsum(f * vib) / SR
+        tone = np.sin(ph) + 0.18 * np.sin(2 * ph) + 0.06 * np.sin(3 * ph)
+        breath = bp(noise(d), f * 2, f * 0.6) * 0.08
+        e = np.clip(t / 0.018, 0, 1) * np.clip((d - t) / 0.03, 0, 1)
+        return (tone + breath) * e * 0.4
+    step = 60 / 124 / 4   # a 16th note
+    riff = [(69, 1), (69, 1), (None, 1), (67, 1), (69, 2), (None, 1), (72, 1), (74, 2), (72, 1), (69, 1),
+            (76, 2), (74, 1), (72, 1), (69, 2), (67, 1), (69, 3), (81, 1), (69, 4)]
+    call = np.zeros(n_(sum(n for _, n in riff) * step + 0.8))
+    tcur = 0.0
+    for m, nst in riff:
+        if m is not None:
+            at(call, ocarina(m, nst * step * 0.92), tcur)
+        tcur += nst * step
+    save("horsecall", verb(call, 0.3), 0.75)
     for i, lo in enumerate([95, 80, 110], 1):                                        # the sword landing: a thump, less snap
         t = tt(0.3)
         thump = np.sin(2 * np.pi * np.cumsum(lo * (1 + 1.2 * np.exp(-t / 0.02))) / SR) * np.exp(-t / 0.08)

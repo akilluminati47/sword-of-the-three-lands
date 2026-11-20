@@ -219,6 +219,21 @@ def make_all():
                                   withmat(sphere((0, 0, -0.19), 0.045, sides=6, rings=4), 1),
                                   withmat(sphere((0, -0.035, 0.15), 0.028, sides=5, rings=3), 3)),
            [steel, M["gold"], dark, M["ruby"]], r)
+    x += 2
+    # ---- the ocarina Ollo gives with the horse: a sweet-potato ocarina in Discord blurple (#5865F2; linear values below),
+    # a mouthpiece at one end, white-rimmed finger holes on top, two thumb holes under it. Its tune calls the horse
+    r = k.root("Extra_Ocarina", x)
+    blurple = pmat("Extra Ocarina", (0.098, 0.131, 0.888))
+    holes = pmat("Extra Ocarina Holes", (0.02, 0.02, 0.06))
+    rim = pmat("Extra Ocarina Rim", (0.85, 0.87, 0.95))
+    body = sphere((0, 0, 0), 0.06, sides=12, rings=8, zs=0.62, sx=1.55, sy=1.0)
+    mouth = tube([(-0.075, 0, 0.005), (-0.13, 0, 0.012)], [0.024, 0.017], 7)
+    tip = sphere((0.088, 0, 0.0), 0.022, sides=8, rings=5, zs=0.8)
+    top = [((-0.03, -0.02), 0.009), ((0.0, -0.025), 0.009), ((0.03, -0.02), 0.009), ((-0.03, 0.02), 0.009), ((0.0, 0.025), 0.009), ((0.03, 0.02), 0.009), ((0.055, 0.0), 0.007)]
+    hs = [withmat(sphere((hx, hy, 0.036), hr_, sides=6, rings=3, zs=0.5), 1) for (hx, hy), hr_ in top]
+    rims = [withmat(lathe([(hr_ + 0.004, 0.032), (hr_ + 0.004, 0.036)], 8, center=(hx, hy), caps=(False, False)), 2) for (hx, hy), hr_ in top]
+    under = [withmat(sphere((hx, 0, -0.036), 0.008, sides=6, rings=3, zs=0.5), 1) for hx in (-0.02, 0.02)]
+    k.part("X_Ocarina", combine(withmat(body, 0), withmat(mouth, 0), withmat(tip, 0), *hs, *rims, *under), [blurple, holes, rim], r)
     return coll
 
 
