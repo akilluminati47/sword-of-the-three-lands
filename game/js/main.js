@@ -21,6 +21,7 @@ import { Keep, KEEP_Y } from './dungeon.js';
 import { BIOME_MIX } from './enemies.js';
 import { Beast } from './beasts.js';
 import { Chainshot, segDist, CHAIN_RANGE } from './chainshot.js';
+import { Intro } from './intro.js';
 
 const $ = (id) => document.getElementById(id);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -528,6 +529,7 @@ function menuItems() {
     { t: 'RESUME', a: () => setPause(false) },
     { t: 'SAVE GAME', a: () => openMenu('save') },
     { t: 'LOAD GAME', a: () => openMenu('load') },
+    { t: 'CONTROLS', a: () => openControls() },
     { t: 'QUIT TO TITLE', a: () => { location.search = `?seed=${seed}`; } },
   ];
   const slots = [0, 1, 2].map((i) => (MENU.page === 'save'
@@ -571,8 +573,71 @@ function openTitleLoad() {
   $('pause').classList.remove('hidden');
   openMenu('load', 'title');
 }
-$('loadhint').classList.toggle('hidden', !anySave());
-$('loadhint').addEventListener('click', () => { audio.init(); openTitleLoad(); });
+// ---------------------------------------------------------------- the title: the opening, then a menu
+const intro = new Intro($('introfx'), (n, o) => sfx(n, o));
+intro.title = () => $('logo').classList.add('on');
+intro.music = () => audio.music('overworld');
+intro.menu = () => showTitleMenu();
+window.__game.intro = intro;
+const TMENU = { sel: 0 };
+const titleItems = () => [
+  { t: 'NEW GAME', a: () => start() },
+  { t: 'LOAD GAME', dim: !anySave(), a: () => { if (anySave()) openTitleLoad(); else sfx('deny'); } },
+  { t: 'CONTROLS', a: () => openControls() },
+];
+function renderTitleMenu() {
+  $('tmenu').innerHTML = titleItems().map((it, k) => `<div class="mi${k === TMENU.sel ? ' sel' : ''}${it.dim ? ' dim' : ''}" data-k="${k}">${it.t}</div>`).join('');
+}
+function showTitleMenu() {
+  G.tStage = 'menu';
+  $('tapkey').classList.add('hidden');
+  $('logo').classList.add('on');
+  renderTitleMenu();
+  $('tmenu').classList.add('on');
+}
+$('tmenu').addEventListener('click', (ev) => {
+  const el = ev.target.closest('.mi');
+  if (!el || G.state !== 'title' || G.tStage !== 'menu') return;
+  TMENU.sel = +el.dataset.k;
+  audio.init();
+  titleItems()[TMENU.sel]?.a();
+});
+G.tStage = qs.has('skip') || qs.has('slot') ? 'menu' : 'tap';
+if (G.tStage === 'menu') { intro.t = 99; intro.draw(); showTitleMenu(); }
+function titleInput(dt, inp) {
+  if (G.tStage === 'tap') {   // the first key or click (browsers want one before any sound)
+    if (inp.any && (inp.confirm || inp.use || inp.jump || inp.pause || inp.sword || inp.roll || inp.back || G.click || inp.up || inp.down)) { audio.init(); G.tStage = 'intro'; $('tapkey').classList.add('hidden'); intro.start(); }
+    G.click = false;
+    intro.update(dt);
+    return;
+  }
+  intro.update(dt);
+  if (G.tStage === 'intro') {
+    if (inp.confirm || inp.use || inp.pause || inp.back || inp.sword || G.click) intro.skip();
+    G.click = false;
+    return;
+  }
+  const n = titleItems().length;
+  if (inp.up) { TMENU.sel = (TMENU.sel + n - 1) % n; sfx('tick', { rate: 1.3 }); renderTitleMenu(); }
+  if (inp.down) { TMENU.sel = (TMENU.sel + 1) % n; sfx('tick', { rate: 1.3 }); renderTitleMenu(); }
+  if (inp.load) openTitleLoad();
+  else if (inp.confirm || inp.use) titleItems()[TMENU.sel]?.a();
+}
+
+// controls: one organized page, from the title or the pause menu
+function openControls() {
+  G.ctlPrev = G.state;
+  G.state = 'controls';
+  $('ctl').classList.remove('hidden');
+  sfx('enter');
+}
+function closeControls() {
+  $('ctl').classList.add('hidden');
+  G.state = G.ctlPrev || 'title';
+  sfx('tick', { rate: 0.9 });
+}
+$('ctl').addEventListener('click', () => { if (G.state === 'controls') closeControls(); });
+$('title').addEventListener('click', () => { audio.init(); if (G.state === 'title' && G.tStage !== 'menu') G.click = true; });
 
 // start straight into a saved game (?seed=..&slot=..)
 function bootFromSave(d) {
@@ -1440,14 +1505,16 @@ function tick(now) {
   const t = (U.uTime.value += gdt);
   const inp = input.poll();
   if (G.state === 'title') {
-    if (inp.load) openTitleLoad();
-    else if (inp.confirm) start();
+    titleInput(dt, inp);
     const a = t * 0.08;
     camera.position.set(Math.sin(a) * 20, HUB_H + 7, Math.cos(a) * 20);
     camera.lookAt(0, HUB_H + 2, 0);
     player.update(dt, null, 0, world, enemies);
   } else if (G.state === 'play') {
     if (inp.pause) setPause(true); else updatePlay(dt, gdt, inp);
+  } else if (G.state === 'controls') {
+    if (inp.back || inp.pause || inp.confirm || inp.use) closeControls();
+    if (G.ctlPrev === 'title') { const a = t * 0.08; camera.position.set(Math.sin(a) * 20, HUB_H + 7, Math.cos(a) * 20); camera.lookAt(0, HUB_H + 2, 0); }
   } else if (G.state === 'pause' || G.state === 'titlemenu') {
     menuInput(inp);
     if (G.state === 'titlemenu') { const a = t * 0.08; camera.position.set(Math.sin(a) * 20, HUB_H + 7, Math.cos(a) * 20); camera.lookAt(0, HUB_H + 2, 0); }

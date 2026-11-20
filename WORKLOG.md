@@ -64,6 +64,13 @@ the keep sinks, dawn, THE END with stats).
 - [ ] nice-to-have: Bram's staff leans with his stoop; the boar's stumps are code lathes (bark texture from beasts.glb)
 
 ## Log
+- 2026-11-19 (asked, via the Windhawk session): the TITLE. Press any key (browsers want one before sound), then
+  game/js/intro.js plays: brown specks swirl in out of the dark and settle into a shiny three-tier swirl emblem, a
+  glint, the title and "SOMETHING STINKS IN THE THREE LANDS" fade in, the sword from the stone drops and sticks in it
+  (splat, shake, flash), and the live island fades in behind with stink lines rising. Any key skips. Then a menu:
+  NEW GAME, LOAD GAME, CONTROLS. CONTROLS (also in the pause menu) is one organized page: Move, Fight, Items, Talk &
+  Menus, keyboard and pad side by side. The canvas is 240 px tall and as wide as the window's shape (no stretching).
+  Modeled on the beat of a classic title sequence, all our own art and words.
 - 2026-11-19 (asked): GEOGRAPHY. The island is ~25% bigger (N 156, ISLAND_R 262) with a ragged coast of bays and
   points. Lands meet along sweeping, bending borders in belts (taiga, savanna, badlands) instead of a speckled seam.
   Mossgrove: rolling woods with clearings; a river springs from the hills by Frostreach and runs through a lake to the

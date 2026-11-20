@@ -68,6 +68,29 @@
   .screen h1 { font-size: clamp(22px, 6vw, 56px); margin: 0; color: var(--gold); text-shadow: 4px 4px 0 #6a1a08; font-weight: normal; }
   .screen p { font-size: clamp(8px, 1.4vw, 12px); line-height: 2.1; margin: 0; max-width: 640px; }
   .blink { animation: blink 1s steps(2) infinite; }
+  /* the title: the opening plays on a chunky canvas behind the logo and the menu */
+  #title { justify-content: flex-start; background: none; }
+  #introfx { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; z-index: 0; }
+  #title > :not(#introfx) { position: relative; z-index: 1; }
+  #logo { margin-top: 63vh; text-align: center; opacity: 0; transition: opacity .9s; }
+  #logo h1 { font-size: clamp(18px, 4.6vw, 44px); }
+  #logo.on { opacity: 1; }
+  #logo h1 { text-shadow: 4px 4px 0 #3a1a08, 0 0 18px rgba(0, 0, 0, .6); }
+  #logo .sub { color: #e8d8b0; font-size: clamp(8px, 1.3vw, 12px); margin-top: 12px; text-shadow: 2px 2px 0 #3a1a08; max-width: none; }
+  #tmenu { display: flex; flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 3.5vh; opacity: 0; transition: opacity .5s; }
+  #tmenu .mi { min-width: 150px; text-align: center; }
+  #tmenu.on { opacity: 1; }
+  #tapkey { position: absolute !important; bottom: 18vh; left: 0; right: 0; text-align: center; max-width: none !important; }
+  #title #seed { position: absolute !important; bottom: 14px; left: 0; right: 0; text-align: center; opacity: .6; max-width: none !important; }
+  /* controls: grouped, keyboard and pad side by side */
+  #ctl { z-index: 30; background: rgba(6, 8, 24, .94); justify-content: flex-start; padding-top: 4vh; overflow-y: auto; }
+  #ctlgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 92vw), 1fr)); gap: 18px 28px; width: min(980px, 94vw); margin: 18px 0; }
+  #ctl section { border: 3px solid #e8dcc0; box-shadow: 0 0 0 3px #000; background: rgba(10, 14, 40, .85); padding: 10px 14px 12px; }
+  #ctl h2 { font-size: 11px; color: var(--gold); margin: 0 0 8px; font-weight: normal; }
+  #ctl table { width: 100%; border-collapse: collapse; font-size: clamp(7px, 1.05vw, 10px); line-height: 1.9; }
+  #ctl td:first-child { color: #e8dcc0; text-align: left; }
+  #ctl h2 { text-align: left; }
+  #ctl td:nth-child(2), #ctl td:nth-child(3) { color: #9fd0ff; text-align: right; white-space: nowrap; padding-left: 10px; }
   @keyframes blink { 50% { opacity: 0; } }
   .hidden { display: none !important; }
   #menu { display: flex; flex-direction: column; gap: 10px; min-width: min(560px, calc(100vw - 32px)); }
@@ -144,16 +167,44 @@
 <div id="flash"></div>
 <div id="hurt"></div>
 <div id="title" class="screen">
-  <h1>SWORD OF THE<br>THREE LANDS</h1>
-  <p>Find the sigil in each land.<br>Then draw the sword.</p>
-  <p class="blink">PRESS ENTER</p>
-  <p>WASD move &middot; SPACE jump &middot; SHIFT roll, hold to sprint &middot; C sneak<br>
-     J / click sword or bow (hold: charge, aim) &middot; K / middle-click kicks<br>
-     Q / right-click lock on (sword away: shield) &middot; E use, sheathe &middot; hold TAB items &middot; ESC pause, save<br>
-     Talk: SHIFT / B next line &middot; E / A skip<br>
-     Pad: Y jump &middot; B roll &middot; X sword &middot; RT kicks &middot; LT lock &middot; A use &middot; hold LB / RB items</p>
-  <p id="loadhint" class="hidden">L &middot; LOAD GAME</p>
+  <canvas id="introfx"></canvas>
+  <div id="logo"><h1>SWORD OF THE<br>THREE LANDS</h1><p class="sub">SOMETHING STINKS IN THE THREE LANDS</p></div>
+  <div id="tmenu"></div>
+  <p id="tapkey" class="blink">PRESS ANY KEY</p>
+  <p id="loadhint" class="hidden"></p>
   <p id="seed"></p>
+</div>
+<div id="ctl" class="screen hidden">
+  <h1>CONTROLS</h1>
+  <div id="ctlgrid">
+    <section><h2>MOVE</h2><table>
+      <tr><td>Move</td><td>WASD</td><td>Left stick</td></tr>
+      <tr><td>Camera</td><td>Mouse / arrows</td><td>Right stick</td></tr>
+      <tr><td>Jump</td><td>Space</td><td>Y</td></tr>
+      <tr><td>Roll, hold to sprint</td><td>Shift</td><td>B</td></tr>
+      <tr><td>Sneak</td><td>C</td><td>L3</td></tr>
+    </table></section>
+    <section><h2>FIGHT</h2><table>
+      <tr><td>Sword (hold: charge)</td><td>J / click</td><td>X</td></tr>
+      <tr><td>Kicks</td><td>K / middle</td><td>RT</td></tr>
+      <tr><td>Lock on</td><td>Q / right</td><td>LT</td></tr>
+      <tr><td>Shield (sword away)</td><td>Hold Q</td><td>Hold LT</td></tr>
+      <tr><td>Put sword away</td><td>E</td><td>A</td></tr>
+    </table></section>
+    <section><h2>ITEMS</h2><table>
+      <tr><td>Item wheel</td><td>Hold Tab</td><td>Hold LB / RB</td></tr>
+      <tr><td>Bow: draw, loose</td><td>Hold J, let go</td><td>Hold X, let go</td></tr>
+      <tr><td>Fire arrow (magic)</td><td>Hold K, let go</td><td>Hold RT, let go</td></tr>
+      <tr><td>Chainshot: aim, fire</td><td>Hold J, let go</td><td>Hold X, let go</td></tr>
+    </table></section>
+    <section><h2>TALK &amp; MENUS</h2><table>
+      <tr><td>Talk, next line</td><td>Shift</td><td>B</td></tr>
+      <tr><td>Skip line (hold: rush)</td><td>E</td><td>A</td></tr>
+      <tr><td>Use, open, climb</td><td>E</td><td>A</td></tr>
+      <tr><td>Pause, save, load</td><td>Esc</td><td>Start</td></tr>
+    </table></section>
+  </div>
+  <p class="mhint">ESC / B / ENTER back</p>
 </div>
 <div id="pause" class="screen hidden"><h1 id="menutitle">PAUSED</h1><div id="menu"></div>
   <p class="mhint">UP / DOWN pick &middot; ENTER / A choose &middot; ESC / B back</p></div>
