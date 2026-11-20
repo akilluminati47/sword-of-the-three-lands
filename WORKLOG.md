@@ -64,6 +64,34 @@ the keep sinks, dawn, THE END with stats).
 - [ ] nice-to-have: Bram's staff leans with his stoop; the boar's stumps are code lathes (bark texture from beasts.glb)
 
 ## Log
+- 2026-11-20 (asked, the HANDOFF-2026-11-20 request plus mid-turn asks):
+  - **Money is gems** (extras.glb `Extra_Gem`, flat facets, tinted green 1 / blue 5 / gold 20, glow + twinkle, bounce
+    and spin, `gem`/`gembig` chimes, burst on pickup). UI says GEMS; the save key is still `coins`. `dropGems()`.
+  - **Magic:** foes drop green orbs (`spawnMagic(p,'orb')`, +5); grass, bushes and mushrooms drop a flask with the same
+    orb inside (`Extra_Flask`, +12); keep chests the big flask (full). Only once the hero has magic.
+  - **Drops** (`DROPS` in main.js: fairy, stinker, heart, magic, gem): mostly green gems; stinkers rare (bush 4%).
+    Mushrooms cut like grass (18% fairy); crystals smash to the hammer (40% fairy).
+  - **Scenery:** a cactus loses a piece per cut (3 hp), rocks crack per hammer pound (3, spires 5), crystals shatter,
+    the hammer fells trees. Pieces are `world.debris` chunks: tumble, settle, cut/smash smaller (`hitDebris`), fade
+    after 9 s. Softer sounds: `thunk` (wood), `leaves` (rustle), `hit1-3` (less snap); rock keeps chip/clank.
+  - **Treehouse:** one big tree (`limb()` tubes): the trunk leans back from its roots, rises behind the hut, limbs carry
+    one crown. **Thief** hp 70 -> 35; Pip says to save before the fight.
+  - **Shop:** jars 1 + thief + horse fight (3), potion 69 (hearts AND magic), SELL A FISH +10. `G.olloSpent` shows
+    riches (coin pile 30, vase 99, piles 150, parasol 250, crown on his head bone 400).
+  - **Jars:** fish, pixie. A jarred fairy: R / d-pad down for full hearts, or it revives you (`startRevive`).
+  - **Holes** (grotto.js, 2 per land + the fairy fountain, seeded): fall in -> rooms at GROTTO_Y 1300 (puddle, 3
+    fish, light beam to climb out; or 12 columns, arches, fountain, 8 fairies: take one, jar one, or stand still by
+    the water for all of them). `G.inGrotto`, own atmospheres, saves put you beside the hole.
+  - **Game over** replaces revive: GAME OVER plate, then CONTINUE? SAVE & CONTINUE (Hollowmere, progress kept,
+    `pickSlot()`), QUIT (`?title=load`). Keep/sky progress now restores even outdoors.
+  - **Pip:** T / d-pad left: a tip on the locked foe (`tipFor` in scenes.js) or what to do next (`hintFor`). The
+    intro has Pip say any controller works. Tips and hole/fairy scenes set `G.cine.freeze` (foes hold still).
+  - **Devices:** `Input.device` (kb / pad, from the last thing used); `devText()` in hud.js shows only that device's
+    buttons in "E / A" text (prompts, toasts, banners, dialogue, `[data-dev]` hints, menus).
+  - **HUD:** sized by `--u`, extruded text (`--x3d`), 3D hit counter (label digits 0-9 + HITS, Cambria Bold),
+    top-left cluster `#tl`. **Menus:** 3D logo-gold titles (PAUSED, SAVE GAME, LOAD GAME, SETTINGS, CONTROLS,
+    OLLO'S CARPET, CONTINUE?); sliders take click and drag. `build_labels.py -- <name|theme>` renders just those.
+  - serve.py takes PORT from the environment (the preview tool may hand out another port).
 - 2026-11-20 (asked): the Carapace Thief drops the first heart container (and 25 coins). SETTINGS on the pause menu
   and the title (kept in localStorage sotl_settings): master / music / effects volume, camera speed, invert camera,
   screen shake, text speed, pixels (240 / 360 / 480 lines), dither, fullscreen, defaults; left / right adjust.

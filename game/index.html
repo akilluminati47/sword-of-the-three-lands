@@ -24,57 +24,85 @@
     font-family: 'Press Start 2P', ui-monospace, monospace; -webkit-user-select: none; user-select: none; }
   canvas { display: block; width: 100vw; height: 100vh; }
   #hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 2px 2px 0 #000; }
-  #hearts { position: absolute; left: 18px; top: 16px; display: flex; gap: 6px; }
-  .heart { width: 18px; height: 16px; background: #ff3048; filter: drop-shadow(2px 2px 0 #000);
+  /* the HUD: sized to the screen (--u), every number extruded like the logo (gold face, brown body, black edge) */
+  :root { --u: clamp(1px, 0.13vmin + 0.55px, 2.4px);
+    --x3d: 0 1px 0 #c88a20, 0 2px 0 #9a6210, 0 3px 0 #6a3e08, 0 4px 0 #3a2004, 1px 5px 0 #000, 0 6px 8px rgba(0, 0, 0, .7); }
+  #tl { position: absolute; left: calc(var(--u) * 14); top: calc(var(--u) * 12); display: flex; flex-direction: column; gap: calc(var(--u) * 7); align-items: flex-start; }
+  #hearts { display: flex; flex-wrap: wrap; max-width: calc(var(--u) * 300); gap: calc(var(--u) * 4); }
+  .heart { width: calc(var(--u) * 22); height: calc(var(--u) * 20); position: relative;
+    background: radial-gradient(circle at 32% 28%, #ffd0d6 0 10%, #ff5068 26%, #e01834 58%, #8a0618 100%);
+    filter: drop-shadow(0 calc(var(--u) * 2.5) 0 #4a0610) drop-shadow(0 0 1px #000) drop-shadow(0 calc(var(--u) * 3) 3px rgba(0, 0, 0, .6));
     clip-path: polygon(50% 100%, 0 45%, 0 15%, 15% 0, 35% 0, 50% 18%, 65% 0, 85% 0, 100% 15%, 100% 45%); }
-  .heart.empty { background: #3a1418; }
-  .heart.half { background: linear-gradient(90deg, #ff3048 50%, #3a1418 50%); }
-  #hearts.low .heart:not(.empty) { animation: blink .5s steps(2) infinite; }
-  #sigils { position: absolute; left: 20px; top: 46px; display: flex; gap: 14px; }
-  #mp { position: absolute; left: 18px; top: 72px; width: 132px; height: 9px; border: 2px solid #e8dcc0; box-shadow: 0 0 0 2px #000; background: rgba(0, 0, 0, .55); }
-  #mp div { height: 100%; width: 100%; background: linear-gradient(#9cff9a, #2aa84a); transition: width .15s; }
-  /* coins and the merchant's jars, under the hearts */
-  #purse { position: absolute; left: 18px; top: 92px; display: flex; align-items: center; gap: 7px; font-size: 13px; color: #ffe8a0; text-shadow: 2px 2px 0 #000; }
-  #purse i { width: 12px; height: 12px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff6b0, #e0a020 60%, #8a5a10); box-shadow: 0 0 0 2px #000; }
-  #jars { position: absolute; left: 92px; top: 86px; display: flex; gap: 6px; }
-  #jars .jar { width: 16px; height: 22px; border: 2px solid #d8e8ff; border-radius: 3px 3px 6px 6px; box-shadow: 0 0 0 2px #000; background: rgba(160, 200, 255, .15); position: relative; }
-  #jars .jar::before { content: ''; position: absolute; left: 3px; right: 3px; top: -6px; height: 4px; background: #c89a5a; box-shadow: 0 0 0 2px #000; }
-  #jars .jar.potion { background: linear-gradient(transparent 25%, #b040ff 25%, #6a10c0); }
+  .heart.empty { background: radial-gradient(circle at 32% 28%, #6a2a30, #2a0a0e 70%); }
+  .heart.half { background: linear-gradient(90deg, #ff3a52 50%, #2a0a0e 50%); }
+  #hearts.low .heart:not(.empty) { animation: beat .6s ease-in-out infinite; }
+  @keyframes beat { 50% { transform: scale(1.18); } }
+  #sigils { display: flex; gap: calc(var(--u) * 10); margin: calc(var(--u) * 2) 0 0 calc(var(--u) * 3); }
+  #mp { width: calc(var(--u) * 150); height: calc(var(--u) * 10); border: calc(var(--u) * 2) solid #f0e4c4; border-radius: calc(var(--u) * 6);
+    box-shadow: 0 0 0 2px #000, 0 calc(var(--u) * 3) 0 #3a2a10, 0 calc(var(--u) * 4) 6px rgba(0, 0, 0, .6); background: rgba(0, 0, 0, .6); overflow: hidden; }
+  #mp div { height: 100%; width: 100%; background: linear-gradient(#e4ffd8 0 18%, #6aff7a 30%, #1a9a3a 100%); transition: width .15s; box-shadow: 0 0 10px #4aff70; }
+  #mp.hidden { display: none !important; }
+  /* gems and the jars, under the hearts */
+  #row { display: flex; align-items: center; gap: calc(var(--u) * 14); }
+  #purse { display: flex; align-items: center; gap: calc(var(--u) * 6); font-size: calc(var(--u) * 13); color: #ffe070; text-shadow: var(--x3d); }
+  #purse.pop b { animation: pursepop .3s ease-out; }
+  @keyframes pursepop { 0% { transform: scale(1.5); color: #fff; } 100% { transform: scale(1); } }
+  #purse b { display: inline-block; }
+  i.gem { display: inline-block; width: calc(var(--u) * 12); height: calc(var(--u) * 15); filter: drop-shadow(0 calc(var(--u) * 2) 0 #0a3a16) drop-shadow(0 0 1px #000);
+    background: linear-gradient(115deg, #d8ffe0 0 18%, #5aff7a 19% 45%, #18c040 46% 70%, #0a7a28 71%);
+    clip-path: polygon(22% 0, 78% 0, 100% 28%, 50% 100%, 0 28%); animation: gemshine 2.4s ease-in-out infinite; }
+  @keyframes gemshine { 50% { filter: drop-shadow(0 calc(var(--u) * 2) 0 #0a3a16) drop-shadow(0 0 5px #8affa0) brightness(1.25); } }
+  #jars { display: flex; gap: calc(var(--u) * 6); }
+  #jars .jar { width: calc(var(--u) * 14); height: calc(var(--u) * 19); border: calc(var(--u) * 1.6) solid #e0eeff; border-radius: calc(var(--u) * 3) calc(var(--u) * 3) calc(var(--u) * 6) calc(var(--u) * 6);
+    box-shadow: 0 0 0 2px #000, 0 calc(var(--u) * 3) 0 rgba(0, 0, 0, .5), inset calc(var(--u) * 2) 0 0 rgba(255, 255, 255, .35); background: rgba(160, 200, 255, .18); position: relative; }
+  #jars .jar::before { content: ''; position: absolute; left: 18%; right: 18%; top: calc(var(--u) * -5); height: calc(var(--u) * 4); background: #c89a5a; box-shadow: 0 0 0 2px #000; }
+  #jars .jar.potion { background: linear-gradient(transparent 25%, #c060ff 25%, #6a10c0); }
   #jars .jar.poop { background: linear-gradient(transparent 30%, #7a4a22 30%, #4a2a10); }
-  #combo { position: absolute; right: 24px; top: 34%; font-size: clamp(22px, 4vw, 40px); color: #fff36a; text-align: right;
-    opacity: 0; transition: opacity .5s; text-shadow: 3px 3px 0 #b8380a, 5px 5px 0 #000; }
-  #combo small { display: block; font-size: 11px; color: var(--ink); text-shadow: 2px 2px 0 #000; }
-  #combo.pop { animation: pop .18s ease-out; }
-  @keyframes pop { 0% { transform: scale(1.6) rotate(-6deg); } 100% { transform: scale(1); } }
+  #jars .jar.fish { background: radial-gradient(circle at 50% 62%, #ff8a3a 0 16%, transparent 18%), linear-gradient(transparent 25%, #5ab0ff 25%, #1a5aa8); }
+  #jars .jar.pixie { background: radial-gradient(circle at 50% 55%, #fff 0 10%, #ffa8e0 22%, rgba(255, 120, 200, .25) 50%, rgba(160, 200, 255, .15) 70%); animation: gemshine 1.2s ease-in-out infinite; }
+  /* the hit counter: 3D digits (assets/labels) */
+  #combo { position: absolute; right: calc(var(--u) * 18); top: 30%; text-align: right; opacity: 0; transition: opacity .5s; }
+  #combo .num { display: flex; justify-content: flex-end; gap: 0; }
+  #combo .num img { height: calc(var(--u) * 50); margin-left: calc(var(--u) * -4); filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .6)); }
+  #combo img.hits { display: block; margin: calc(var(--u) * -4) 0 0 auto; height: calc(var(--u) * 16); filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .6)); }
+  #combo.pop { animation: pop .22s ease-out; }
+  @keyframes pop { 0% { transform: scale(1.7) rotate(-8deg); } 60% { transform: scale(.92) rotate(2deg); } 100% { transform: scale(1); } }
   #lb::before, #lb::after { content: ''; position: fixed; left: 0; right: 0; height: 0; background: #000; transition: height .6s; z-index: 5; }
   #lb::before { top: 0; } #lb::after { bottom: 0; }
   #lb.on::before, #lb.on::after { height: 11vh; }
   #card { position: fixed; left: 0; right: 0; top: 38%; text-align: center; font-size: clamp(20px, 5vw, 46px); color: #ff5a4a;
     opacity: 0; transition: opacity .7s; text-shadow: 4px 4px 0 #2a0610; z-index: 6; padding: 0 16px; pointer-events: none; }
   #card small { display: block; font-size: clamp(9px, 1.5vw, 13px); margin-top: 16px; color: var(--ink); text-shadow: 2px 2px 0 #000; }
-  #bossbar { position: absolute; left: 50%; bottom: 7%; width: min(520px, 80vw); transform: translateX(-50%); text-align: center; }
-  #bossname { font-size: 11px; color: #ff8a7a; margin-bottom: 8px; }
+  #bossbar { position: absolute; left: 50%; bottom: 6%; width: min(calc(var(--u) * 360), 84vw); transform: translateX(-50%); text-align: center; }
+  #bossname { font-size: calc(var(--u) * 9); color: #ff8a7a; margin-bottom: calc(var(--u) * 5); }
   /* 3D name plates (assets/labels) */
   img.plate { display: block; margin: 0 auto; image-rendering: auto; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .6)); }
-  #banner img.plate { height: clamp(26px, 5.4vw, 52px); }
+  #banner img.plate { height: calc(var(--u) * 34); }
+  #menutitle img.plate, #ctltitle img.plate { height: clamp(34px, 6.5vw, 70px); }
+  #menutitle .gemcount { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: clamp(10px, 1.6vw, 15px); color: #ffe070; margin-top: 10px; text-shadow: var(--x3d); }
   #card img.plate { height: clamp(36px, 8vw, 78px); }
-  #bossname img.plate { height: 22px; margin: 0 auto 2px; }
-  #bosstrack { height: 12px; border: 3px solid #000; background: #2a0a12; box-shadow: 0 0 0 2px #aa3a4a; }
-  #bossfill { height: 100%; width: 100%; background: linear-gradient(#ff5a6a, #a01a3a); transition: width .25s; }
+  #bossname img.plate { height: calc(var(--u) * 20); margin: 0 auto 2px; }
+  #bosstrack { height: calc(var(--u) * 10); border: 3px solid #000; border-radius: calc(var(--u) * 6); background: #2a0a12; overflow: hidden;
+    box-shadow: 0 0 0 calc(var(--u) * 1.5) #e8b0a0, 0 calc(var(--u) * 3) 0 calc(var(--u) * 1.5) #4a0a14, 0 calc(var(--u) * 5) 8px rgba(0, 0, 0, .6); }
+  #bossfill { height: 100%; width: 100%; background: linear-gradient(#ffd0c8 0 15%, #ff4a5e 30%, #8a0a2a 100%); transition: width .25s; }
   #hurt { position: fixed; inset: 0; pointer-events: none; opacity: 0;
     background: radial-gradient(ellipse at center, rgba(255,0,0,0) 45%, rgba(220,0,20,.6) 100%); }
-  .sig { width: 16px; height: 16px; transform: rotate(45deg); border: 3px solid #000; background: #2a2a2a; box-shadow: inset 0 0 0 2px #666; }
-  .sig.on { background: currentColor; box-shadow: 0 0 10px currentColor; }
-  #time { position: absolute; right: 18px; top: 18px; font-size: 12px; }
-  #compass { position: absolute; left: 50%; top: 14px; width: min(360px, 56vw); height: 16px; transform: translateX(-50%);
-    border: 2px solid #000; background: rgba(0, 0, 0, .35); overflow: hidden; }
-  #compass::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: rgba(255, 255, 255, .5); }
-  #compass .m { position: absolute; top: 2px; width: 8px; height: 8px; margin-left: -6px; transform: rotate(45deg); border: 2px solid #000; }
-  #banner { position: absolute; left: 0; right: 0; top: 28%; text-align: center; font-size: clamp(16px, 4vw, 34px);
-    opacity: 0; transition: opacity .6s; color: var(--gold); text-shadow: 3px 3px 0 #000; padding: 0 16px; }
-  #banner small { display: block; font-size: clamp(8px, 1.4vw, 12px); margin-top: 14px; color: var(--ink); }
-  #prompt { position: absolute; left: 0; right: 0; bottom: 13%; text-align: center; font-size: 13px; color: var(--gold); }
-  #toast { position: absolute; left: 0; right: 0; bottom: 20%; text-align: center; font-size: 11px; opacity: 0; transition: opacity .4s; padding: 0 16px; }
+  .sig { width: calc(var(--u) * 13); height: calc(var(--u) * 13); transform: rotate(45deg); border: calc(var(--u) * 2) solid #000; background: #2a2a2a;
+    box-shadow: inset 0 0 0 2px #666, calc(var(--u) * 2) calc(var(--u) * 2) 0 rgba(0, 0, 0, .5); }
+  .sig.on { background: radial-gradient(circle at 30% 30%, #fff, currentColor 55%); box-shadow: 0 0 12px currentColor, calc(var(--u) * 2) calc(var(--u) * 2) 0 rgba(0, 0, 0, .5); }
+  #time { position: absolute; right: calc(var(--u) * 16); top: calc(var(--u) * 14); font-size: calc(var(--u) * 11); color: #ffe8b0; text-shadow: var(--x3d); }
+  #compass { position: absolute; left: 50%; top: calc(var(--u) * 12); width: min(calc(var(--u) * 260), 56vw); height: calc(var(--u) * 14); transform: translateX(-50%);
+    border: calc(var(--u) * 1.5) solid #f0e4c4; border-radius: calc(var(--u) * 8); overflow: hidden;
+    background: linear-gradient(rgba(40, 30, 10, .75), rgba(0, 0, 0, .55)); box-shadow: 0 0 0 2px #000, 0 calc(var(--u) * 3) 0 #3a2a10, 0 calc(var(--u) * 4) 8px rgba(0, 0, 0, .6); }
+  #compass::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #ffd060; box-shadow: 0 0 6px #ffd060; }
+  #compass .m { position: absolute; top: 18%; width: calc(var(--u) * 7); height: calc(var(--u) * 7); margin-left: calc(var(--u) * -4.5); transform: rotate(45deg); border: 2px solid #000; box-shadow: 0 0 6px currentColor; }
+  #banner { position: absolute; left: 0; right: 0; top: 26%; text-align: center; font-size: calc(var(--u) * 22);
+    opacity: 0; transition: opacity .6s; color: var(--gold); text-shadow: var(--x3d); padding: 0 16px; }
+  #banner small { display: block; font-size: calc(var(--u) * 8.5); margin-top: calc(var(--u) * 9); color: var(--ink); text-shadow: 2px 2px 0 #000, 0 3px 6px rgba(0, 0, 0, .8); }
+  #prompt { position: absolute; left: 0; right: 0; bottom: 13%; text-align: center; font-size: calc(var(--u) * 10); color: #ffe070; text-shadow: var(--x3d); }
+  #prompt:empty { display: none; }
+  #toast { position: absolute; left: 0; right: 0; bottom: 20%; text-align: center; font-size: calc(var(--u) * 8.5); opacity: 0; transition: opacity .4s; padding: 0 16px;
+    text-shadow: 0 2px 0 #3a2a10, 2px 3px 0 #000, 0 4px 8px rgba(0, 0, 0, .8); }
   #flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
   .screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
     gap: 22px; text-align: center; padding: 16px; background: rgba(0, 0, 0, .45); text-shadow: 2px 2px 0 #000; }
@@ -141,10 +169,33 @@
   #cross.gold { transform: scale(1.35) rotate(45deg); transition: transform .1s; }
   #kmap { position: fixed; right: 16px; top: 64px; image-rendering: pixelated; width: auto; height: auto; transform: scale(1.6); transform-origin: top right;
     background: rgba(8, 6, 20, .6); border: 2px solid #e8dcc0; box-shadow: 0 0 0 2px #000; z-index: 5; pointer-events: none; }
-  #item { position: absolute; right: 18px; bottom: 18px; width: 52px; height: 52px; border: 3px solid #e8dcc0; background: rgba(10, 14, 40, .7);
-    box-shadow: 0 0 0 2px #000; display: flex; align-items: center; justify-content: center; }
-  #item svg, #item img { width: 46px; height: 46px; image-rendering: pixelated; }
-  #keys { position: absolute; right: 80px; bottom: 26px; font-size: 11px; }
+  #item { position: absolute; right: calc(var(--u) * 16); bottom: calc(var(--u) * 16); width: calc(var(--u) * 48); height: calc(var(--u) * 48);
+    border: calc(var(--u) * 2) solid #f0e4c4; border-radius: calc(var(--u) * 8); background: radial-gradient(circle at 40% 35%, rgba(60, 70, 140, .85), rgba(8, 10, 30, .85));
+    box-shadow: 0 0 0 2px #000, 0 calc(var(--u) * 4) 0 #3a2a10, 0 calc(var(--u) * 6) 10px rgba(0, 0, 0, .6), inset 0 0 12px rgba(255, 220, 140, .25);
+    display: flex; align-items: center; justify-content: center; }
+  #item svg, #item img { width: 86%; height: 86%; image-rendering: pixelated; filter: drop-shadow(0 3px 2px rgba(0, 0, 0, .7)); }
+  #keys { position: absolute; right: calc(var(--u) * 74); bottom: calc(var(--u) * 24); font-size: calc(var(--u) * 10); color: #ffe070; text-shadow: var(--x3d); }
+  /* a fade to black (holes) */
+  #fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 8; }
+  /* game over */
+  #gameover { z-index: 25; background: radial-gradient(ellipse at center, rgba(60, 0, 0, .35), rgba(0, 0, 0, .88)); }
+  #goplate { width: min(86vw, 860px); animation: goin 1.4s ease-out; filter: drop-shadow(0 8px 14px rgba(0, 0, 0, .8)); }
+  @keyframes goin { from { transform: scale(1.5) translateY(-20px); opacity: 0; filter: blur(8px); } }
+  #gomenu { display: flex; flex-direction: column; align-items: center; gap: 14px; animation: goin .6s ease-out; }
+  #gomenu > img.plate { height: clamp(34px, 6.5vw, 70px); }
+  #golist { display: flex; flex-direction: column; gap: 10px; min-width: min(420px, calc(100vw - 32px)); }
+  #gotip { color: #9fd8ff; }
+  /* settings sliders: click or drag the bar */
+  .mi.slider { display: flex; align-items: center; gap: 14px; }
+  .mi.slider .lbl { flex: 1; }
+  .mi.slider .bar { position: relative; width: min(220px, 34vw); height: 16px; border: 3px solid #e8dcc0; box-shadow: 0 0 0 2px #000; background: rgba(0, 0, 0, .6); cursor: ew-resize; touch-action: none; }
+  .mi.slider .bar i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(#fff0b0, #ffd060 40%, #b07a10); pointer-events: none; }
+  .mi.slider .val { width: 2.2em; text-align: right; }
+  /* controls: the column for what you're using stands out */
+  #ctl:not(.pad) td:nth-child(3), #ctl.pad td:nth-child(2) { opacity: .35; }
+  /* menus taller than the screen scroll instead of losing their title */
+  #pause, #gameover { overflow-y: auto; justify-content: safe center; }
+  @media (max-height: 720px) { #menu { gap: 6px; } .mi { padding: 8px 14px; } #pause { gap: 12px; } }
 </style>
 <script type="importmap">
 { "imports": {
@@ -156,11 +207,12 @@
 <body>
 <canvas id="c"></canvas>
 <div id="hud" class="hidden">
-  <div id="hearts"></div>
-  <div id="mp" class="hidden"><div></div></div>
-  <div id="purse"><i></i><b id="coins">0</b></div>
-  <div id="jars"></div>
-  <div id="sigils"></div>
+  <div id="tl">
+    <div id="hearts"></div>
+    <div id="mp" class="hidden"><div></div></div>
+    <div id="row"><div id="purse"><i class="gem"></i><b id="coins">0</b></div><div id="jars"></div></div>
+    <div id="sigils"></div>
+  </div>
   <div id="combo"></div>
   <div id="compass"></div><canvas id="kmap" class="hidden" width="40" height="40"></canvas>
   <div id="time">0:00</div>
@@ -172,11 +224,12 @@
   <div id="bossbar" class="hidden"><div id="bossname"></div><div id="bosstrack"><div id="bossfill"></div></div></div>
 </div>
 <div id="lb"></div>
-<div id="dlg"><div id="dlgname"></div><div id="dlgtext"></div><div id="dlghint">SHIFT / B next &middot; E / A skip</div><div id="dlgnext">&#9660;</div></div>
+<div id="dlg"><div id="dlgname"></div><div id="dlgtext"></div><div id="dlghint" data-dev="SHIFT / B next &middot; E / A skip">SHIFT next &middot; E skip</div><div id="dlgnext">&#9660;</div></div>
 <div id="wheel"></div>
 <div id="cross"></div>
 <div id="card"></div>
 <div id="flash"></div>
+<div id="fade"></div>
 <div id="hurt"></div>
 <div id="title" class="screen">
   <div id="logo"><img src="assets/logo.png" alt="SWORD OF THE THREE LANDS"><p class="sub">SOMETHING STINKS IN THE THREE LANDS</p></div>
@@ -186,7 +239,7 @@
   <p id="seed"></p>
 </div>
 <div id="ctl" class="screen hidden">
-  <h1>CONTROLS</h1>
+  <h1 id="ctltitle">CONTROLS</h1>
   <div id="ctlgrid">
     <section><h2>MOVE</h2><table>
       <tr><td>Move</td><td>WASD</td><td>Left stick</td></tr>
@@ -209,7 +262,8 @@
       <tr><td>Chainshot: aim, fire</td><td>Hold K or J</td><td>Hold RT or X</td></tr>
       <tr><td>Hammer: pound</td><td>J / click</td><td>X</td></tr>
       <tr><td>Float (boots, magic)</td><td>Hold Space in air</td><td>Hold Y in air</td></tr>
-      <tr><td>Drink purple potion</td><td>R</td><td>D-pad down</td></tr>
+      <tr><td>Drink / let out / jar a fairy</td><td>R</td><td>D-pad down</td></tr>
+      <tr><td>Ask Pip (lock on for foe tips)</td><td>T</td><td>D-pad left</td></tr>
     </table></section>
     <section><h2>TALK &amp; MENUS</h2><table>
       <tr><td>Talk, next line</td><td>Shift</td><td>B</td></tr>
@@ -218,15 +272,19 @@
       <tr><td>Pause, save, load</td><td>Esc</td><td>Start</td></tr>
     </table></section>
   </div>
-  <p class="mhint">ESC / B / ENTER back</p>
+  <p class="mhint" data-dev="ESC / B / ENTER back">ESC / ENTER back</p>
 </div>
 <div id="pause" class="screen hidden"><h1 id="menutitle">PAUSED</h1><div id="menu"></div>
-  <p class="mhint">UP / DOWN pick &middot; ENTER / A choose &middot; ESC / B back</p></div>
+  <p class="mhint" data-dev="UP / DOWN pick &middot; ENTER / A choose &middot; ESC / B back">UP / DOWN pick &middot; ENTER choose &middot; ESC back</p></div>
+<div id="gameover" class="screen hidden">
+  <img id="goplate" src="assets/labels/game_over.png" alt="GAME OVER">
+  <div id="gomenu" class="hidden"><img class="plate" src="assets/labels/continue.png" alt="CONTINUE?"><div id="golist"></div><p id="gotip"></p></div>
+</div>
 <div id="end" class="screen hidden">
   <h1>THE SWORD IS YOURS</h1>
   <p id="endstats"></p>
-  <p class="blink">ENTER  NEW WORLD</p>
-  <p>R  SAME WORLD</p>
+  <p class="blink" data-dev="ENTER / A  NEW WORLD">ENTER  NEW WORLD</p>
+  <p data-dev="R / Y  SAME WORLD">R  SAME WORLD</p>
 </div>
 <div id="loading" class="screen">LOADING</div>
 <script type="module" src="js/main.js" onerror="var l=document.getElementById('loading');l.innerHTML='LOAD FAILED<br><br><span class=blink>CLICK TO RETRY</span>';l.onclick=function(){location.reload()}"></script>

@@ -84,6 +84,8 @@ export function introBeats(c) {
       'Finally! Morning, hero. Well... almost-hero.',
       'Bugs are swarming all three lands. Elder Bram says only the old sword can stop them.',
       'But it\'s sealed. Three sigils hold it shut, one in each land.',
+      'I\'m Pip, your guide. Grab a pad, or keys and mouse. Anything works!',
+      'Stuck? Press T / \u25C0 and I\'ll help. Lock on to a foe first for its weak spot.',
       'Talk to the villagers, then let\'s go get those sigils!',
     ].map((text, i, a) => ({
       say: 'PIP', text, ...PIP,
@@ -150,6 +152,7 @@ export function stealBeats(c, at) {
     { say: 'PIP', text: 'Hey! It took your shield!', ...PIP, tick: onBoss },
     { enter: () => { sfx('roar', { rate: 0.9 }); hud.card('CARAPACE THIEF', 'It stole your shield'); audio.music('boss'); }, until: (t) => t > 1.8, tick: behind },
     { say: 'PIP', text: 'Your own shield blocks your sword! Hit it from behind, or hold attack and smash its guard with a charged attack!', ...PIP, tick: behind },
+    { say: 'PIP', text: 'Pause and SAVE first. It\'s your quick resume, so use it wisely!', ...PIP, tick: behind },
   ];
 }
 
@@ -431,4 +434,50 @@ export function finalBeats(c, isle) {
     { say: 'PIP', text: 'Down it comes! The lands are free. For real, this time.', ...PIP, enter: () => player.layer('Resolve', { fadeIn: 0.15, auto: true, keep: true }), tick: near },
     { say: 'PIP', text: 'Come on, hero. Everyone\'s waiting in the villages.', ...PIP, tick: near },
   ];
+}
+
+// ---------------------------------------------------------------- Pip's tips (T / d-pad left)
+// locked on: how to beat that one; otherwise: what to do next
+const TIPS = {
+  beetle: 'Beetles charge straight in. Sidestep, then slash.',
+  wasp: 'Wasps swoop. Wait for the dive, then swing!',
+  spitter: 'Spitters lob goo from afar. Rush it, or shoot it.',
+  crab: 'Crabs guard with their claws. Kick it (K / RT) open!',
+  scarab: 'Tough shell. Hold attack (J / X) for a charged hit.',
+  stinger: 'It shoots from range. Shield up (Q / LT), then rush it.',
+  mite: 'Mites come in packs. Spin attack the lot!',
+  icecrab: 'It hits hard. Kick its guard down, then strike.',
+  wisp: 'Three shots at once. Shield up, then fight back.',
+};
+const BOSS_TIPS = {
+  'CARAPACE THIEF': 'Hit its back, or charge (hold J / X) through its guard!',
+  BARKBACK: 'Make it ram a tree or a rock. Its bark splits!',
+  DUNEMAW: 'When it leaps out, its belly glows. Hit that!',
+  FROSTHORN: 'Crack its horns with kicks or charged hits!',
+  WICK: 'Shoot her while she shows, then cut her down!',
+  TALLOW: 'Only the real one has a lit lantern. Find her!',
+  EMBER: 'Blades bounce off. Send her fireball back (Q / LT)!',
+  'STORM WISP': 'Plain arrows bounce off. Fire arrows (hold J / X)!',
+  'IRON SHELL': 'Pound the floor beside it, then hit the belly!',
+  SHADE: 'It parries everything. Pound it down with the hammer!',
+};
+export function tipFor(e) {
+  if (e.isBoss) {
+    if (e.kind === 'rider') return 'He\'s up too high. Block his arrows back (Q / LT)!';
+    if (e.kind === 'gharn') return 'Block a bolt back, or shoot his crown gem as he casts!';
+    return BOSS_TIPS[e.T?.name] || 'Watch it closely. Every big foe has a weak spot!';
+  }
+  return (TIPS[e.kind] || 'Keep moving and strike when it opens up!') + (e.dark ? ' Dark ones hit harder.' : '');
+}
+export function hintFor(G, unlocked) {
+  const n = G.got.filter(Boolean).length;
+  if (n < 3) return `Find the three sigils (${n}/3). The compass marks them.`;
+  if (!G.bossDone) return unlocked ? 'The seal is open! Head to the middle of the village.' : 'Bring the sigils home to the village.';
+  if (!G.swordDrawn) return 'Draw the sword from the stone in the village!';
+  if (!G.hasBow) return 'Gharn! Block his arrows back (Q / LT) to knock him down.';
+  if (!G.throneDone) return 'Into the keep! Find Lord Gharn.';
+  if (!G.huntOn) return 'Elder Bram wants a word. He\'s in the village.';
+  if (!G.beastsDone) return 'Hunt the beasts. The compass shows where.';
+  if (G.skyOpen && !G.won) return 'Ride the beam up to the sky base!';
+  return 'Lock on to a foe (Q / LT), then ask me (T / \u25C0)!';
 }

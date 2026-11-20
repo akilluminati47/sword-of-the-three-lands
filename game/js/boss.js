@@ -35,7 +35,7 @@ function part(parent, geo, mat, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) {
 export class Boss {
   constructor(scene, world, fx, enemies, proj, sfx) {
     Object.assign(this, { scene, world, fx, enemies, proj, sfx });
-    this.hpMax = 70;
+    this.hpMax = 35;   // (was 70: halved)
     this.root = new THREE.Group();
     this.body = new THREE.Group();
     this.root.add(this.body);

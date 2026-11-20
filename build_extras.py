@@ -135,6 +135,18 @@ def make_all():
     r = k.root("Extra_Vase", x)
     k.part("X_Vase", combine(withmat(lathe([(0.12, 0.0), (0.18, 0.12), (0.2, 0.25), (0.1, 0.42), (0.08, 0.5), (0.13, 0.56)], 10), 0),
                              withmat(lathe([(0.205, 0.22), (0.205, 0.27)], 10, caps=(False, False)), 1)), [M["gold"], M["ruby"]], r)
+    x += 1
+    # ---- the money: a cut gem (table, crown, girdle, pavilion to a point), flat facets so it flashes as it
+    # spins; the game tints it green, blue or gold by value
+    r = k.root("Extra_Gem", x)
+    k.part("X_Gem", combine(withmat(lathe([(0.0, -0.17), (0.06, -0.1), (0.12, 0.0), (0.12, 0.018), (0.095, 0.05), (0.06, 0.07), (0.0, 0.07)], 8), 0)),
+           [pmat("Extra Gem", (0.9, 0.95, 1.0))], r, smooth=False)
+    x += 1
+    # ---- a magic flask: round glass belly, a neck, a cork (the glowing magic inside is the game's)
+    r = k.root("Extra_Flask", x)
+    k.part("X_Flask", combine(withmat(lathe([(0.0, 0.0), (0.06, 0.005), (0.095, 0.04), (0.105, 0.09), (0.085, 0.14), (0.04, 0.17), (0.032, 0.215), (0.045, 0.225), (0.045, 0.235)], 10, caps=(False, False)), 0),
+                              withmat(lathe([(0.036, 0.215), (0.04, 0.25), (0.03, 0.27), (0.0, 0.272)], 6), 1)),
+           [pmat("Extra Glass", (0.8, 0.95, 1.0)), M["wood"]], r)
     return coll
 
 

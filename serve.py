@@ -14,6 +14,6 @@ class NoCache(http.server.SimpleHTTPRequestHandler):
         super().end_headers()
 
 
-port = int(sys.argv[1]) if len(sys.argv) > 1 else 8361
+port = int(os.environ.get("PORT") or (sys.argv[1] if len(sys.argv) > 1 else 8361))   # (the preview tool may hand out another port)
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "game")
 http.server.ThreadingHTTPServer(("127.0.0.1", port), functools.partial(NoCache, directory=root)).serve_forever()

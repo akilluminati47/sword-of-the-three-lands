@@ -484,15 +484,101 @@ def shop_bank():
     for k, f in enumerate([784, 988, 1175, 1568]):
         at(drink, bell(f, 0.5, 0.35) * 0.18, 0.7 + k * 0.05)                        # the sparkle after
     save("drink", verb(drink, 0.2), 0.7)
-    d = 0.3
-    leaves = bp(noise(d), 3000, 1800) * np.exp(-tt(d) / 0.08) * 0.7
-    at(leaves, wood(330, 0.15) * 0.3, 0.0)
-    save("leaves", leaves, 0.55)
+    # (leaves: the softer rustle is in grotto_bank now)
     chip = np.zeros(n_(0.35))
     at(chip, impact(260, 1.2, 0.5, 0.2) * 0.8, 0.0)
     for k in range(3):
         at(chip, metal(rng.uniform(2400, 3600), 0.05) * 0.25, 0.03 + k * 0.05)      # bits skittering
     save("chip", chip, 0.7)
+
+
+def grotto_bank():
+    # gems, magic, fairies, the grottos, game over; and softer (less tinny) hits on things that aren't rock
+    d = 0.9
+    gem = np.zeros(n_(d))
+    for k, f in enumerate([1760, 2637]):
+        at(gem, bell(f, 0.7, 0.45) * (0.42 - k * 0.08), k * 0.06)
+    for k in range(5):                                                               # a soft sparkle tail
+        at(gem, bell(rng.uniform(3600, 5200), 0.3, 0.12) * 0.07, 0.12 + k * 0.05)
+    save("gem", verb(gem, 0.3), 0.6)
+    d = 1.3
+    big = np.zeros(n_(d))
+    for k, f in enumerate([1319, 1760, 2217, 2637]):
+        at(big, bell(f, 0.9, 0.55) * 0.3, k * 0.07)
+    for k in range(8):
+        at(big, bell(rng.uniform(3400, 5600), 0.35, 0.14) * 0.06, 0.25 + k * 0.05)
+    save("gembig", verb(big, 0.35), 0.62)
+    d = 0.8                                                                          # magic: an airy rise with a glassy shimmer
+    t = tt(d)
+    f0 = 520 * (1 + 1.4 * (t / d) ** 0.7)
+    rise = np.sin(2 * np.pi * np.cumsum(f0) / SR) * np.sin(np.pi * np.minimum(1, t / d)) * 0.25
+    rise += np.sin(2 * np.pi * np.cumsum(f0 * 1.5) / SR) * np.sin(np.pi * np.minimum(1, t / d)) * 0.12
+    air = bp(noise(d), 2600, 1400) * np.sin(np.pi * t / d) ** 2 * 0.18
+    magic = rise + air
+    for k, f in enumerate([1568, 2093, 2637]):
+        at(magic, bell(f, 0.4, 0.3) * 0.12, 0.35 + k * 0.06)
+    save("magic", verb(magic, 0.35), 0.6)
+    d = 1.2                                                                          # a fairy: a quick twinkle up and down
+    fairy = np.zeros(n_(d))
+    for k, m in enumerate([84, 88, 91, 96, 91, 96, 100]):
+        at(fairy, bell(midi(m), 0.5, 0.25) * 0.14, k * 0.055)
+    save("fairy", verb(fairy, 0.45), 0.55)
+    d = 2.0                                                                          # a fairy heals: a harp sweep up
+    heal = np.zeros(n_(d))
+    for k, m in enumerate([67, 71, 74, 79, 83, 86, 91]):
+        at(heal, ks(midi(m), 1.4, bright=0.55, decay=0.998) * 0.28, k * 0.07)
+    for k, m in enumerate([91, 95, 98]):
+        at(heal, bell(midi(m), 0.6, 0.4) * 0.1, 0.55 + k * 0.08)
+    save("heal", verb(heal, 0.4), 0.7)
+    d = 0.9                                                                          # a plop into water, bubbles
+    splash = np.zeros(n_(d))
+    at(splash, membrane(110, 0.4, drop=0.7, slap=0.5) * 0.7, 0.0)
+    at(splash, lp(noise(0.5), 1800) * np.exp(-tt(0.5) / 0.09) * 0.7, 0.0)
+    for k in range(7):
+        f = rng.uniform(500, 1100)
+        tb = tt(0.06)
+        at(splash, np.sin(2 * np.pi * np.cumsum(f * (1 + 2 * tb / 0.06)) / SR) * np.exp(-tb / 0.02) * 0.18, 0.12 + k * 0.07)
+    save("splash", verb(splash, 0.25), 0.7)
+    d = 0.5                                                                          # a fish flops in the jar
+    fish = np.zeros(n_(d))
+    for k in range(3):
+        at(fish, lp(noise(0.08), 1200) * np.exp(-tt(0.08) / 0.015) * 0.7, k * 0.11)
+        at(fish, membrane(rng.uniform(180, 240), 0.1, drop=0.3, slap=0.6) * 0.4, k * 0.11)
+    save("fish", verb(fish, 0.15), 0.6)
+    d = 3.2                                                                          # game over: a slow fall of low bells
+    go = np.zeros(n_(d))
+    for k, m in enumerate([62, 61, 58, 50]):
+        at(go, bell(midi(m), 2.4 - k * 0.3, 1.2) * 0.32, k * 0.42)
+        at(go, cello(m - 12, 1.2) * 0.35, k * 0.42)
+    save("gameover", verb(go, 0.45), 0.75)
+    d = 0.35                                                                         # wood: a dull thunk, no ring
+    t = tt(d)
+    thunk = np.sin(2 * np.pi * np.cumsum(150 * (1 + 0.6 * np.exp(-t / 0.015))) / SR) * np.exp(-t / 0.06) * 0.8
+    thunk += lp(noise(d), 700) * np.exp(-t / 0.04) * 0.6
+    thunk += wood(210, d) * 0.35
+    save("thunk", thunk, 0.7)
+    d = 0.45                                                                         # leaves: a softer rustle
+    t = tt(d)
+    rustle = bp(noise(d), 1300, 900) * (np.exp(-t / 0.12) * (1 - np.exp(-t / 0.01))) * 0.8
+    at(rustle, lp(noise(0.2), 600) * np.exp(-tt(0.2) / 0.05) * 0.3, 0.0)
+    save("leaves", rustle, 0.5)
+    d = 0.35                                                                         # a mushroom pops
+    pluck = np.zeros(n_(d))
+    at(pluck, membrane(260, 0.2, drop=0.5, slap=0.15) * 0.7, 0.0)
+    at(pluck, lp(noise(0.15), 1500) * np.exp(-tt(0.15) / 0.03) * 0.4, 0.0)
+    save("pluck", pluck, 0.6)
+    d = 1.1                                                                          # a crystal shatters (glassy, it's allowed)
+    crys = np.zeros(n_(d))
+    at(crys, impact(200, 0.8, 0.4, 0.25) * 0.5, 0.0)
+    for k in range(9):
+        at(crys, bell(rng.uniform(1800, 4200), 0.6, 0.25) * 0.14, rng.uniform(0, 0.25))
+    save("crystal", verb(crys, 0.35), 0.7)
+    for i, lo in enumerate([95, 80, 110], 1):                                        # the sword landing: a thump, less snap
+        t = tt(0.3)
+        thump = np.sin(2 * np.pi * np.cumsum(lo * (1 + 1.2 * np.exp(-t / 0.02))) / SR) * np.exp(-t / 0.08)
+        snap = hp(noise(0.3), 1600) * np.exp(-t / 0.005) * 0.35
+        body = lp(noise(0.3), 900) * np.exp(-t / 0.05)
+        save(f"hit{i}", verb(thump * 1.0 + snap + body * 0.8, 0.12), 0.95)
 
 
 def sky_theme():
@@ -760,6 +846,9 @@ if __name__ == "__main__":
     if "shop" in sys.argv:
         shop_bank()
         raise SystemExit
+    if "grotto" in sys.argv:
+        grotto_bank()
+        raise SystemExit
     if "sky" in sys.argv:
         sky_bank()
         save("music_sky", sky_theme(), 0.8)
@@ -770,6 +859,7 @@ if __name__ == "__main__":
     chain_bank()
     sky_bank()
     shop_bank()
+    grotto_bank()
     for name, fn in (("music_overworld", overworld), ("music_boss", boss_theme), ("music_storm", storm_theme), ("music_keep", keep_theme), ("music_sky", sky_theme)):
         save(name, fn(), 0.8)
     print("audio:", sorted(f for f in os.listdir(OUT) if f.endswith(".ogg")))

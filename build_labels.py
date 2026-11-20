@@ -9,6 +9,7 @@ import json
 import math
 import os
 import re
+import sys
 
 import bpy
 import numpy as np
@@ -145,6 +146,8 @@ T = {
     "shell": (plates((0.65, 0.68, 0.75)), (0.04, 0.04, 0.06)),
     "shade": (bands((0.55, 0.25, 0.85)), (0.02, 0.0, 0.04)),
     "over": (cracks((1.0, 0.16, 0.12)), (0.12, 0.0, 0.0)),
+    "logo": (gold((1.0, 0.8, 0.3)), (0.13, 0.05, 0.015)),
+    "combo": (flame((1.0, 0.86, 0.3)), (0.3, 0.05, 0.0)),   # the hit counter: hot gold on a dark red body   # the menus: the logo's gold on dark brown
 }
 KEEP_ROOMS = ["GATE HALL", "HALL OF EYES", "GUARD ROOM", "THE PIT", "EMBER ROOM", "CRYSTAL ROOM", "STORE ROOM", "WIND HALL",
               "TWISTING HALL", "DINING HALL", "THRONE ROOM", "CHAIN VAULT", "THE CHASM"]
@@ -154,6 +157,8 @@ LABELS = ([("HOLLOWMERE", "hub"), ("MOSSGROVE", "moss"), ("SUNSCAR DUNES", "sand
            ("CARAPACE THIEF", "thief"), ("BARKBACK", "boar"), ("DUNEMAW", "maw"), ("FROSTHORN", "yak"), ("LORD GHARN", "gharn"),
            ("WICK", "wick"), ("TALLOW", "tallow"), ("EMBER", "ember"), ("STORM WISP", "wisp"), ("IRON SHELL", "shell"),
            ("SHADE", "shade"), ("GAME OVER", "over")]
+          + [(n, "logo") for n in ["PAUSED", "SAVE GAME", "LOAD GAME", "SETTINGS", "CONTROLS", "OLLO'S CARPET", "CONTINUE?"]]
+          + [(n, "combo") for n in list("0123456789") + ["HITS"]]
           + [(n, "keep") for n in KEEP_ROOMS] + [(n, "sky") for n in SKY_ROOMS])
 
 
@@ -273,20 +278,26 @@ def crop(path):
 def main():
     sc = setup()
     font = bpy.data.fonts.load(r"C:\Windows\Fonts\georgiab.ttf")
+    lining = bpy.data.fonts.load(r"C:\Windows\Fonts\cambriab.ttf")   # the hit counter: digits all one height (Georgia's dip and rise)
     mats = {k: (face_mat("face_" + k, v[0]), flat_mat("body_" + k, v[1])) for k, v in T.items()}
-    sizes = {}
+    jp = os.path.join(OUT, "labels.json")
+    sizes = json.load(open(jp)) if os.path.exists(jp) else {}
+    only = set(sys.argv[sys.argv.index("--") + 1:]) if "--" in sys.argv else None   # blender ... -- PAUSED SETTINGS: just those
     for name, theme in LABELS:
+        if only and name not in only and theme not in only:
+            continue
         for o in [o for o in bpy.data.objects if o.type == 'FONT']:
             bpy.data.objects.remove(o, do_unlink=True)
         face, body = mats[theme]
-        text(name, 1.3, font, face, 0.06, 0.012, -0.45)
-        text(name, 1.3, font, body, 0.22, 0.075, 0.06, z=-0.05)
+        fnt = lining if theme == "combo" else font
+        text(name, 1.3, fnt, face, 0.06, 0.012, -0.45)
+        text(name, 1.3, fnt, body, 0.22, 0.075, 0.06, z=-0.05)
         path = os.path.join(OUT, slug(name) + ".png")
         sc.render.filepath = path
         bpy.ops.render.render(write_still=True)
         sizes[slug(name)] = crop(path)
         print("label", name, sizes[slug(name)])
-    json.dump(sizes, open(os.path.join(OUT, "labels.json"), "w"), indent=0)
+    json.dump(sizes, open(jp, "w"), indent=0)
 
 
 if __name__ == "__main__":

@@ -81,6 +81,9 @@ export class Fx {
     this.trailPts = [];
   }
 
+  // the floor under p: the terrain outdoors; up in the keep, the sky base or a grotto, the floor itself
+  floor(p) { return p.y > 300 ? this.world.ground(p.x, p.z, p.y + 0.5) : this.world.terrain(p.x, p.z); }
+
   sprite(p, color, { v = null, life = 0.4, size = 0.3, grav = 0, add = true, home = null } = {}) {
     const s = this.sprites[this.spi++ % this.sprites.length];
     s.position.copy(p);
@@ -115,7 +118,7 @@ export class Fx {
 
   ring(p, color = 0xfff0c0, size = 3.5, life = 0.45) {
     const r = this.rings[this.ri++ % this.rings.length];
-    r.position.set(p.x, this.world.terrain(p.x, p.z) + 0.08, p.z);
+    r.position.set(p.x, this.floor(p) + 0.08, p.z);
     r.material.uniforms.uColor.value.set(color);
     r.userData.life = r.userData.max = life;
     r.userData.size = size;
@@ -125,7 +128,7 @@ export class Fx {
 
   splat(p, color, size = 1) {
     const s = this.splats[this.spl++ % this.splats.length];
-    s.position.set(p.x, this.world.terrain(p.x, p.z) + 0.04, p.z);
+    s.position.set(p.x, this.floor(p) + 0.04, p.z);
     s.rotation.y = Math.random() * Math.PI * 2;
     s.scale.setScalar(size * rnd(0.7, 1.1));
     s.material.uniforms.uColor.value.set(color);
@@ -186,7 +189,7 @@ export class Fx {
       s.life -= dt;
       s.v.y -= 16 * dt;
       s.p.addScaledVector(s.v, dt);
-      const g = this.world.terrain(s.p.x, s.p.z) + 0.04;
+      const g = (s.p.y > 300 ? this.world.ground(s.p.x, s.p.z, s.p.y + 0.3) : this.world.terrain(s.p.x, s.p.z)) + 0.04;
       if (s.p.y < g) { s.p.y = g; s.v.y = Math.abs(s.v.y) * 0.35; s.v.x *= 0.6; s.v.z *= 0.6; s.w.multiplyScalar(0.6); }
       s.r.x += s.w.x * dt; s.r.y += s.w.y * dt; s.r.z += s.w.z * dt;
       const k = s.life > 0 ? s.s * Math.min(1, s.life / 0.4) : 0;

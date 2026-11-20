@@ -7,6 +7,21 @@ const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 const img = (n) => `<img src="assets/icons/${n}.png" alt="">`;
 const ICON = { sword: img('sword'), legend: img('legend'), bow: img('bow'), chain: img('chain') };
 
+// buttons: text written "E / A" (keyboard / pad, either order, any number) shows only the ones for what the
+// player is using right now
+const KB = new Set(['E', 'F', 'SHIFT', 'Q', 'K', 'J', 'R', 'T', 'TAB', 'SPACE', 'ESC', 'ENTER', 'C', 'L', 'P', 'CLICK', 'WASD', 'MOUSE']);
+const PAD = new Set(['A', 'B', 'X', 'Y', 'LT', 'RT', 'LB', 'RB', 'START', '▼', '◀', '▲', '▶', 'L3', 'R3']);
+export const DEV = { mode: 'kb' };
+export function devText(s) {
+  if (!s) return s;
+  return String(s).replace(/([A-Z▼◀▲▶][A-Z0-9▼◀▲▶]*)((?: \/ [A-Z▼◀▲▶][A-Z0-9▼◀▲▶]*)+)/g, (all) => {
+    const toks = all.split(' / '), want = DEV.mode === 'pad' ? PAD : KB;
+    if (!toks.some((t) => KB.has(t) || PAD.has(t))) return all;
+    const keep = toks.filter((t) => want.has(t));
+    return keep.length ? keep.join(' / ') : all;
+  });
+}
+
 export class Hud {
   constructor(biomes) {
     this.el = $('hud');
@@ -48,15 +63,16 @@ export class Hud {
     return this.plates?.has(slug) ? `<img class="plate" src="assets/labels/${slug}.png" alt="${title}">` : '';
   }
 
-  banner(title, sub = '') { this.fade('banner', `${this.plate(title) || title}<small>${sub}</small>`, 2800); }
-  toast(msg) { this.fade('toast', msg, 1800); }
+  banner(title, sub = '') { this.fade('banner', `${this.plate(title) || title}<small>${devText(sub)}</small>`, 2800); }
+  toast(msg) { this.fade('toast', devText(msg), 1800); }
   letterbox(on) { $('lb').classList.toggle('on', on); }
-  card(title, sub = '') { this.fade('card', `${this.plate(title) || title}<small>${sub}</small>`, 3200); }
+  card(title, sub = '') { this.fade('card', `${this.plate(title) || title}<small>${devText(sub)}</small>`, 3200); }
 
   prompt(text) {
-    if (this.p === text) return;
-    this.p = text;
-    $('prompt').textContent = text;
+    const k = DEV.mode + text;
+    if (this.p === k) return;
+    this.p = k;
+    $('prompt').textContent = devText(text);
   }
 
   time(sec) {
@@ -138,9 +154,14 @@ export class Hud {
 
   keys(n) { $('keys').textContent = n ? `KEY x${n}` : ''; }
 
-  coins(n) { $('coins').textContent = n; }
+  // the purse: gems; the count pops when it goes up
+  coins(n) {
+    const e = $('coins');
+    if (+e.textContent < n) { e.parentElement.classList.remove('pop'); void e.offsetWidth; e.parentElement.classList.add('pop'); }
+    e.textContent = n;
+  }
 
-  // the merchant's jars: empty, purple potion, or a scooped stinker
+  // the jars: empty, purple potion, a scooped stinker, a fish, a fairy
   jars(list) { $('jars').innerHTML = list.map((j) => `<div class="jar ${j}"></div>`).join(''); }
 
   icon(key) { return (key === 'sword' && this.legend ? ICON.legend : ICON[key]) || ''; }
@@ -153,10 +174,12 @@ export class Hud {
     c.classList.toggle('gold', !!gold);
   }
 
+  // the hit counter: 3D digits (build_labels.py) over a 3D HITS
   combo(n) {
     const c = $('combo');
     if (n < 2) { c.style.opacity = 0; return; }
-    c.innerHTML = `${n}<small>HITS</small>`;
+    const d = (ch) => `<img src="assets/labels/${ch}.png" alt="${ch}">`;
+    c.innerHTML = `<span class="num">${[...String(n)].map(d).join('')}</span><img class="hits" src="assets/labels/hits.png" alt="HITS">`;
     c.style.opacity = 1;
     c.classList.remove('pop');
     void c.offsetWidth;

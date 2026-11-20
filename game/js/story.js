@@ -15,7 +15,7 @@ export class TextBox {
 
   show(name, text, { color = '#ffd060', pitch = 1, silent = false } = {}) {
     this.silent = silent;
-    this.full = text;
+    this.full = this.filter ? this.filter(text) : text;   // (buttons shown for the device in use)
     this.n = 0;
     this.typing = true;
     this.pitch = pitch;

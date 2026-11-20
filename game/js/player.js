@@ -45,7 +45,13 @@ export class Input {
     this.mouse = new Set();
     this.mdx = 0; this.mdy = 0; this.wheel = 0;
     this.padPrev = [];
+    // what the player is using right now (keyboard and mouse, or a pad): prompts show only those buttons
+    this.device = 'kb';
+    this.onDevice = null;
+    addEventListener('mousedown', () => this.setDevice('kb'));
+    addEventListener('mousemove', (e) => { if (Math.abs(e.movementX) + Math.abs(e.movementY) > 8) this.setDevice('kb'); });
     addEventListener('keydown', (e) => {
+      this.setDevice('kb');
       if (!this.keys.has(e.code)) this.pressed.add(e.code);
       this.keys.add(e.code);
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
@@ -65,6 +71,8 @@ export class Input {
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('wheel', (e) => { this.wheel += Math.sign(e.deltaY); }, { passive: true });
   }
+
+  setDevice(d) { if (this.device !== d) { this.device = d; this.onDevice?.(d); } }
 
   poll() {
     const k = this.keys, p = this.pressed, m = this.mouse;
@@ -86,7 +94,7 @@ export class Input {
       lockHeld: k.has('KeyQ') || m.has(2), lockPressed: p.has('KeyQ') || p.has('Mouse2'),
       use: p.has('KeyE') || p.has('KeyF'), useHeld: k.has('KeyE') || k.has('KeyF'), pause: p.has('Escape') || p.has('KeyP'), wheelHeld: k.has('Tab'),
       left: p.has('KeyA') || p.has('ArrowLeft'), right: p.has('KeyD') || p.has('ArrowRight'),
-      confirm: p.has('Enter') || p.has('NumpadEnter'), again: p.has('KeyR'), load: p.has('KeyL'), drink: p.has('KeyR'),
+      confirm: p.has('Enter') || p.has('NumpadEnter'), again: p.has('KeyR'), load: p.has('KeyL'), drink: p.has('KeyR'), tip: p.has('KeyT'),
       up: p.has('ArrowUp') || p.has('KeyW'), down: p.has('ArrowDown') || p.has('KeyS'), back: p.has('Escape') || p.has('Backspace'),
       camX: this.mdx * 0.0028, camY: this.mdy * 0.0022,
       camKeys: (k.has('ArrowRight') ? 1 : 0) - (k.has('ArrowLeft') ? 1 : 0),
@@ -109,9 +117,10 @@ export class Input {
       out.left ||= edge(14) || (lx < -0.6 && !(this.padLx < -0.6)); out.right ||= edge(15) || (lx > 0.6 && !(this.padLx > 0.6));
       this.padLx = lx;
       out.pause ||= edge(9); out.confirm ||= edge(0) || edge(9); out.again ||= edge(3); out.back ||= edge(1);
-      out.up ||= edge(12) || (ly < -0.6 && !(this.padLy < -0.6)); out.down ||= edge(13) || (ly > 0.6 && !(this.padLy > 0.6)); out.drink ||= edge(13);
+      out.up ||= edge(12) || (ly < -0.6 && !(this.padLy < -0.6)); out.down ||= edge(13) || (ly > 0.6 && !(this.padLy > 0.6)); out.drink ||= edge(13); out.tip ||= edge(14);
       this.padLy = ly;
       out.any ||= !!(lx || ly || out.padCamX || out.padCamY || gp.buttons.some((x) => x.pressed));
+      if (gp.buttons.some((x) => x.pressed) || Math.abs(lx) > 0.4 || Math.abs(ly) > 0.4 || Math.abs(out.padCamX) > 0.4 || Math.abs(out.padCamY) > 0.4) this.setDevice('pad');
       this.padPrev = gp.buttons.map((x) => x.pressed);
     }
     p.clear();

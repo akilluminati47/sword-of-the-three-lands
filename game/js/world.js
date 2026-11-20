@@ -54,6 +54,24 @@ const ico = (r) => new THREE.IcosahedronGeometry(r, 0);
 const octa = (r) => new THREE.OctahedronGeometry(r, 0);
 const dodec = (r) => new THREE.DodecahedronGeometry(r, 0);
 const box = (x, y, z) => new THREE.BoxGeometry(x, y, z);
+// a bark tube along a smooth curve through pts, r0 at the start tapering to r1
+function limb(pts, r0, r1, seg = 8, radial = 7) {
+  const curve = new THREE.CatmullRomCurve3(pts.map(([x, y, z]) => new THREE.Vector3(x, y, z)));
+  const g = new THREE.TubeGeometry(curve, seg, 1, radial, false), pos = g.attributes.position, uv = g.attributes.uv;
+  const len = curve.getLength(), c = new THREE.Vector3(), v = new THREE.Vector3();
+  for (let i = 0; i <= seg; i++) {
+    curve.getPointAt(i / seg, c);
+    const r = r0 + (r1 - r0) * (i / seg);
+    for (let j = 0; j <= radial; j++) {
+      const k = i * (radial + 1) + j;
+      v.fromBufferAttribute(pos, k).sub(c).multiplyScalar(r).add(c);
+      pos.setXYZ(k, v.x, v.y, v.z);
+      uv.setXY(k, (i / seg) * len / 1.6, j / radial * 2);
+    }
+  }
+  g.computeVertexNormals();
+  return g;
+}
 
 // a gabled roof: two slopes, the gable ends in line with the walls (gw: the wall's half-width), and a
 // soffit underneath so it reads as one solid piece from below (no peeking into a hollow shell)
@@ -671,8 +689,12 @@ export class World {
     g.rotation.y = yaw;
     this.group.add(g);
     const straw = ps1Mat({ map: T.wood, color: 0xf0d878 }), cloth = ps1Mat({ map: T.white, color: 0xd8d0f0 });
-    this.mesh(cyl(0.9, 1.25, H - 0.12, 7), M.bark, 0, H / 2 - 0.26, 0, g);
-    for (let i = 0; i < 4; i++) { const rt = this.mesh(cone(0.5, 1.6, 5), M.bark, Math.sin(i * 1.6) * 1.1, 0.25, Math.cos(i * 1.6) * 1.1, g); rt.rotation.set(Math.cos(i * 1.6) * 1.1, 0, -Math.sin(i * 1.6) * 1.1); }
+    const TZ = -2.55;   // where the trunk comes up through the deck, just behind the hut's back wall
+    this.mesh(limb([[0, -0.6, 0.3], [0, 1.2, 0.05], [0, 2.8, -1.1], [0, H + 0.4, TZ]], 1.35, 0.95, 10, 8), M.bark, 0, 0, 0, g);
+    for (let i = 0; i < 5; i++) {   // roots flaring into the ground
+      const a = i * 1.26 + 0.3;
+      this.mesh(limb([[Math.sin(a) * 0.5, 1.1, Math.cos(a) * 0.5 + 0.2], [Math.sin(a) * 1.3, 0.35, Math.cos(a) * 1.3 + 0.2], [Math.sin(a) * 2.1, -0.15, Math.cos(a) * 2.1 + 0.2]], 0.45, 0.12, 5, 5), M.bark, 0, 0, 0, g);
+    }
     this.mesh(cyl(3.4, 3.2, 0.3, 10), M.wood, 0, H - 0.15, 0, g);
     // hut: open front (toward the square), walls, window, roof
     this.mesh(box(3.4, 2.2, 0.15), M.wood, 0, H + 1.1, -1.8, g);
@@ -711,16 +733,27 @@ export class World {
       if (Math.cos(pa) > 0.55 || (pa > 0.6 && pa < 1.4)) continue;   // open front and the stair landing
       this.mesh(box(0.08, 0.7, 0.08), M.wood, Math.sin(pa) * 3.25, H + 0.35, Math.cos(pa) * 3.25, g);
     }
-    // (branches and canopy stay outside the hut: the roof is open underneath now)
-    for (const [bx, bz] of [[-2.5, -2.6], [2.6, -2.4], [0, -3.0]]) {
-      const b = this.mesh(cyl(0.16, 0.28, 4.4, 5), M.bark, bx, H + 3.4, bz, g);
-      b.rotation.set(bz * -0.06, 0, bx * 0.06);
+    // the same trunk carries on above the deck behind the hut, forks, and its limbs hold one wide crown
+    // over the roof (the roof is open underneath, so nothing comes through the hut)
+    this.mesh(limb([[0, H, TZ], [0, H + 2.2, TZ - 0.15], [0, H + 4.2, TZ + 0.35], [0, H + 5.6, -1.4]], 0.95, 0.42, 9, 8), M.bark, 0, 0, 0, g);
+    const LIMBS = [
+      [[0, H + 2.6, TZ], [-1.4, H + 3.6, TZ + 0.2], [-2.6, H + 4.8, -1.2]],
+      [[0, H + 2.9, TZ], [1.5, H + 3.8, TZ + 0.1], [2.7, H + 4.9, -1.0]],
+      [[0, H + 3.6, TZ + 0.2], [-0.8, H + 4.6, -0.6], [-1.5, H + 5.5, 0.8]],
+      [[0, H + 3.8, TZ + 0.25], [0.9, H + 4.8, -0.4], [1.6, H + 5.6, 0.9]],
+      [[0, H + 2.2, TZ - 0.1], [0.4, H + 3.4, TZ - 1.2], [0.6, H + 4.6, TZ - 1.9]],
+    ];
+    for (const L of LIMBS) this.mesh(limb(L, 0.38, 0.12, 6, 6), M.bark, 0, 0, 0, g);
+    // the crown: overlapping clumps round the limb ends, one dome over everything
+    for (const [x, y, z, r] of [[0, H + 6.5, -1.0, 2.8], [-2.6, H + 5.4, -1.3, 1.9], [2.7, H + 5.5, -1.1, 1.9], [-1.6, H + 6.0, 0.9, 1.8],
+      [1.7, H + 6.1, 1.0, 1.8], [0.6, H + 5.4, TZ - 2.0, 1.7], [0, H + 7.6, -0.4, 1.9], [-1.2, H + 7.0, -2.4, 1.6], [1.3, H + 7.1, -2.3, 1.6]]) {
+      const lf = this.mesh(ico(r), M.leaves, x, y, z, g);
+      lf.rotation.set(x, z, y);
+      lf.scale.y = 0.78;
     }
-    this.mesh(ico(2.7), M.leaves, 0, H + 6.4, -0.8, g);
-    this.mesh(ico(2.0), M.leaves, 2.0, H + 5.7, -1.8, g);
-    this.mesh(ico(1.9), M.leaves, -2.1, H + 5.8, -1.4, g);
     // colliders: trunk wall, deck floor, hut walls, roof, bed
-    this.addCyl(tx, tz, 1.1, g0 - 1, g0 + H - 0.35);
+    for (const [lz, y0, y1] of [[0.1, -1, 1.6], [-0.8, 1.6, 2.9], [-1.9, 2.9, H - 0.35]]) { const [cx, cz] = W(0, lz); this.addCyl(cx, cz, 1.1, g0 + y0, g0 + y1); }
+    { const [cx, cz] = W(0, TZ); this.addCyl(cx, cz, 0.8, g0 + H, g0 + H + 5); }
     this.addCyl(tx, tz, 3.4, g0 + H - 0.35, g0 + H, { noCam: true });
     let [wx, wz] = W(0, -1.8); this.addBox(wx, wz, 1.7, 0.09, yaw, g0 + H, g0 + H + 2.2);
     for (const sx of [-1, 1]) { [wx, wz] = W(sx * 1.7, -0.5); this.addBox(wx, wz, 0.09, 1.3, yaw, g0 + H, g0 + H + 2.2); }
@@ -801,7 +834,7 @@ export class World {
     const defs = {
       tree: { geo: merged([P(cyl(0.18, 0.28, 2.4, 6), 0, { y: 1.2 }), P(ico(1.5), 1, { y: 3.3 }), P(ico(1.1), 1, { x: 0.7, y: 3.9, z: 0.3 }), P(ico(1.0), 1, { x: -0.7, y: 3.6, z: -0.5 })]), mats: [M.bark, M.leaves], col: 0.4, top: 9, noCam: true },
       bush: { geo: merged([P(ico(0.7), 0, { y: 0.45, sy: 0.7 })]), mats: [M.leaves], col: 0.5, top: 0.85, noCam: true },
-      shroom: { geo: merged([P(cyl(0.07, 0.09, 0.35, 5), 0, { y: 0.17 }), P(cone(0.26, 0.2, 6), 1, { y: 0.42 })]), mats: [M.white, M.shroom], col: 0 },
+      shroom: { geo: merged([P(cyl(0.07, 0.09, 0.35, 5), 0, { y: 0.17 }), P(cone(0.26, 0.2, 6), 1, { y: 0.42 })]), mats: [M.white, M.shroom], col: 0, cut: true },
       cactus: { geo: merged([P(cyl(0.3, 0.34, 2.4, 7), 0, { y: 1.2 }), P(cyl(0.16, 0.16, 0.7, 6), 0, { x: 0.55, y: 1.1, rz: Math.PI / 2 }),
         P(cyl(0.15, 0.15, 0.8, 6), 0, { x: 0.85, y: 1.5 }), P(cyl(0.14, 0.14, 0.5, 6), 0, { x: -0.45, y: 1.5, rz: Math.PI / 2 }),
         P(cyl(0.13, 0.13, 0.6, 6), 0, { x: -0.7, y: 1.8 })]), mats: [M.cactus], col: 0.42, top: 2.4 },
@@ -872,7 +905,7 @@ export class World {
       });
       im.frustumCulled = false;
       this.group.add(im);
-      if (def.cut) this.cuttable.push({ im, list });
+      if (def.cut) this.cuttable.push({ im, list, key });
     }
     this.counts = Object.fromEntries(Object.entries(L).map(([k, v]) => [k, v.length]));
   }
@@ -891,11 +924,14 @@ export class World {
         if (so.y1 < pos.y - 0.4 || so.y0 > pos.y + 2.2) continue;
         done.add(so);
         const p = new THREE.Vector3(so.x - (dx / (cd || 1)) * so.r, pos.y + 0.9, so.z - (dz / (cd || 1)) * so.r);
-        if (so.kind === 'bush' || so.kind === 'cactus') {
+        if (so.kind === 'bush') {
           so.off = true;
           so.im.setMatrixAt(so.idx, zero);
           so.im.instanceMatrix.needsUpdate = true;
           out.push({ kind: so.kind, p: new THREE.Vector3(so.x, so.o.y + 0.5 * so.o.s, so.z), cut: true, s: so });
+        } else if (so.kind === 'cactus') {
+          const res = this.damage(so, dx, dz, legend ? 2 : 1);
+          out.push({ kind: so.kind, p, cut: res === 'gone', piece: true, s: so });
         } else if ((so.kind === 'tree' || so.kind === 'pine') && legend) {
           this.fell(so, dx, dz);
           out.push({ kind: so.kind, p, fell: true, s: so });
@@ -908,12 +944,17 @@ export class World {
   cutTufts(pos, facing) {
     const fx = Math.sin(facing), fz = Math.cos(facing), out = [];
     const zero = new THREE.Matrix4().makeScale(0, 0, 0);
-    for (const { im, list } of this.cuttable) {
+    for (const { im, list, key } of this.cuttable) {
       let hit = false;
       list.forEach((o, i) => {
         if (o.cut) return;
         const dx = o.x - pos.x, dz = o.z - pos.z, d = Math.hypot(dx, dz);
-        if (d < 1.6 && (dx * fx + dz * fz) > -0.2 * d) { o.cut = true; im.setMatrixAt(i, zero); out.push(new THREE.Vector3(o.x, o.y + 0.25, o.z)); hit = true; }
+        if (d < 1.6 && (dx * fx + dz * fz) > -0.2 * d && Math.abs(o.y - pos.y) < 1.5) {
+          o.cut = true; im.setMatrixAt(i, zero);
+          const v = new THREE.Vector3(o.x, o.y + 0.25, o.z);
+          v.kind = key;
+          out.push(v); hit = true;
+        }
       });
       if (hit) im.instanceMatrix.needsUpdate = true;
     }
@@ -941,6 +982,132 @@ export class World {
       const c = this.mesh(dodec(0.3 + (i % 2) * 0.14), s.mat, x, this.terrain(x, z) + 0.12, z);
       c.rotation.set(i, i * 2, 0);
     }
+  }
+
+  // ---------------------------------------------------------------- things that come apart over several blows
+  // A cactus loses a piece from the top with each cut; a rock (to the hammer) cracks smaller and smaller. Every
+  // piece that comes off is a chunk (this.debris): it tumbles, settles, can be cut or smashed smaller again,
+  // then shrinks away. Returns 'piece' or 'gone'.
+  damage(so, dx, dz, dmg = 1) {
+    if (so.off) return 'gone';
+    const HP = { cactus: 3, rockD: 3, rockS: 3, spire: 5 }, max = HP[so.kind] || 1;
+    if (so.hp === undefined) { so.hp = max; so.r0 = so.r; so.top0 = so.y1 - so.o.y; }
+    if (!so.mesh) {   // swap the instance for a mesh of its own, to shape
+      so.im.setMatrixAt(so.idx, new THREE.Matrix4().makeScale(0, 0, 0));
+      so.im.instanceMatrix.needsUpdate = true;
+      so.mesh = new THREE.Mesh(so.im.geometry, so.im.material);
+      so.mesh.position.set(so.o.x, so.o.y, so.o.z);
+      so.mesh.rotation.y = so.o.ry;
+      so.mesh.scale.setScalar(so.o.s);
+      this.group.add(so.mesh);
+    }
+    so.hp = Math.max(0, so.hp - dmg);
+    const f = so.hp / max, l = Math.hypot(dx, dz) || 1, ax = dx / l, az = dz / l;
+    const rock = so.kind !== 'cactus', topY = so.y1;
+    const n = so.hp <= 0 ? (rock ? 6 : 4) : (rock ? 3 : 2);
+    for (let i = 0; i < n; i++) {
+      const at = new THREE.Vector3(so.x + (Math.random() - 0.5) * so.r, topY - Math.random() * (so.y1 - so.o.y) * (so.hp <= 0 ? 0.9 : 0.35), so.z + (Math.random() - 0.5) * so.r);
+      const v = new THREE.Vector3(ax * (2 + Math.random() * 2.5) + (Math.random() - 0.5) * 3, 2.5 + Math.random() * 3, az * (2 + Math.random() * 2.5) + (Math.random() - 0.5) * 3);
+      this.chunk(rock ? so.kind : 'cactus', at, v, (rock ? 0.9 : 1) * (0.7 + Math.random() * 0.6) * Math.min(1.6, so.o.s * (so.kind === 'spire' ? 1.6 : 1)));
+    }
+    if (so.hp <= 0) {
+      so.off = true;
+      this.group.remove(so.mesh);
+      return 'gone';
+    }
+    if (rock) { const k = 0.45 + 0.55 * f; so.mesh.scale.setScalar(so.o.s * k); so.r = so.r0 * k; so.y1 = so.o.y + so.top0 * k; }
+    else { so.mesh.scale.set(so.o.s, so.o.s * (0.25 + 0.75 * f), so.o.s); so.y1 = so.o.y + so.top0 * (0.25 + 0.75 * f); }
+    return 'piece';
+  }
+
+  // a chunk: kind picks its shape and material; size ~1 is a fist-to-head sized piece
+  chunk(kind, p, v, size = 1) {
+    this.debris ||= [];
+    this.chunkGeo ||= { cactus: cyl(0.15, 0.17, 0.5, 6), rockD: dodec(0.3), rockS: dodec(0.3), spire: dodec(0.3), ice: octa(0.22), log: cyl(0.17, 0.2, 0.9, 6) };
+    const mat = { cactus: this.M.cactus, rockD: this.M.sandstone, rockS: this.M.rockSnow, spire: this.M.sandstone, ice: this.M.ice, log: this.M.bark }[kind];
+    if (!mat) return null;
+    const m = new THREE.Mesh(this.chunkGeo[kind], mat);
+    m.position.copy(p);
+    m.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+    m.scale.setScalar(size);
+    this.group.add(m);
+    const c = { m, kind, size, v: v.clone(), w: new THREE.Vector3((Math.random() - 0.5) * 12, (Math.random() - 0.5) * 12, (Math.random() - 0.5) * 12), rest: false, t: 0 };
+    this.debris.push(c);
+    if (this.debris.length > 90) { const old = this.debris.shift(); this.group.remove(old.m); }
+    return c;
+  }
+
+  // a blow lands on the chunks: in front (facing) within reach, or all round (facing null). Big ones split,
+  // small ones pop. Returns [{ p, kind, split }]
+  hitDebris(pos, facing, reach, power = 1) {
+    const out = [];
+    if (!this.debris) return out;
+    const fx = facing == null ? 0 : Math.sin(facing), fz = facing == null ? 0 : Math.cos(facing);
+    for (const c of [...this.debris]) {
+      const dx = c.m.position.x - pos.x, dz = c.m.position.z - pos.z, d = Math.hypot(dx, dz);
+      if (d > reach || Math.abs(c.m.position.y - pos.y) > 1.6) continue;
+      if (facing != null && d > 0.3 && (dx * fx + dz * fz) / d < -0.1) continue;
+      this.debris.splice(this.debris.indexOf(c), 1);
+      this.group.remove(c.m);
+      const split = c.size > 0.42;
+      if (split) for (let i = 0; i < 2 + (power > 1 ? 1 : 0); i++) {
+        const a = Math.random() * Math.PI * 2;
+        this.chunk(c.kind, c.m.position.clone().add(new THREE.Vector3(0, 0.15, 0)), new THREE.Vector3(Math.cos(a) * 2.5 + (dx / (d || 1)) * 2, 3 + Math.random() * 2, Math.sin(a) * 2.5 + (dz / (d || 1)) * 2), c.size * 0.58);
+      }
+      out.push({ p: c.m.position.clone(), kind: c.kind, split });
+    }
+    return out;
+  }
+
+  updateDebris(dt) {
+    if (!this.debris) return;
+    for (let i = this.debris.length - 1; i >= 0; i--) {
+      const c = this.debris[i], m = c.m, p = m.position;
+      if (!c.rest) {
+        c.v.y -= 18 * dt;
+        p.addScaledVector(c.v, dt);
+        m.rotation.x += c.w.x * dt; m.rotation.y += c.w.y * dt; m.rotation.z += c.w.z * dt;
+        const g = this.ground(p.x, p.z, p.y + 0.4) + 0.12 * c.size;
+        if (p.y < g) {
+          p.y = g;
+          if (Math.abs(c.v.y) < 1.8 && Math.hypot(c.v.x, c.v.z) < 1.2) { c.rest = true; c.t = 0; }
+          c.v.y = Math.abs(c.v.y) * 0.32; c.v.x *= 0.55; c.v.z *= 0.55; c.w.multiplyScalar(0.5);
+        }
+        if (p.y < -20) c.t = 99;
+      } else c.t += dt;
+      if (c.rest && c.t > 9) { const k = Math.max(0, 1 - (c.t - 9) / 1.5); m.scale.setScalar(c.size * k); p.y -= dt * 0.08; }   // lies a while (cut it smaller), then shrinks away
+      if (c.t > 10.5) { this.group.remove(m); this.debris.splice(i, 1); }
+    }
+  }
+
+  // the Quake Hammer's shock: trees go over, rocks crack (a piece at a time), crystals shatter, bushes and cacti
+  // come apart. Returns [{ kind, p, res }]
+  pound(p, reach) {
+    const out = [];
+    this.poundN = (this.poundN || 0) + 1;   // (each thing is struck once per pound)
+    for (let gx = Math.floor((p.x - reach - 2) / 8); gx <= Math.floor((p.x + reach + 2) / 8); gx++) for (let gz = Math.floor((p.z - reach - 2) / 8); gz <= Math.floor((p.z + reach + 2) / 8); gz++) {
+      for (const so of this.grid.get(gx * 4096 + gz) || []) {
+        if (!so.kind || so.off || so.poundT === this.poundN) continue;
+        const dx = so.x - p.x, dz = so.z - p.z, d = Math.hypot(dx, dz) - so.r;
+        if (d > reach || so.y1 < p.y - 0.5 || so.y0 > p.y + 2) continue;
+        so.poundT = this.poundN;
+        const at = new THREE.Vector3(so.x, p.y + 0.6, so.z);
+        if (so.kind === 'tree' || so.kind === 'pine') { this.fell(so, dx, dz); out.push({ kind: so.kind, p: at, res: 'fell' }); }
+        else if (so.kind === 'ice') {
+          so.off = true;
+          so.im.setMatrixAt(so.idx, new THREE.Matrix4().makeScale(0, 0, 0));
+          so.im.instanceMatrix.needsUpdate = true;
+          for (let i = 0; i < 6; i++) this.chunk('ice', at.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.6, Math.random() * 0.8, (Math.random() - 0.5) * 0.6)), new THREE.Vector3((Math.random() - 0.5) * 6, 3 + Math.random() * 3, (Math.random() - 0.5) * 6), 0.6 + Math.random() * 0.5);
+          out.push({ kind: 'ice', p: at, res: 'gone' });
+        } else if (so.kind === 'bush') {
+          so.off = true;
+          so.im.setMatrixAt(so.idx, new THREE.Matrix4().makeScale(0, 0, 0));
+          so.im.instanceMatrix.needsUpdate = true;
+          out.push({ kind: 'bush', p: new THREE.Vector3(so.x, so.o.y + 0.5 * so.o.s, so.z), res: 'gone' });
+        } else if (so.kind === 'cactus' || so.kind.startsWith('rock') || so.kind === 'spire') out.push({ kind: so.kind, p: at, res: this.damage(so, dx, dz, so.kind === 'cactus' ? 3 : 1) });
+      }
+    }
+    return out;
   }
 
   // a charging beast knocks a tree flat: it tips away from the hit, lies a while, then sinks
@@ -1028,6 +1195,7 @@ export class World {
   }
 
   update(dt, t) {
+    this.updateDebris(dt);
     for (let i = this.fallers.length - 1; i >= 0; i--) {
       const f = this.fallers[i];
       f.t += dt;
