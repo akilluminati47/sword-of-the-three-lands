@@ -1,0 +1,155 @@
+"""Props for the grottos, the fairy fountain and Ollo's growing riches, built like the hero
+(lathe/tube/prism, painted nearest textures):
+  Extra_Fish (Body + Tail pivot), Extra_Column (Florentine: plinth, fluted shaft, flared capital, abacus),
+  Extra_Arch (a round arch to span two columns), Extra_Fountain (two basins on a pedestal, a finial),
+  Extra_Hole (a ring of rough stones round a pit), Extra_CoinPile, Extra_Parasol, Extra_Crown, Extra_Vase.
+Exports game/assets/extras.glb.
+
+blender -b --python build_extras.py
+"""
+import math
+import os
+
+import bpy
+import numpy as np
+from mathutils import Matrix, Vector
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+KEEP = os.path.join(ROOT, "build_keep.py")
+NSK = {"__file__": KEEP, "__name__": "helpers"}
+exec(compile(open(KEEP, encoding="utf-8").read().split("def make_all")[0], KEEP, "exec"), NSK)
+pmat, cloth, plain = (NSK[k] for k in ("pmat", "cloth", "plain"))
+lathe, sphere, tube, prism, box, combine, withmat, beam, xf, mk = (NSK[k] for k in ("lathe", "sphere", "tube", "prism", "box", "combine", "withmat", "beam", "xf", "mk"))
+save_tex, base, mulf, nz = (NSK[k] for k in ("save_tex", "base", "mulf", "nz"))
+mv, rot, Kit = NSK["mv"], NSK["rot"], NSK["Kit"]
+GLB = os.path.join(ROOT, "game", "assets", "extras.glb")
+rng = np.random.default_rng(11)
+
+
+def marble_tex():
+    yy, xx = np.mgrid[0:32, 0:32]
+    a = base(32, 32, (0.93, 0.88, 0.86))
+    v = np.abs(np.sin((xx * 0.35 + yy * 0.2) + 2 * np.sin(yy * 0.25)))
+    f = 0.95 + 0.06 * nz(32, 32) - np.where(v < 0.1, 0.18, 0)
+    return save_tex("extra_marble", mulf(a, f))
+
+
+def scale_tex(c, name):
+    yy, xx = np.mgrid[0:16, 0:16]
+    d = np.abs(((xx + (yy // 3 % 2) * 2) % 4) - 2) + (yy % 3)
+    return save_tex(name, mulf(base(16, 16, c), 0.8 + d * 0.06))
+
+
+def stripes_tex():
+    yy, xx = np.mgrid[0:16, 0:16]
+    a = np.where(((xx // 4) % 2 == 0)[..., None], np.array([0.9, 0.2, 0.25, 1.0]), np.array([0.98, 0.9, 0.7, 1.0]))
+    return save_tex("extra_stripes", a.astype(np.float32))
+
+
+def make_all():
+    coll = bpy.data.collections.get("Extras")
+    if coll:
+        for o in list(coll.objects):
+            bpy.data.objects.remove(o, do_unlink=True)
+    else:
+        coll = bpy.data.collections.new("Extras")
+        bpy.context.scene.collection.children.link(coll)
+    M = {"marble": pmat("Extra Marble", (0.93, 0.88, 0.86), marble_tex()), "rose": pmat("Extra Rose Marble", (0.9, 0.62, 0.66), plain("extra_rose", (0.9, 0.62, 0.66), 0.12)),
+         "gold": pmat("Extra Gold", (0.95, 0.72, 0.2)), "fish": pmat("Extra Fish Scales", (1.0, 0.55, 0.2), scale_tex((1.0, 0.55, 0.2), "extra_fish")),
+         "belly": pmat("Extra Fish Belly", (0.98, 0.92, 0.82)), "fin": pmat("Extra Fin", (0.95, 0.35, 0.15)), "eye": pmat("Extra Fish Eye", (0.05, 0.05, 0.06)),
+         "rock": pmat("Extra Rock", (0.42, 0.4, 0.36), plain("extra_rock", (0.42, 0.4, 0.36), 0.3)), "dirt": pmat("Extra Dirt", (0.3, 0.22, 0.14), plain("extra_dirt", (0.3, 0.22, 0.14), 0.25)),
+         "stripes": pmat("Extra Canopy", (0.9, 0.5, 0.45), stripes_tex()), "wood": pmat("Extra Wood", (0.42, 0.26, 0.14), plain("extra_wood", (0.42, 0.26, 0.14), 0.25)),
+         "ruby": pmat("Extra Ruby Gem", (0.95, 0.1, 0.2), emit=1.2), "sapph": pmat("Extra Sapphire Gem", (0.2, 0.4, 1.0), emit=1.2)}
+    k = Kit(coll)
+    x = 0.0
+    # ---- fish: a plump body (faces -Y, three.js +Z), fins; the tail swings on its own pivot
+    r = k.root("Extra_Fish", x)
+    body = xf(lathe([(0.0, -0.13), (0.045, -0.1), (0.06, -0.02), (0.05, 0.06), (0.025, 0.11), (0.012, 0.13)], 8, sy=0.65), Matrix.Rotation(math.pi / 2, 4, 'X'))
+    k.part("X_FishBody", combine(withmat(body, 0), withmat(mv(xf(lathe([(0.0, -0.1), (0.04, -0.02), (0.0, 0.06)], 6, sy=0.5), Matrix.Rotation(math.pi / 2, 4, 'X')), (0, 0, -0.015)), 1),
+                                 withmat(prism([(0, 0), (0.05, 0.035), (0.07, 0.0)], 0.006, Matrix.Rotation(math.pi / 2, 4, 'Y') @ Matrix.Translation((0, 0.02, 0))), 2),
+                                 *[withmat(sphere((sx * 0.03, -0.09, 0.012), 0.009, sides=5, rings=3), 3) for sx in (-1, 1)]),
+           [M["fish"], M["belly"], M["fin"], M["eye"]], r)
+    tl = k.empty("Extra_FishTail", (0, 0.12, 0), r)
+    k.part("X_FishTail", withmat(prism([(0, 0), (-0.045, 0.08), (0.0, 0.055), (0.045, 0.08)], 0.006, Matrix.Translation((0, 0.12, 0)) @ Matrix.Rotation(-math.pi / 2, 4, 'X') @ Matrix.Rotation(math.pi / 2, 4, 'Y') @ Matrix.Rotation(math.pi / 2, 4, 'Z')), 0),
+           [M["fin"]], tl, pivot=(0, 0.12, 0))
+    x += 1
+    # ---- a Florentine column: square plinth, torus mouldings, a fluted shaft with entasis, a flared capital, abacus
+    r = k.root("Extra_Column", x)
+    n = 24
+    prof = []
+    for zi, zz in enumerate(np.linspace(0.45, 3.35, 12)):
+        rr = 0.27 - 0.03 * ((zz - 0.45) / 2.9) ** 1.5
+        prof.append((rr, zz))
+    shaft = lathe(prof, n, u_rep=3)
+    V, F, U, Mi = shaft
+    V = [(vx * (1.0 if (i % n) % 2 == 0 else 0.9), vy * (1.0 if (i % n) % 2 == 0 else 0.9), vz) for i, (vx, vy, vz) in enumerate(V)]   # fluting
+    shaft = (V, F, U, Mi)
+    k.part("X_Column", combine(withmat(box((0, 0, 0.12), (0.8, 0.8, 0.24)), 0),
+                               withmat(lathe([(0.36, 0.24), (0.38, 0.29), (0.36, 0.34), (0.3, 0.36), (0.32, 0.4), (0.29, 0.45)], 16), 0),
+                               withmat(shaft, 0),
+                               withmat(lathe([(0.25, 3.35), (0.3, 3.4), (0.27, 3.45), (0.3, 3.55), (0.42, 3.75), (0.46, 3.82)], 16), 1),
+                               *[withmat(sphere((math.cos(a) * 0.42, math.sin(a) * 0.42, 3.72), 0.07, sides=6, rings=4), 2) for a in np.linspace(0, 2 * math.pi, 9)[:8] + math.pi / 8],
+                               withmat(box((0, 0, 3.9), (0.98, 0.98, 0.16)), 0)),
+           [M["marble"], M["rose"], M["gold"]], r)
+    x += 1.5
+    # ---- a round arch spanning 3 m between column centres (sits on the abaci)
+    r = k.root("Extra_Arch", x)
+    pts = [(-1.5 + 1.5 * (1 - math.cos(t)), 0, 3.98 + 1.5 * math.sin(t)) for t in np.linspace(0, math.pi, 13)]
+    k.part("X_Arch", combine(withmat(tube(pts, [0.2] * len(pts), 4, ref=(0, 1, 0), caps=(True, True)), 0),
+                             withmat(box((0, 0, 5.75), (3.6, 0.5, 0.35)), 1)), [M["marble"], M["rose"]], r)
+    x += 4
+    # ---- the fountain: a wide basin, a pedestal, a smaller bowl, a finial (water drawn in the game)
+    r = k.root("Extra_Fountain", x)
+    k.part("X_Fountain", combine(withmat(lathe([(1.9, 0.0), (2.0, 0.1), (2.0, 0.55), (1.85, 0.6), (1.75, 0.3), (0.0, 0.3)], 18), 0),
+                                 withmat(lathe([(0.35, 0.3), (0.28, 0.6), (0.2, 1.2), (0.32, 1.35)], 10), 1),
+                                 withmat(lathe([(0.32, 1.35), (0.85, 1.45), (0.95, 1.7), (0.85, 1.72), (0.7, 1.55), (0.0, 1.55)], 14), 0),
+                                 withmat(lathe([(0.1, 1.55), (0.08, 2.0), (0.16, 2.1), (0.0, 2.35)], 8), 2)),
+           [M["marble"], M["rose"], M["gold"]], r)
+    x += 5
+    # ---- the hole: a ring of rough stones and dirt round a dark pit (the dark is the game's)
+    r = k.root("Extra_Hole", x)
+    stones = []
+    for i, a in enumerate(np.linspace(0, 2 * math.pi, 15)[:14]):
+        rr = 1.05 + rng.uniform(-0.05, 0.08)
+        stones.append(mv(xf(sphere((0, 0, 0), 0.2 + rng.uniform(0, 0.08), sides=5, rings=3, zs=0.55), Matrix.Rotation(a, 4, 'Z')), (math.cos(a) * rr, math.sin(a) * rr, 0.04)))
+    k.part("X_Hole", combine(withmat(lathe([(1.35, 0.0), (1.2, 0.06), (0.92, 0.03), (0.86, -0.25)], 16, caps=(False, False)), 1), withmat(combine(*stones), 0)),
+           [M["rock"], M["dirt"]], r, smooth=False)
+    x += 3
+    # ---- Ollo's riches: a coin pile, a striped parasol, a gold crown, a gold vase
+    r = k.root("Extra_CoinPile", x)
+    coins = [mv(lathe([(0.07, 0.0), (0.07, 0.012)], 8), (rng.uniform(-0.25, 0.25), rng.uniform(-0.25, 0.25), 0.0)) for _ in range(8)]
+    k.part("X_CoinPile", combine(withmat(lathe([(0.32, 0.0), (0.26, 0.08), (0.16, 0.16), (0.06, 0.21), (0.0, 0.22)], 10), 0), withmat(combine(*coins), 0)), [M["gold"]], r)
+    x += 1.2
+    r = k.root("Extra_Parasol", x)
+    k.part("X_Parasol", combine(withmat(tube([(0, 0, 0), (0, 0, 2.6)], [0.035, 0.03], 6), 0),
+                                withmat(lathe([(1.25, 2.15), (0.9, 2.4), (0.0, 2.75)], 12, u_rep=1, caps=(False, False)), 1),
+                                withmat(lathe([(1.26, 2.13), (1.26, 2.17)], 12, caps=(False, False)), 2),
+                                withmat(sphere((0, 0, 2.78), 0.06, sides=6, rings=4), 2)), [M["wood"], M["stripes"], M["gold"]], r)
+    x += 3
+    r = k.root("Extra_Crown", x)
+    k.part("X_Crown", combine(withmat(lathe([(0.11, 0.0), (0.12, 0.05), (0.11, 0.07)], 10, caps=(False, False)), 0),
+                              *[withmat(mv(lathe([(0.03, 0.0), (0.0, 0.07)], 4), (math.cos(a) * 0.11, math.sin(a) * 0.11, 0.06)), 0) for a in np.linspace(0, 2 * math.pi, 6)[:5]],
+                              *[withmat(sphere((math.cos(a) * 0.118, math.sin(a) * 0.118, 0.035), 0.016, sides=5, rings=3), 1 if i % 2 else 2) for i, a in enumerate(np.linspace(0, 2 * math.pi, 6)[:5] + 0.63)]),
+           [M["gold"], M["ruby"], M["sapph"]], r)
+    x += 1
+    r = k.root("Extra_Vase", x)
+    k.part("X_Vase", combine(withmat(lathe([(0.12, 0.0), (0.18, 0.12), (0.2, 0.25), (0.1, 0.42), (0.08, 0.5), (0.13, 0.56)], 10), 0),
+                             withmat(lathe([(0.205, 0.22), (0.205, 0.27)], 10, caps=(False, False)), 1)), [M["gold"], M["ruby"]], r)
+    return coll
+
+
+def export(coll):
+    objs = set(coll.objects)
+    for o in bpy.context.scene.objects:
+        if o:
+            o.select_set(o in objs)
+    bpy.ops.export_scene.gltf(filepath=GLB, export_format='GLB', use_selection=True, export_apply=False, export_animations=False,
+                              export_yup=True, export_materials='EXPORT', export_image_format='AUTO', export_extras=True)
+    print("extras.glb KB", os.path.getsize(GLB) // 1024)
+
+
+if __name__ == "__main__":
+    if bpy.app.background:
+        for o in list(bpy.data.objects):
+            bpy.data.objects.remove(o, do_unlink=True)
+    export(make_all())

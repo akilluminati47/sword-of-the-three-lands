@@ -54,6 +54,11 @@
   #card small { display: block; font-size: clamp(9px, 1.5vw, 13px); margin-top: 16px; color: var(--ink); text-shadow: 2px 2px 0 #000; }
   #bossbar { position: absolute; left: 50%; bottom: 7%; width: min(520px, 80vw); transform: translateX(-50%); text-align: center; }
   #bossname { font-size: 11px; color: #ff8a7a; margin-bottom: 8px; }
+  /* 3D name plates (assets/labels) */
+  img.plate { display: block; margin: 0 auto; image-rendering: auto; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .6)); }
+  #banner img.plate { height: clamp(26px, 5.4vw, 52px); }
+  #card img.plate { height: clamp(36px, 8vw, 78px); }
+  #bossname img.plate { height: 22px; margin: 0 auto 2px; }
   #bosstrack { height: 12px; border: 3px solid #000; background: #2a0a12; box-shadow: 0 0 0 2px #aa3a4a; }
   #bossfill { height: 100%; width: 100%; background: linear-gradient(#ff5a6a, #a01a3a); transition: width .25s; }
   #hurt { position: fixed; inset: 0; pointer-events: none; opacity: 0;

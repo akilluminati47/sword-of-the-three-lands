@@ -14,9 +14,9 @@ const wrap = (a) => (Number.isFinite(a) ? a - Math.PI * 2 * Math.round(a / (Math
 const GRAV = 22;
 
 export const BEASTS = [
-  { kind: 'boar', name: 'BARKBACK', sub: 'Make it ram something', hp: 30, r: 1.7, h: 2.6, goo: 0xffb040, biome: 0, roar: 0.75 },
-  { kind: 'maw', name: 'DUNEMAW', sub: 'Hit the belly when it breaches', hp: 30, r: 1.7, h: 2.2, goo: 0xffc070, biome: 1, roar: 0.6 },
-  { kind: 'yak', name: 'FROSTHORN', sub: 'Crack its horns, then strike. Jump the spikes', hp: 34, r: 1.9, h: 3.0, goo: 0x9feaff, biome: 2, roar: 0.55 },
+  { kind: 'boar', name: 'BARKBACK', sub: 'The Bark-Hided Boar', hp: 30, r: 1.7, h: 2.6, goo: 0xffb040, biome: 0, roar: 0.75 },
+  { kind: 'maw', name: 'DUNEMAW', sub: 'Terror Under the Dunes', hp: 30, r: 1.7, h: 2.2, goo: 0xffc070, biome: 1, roar: 0.6 },
+  { kind: 'yak', name: 'FROSTHORN', sub: 'The Horned Brute', hp: 34, r: 1.9, h: 3.0, goo: 0x9feaff, biome: 2, roar: 0.55 },
 ];
 
 export class Beast {

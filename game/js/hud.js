@@ -10,6 +10,10 @@ const ICON = { sword: img('sword'), legend: img('legend'), bow: img('bow'), chai
 export class Hud {
   constructor(biomes) {
     this.el = $('hud');
+    fetch('assets/labels/labels.json').then((r) => r.json()).then((j) => {
+      this.plates = new Set(Object.keys(j));
+      for (const k of this.plates) new Image().src = `assets/labels/${k}.png`;   // warm the cache
+    }).catch(() => {});
     this.sig = biomes.map((b) => {
       const d = document.createElement('div');
       d.className = 'sig';
@@ -38,10 +42,16 @@ export class Hud {
     this.timers[id] = setTimeout(() => { e.style.opacity = 0; }, ms);
   }
 
-  banner(title, sub = '') { this.fade('banner', `${title}<small>${sub}</small>`, 2800); }
+  // place and boss names come as 3D name plates (build_labels.py) when there is one
+  plate(title) {
+    const slug = String(title).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+    return this.plates?.has(slug) ? `<img class="plate" src="assets/labels/${slug}.png" alt="${title}">` : '';
+  }
+
+  banner(title, sub = '') { this.fade('banner', `${this.plate(title) || title}<small>${sub}</small>`, 2800); }
   toast(msg) { this.fade('toast', msg, 1800); }
   letterbox(on) { $('lb').classList.toggle('on', on); }
-  card(title, sub = '') { this.fade('card', `${title}<small>${sub}</small>`, 3200); }
+  card(title, sub = '') { this.fade('card', `${this.plate(title) || title}<small>${sub}</small>`, 3200); }
 
   prompt(text) {
     if (this.p === text) return;
@@ -89,7 +99,7 @@ export class Hud {
 
   bossBar(show, name, frac) {
     $('bossbar').classList.toggle('hidden', !show);
-    if (name) $('bossname').textContent = name;
+    if (name && name !== this.bossN) { this.bossN = name; $('bossname').innerHTML = this.plate(name) || name; }
     if (frac !== undefined) $('bossfill').style.width = `${Math.max(0, frac) * 100}%`;
   }
 
