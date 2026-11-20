@@ -1314,11 +1314,14 @@ function updateAim() {
 }
 
 // hold RB / LB / Tab: the game freezes, pick the sword or the bow, let go to switch
+const JAR_NAME = { empty: 'EMPTY JAR', potion: 'POTION', poop: 'STINKER', fish: 'FISH', pixie: 'FAIRY' };
+// the gear, then the jars (square slots round the same circle; pick one to drink it)
 const ITEMS = () => [{ key: 'sword', name: 'SWORD' }, { key: 'bow', name: 'BOW', locked: !G.hasBow }, { key: 'chain', name: 'CHAINSHOT', locked: !G.hasChain },
-  ...(G.hasHammer || G.skyOpen ? [{ key: 'hammer', name: 'QUAKE HAMMER', locked: !G.hasHammer }] : [])];
+  ...(G.hasHammer || G.skyOpen ? [{ key: 'hammer', name: 'QUAKE HAMMER', locked: !G.hasHammer }] : []),
+  ...G.jars.map((j, i) => ({ key: `jar${i}`, name: JAR_NAME[j], jar: j, idx: i }))];
 // a radial wheel: point the stick, WASD or the mouse at any slot, change your mind as often as you
 // like; whatever is lit when you let go is what you hold
-const wheelAngs = (n) => (n >= 4 ? [Math.PI, Math.PI / 2, 0, -Math.PI / 2] : n >= 3 ? [Math.PI, Math.PI / 2, 0] : [Math.PI, 0]);
+const wheelAngs = (n) => (n > 4 ? Array.from({ length: n }, (_, i) => Math.PI - (i * Math.PI * 2) / n) : n >= 4 ? [Math.PI, Math.PI / 2, 0, -Math.PI / 2] : n >= 3 ? [Math.PI, Math.PI / 2, 0] : [Math.PI, 0]);
 function updateWheel(inp) {
   const items = ITEMS(), angs = wheelAngs(items.length);
   if (!G.wheel) { G.wheel = { sel: items.findIndex((x) => x.key === player.item), cx: 0, cy: 0 }; sfx('wheel'); }
@@ -1343,9 +1346,17 @@ function updateWheel(inp) {
   if (want >= 0 && want !== W.sel) { W.sel = want; sfx('tick', { rate: 1.3 }); }
   hud.wheel(true, items, W.sel, angs);
 }
+// a jar picked in the wheel: drink the potion, let the fairy out; the rest just say what they are
+function useJar(it) {
+  const fullH = player.hearts >= player.maxHearts, fullM = !G.hasMagic || G.mp >= MP_MAX;
+  if (it.jar === 'potion') { if (fullH && fullM) hud.toast('ALL FULL'); else drinkPotion(); }
+  else if (it.jar === 'pixie') { if (fullH) hud.toast('YOUR HEARTS ARE FULL'); else freeFairy(); }
+  else hud.toast({ empty: 'AN EMPTY JAR', poop: 'A STINKER. OLLO WANTS IT', fish: 'A FISH. OLLO PAYS 10' }[it.jar] || '');
+}
 function closeWheel() {
   const it = ITEMS()[G.wheel.sel];
-  if (it && !it.locked && it.key !== player.item) { player.setItem(it.key); hud.item(it.key); sfx('wheel', { rate: 1.25 }); }
+  if (it?.jar) useJar(it);
+  else if (it && !it.locked && it.key !== player.item) { player.setItem(it.key); hud.item(it.key); sfx('wheel', { rate: 1.25 }); }
   G.wheel = null;
   hud.wheel(false);
 }
@@ -2292,6 +2303,7 @@ function updatePlay(dt, gdt, inp) {
   if (!G.inKeep && !G.inGrotto) hud.compass([...world.shrines.map((s) => ({ rel: rel(s.x, s.z), on: G.huntOn ? !G.beasts[s.k] : !G.swordDrawn && !s.collected })), { rel: aim4 ? rel(aim4[0], aim4[1]) : 0, on: !!aim4 }]);
   else if (G.inGrotto) hud.compass([{ on: false }, { on: false }, { on: false }, { on: false }]);
   hud.time(G.time);
+  $('quest').classList.toggle('hidden', !!G.bossDone || G.inKeep || !!G.inGrotto);
 }
 
 // ---------------------------------------------------------------- game over: GAME OVER in red, then save & continue

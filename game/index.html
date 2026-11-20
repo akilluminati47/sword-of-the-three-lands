@@ -44,14 +44,14 @@
   #mp.hidden { display: none !important; }
   /* gems and the jars, under the hearts */
   #row { display: flex; align-items: center; gap: calc(var(--u) * 14); }
-  #purse { position: absolute; right: calc(var(--u) * 22); top: calc(var(--u) * 12); display: flex; align-items: center; gap: calc(var(--u) * 6);
-    font-size: calc(var(--u) * 14); color: #ffe070; text-shadow: var(--x3d); }
-  #purse i.gem { width: calc(var(--u) * 14); height: calc(var(--u) * 18); }
+  #purse { position: absolute; right: calc(var(--u) * 22); top: calc(var(--u) * 10); display: flex; align-items: center; gap: calc(var(--u) * 7);
+    font-size: calc(var(--u) * 16); color: #ffe070; text-shadow: var(--x3d); }
+  #purse i.gem { width: calc(var(--u) * 20); height: calc(var(--u) * 25); }
   /* quest things (sigils, keys) sit under the compass */
-  #quest { position: absolute; left: 50%; top: calc(var(--u) * 36); transform: translateX(-50%); display: flex; align-items: center; gap: calc(var(--u) * 14); }
-  #quest:empty { display: none; }
+  #quest { position: absolute; left: 0; right: 0; top: calc(var(--u) * 36); display: flex; justify-content: center; align-items: center; gap: calc(var(--u) * 14); }
+  #quest.hidden { display: none !important; }
   /* the jars live in the item wheel: rendered 3D jars along the bottom */
-  #wheeljars { position: fixed; left: 50%; bottom: 9vh; transform: translateX(-50%); display: flex; gap: 14px; opacity: 0; pointer-events: none; z-index: 7; transition: opacity .12s; }
+  #wheeljars-old { position: fixed; left: 50%; bottom: 9vh; transform: translateX(-50%); display: flex; gap: 14px; opacity: 0; pointer-events: none; z-index: 7; transition: opacity .12s; }
   #wheeljars.on { opacity: 1; }
   #wheeljars .wj { width: 78px; height: 96px; border: 3px solid #e8dcc0; border-radius: 10px; background: radial-gradient(circle at 50% 40%, rgba(60, 70, 140, .9), rgba(8, 10, 30, .9));
     box-shadow: 0 0 0 3px #000, 0 5px 0 #3a2a10; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; font-size: 8px; padding-bottom: 6px; box-sizing: border-box; }
@@ -185,9 +185,15 @@
     box-shadow: 0 0 0 2px #000, 0 calc(var(--u) * 4) 0 #3a2a10, 0 calc(var(--u) * 6) 10px rgba(0, 0, 0, .6), inset 0 0 12px rgba(255, 220, 140, .25);
     display: flex; align-items: center; justify-content: center; }
   #item svg, #item img { width: 86%; height: 86%; image-rendering: pixelated; filter: drop-shadow(0 3px 2px rgba(0, 0, 0, .7)); }
-  #keys { font-size: calc(var(--u) * 9); color: #ffe070; text-shadow: var(--x3d); display: flex; gap: calc(var(--u) * 6); align-items: center; }
+  /* keys: bottom left, the icon first */
+  #keys { position: absolute; left: calc(var(--u) * 16); bottom: calc(var(--u) * 16); font-size: calc(var(--u) * 11); color: #ffe070; text-shadow: var(--x3d);
+    display: flex; flex-direction: column; gap: calc(var(--u) * 8); align-items: flex-start; }
   #keys:empty { display: none; }
-  #keys .bk { display: inline-block; width: calc(var(--u) * 10); height: calc(var(--u) * 16); background: linear-gradient(#ffe8a0, #e0a020 50%, #8a5a10); border: 2px solid #000;
+  #keys span { display: flex; align-items: center; gap: calc(var(--u) * 7); }
+  #keys .sk { display: inline-block; width: calc(var(--u) * 11); height: calc(var(--u) * 24); border: 2px solid #000; box-shadow: 0 calc(var(--u) * 2) 0 rgba(0, 0, 0, .5);
+    background: radial-gradient(circle at 50% 22%, transparent 0 22%, #c8ccd8 24% 40%, transparent 42%), linear-gradient(90deg, transparent 38%, #a8acb8 38% 62%, transparent 62%);
+    border: none; filter: drop-shadow(1px 1px 0 #000) drop-shadow(-1px -1px 0 #000); }
+  #keys .bk { display: inline-block; width: calc(var(--u) * 16); height: calc(var(--u) * 28); background: linear-gradient(#ffe8a0, #e0a020 50%, #8a5a10); border: 2px solid #000;
     border-radius: 50% 50% 2px 2px / 40% 40% 2px 2px; box-shadow: 0 0 8px #ffd060; }
   /* a fade to black (holes) */
   #fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 8; }
@@ -226,7 +232,8 @@
     <div id="mp" class="hidden"><div></div></div>
   </div>
   <div id="purse"><b id="coins">0</b><i class="gem"></i></div>
-  <div id="quest"><div id="sigils"></div><div id="keys"></div></div>
+  <div id="quest"><div id="sigils"></div></div>
+  <div id="keys"></div>
   <div id="combo"></div>
   <div id="compass"></div><canvas id="kmap" class="hidden" width="40" height="40"></canvas>
   <div id="time" class="hidden">0:00</div>
@@ -239,7 +246,6 @@
 <div id="lb"></div>
 <div id="dlg"><div id="dlgname"></div><div id="dlgtext"></div><div id="dlghint" data-dev="SHIFT / B next &middot; E / A skip">SHIFT next &middot; E skip</div><div id="dlgnext">&#9660;</div></div>
 <div id="wheel"></div>
-<div id="wheeljars"></div>
 <div id="cross"></div>
 <div id="card"></div>
 <div id="flash"></div>

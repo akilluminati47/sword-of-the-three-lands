@@ -428,6 +428,20 @@ def fall(p):
                 fl=(0, -0.02, 0.08 + 0.05 * s, 10), fr=(0, 0.05, 0.08 - 0.05 * s, 10), cap=-40 + 8 * s, head=(-8, 0))
 
 
+# hanging from a lantern chain: both hands up the chain, knees bent, the legs sway with the swing
+def hang(p):
+    s = math.sin(TAU * p)
+    return dict(AIR, hz=0.0, lean=2 + 4 * s, sa=(-174, -10, 4), sf=-6, oa=(-174, 10, -4), of=-6, sh=(0, 0, 0),
+                fl=(0, -0.04 + 0.03 * s, 0.16, 30 + 6 * s), fr=(0, 0.06 - 0.03 * s, 0.22, 38 - 6 * s), cap=-10 + 10 * s, head=(-14, 0))
+
+
+# climbing the chain hand over hand
+def chain_climb(p):
+    s = math.sin(TAU * p)
+    return dict(AIR, hz=0.0, lean=4, sa=(-160 - 18 * s, -10, 4), sf=-20 + 14 * s, oa=(-160 + 18 * s, 10, -4), of=-20 - 14 * s,
+                fl=(0, -0.02, 0.14 + 0.08 * s, 30), fr=(0, 0.05, 0.14 - 0.08 * s, 30), cap=-8, head=(-16, 0))
+
+
 def shield_hold(p):
     b = math.sin(TAU * p)
     return dict(G, hz=-0.09 + 0.004 * b, lean=12, sa=(-70, -10, 25), sf=-75, oa=(-75, 10, -25), of=-80,
@@ -437,7 +451,8 @@ def shield_hold(p):
 CYCLES = {"Sprint": (sprint, 12), "Sneak": (sneak, 28), "LockIdle": (lock_idle, 36), "LockFwd": (lock_fwd, 14),
           "LockBack": (lock_back, 20), "StrafeR": (strafe(1), 16), "StrafeL": (strafe(-1), 16),
           "Charge": (charge, 8), "IdleRelaxed": (idle_relaxed, 48), "SneakIdle": (sneak_idle, 36),
-          "TiredIdle": (tired_idle, 24), "Fall": (fall, 12), "ShieldHold": (shield_hold, 24)}
+          "TiredIdle": (tired_idle, 24), "Fall": (fall, 12), "ShieldHold": (shield_hold, 24),
+          "Hang": (hang, 40), "ChainClimb": (chain_climb, 16)}
 
 
 def hop(sg):
@@ -493,8 +508,13 @@ def ride(p):
 
 CYCLES["Ride"] = (ride, 16)
 R0 = ride(0.0)
+# down on one knee (Gharn, beaten): hips low, the left foot planted ahead, the right knee down behind, head bowed
+KNEEL = dict(RELAX, hz=-0.42, lean=20, head=(22, 0), sa=(-38, -12, 0), sf=-62, oa=(-14, 10, 0), of=-24,
+             fl=(0, 0.24, 0.0, 0), fr=(0, -0.3, 0.1, -75), cap=12)
 MOTIONS = {
     "SideHopL": hop(1), "SideHopR": hop(-1),
+    "Kneel": [K(1, RELAX), K(8, RELAX, 'io', hz=-0.2, lean=12, fl=(0, 0.12, 0.08, 10)), K(16, KNEEL, 'out'), K(20, KNEEL, 'lin', lean=24, head=(26, 0)),
+              K(60, KNEEL, 'io', lean=22, head=(24, 0))],
     "Hurt": [K(1, G), K(3, G, 'out', lean=-20, hz=-0.07, twist=-15, head=(-15, 0), sa=(-50, -45, 0), sf=-20,
                          oa=(-50, 45, 0), of=-20, cap=25, fr=(0, 0.1, 0, 15)),
              K(7, G, 'io', lean=-6, twist=-5, hz=-0.06), K(14, G, 'io')],

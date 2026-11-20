@@ -123,23 +123,23 @@ export class Hud {
   wheel(on, items, sel, angs = []) {
     const w = $('wheel');
     w.classList.toggle('on', on);
-    $('wheeljars').classList.toggle('on', on && !!this.jarList?.length);
     if (!on || !items) return;
-    const sig = items.map((it) => it.key + (it.locked ? '?' : '')).join() + this.legend;
+    const sig = items.map((it) => it.key + (it.jar || '') + (it.locked ? '?' : '')).join() + this.legend;
     if (w.dataset.sig !== sig) {
       w.dataset.sig = sig;
       w.innerHTML = '';
       for (const it of items) {
         const d = document.createElement('div');
         d.className = 'slot';
-        d.innerHTML = `${this.icon(it.key)}<span>${it.locked ? '?' : it.name}</span>`;
+        d.innerHTML = `${it.jar ? (this.jarIcons?.[it.jar] ? `<img src="${this.jarIcons[it.jar]}" alt="">` : '') : this.icon(it.key)}<span>${it.locked ? '?' : it.name}</span>`;
         w.appendChild(d);
       }
     }
     [...w.children].forEach((d, i) => {
       const a = angs[i] ?? 0;
-      d.style.setProperty('--x', `${Math.round(Math.cos(a) * 130)}px`);
-      d.style.setProperty('--y', `${Math.round(-Math.sin(a) * 110)}px`);
+      const rad = items.length > 4 ? 1.25 : 1;
+      d.style.setProperty('--x', `${Math.round(Math.cos(a) * 130 * rad)}px`);
+      d.style.setProperty('--y', `${Math.round(-Math.sin(a) * 110 * rad)}px`);
       d.classList.toggle('sel', i === sel);
       d.classList.toggle('locked', !!items[i].locked);
       d.querySelector('span').textContent = items[i].locked ? '?' : items[i].name;
@@ -156,7 +156,7 @@ export class Hud {
   // small keys and the boss key, under the compass
   keys(n, boss = this.bossKey) {
     this.bossKey = boss;
-    $('keys').innerHTML = (n ? `KEY x${n}` : '') + (boss ? '<i class="bk"></i>BOSS KEY' : '');
+    $('keys').innerHTML = (n ? `<span><i class="sk"></i>KEY x${n}</span>` : '') + (boss ? '<span><i class="bk"></i>BOSS KEY</span>' : '');
   }
 
   // the purse: gems; the count pops when it goes up
@@ -169,8 +169,6 @@ export class Hud {
   // the jars: empty, purple potion, a scooped stinker, a fish, a fairy. They show in the item wheel, as 3D jars
   jars(list) {
     this.jarList = list.slice();
-    const NAME = { empty: 'EMPTY', potion: 'POTION', poop: 'STINKER', fish: 'FISH', pixie: 'FAIRY' };
-    $('wheeljars').innerHTML = this.jarList.map((j) => `<div class="wj">${this.jarIcons?.[j] ? `<img src="${this.jarIcons[j]}" alt="">` : ''}<span>${NAME[j] || ''}</span></div>`).join('');
   }
 
   icon(key) { return (key === 'sword' && this.legend ? ICON.legend : ICON[key]) || ''; }

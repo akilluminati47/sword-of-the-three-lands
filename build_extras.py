@@ -147,6 +147,65 @@ def make_all():
     k.part("X_Flask", combine(withmat(lathe([(0.0, 0.0), (0.06, 0.005), (0.095, 0.04), (0.105, 0.09), (0.085, 0.14), (0.04, 0.17), (0.032, 0.215), (0.045, 0.225), (0.045, 0.235)], 10, caps=(False, False)), 0),
                               withmat(lathe([(0.036, 0.215), (0.04, 0.25), (0.03, 0.27), (0.0, 0.272)], 6), 1)),
            [pmat("Extra Glass", (0.8, 0.95, 1.0)), M["wood"]], r)
+    x += 1
+    iron = pmat("Extra Iron", (0.26, 0.25, 0.28), plain("extra_iron", (0.26, 0.25, 0.28), 0.2))
+    flame = pmat("Extra Lantern Glow", (1.0, 0.72, 0.3), emit=1.6)
+    # ---- a hanging lantern for the chains over the pits: a ring on top, a cap, an iron cage round warm glass, a base
+    r = k.root("Extra_Lantern", x)
+    bars = [withmat(tube([(math.cos(a) * 0.15, math.sin(a) * 0.15, -0.3), (math.cos(a) * 0.15, math.sin(a) * 0.15, -0.06)], [0.016, 0.016], 4), 0) for a in np.linspace(0, 2 * math.pi, 7)[:6]]
+    ring = [(math.cos(t) * 0.05, 0, 0.05 + math.sin(t) * 0.05) for t in np.linspace(0, 2 * math.pi, 9)]
+    k.part("X_Lantern", combine(withmat(tube(ring, [0.014] * len(ring), 4, ref=(0, 1, 0), caps=(False, False)), 0),
+                                withmat(lathe([(0.03, 0.0), (0.2, -0.07), (0.18, -0.09), (0.0, -0.09)], 8), 0),
+                                *bars, withmat(lathe([(0.0, -0.08), (0.12, -0.1), (0.12, -0.28), (0.0, -0.3)], 8), 1),
+                                withmat(lathe([(0.0, -0.3), (0.19, -0.31), (0.17, -0.36), (0.06, -0.4), (0.0, -0.42)], 8), 0)),
+           [iron, flame], r)
+    x += 1
+    # ---- one chain link (the game strings them down from the ceiling)
+    r = k.root("Extra_ChainLink", x)
+    loop = [(math.cos(t) * 0.035, 0, math.sin(t) * 0.06) for t in np.linspace(0, 2 * math.pi, 11)]
+    k.part("X_ChainLink", combine(withmat(tube(loop, [0.012] * len(loop), 4, ref=(0, 1, 0), caps=(False, False)), 0)), [iron], r)
+    x += 1
+    # ---- the boss chest: the third kind. Deep red and gold, a crowned plate with a red gem on the front, a round lid
+    # (the lid hinges at the back like the others)
+    r = k.root("Extra_BossChest", x)
+    red = pmat("Extra Boss Red", (0.55, 0.06, 0.1), plain("extra_bossred", (0.55, 0.06, 0.1), 0.18))
+    W, D, Hc = 1.5, 1.0, 0.75
+    crown = [(-0.16, 0.0), (0.16, 0.0), (0.16, 0.12), (0.1, 0.06), (0.05, 0.16), (0.0, 0.08), (-0.05, 0.16), (-0.1, 0.06), (-0.16, 0.12)]
+    k.part("X_BossChestBase", combine(withmat(box((0, 0, Hc / 2), (W, D, Hc)), 0),
+                                      withmat(box((0, 0, 0.05), (W + 0.06, D + 0.06, 0.1)), 1), withmat(box((0, 0, Hc - 0.04), (W + 0.04, D + 0.04, 0.08)), 1),
+                                      *[withmat(box((sx * (W / 2 - 0.04), sy * (D / 2 - 0.04), Hc / 2), (0.12, 0.12, Hc + 0.04)), 1) for sx in (-1, 1) for sy in (-1, 1)],
+                                      withmat(prism(crown, 0.04, Matrix.Translation((0, -D / 2 - 0.03, Hc - 0.42)) @ Matrix.Rotation(math.pi / 2, 4, 'X')), 1),
+                                      withmat(sphere((0, -D / 2 - 0.07, Hc - 0.3), 0.06, sides=6, rings=4), 2)),
+           [red, M["gold"], M["ruby"]], r)
+    lid = k.empty("Extra_BossChestLid", (0, D / 2, Hc), r)
+    shell = lambda rr, a, b: mv(xf(lathe([(rr, a), (rr, b)], 10, arc=(math.pi / 2, 1.5 * math.pi), caps=(False, False)), Matrix.Rotation(math.pi / 2, 4, 'Y')), (0, 0, Hc))
+    k.part("X_BossChestLid", combine(withmat(shell(D / 2, -W / 2, W / 2), 0), *[withmat(shell(D / 2 + 0.03, dx - 0.06, dx + 0.06), 1) for dx in (-0.5, 0, 0.5)],
+                                     withmat(box((0, -D / 2 - 0.01, Hc + 0.12), (0.26, 0.06, 0.24)), 1)), [red, M["gold"]], lid, pivot=(0, D / 2, Hc))
+    x += 3
+    # ---- the boss key: big and gold, a ring bow with a red gem, a long shaft, a toothed bit
+    r = k.root("Extra_BossKey", x)
+    bow = [(math.cos(t) * 0.11, 0, 0.42 + math.sin(t) * 0.11) for t in np.linspace(0, 2 * math.pi, 13)]
+    k.part("X_BossKey", combine(withmat(tube(bow, [0.03] * len(bow), 5, ref=(0, 1, 0), caps=(False, False)), 0),
+                                withmat(sphere((0, 0, 0.42), 0.055, sides=6, rings=4), 1),
+                                withmat(tube([(0, 0, 0.3), (0, 0, -0.3)], [0.032, 0.03], 6), 0),
+                                withmat(box((0.07, 0, -0.24), (0.12, 0.04, 0.06)), 0), withmat(box((0.06, 0, -0.12), (0.09, 0.04, 0.05)), 0),
+                                withmat(lathe([(0.05, 0.27), (0.05, 0.31)], 8), 0)), [M["gold"], M["ruby"]], r)
+    x += 1
+    # ---- a white wing for Gharn's horse: rows of long feathers from a root at the shoulder (Blender +X out, +Z up)
+    r = k.root("Extra_Wing", x)
+    white = pmat("Extra Feather", (0.97, 0.96, 0.93), plain("extra_feather", (0.97, 0.96, 0.93), 0.08))
+    tip = pmat("Extra Feather Tip", (0.85, 0.88, 0.95))
+    feathers = []
+    for row, (L0, z0, mat) in enumerate([(0.55, 0.0, 0), (0.85, -0.06, 0), (1.1, -0.12, 1)]):
+        n = 6 + row
+        for i in range(n):
+            t = i / (n - 1)
+            x0 = 0.15 + t * (0.9 + row * 0.15)
+            ln = L0 * (0.7 + 0.5 * math.sin(t * math.pi * 0.8))
+            ang = math.radians(-20 - t * 50)
+            feathers.append(withmat(prism([(-0.05, 0), (0.05, 0), (0.035, -ln), (0, -ln - 0.06), (-0.035, -ln)], 0.015,
+                                          Matrix.Translation((x0, -0.02 * row, z0)) @ Matrix.Rotation(math.pi / 2, 4, 'X') @ Matrix.Rotation(ang * 0.4, 4, 'Z')), mat))
+    k.part("X_Wing", combine(withmat(tube([(0, 0, 0), (0.6, 0, 0.12), (1.2, 0, 0.05)], [0.07, 0.06, 0.03], 5), 0), *feathers), [white, tip], r)
     return coll
 
 
