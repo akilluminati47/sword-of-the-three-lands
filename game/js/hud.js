@@ -123,6 +123,7 @@ export class Hud {
   wheel(on, items, sel, angs = []) {
     const w = $('wheel');
     w.classList.toggle('on', on);
+    $('wheeljars').classList.toggle('on', on && !!this.jarList?.length);
     if (!on || !items) return;
     const sig = items.map((it) => it.key + (it.locked ? '?' : '')).join() + this.legend;
     if (w.dataset.sig !== sig) {
@@ -152,7 +153,11 @@ export class Hud {
     if (e.firstChild.style.width !== w) e.firstChild.style.width = w;
   }
 
-  keys(n) { $('keys').textContent = n ? `KEY x${n}` : ''; }
+  // small keys and the boss key, under the compass
+  keys(n, boss = this.bossKey) {
+    this.bossKey = boss;
+    $('keys').innerHTML = (n ? `KEY x${n}` : '') + (boss ? '<i class="bk"></i>BOSS KEY' : '');
+  }
 
   // the purse: gems; the count pops when it goes up
   coins(n) {
@@ -161,8 +166,12 @@ export class Hud {
     e.textContent = n;
   }
 
-  // the jars: empty, purple potion, a scooped stinker, a fish, a fairy
-  jars(list) { $('jars').innerHTML = list.map((j) => `<div class="jar ${j}"></div>`).join(''); }
+  // the jars: empty, purple potion, a scooped stinker, a fish, a fairy. They show in the item wheel, as 3D jars
+  jars(list) {
+    this.jarList = list.slice();
+    const NAME = { empty: 'EMPTY', potion: 'POTION', poop: 'STINKER', fish: 'FISH', pixie: 'FAIRY' };
+    $('wheeljars').innerHTML = this.jarList.map((j) => `<div class="wj">${this.jarIcons?.[j] ? `<img src="${this.jarIcons[j]}" alt="">` : ''}<span>${NAME[j] || ''}</span></div>`).join('');
+  }
 
   icon(key) { return (key === 'sword' && this.legend ? ICON.legend : ICON[key]) || ''; }
   item(key) { const k = key + this.legend; if (this.itemKey !== k) { this.itemKey = k; $('item').innerHTML = this.icon(key); } }

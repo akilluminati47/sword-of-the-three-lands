@@ -1437,6 +1437,26 @@ function makeJar(kind) {
   g.add(cork);
   return g;
 }
+// the jars as pictures for the item wheel: each kind rendered once, in 3D, with what's inside
+{
+  const r = new THREE.WebGLRenderer({ alpha: true, antialias: false, preserveDrawingBuffer: true });
+  r.setPixelRatio(1); r.setSize(72, 72); r.outputColorSpace = THREE.LinearSRGBColorSpace; r.setClearColor(0x000000, 0);
+  const sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(28, 1, 0.05, 10);
+  cam.position.set(0, 0.24, 0.7); cam.lookAt(0, 0.13, 0);
+  const snap = U.uSnap.value, sun = U.uSunCol.value.clone(), amb = U.uAmb.value.clone();
+  U.uSnap.value = 0; U.uSunCol.value.setRGB(1, 0.97, 0.9); U.uAmb.value.setRGB(0.55, 0.58, 0.65);
+  hud.jarIcons = {};
+  for (const k of ['empty', 'potion', 'poop', 'fish', 'pixie']) {
+    const j = makeJar(k);
+    j.rotation.y = 0.6;
+    sc.add(j);
+    r.render(sc, cam);
+    hud.jarIcons[k] = r.domElement.toDataURL();
+    sc.remove(j);
+  }
+  U.uSnap.value = snap; U.uSunCol.value.copy(sun); U.uAmb.value.copy(amb);
+  r.dispose(); r.forceContextLoss?.();
+}
 // the hero holds a thing up over his head and the text says what it is
 function holdUp(kind, title, lines, after) {
   const jar = makeJar(kind);
