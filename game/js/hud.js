@@ -193,7 +193,7 @@ export class Hud {
     this.jarList = list.slice();
   }
 
-  icon(key) { return (key === 'sword' && this.legend ? ICON.legend : ICON[key]) || ''; }
+  icon(key) { return (key === 'sword' && this.legend ? ICON.legend : ICON[key]) || (this.icons?.[key] ? `<img src="${this.icons[key]}" alt="">` : ''); }
   item(key) { const k = key + this.legend; if (this.itemKey !== k) { this.itemKey = k; $('item').innerHTML = this.icon(key); } }
 
   cross(on, hot, gold) {

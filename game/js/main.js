@@ -16,6 +16,7 @@ import { NPCs } from './npcs.js';
 import { introBeats, talkBeats, stealBeats, victoryBeats, swordBeats, beastBeats, gateBeats, fleeBeats, ghostBeats, throneBeats, endingBeats, skyBeats, wispBeats, shellBeats, shadeBeats, finalBeats, PIP, GHARN, tipFor, hintFor } from './scenes.js';
 import { Grottos, Fairies, GROTTO_Y, FAIRY_TINTS, makeFairy } from './grotto.js';
 import { Warlord } from './warlord.js';
+import { Steed } from './ride.js';
 import { Ghosts } from './ghosts.js';
 import { Throne } from './throne.js';
 import { Rider } from './goblin.js';
@@ -92,6 +93,7 @@ const castle = new Castle(scene, world, fx, T);
 const npcs = new NPCs(scene, world, folkGltf, gltf.animations, heroRest);
 const beasts = [0, 1, 2].map((k) => new Beast(k, scene, world, fx, enemies, proj, sfx, beastGltf));
 const gharnSrc2 = SkeletonUtils.clone(gharnGltf.scene);   // (a second Gharn and horse for the summit, before the first takes his)
+const gharnSrc3 = SkeletonUtils.clone(gharnGltf.scene);   // (and a horse for the hero, from Ollo)
 const rider = new Rider(scene, world, fx, enemies, proj, sfx, gharnGltf, gltf.animations, heroRest, castle);
 proj.arrowModel = rider.arrowModel;
 player.setupBow(scene, rider.bow.clone(), rider.arrowModel.clone());
@@ -116,6 +118,8 @@ ps1ify(shadeRig);
 shadeRig.traverse((o) => { if (o.isMesh && /PS1 (Mask|Fringe)/.test(o.material.name)) { o.material.uniforms.uAlphaTest.value = 0.5; o.material.side = THREE.DoubleSide; } });
 const shade = new Shade(scene, fx, enemies, proj, sfx, shadeRig, gltf.animations);
 const warlord = new Warlord(scene, fx, enemies, sfx, gharnSrc2, gltf.animations, heroRest, XT);
+const steed = new Steed(scene, world, fx, sfx, gharnSrc3);
+{ player.model.updateMatrixWorld(true); const h = player.bone('hips')?.getWorldPosition(V(0, 0, 0)); steed.setHips(h ? h.y - player.pos.y : 0.95); }
 player.setupHammer(skyTpl.Hammer);
 let dun = keep;   // the dungeon the hero is in: the keep, or the sky base
 chain.points = () => (G.inKeep ? (G.inSky ? skyBase.grapples : [...keep.grapples, throne.grapple]) : []);
@@ -322,7 +326,7 @@ const atm = { fog: new THREE.Color(...HUB.fog), zen: new THREE.Color(...HUB.zen)
   sun: new THREE.Color(...HUB.sun), amb: new THREE.Color(...HUB.amb), snow: 0 };
 const NIGHT = { fog: [0.07, 0.08, 0.13], zen: [0.02, 0.02, 0.05], near: 10, far: 70, sun: [0.28, 0.3, 0.45], amb: [0.17, 0.18, 0.28] };
 window.__game = { G, world, player, rig, enemies, boss, castle, proj, fx, seed, npcs, box, beasts, rider, keep, camera, ghosts, throne, skyBase, wisp, shell, shade,
-  tp: (x, z) => player.spawn(V(x, world.ground(x, z), z), player.facing), grab: (k) => grab(k), hud, input, begin: () => start(),
+  tp: (x, z) => player.spawn(V(x, world.ground(x, z, world.terrain(x, z) + 3), z), player.facing), grab: (k) => grab(k), hud, input, begin: () => start(),
   story: (n) => ({ onBeastsDone, afterSword, giveBow, enterKeep, leaveKeep, afterThrone, startHunt, enterSky, leaveSky })[n]?.(),
   // jump to Act 2 with everything Act 1 gives (debug)
   act2: (opts = {}) => {
@@ -753,6 +757,7 @@ function snapshot() {
     wispDone: !!G.wispDone, shellDone: !!G.shellDone, sky: skyBase.snapshot(),
     coins: G.coins, jars: G.jars.slice(), jarsBought: G.jarsBought, stinkers: G.stinkers || 0, metOllo: !!G.metOllo,
     olloSpent: G.olloSpent || 0, fish: G.fishCaught || 0, fairies: G.fairiesJarred || 0, at: Date.now(),
+    hasHorse: !!G.hasHorse, horse: G.hasHorse ? [steed.pos.x, steed.pos.y, steed.pos.z, steed.yaw] : null,
     // (saved inside a grotto: you'll be standing beside its hole)
     ...(G.inGrotto ? { pos: grottos.exitOf(G.grottoHole).toArray() } : {}),
     ...(G.summit ? { checkpoint: null } : {}),   // (saved on the summit: back at the sky landing)
@@ -1045,6 +1050,7 @@ function bootFromSave(d) {
   G.fishCaught = d.fish || 0;
   G.fairiesJarred = d.fairies || 0;
   updateRiches(true);
+  if (d.hasHorse) { G.hasHorse = steed.owned = true; const h = d.horse || [olloAt.x + 3, HUB_H, olloAt.z, 0]; steed.place(V(h[0], Math.min(h[1], HUB_H + 60), h[2]), h[3]); }
   hud.jars(G.jars);
   hud.item(player.item);
   if (d.ghostsDone) G.ghostsOn = G.ghostsDone = true;
@@ -1324,6 +1330,7 @@ const JAR_NAME = { empty: 'EMPTY JAR', potion: 'POTION', poop: 'STINKER', fish: 
 // the gear, then the jars (square slots round the same circle; pick one to drink it)
 const ITEMS = () => [{ key: 'sword', name: 'SWORD' }, { key: 'bow', name: 'BOW', locked: !G.hasBow }, { key: 'chain', name: 'CHAINSHOT', locked: !G.hasChain },
   ...(G.hasHammer || G.skyOpen ? [{ key: 'hammer', name: 'QUAKE HAMMER', locked: !G.hasHammer }] : []),
+  ...(G.hasHorse ? [{ key: 'horse', name: 'CALL HORSE', call: true }] : []),
   ...G.jars.map((j, i) => ({ key: `jar${i}`, name: JAR_NAME[j], jar: j, idx: i }))];
 // a radial wheel: point the stick, WASD or the mouse at any slot, change your mind as often as you
 // like; whatever is lit when you let go is what you hold
@@ -1352,6 +1359,41 @@ function updateWheel(inp) {
   if (want >= 0 && want !== W.sel) { W.sel = want; sfx('tick', { rate: 1.3 }); }
   hud.wheel(true, items, W.sel, angs);
 }
+// fighting from the saddle: the sword cuts to the side, the bow shoots ahead (aim helps), the hammer pounds beside
+// you and its weight turns the horse
+function rideAttack(inp, dt) {
+  G.rideCd = Math.max(0, (G.rideCd || 0) - dt);
+  if (G.rideCd > 0 || !(inp.sword || inp.tech)) return;
+  G.rideCd = 0.5;
+  const F = V(Math.sin(steed.yaw), 0, Math.cos(steed.yaw)), item = player.item;
+  if (item === 'bow' || (inp.tech && item !== 'hammer')) {
+    player.layer('RideShoot', { fadeIn: 0.05, auto: true, keep: true, ts: 1.6 });
+    const hand = player.pos.clone().add(V(0, 1.5, 0));
+    const cf = V(0, 0, -1).applyQuaternion(camera.quaternion).setY(0).normalize();
+    let best = null, ba = 0.6;
+    for (const e of enemies.alive()) { const to = e.center.sub(hand), d = to.length(); if (d > 34) continue; const a = to.normalize().angleTo(cf); if (a < ba) { ba = a; best = e; } }
+    const dir = best ? best.center.sub(hand).normalize() : cf.clone().add(V(0, 0.03, 0)).normalize();
+    proj.fire(hand, dir.multiplyScalar(36), { color: 0xffe8b0, grav: 2, dmg: 2, friendly: true, arrow: true, r: 0.3, life: 2.5 });
+    sfx('arrow');
+    return;
+  }
+  player.layer('RideSwing', { fadeIn: 0.05, auto: true, keep: true, ts: 1.4 });
+  sfx('swing', { rate: item === 'hammer' ? 0.6 : 0.9, vol: 1.1 });
+  setTimeout(() => {
+    if (!steed.riding) return;
+    const side = V(Math.cos(steed.yaw), 0, -Math.sin(steed.yaw));
+    if (item === 'hammer') {   // pound beside you; the weight swings the horse a touch
+      const p = steed.pos.clone().addScaledVector(side, 1.8).addScaledVector(F, 0.6);
+      player.hooks.pound(p);
+      steed.nudge(-0.22); steed.lean = 0.25;
+      return;
+    }
+    const m = { range: 2.8, arc: 260, dmg: player.bladeName === 'LegendSword' ? 3 : 2, kb: 6, up: 2 };
+    enemies.hitTest(player, m, 0, new Set(), (e) => onPlayerHit(e, m));
+    for (const h of world.strike(player.pos, player.facing, 2.6, player.bladeName === 'LegendSword', new Set())) sceneryHit(h);
+    for (const p of world.cutTufts(player.pos, player.facing)) { burst(p); plantDrop(p, p.kind === 'shroom' ? 'shroom' : 'grass'); }
+  }, 160);
+}
 // a jar picked in the wheel: drink the potion, let the fairy out; the rest just say what they are
 function useJar(it) {
   const fullH = player.hearts >= player.maxHearts, fullM = !G.hasMagic || G.mp >= MP_MAX;
@@ -1359,9 +1401,22 @@ function useJar(it) {
   else if (it.jar === 'pixie') { if (fullH) hud.toast('YOUR HEARTS ARE FULL'); else freeFairy(); }
   else hud.toast({ empty: 'AN EMPTY JAR', poop: 'A STINKER. OLLO WANTS IT', fish: 'A FISH. OLLO PAYS 10' }[it.jar] || '');
 }
+// the horse comes to you (outdoors), a little way behind
+function callHorse() {
+  if (G.inKeep || G.inGrotto || G.summit) { hud.toast('YOUR HORSE CAN\'T COME HERE'); return; }
+  if (steed.riding) return;
+  const back = V(-Math.sin(player.facing), 0, -Math.cos(player.facing));
+  for (const d of [5, 4, 3, 6]) {
+    const p = player.pos.clone().addScaledVector(back, d);
+    if (world.terrain(p.x, p.z) > 0.3) { steed.place(p.setY(player.pos.y + 1), player.facing); break; }
+  }
+  fx.dust(steed.pos.clone(), 10); sfx('snort'); sfx('hoof_grass', { vol: 0.8 });
+  hud.toast('YOUR HORSE IS HERE');
+}
 function closeWheel() {
   const it = ITEMS()[G.wheel.sel];
   if (it?.jar) useJar(it);
+  else if (it?.call) callHorse();
   else if (it && !it.locked && it.key !== player.item) { player.setItem(it.key); hud.item(it.key); sfx('wheel', { rate: 1.25 }); }
   G.wheel = null;
   hud.wheel(false);
@@ -1381,6 +1436,7 @@ function showOutdoors(on) {
   sky.visible = on || G.inSky || !!G.summit;
   for (const n of npcs.list) n.root.visible = on;
   keep.group.visible = !on && !G.inSky && !G.inGrotto;
+  steed.root.visible = on && steed.owned;
   skyBase.group.visible = !on && !!G.inSky;
   isle.place(on);
 }
@@ -1493,6 +1549,7 @@ function makeJar(kind) {
   const gem = XT.Gem.clone();
   gem.traverse((o) => { if (o.isMesh) o.material = gemMat[1]; });
   hud.icons = { gem: fit(gem, 0.28, 0.35, 0, 64), key: fit(keep.tpl.Key, 0, 0.5, 0.75), bossKey: fit(XT.BossKey, 0.15, 0.45, 0.6) };
+  { const hv = steed.root.visible; steed.root.visible = true; hud.icons.horse = fit(steed.root, 0.1, -0.9, 0, 72); steed.root.visible = hv; }
   U.uSnap.value = snap; U.uSunCol.value.copy(sun); U.uAmb.value.copy(amb);
   r.dispose(); r.forceContextLoss?.();
 }
@@ -1630,7 +1687,7 @@ const ollo = npcs.addMerchant(olloAt, Math.atan2(-olloAt.x, -olloAt.z));
   });
 }
 // the shop: on the pause screen's menu
-const PRICE = { jar: 30, potion: 69, stinker: 25, fish: 10 };
+const PRICE = { jar: 30, potion: 69, stinker: 25, fish: 10, horse: 365 };
 // one jar for sale from the start, a second after the thief, a third after Gharn's horse fight
 const jarCap = () => 1 + (G.bossDone ? 1 : 0) + (G.hasBow ? 1 : 0);
 // Ollo gets richer with every sale: coins, a vase, more coins, a parasol, a crown (extras.glb)
@@ -1679,10 +1736,26 @@ function shopItems() {
       ? { t: `EMPTY JAR &middot; ${PRICE.jar} GEMS`, a: () => { if (!pay(PRICE.jar)) return; G.jarsBought++; G.jars.push('empty'); hud.jars(G.jars); closeShop(); holdUp('empty', 'EMPTY JAR', ['An empty jar! Scoop a stinker, catch a fish or a fairy, or buy a potion.']); } }
       : { t: `EMPTY JAR &middot; ${G.jarsBought >= 3 ? 'SOLD OUT' : 'NONE YET'}`, dim: true, a: () => { sfx('deny'); say(G.jarsBought >= 3 ? '"THAT WAS MY LAST ONE!"' : '"MORE JARS COME WHEN THE ROADS ARE SAFER."'); } },
     { t: `PURPLE POTION &middot; ${PRICE.potion} GEMS`, dim: !G.jars.includes('empty'), a: () => { if (!G.jars.includes('empty')) { sfx('deny'); say('YOU NEED AN EMPTY JAR'); return; } if (!pay(PRICE.potion)) return; G.jars[G.jars.indexOf('empty')] = 'potion'; hud.jars(G.jars); closeShop(); holdUp('potion', 'PURPLE POTION', ['Purple potion! Hearts AND magic, all of it. Drink it with R / \u25BC.']); } },
+    ...(G.hasHorse ? [] : [{ t: `HORSE &middot; ${PRICE.horse} GEMS`, a: () => { if (!pay(PRICE.horse)) return; closeShop(); buyHorse(); } }]),
     { t: `SELL A STINKER &middot; +${PRICE.stinker} GEMS`, dim: !G.jars.includes('poop'), a: sell('poop', PRICE.stinker, '"NO STINKERS? CUT SOME BUSHES."', '"OOH, A RIPE ONE! PLEASURE DOING BUSINESS."') },
     { t: `SELL A FISH &middot; +${PRICE.fish} GEMS`, dim: !G.jars.includes('fish'), a: sell('fish', PRICE.fish, '"FISH LIVE IN THE GROTTOS. MIND THE HOLES!"', '"A FINE FISH! SUPPER IS SORTED."') },
     { t: 'LEAVE', a: () => closeShop() },
   ];
+}
+// a horse of your own: Ollo whistles, it trots up beside the carpet
+function buyHorse() {
+  G.hasHorse = true;
+  steed.owned = true;
+  const yaw = Math.atan2(-olloAt.x, -olloAt.z), sd = V(Math.cos(yaw), 0, -Math.sin(yaw));
+  const at = olloAt.clone().addScaledVector(sd, -3.2);
+  steed.place(at.clone().setY(HUB_H + 4), yaw + Math.PI / 2);
+  const look = (dt) => shot(steed.pos.clone().add(V(Math.sin(steed.yaw + 1.1) * 5.5, 2.4, Math.cos(steed.yaw + 1.1) * 5.5)), steed.pos.clone().add(V(0, 1.4, 0)), dt, 3);
+  startStory([
+    { enter: () => { sfx('snort'); sfx('sigil', { vol: 0.7 }); hud.banner('YOUR HORSE', 'Brown and white, and fast'); }, until: (t) => t > 2.0, tick: look },
+    { say: 'OLLO', text: 'Best horse in the three lands. Mostly.', color: '#ffb0e0', pitch: 0.8, tick: look },
+    { say: 'PIP', text: 'A horse! E / A to get on. SHIFT / B kicks it into a gallop!', ...PIP, tick: look },
+    { say: 'PIP', text: 'Swing, shoot and pound from the saddle. Call it from the item wheel.', ...PIP, tick: look },
+  ]);
 }
 function closeShop() { $('pause').classList.add('hidden'); G.state = 'play'; lockPointer(); }
 
@@ -1984,6 +2057,12 @@ shade.hooks.stagger = () => { G.slow = Math.max(G.slow, 0.5); hud.toast('IT\'S R
 shade.hooks.dying = () => { G.slow = 2.4; audio.music(null, 2); };
 shade.hooks.defeated = () => { hud.bossBar(false); audio.music(null, 2); startStory(summitBeats(), startDuel); };
 
+steed.hooks.hoof = (kind, sp) => sfx('hoof_' + kind, { vol: Math.min(1, 0.3 + sp / 14) });
+steed.hooks.kick = (n) => { fx.dust(steed.pos.clone(), 8); if (n === 0) hud.toast('OUT OF KICKS. THEY COME BACK'); };
+steed.hooks.noKick = () => sfx('deny', { vol: 0.5 });
+steed.hooks.bump = () => { sfx('snort', { rate: 0.9 }); fx.shake = Math.max(fx.shake, 0.3); };
+steed.hooks.mount = () => { if (!G.rideTip) { G.rideTip = true; hud.toast('SHIFT / B  KICK \u00b7 SPACE / Y  JUMP'); } };
+window.__game.steed = steed;
 // ---------------------------------------------------------------- the summit: Gharn comes back for the last duel
 // an open stone ring high over the sky base, a low wall of boulders round the edge, clouds below
 const summit = (() => {
@@ -2395,7 +2474,7 @@ function updatePlay(dt, gdt, inp) {
   const nearSword = G.bossDone && !G.swordDrawn && Math.hypot(player.pos.x, player.pos.z) < 2.6 && player.pos.y > HUB_H + 1.2;
   const calm = player.state === 'free' && player.grounded && !player.target;
   const folk = calm ? npcs.near(player.pos) : null;
-  hud.prompt(nearSword ? 'E / A  DRAW THE SWORD' : folk ? `SHIFT / B  TALK TO ${folk.f.name}` : '');
+  hud.prompt(nearSword ? 'E / A  DRAW THE SWORD' : folk ? `SHIFT / B  TALK TO ${folk.f.name}` : G.horsePrompt || '');
   if (nearSword && inp.use) { startStory([...swordBeats(ctx), ...gateBeats(ctx, rider)], startGharn); return; }
   // a stinker underfoot: scoop it into an empty jar
   const pp = !nearSword && !folk && player.state === 'free' && player.grounded ? poops.find((q) => q.g.position.distanceTo(player.pos) < 1.4) : null;
@@ -2405,6 +2484,17 @@ function updatePlay(dt, gdt, inp) {
     if (inp.use && has) { scoop(pp); return; }
   }
   if (G.revive) { G.revive = false; startRevive(); return; }
+  // the horse
+  if (steed.owned && !G.inKeep && !G.inGrotto && !G.summit) {
+    if (!steed.riding && steed.near(player.pos) && player.state === 'free' && player.grounded && inp.use) { inp.use = false; steed.mount(player); }
+    else if (steed.riding && inp.use) { inp.use = false; steed.dismount(player); }
+    const hp = steed.update(dt, G.time, player, steed.riding ? inp : null, rig.yaw);
+    if (steed.riding) {
+      rideAttack(inp, dt);
+      inp = { ...inp, sword: false, tech: false, swordHeld: false, techHeld: false, jump: false, roll: false };
+    }
+    G.horsePrompt = hp;
+  } else G.horsePrompt = '';
   // Pip: a tip on whatever you're locked on to, or what to do next
   if (inp.tip && ['free', 'attack', 'guard'].includes(player.state) && !G.swarm) {
     const text = player.target ? tipFor(player.target) : hintFor(G, world.unlocked);
@@ -2521,6 +2611,7 @@ function updatePlay(dt, gdt, inp) {
     if (d < 7.8) {
       const k = 7.8 / Math.max(d, 1e-3);
       player.pos.x *= k; player.pos.z *= k;
+      if (steed.riding) { steed.pos.x *= k; steed.pos.z *= k; steed.speed = 0; }
       player.pos.y = Math.max(player.pos.y, world.ground(player.pos.x, player.pos.z, player.pos.y));
       if (G.time - G.denyT > 2) { G.denyT = G.time; hud.toast('SEALED. BRING THE 3 SIGILS'); sfx('deny'); }
     }
@@ -2530,6 +2621,7 @@ function updatePlay(dt, gdt, inp) {
     startStory(stealBeats(ctx, at), () => { boss.startFight(); hud.bossBar(true, 'CARAPACE THIEF', 1); hud.toast('HIT ITS BACK. ONLY CHARGED ATTACKS BREAK ITS GUARD'); });
     return;
   }
+  if (steed.riding !== !!G.wasRiding) { G.wasRiding = steed.riding; if (steed.riding) { G.prevDist = rig.dist; rig.dist = Math.max(rig.dist, 5.6); } else rig.dist = G.prevDist ?? 4; }
   rig.update(dt, player, world);
   if (G.inKeep) twistView(dt); else if (!G.inGrotto) region(dt);
 

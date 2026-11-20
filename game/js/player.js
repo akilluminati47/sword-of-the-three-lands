@@ -670,11 +670,11 @@ export class Player {
     this.world = world;
     this.enemies = enemies;
     let lockHeld = false;
-    if (inp && (this.item === 'bow' || this.item === 'chain') && !['cine', 'dead'].includes(this.state)) {
+    if (inp && (this.item === 'bow' || this.item === 'chain') && !['cine', 'dead', 'ride', 'hang'].includes(this.state)) {
       this.bowInput(inp, dt);
       inp = { ...inp, sword: false, swordHeld: false, tech: false, techHeld: false };   // both draw; no kicks with the bow out
     } else if (this.aiming) this.aiming = false;
-    if (inp && this.item === 'hammer' && !['cine', 'dead'].includes(this.state)) {
+    if (inp && this.item === 'hammer' && !['cine', 'dead', 'ride', 'hang'].includes(this.state)) {
       this.hammerInput(inp);
       inp = { ...inp, sword: false, swordHeld: false };
     }
@@ -1177,7 +1177,7 @@ export class Player {
     if (![this.pos.x, this.pos.y, this.pos.z, this.hv.x, this.hv.z, this.vy, this.facing].every(Number.isFinite)) {
       this.hv.set(0, 0, 0); this.vy = 0; this.facing = 0; this.pos.copy(world.start);
     }
-    if (this.state === 'zip' || this.state === 'climb' || this.state === 'hang') { this.hv.set(0, 0, 0); this.vy = 0; this.grounded = this.state === 'climb'; return; }   // moved by the chain / the ladder / a lantern chain
+    if (this.state === 'zip' || this.state === 'climb' || this.state === 'hang' || this.state === 'ride') { this.hv.set(0, 0, 0); this.vy = 0; this.grounded = this.state === 'climb'; return; }   // moved by the chain / the ladder / a lantern chain
     const nx = this.pos.x + this.hv.x * dt, nz = this.pos.z + this.hv.z * dt;
     if (this.canStep(nx, nz, world)) { this.pos.x = nx; this.pos.z = nz; }
     else if (this.canStep(nx, this.pos.z, world)) { this.pos.x = nx; this.hv.z *= 0.5; }
