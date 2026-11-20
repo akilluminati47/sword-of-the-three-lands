@@ -29,14 +29,14 @@ import { BIOME_MIX } from './enemies.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 export const KEEP_Y = 400;
-const P = 22, HALF = 8, WALL = 7, DOOR = 1.6;
+export const P = 22, HALF = 8, WALL = 7, DOOR = 1.6;
 const ROOM_H = { dining: 11 };   // half-size per room type (the dining hall is the big one)
-const DIRS = [[0, 1], [1, 0], [0, -1], [-1, 0]];   // grid steps: N(+z) E(+x) S(-z) W(-x)
+export const DIRS = [[0, 1], [1, 0], [0, -1], [-1, 0]];   // grid steps: N(+z) E(+x) S(-z) W(-x)
 const NAMES = { entry: 'GATE HALL', eye: 'HALL OF EYES', kill: 'GUARD ROOM', lever: 'THE PIT', torch: 'EMBER ROOM', crystal: 'CRYSTAL ROOM',
   key: 'STORE ROOM', wind: 'WIND HALL', twist: 'TWISTING HALL', dining: 'DINING HALL', throne: 'THRONE ROOM', vault: 'CHAIN VAULT', chasm: 'THE CHASM' };
 const STRAIGHT = new Set(['lever', 'wind', 'twist', 'vault', 'chasm']);
-const LEDGE = 3.4;
-const KINDS = BIOME_MIX.flat().filter((k) => !['spitter'].includes(k));
+export const LEDGE = 3.4;
+export const KINDS = BIOME_MIX.flat().filter((k) => !['spitter'].includes(k));
 
 // keep slabs: cut into ~2 m pieces (big PS1 polygons swim under the affine warp) and tiled by
 // world size, so floors and walls keep the same texel size however big they are (no stretching)
@@ -55,19 +55,24 @@ function slab(w, h, d, x, y, z, yaw) {
   return g;
 }
 
-function shuffle(a, R) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+export function shuffle(a, R) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
 export class Keep {
-  constructor(scene, world, fx, enemies, proj, sfx, gltf, T, seed) {
+  // opts: Y (floor height), tpl (shared prop templates), colors (wall/floor/trim/dark tints)
+  constructor(scene, world, fx, enemies, proj, sfx, gltf, T, seed, opts = {}) {
     Object.assign(this, { scene, world, fx, enemies, proj, sfx, T });
+    this.Y = opts.Y ?? KEEP_Y;
     this.group = new THREE.Group();
     this.group.visible = false;
     scene.add(this.group);
-    this.tpl = {};
-    for (const c of [...gltf.scene.children]) if (c.name.startsWith('Keep_')) { c.removeFromParent(); c.position.set(0, 0, 0); ps1ify(c); this.tpl[c.name.slice(5)] = c; }
+    this.tpl = opts.tpl || {};
+    if (!opts.tpl) for (const c of [...gltf.scene.children]) if (c.name.startsWith('Keep_')) { c.removeFromParent(); c.position.set(0, 0, 0); ps1ify(c); this.tpl[c.name.slice(5)] = c; }
+    const C = { wall: 0x8a7a9a, floor: 0x7a6a7a, dark: 0x0a0610, trim: 0x5a4a6a, ...opts.colors };
+    this.PITS = new Set(['lever', 'wind', 'vault', 'chasm', ...(opts.pits || [])]);
+    this.names = { ...NAMES, ...opts.names };
     this.M = {
-      wall: ps1Mat({ map: T.stone, color: 0x8a7a9a }), floor: ps1Mat({ map: T.tiles, color: 0x7a6a7a, affine: 0.4 }),
-      dark: ps1Mat({ color: 0x0a0610 }), carpet: ps1Mat({ map: T.white, color: 0x7a1424 }), trim: ps1Mat({ map: T.stone, color: 0x5a4a6a }),
+      wall: ps1Mat({ map: T.stone, color: C.wall }), floor: ps1Mat({ map: T.tiles, color: C.floor, affine: 0.4 }),
+      dark: ps1Mat({ color: C.dark }), carpet: ps1Mat({ map: T.white, color: 0x7a1424 }), trim: ps1Mat({ map: T.stone, color: C.trim }),
       banner: ps1Mat({ color: 0x8a1428, side: THREE.DoubleSide }), flame: ps1Mat({ color: 0xffa040, emissive: true }),
       glowRed: ps1Mat({ color: 0xff3a1a, emissive: true }),
     };
@@ -76,6 +81,7 @@ export class Keep {
     this.hasMap = this.hasCompass = false;
     this.active = false;
     this.hooks = {};
+    this.init?.(opts);
     this.gen(seed);
     this.build();
   }
@@ -168,12 +174,12 @@ export class Keep {
   }
 
   // ---------------------------------------------------------------- geometry
-  center(r) { return V(r.gx * P, KEEP_Y, r.gz * P); }
+  center(r) { return V(r.gx * P, this.Y, r.gz * P); }
 
   // room-local (u right, w forward along the way in) -> world
   L(r, u, w, y = 0) {
     const f = DIRS[r.din], c = this.center(r);
-    return V(c.x + f[1] * u + f[0] * w, KEEP_Y + y, c.z - f[0] * u + f[1] * w);
+    return V(c.x + f[1] * u + f[0] * w, this.Y + y, c.z - f[0] * u + f[1] * w);
   }
 
   yawIn(r) { const f = DIRS[r.din]; return Math.atan2(f[0], f[1]); }
@@ -199,7 +205,7 @@ export class Keep {
 
   build() {
     const M = this.M;
-    this.rooms.forEach((r, i) => { r.i = i; r.c = this.center(r); r.h = ROOM_H[r.type] || HALF; r.name = NAMES[r.type]; r.solved = false; r.visited = false; });
+    this.rooms.forEach((r, i) => { r.i = i; r.c = this.center(r); r.h = this.roomH?.[r.type] || ROOM_H[r.type] || HALF; r.name = this.names[r.type]; r.solved = false; r.visited = false; });
     // which sides of each room have doors
     for (const dr of this.doors) {
       const a = this.rooms[dr.a], b = this.rooms[dr.b];
@@ -214,26 +220,26 @@ export class Keep {
   }
 
   buildShell(r) {
-    const M = this.M, c = r.c, H = r.h, pits = ['lever', 'wind', 'vault', 'chasm'].includes(r.type);
-    if (!pits) this.box(H * 2 + 2, 1, H * 2 + 2, M.floor, c.x, KEEP_Y - 0.5, c.z);
+    const M = this.M, c = r.c, H = r.h, pits = this.PITS.has(r.type);
+    if (!pits) this.box(H * 2 + 2, 1, H * 2 + 2, M.floor, c.x, this.Y - 0.5, c.z);
     for (let d = 0; d < 4; d++) {
       const [dx, dz] = DIRS[d], door = r.doorSides?.[d];
       const wx = c.x + dx * (H + 0.5), wz = c.z + dz * (H + 0.5);
       const along = dx === 0;   // wall runs along x
       const seg = (from, to) => {
         const mid = (from + to) / 2, len = to - from;
-        if (along) this.box(len, WALL, 1, M.wall, c.x + mid, KEEP_Y + WALL / 2, wz);
-        else this.box(1, WALL, len, M.wall, wx, KEEP_Y + WALL / 2, c.z + mid);
+        if (along) this.box(len, WALL, 1, M.wall, c.x + mid, this.Y + WALL / 2, wz);
+        else this.box(1, WALL, len, M.wall, wx, this.Y + WALL / 2, c.z + mid);
       };
       if (!door) seg(-H - 1, H + 1);
       else {
         seg(-H - 1, -DOOR); seg(DOOR, H + 1);
-        if (along) this.box(DOOR * 2, WALL - 4, 1, M.wall, c.x, KEEP_Y + 4 + (WALL - 4) / 2, wz);
-        else this.box(1, WALL - 4, DOOR * 2, M.wall, wx, KEEP_Y + 4 + (WALL - 4) / 2, c.z);
+        if (along) this.box(DOOR * 2, WALL - 4, 1, M.wall, c.x, this.Y + 4 + (WALL - 4) / 2, wz);
+        else this.box(1, WALL - 4, DOOR * 2, M.wall, wx, this.Y + 4 + (WALL - 4) / 2, c.z);
         // trim round the door
         for (const s of [-1, 1]) {
-          if (along) this.box(0.4, 4, 1.3, M.trim, c.x + s * DOOR, KEEP_Y + 2, wz, false);
-          else this.box(1.3, 4, 0.4, M.trim, wx, KEEP_Y + 2, c.z + s * DOOR, false);
+          if (along) this.box(0.4, 4, 1.3, M.trim, c.x + s * DOOR, this.Y + 2, wz, false);
+          else this.box(1.3, 4, 0.4, M.trim, wx, this.Y + 2, c.z + s * DOOR, false);
         }
       }
     }
@@ -250,7 +256,7 @@ export class Keep {
       f.m.position.copy(this.L(r, u + (u < 0 ? 0.4 : -0.4), w, 4.15));
       glow(f.m.position);
     }
-    for (let k = -1; k <= 1; k++) this.box(H * 2 + 2, 0.5, 0.6, this.M.dark, c.x, KEEP_Y + WALL + 0.25, c.z + k * 6, false);
+    for (let k = -1; k <= 1; k++) this.box(H * 2 + 2, 0.5, 0.6, this.M.dark, c.x, this.Y + WALL + 0.25, c.z + k * 6, false);
   }
 
   buildDoor(dr) {
@@ -259,18 +265,18 @@ export class Keep {
     const s0 = a.h, s1 = P - b.h, mid = (s0 + s1) / 2, len = s1 - s0;
     const mx = c.x + dx * mid, mz = c.z + dz * mid, along = dx === 0;
     if (along) {
-      this.box(DOOR * 2 + 0.4, 1, len, this.M.floor, mx, KEEP_Y - 0.5, mz);
-      for (const s of [-1, 1]) this.box(1, WALL, len - 2, this.M.wall, mx + s * (DOOR + 0.5), KEEP_Y + WALL / 2, mz);
+      this.box(DOOR * 2 + 0.4, 1, len, this.M.floor, mx, this.Y - 0.5, mz);
+      for (const s of [-1, 1]) this.box(1, WALL, len - 2, this.M.wall, mx + s * (DOOR + 0.5), this.Y + WALL / 2, mz);
     } else {
-      this.box(len, 1, DOOR * 2 + 0.4, this.M.floor, mx, KEEP_Y - 0.5, mz);
-      for (const s of [-1, 1]) this.box(len - 2, WALL, 1, this.M.wall, mx, KEEP_Y + WALL / 2, mz + s * (DOOR + 0.5));
+      this.box(len, 1, DOOR * 2 + 0.4, this.M.floor, mx, this.Y - 0.5, mz);
+      for (const s of [-1, 1]) this.box(len - 2, WALL, 1, this.M.wall, mx, this.Y + WALL / 2, mz + s * (DOOR + 0.5));
     }
     if (dr.req === 'open') return;
     // bars across the doorway on room a's side
     const yaw = Math.atan2(dx, dz);
-    const p = V(c.x + dx * (a.h + 0.5), KEEP_Y, c.z + dz * (a.h + 0.5));
+    const p = V(c.x + dx * (a.h + 0.5), this.Y, c.z + dz * (a.h + 0.5));
     dr.bars = this.prop('Bars', p, yaw, 1.05);
-    dr.solid = this.world.addBox(p.x, p.z, along ? DOOR : 0.3, along ? 0.3 : DOOR, 0, KEEP_Y - 1, KEEP_Y + 4.2);
+    dr.solid = this.world.addBox(p.x, p.z, along ? DOOR : 0.3, along ? 0.3 : DOOR, 0, this.Y - 1, this.Y + 4.2);
     dr.lift = 0;
     if (dr.req === 'locked') {
       dr.lock = this.prop('Lock', p.clone().add(V(-dx * 0.25, 1.6, -dz * 0.25)), yaw, 1.3);
@@ -298,7 +304,7 @@ export class Keep {
     if (sides.length && this.R() < 0.7) {
       const d = sides[Math.floor(this.R() * sides.length)], [dx, dz] = DIRS[d], w = (this.R() - 0.5) * 8;
       const c = r.c, along = dx === 0;
-      const p = V(c.x + dx * (HALF - 0.05) + (along ? w : 0), KEEP_Y + 3.6 + this.R() * 1.4, c.z + dz * (HALF - 0.05) + (along ? 0 : w));
+      const p = V(c.x + dx * (HALF - 0.05) + (along ? w : 0), this.Y + 3.6 + this.R() * 1.4, c.z + dz * (HALF - 0.05) + (along ? 0 : w));
       r.eyes.push(this.eye({ p, yaw: Math.atan2(-dx, -dz) }));
     }
     r.spawn = [[-4, 0], [4, 1]];
@@ -400,12 +406,12 @@ export class Keep {
     // a lone pillar in the middle, its top well above the floor
     const PH = 2.2, pc = this.L(r, 0, 0);
     const col = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.1, 16, 8), M.wall);
-    col.position.set(pc.x, KEEP_Y + PH - 8, pc.z);
+    col.position.set(pc.x, this.Y + PH - 8, pc.z);
     this.group.add(col);
     const cap = new THREE.Mesh(new THREE.CylinderGeometry(1.65, 1.55, 0.3, 8), M.trim);
-    cap.position.set(pc.x, KEEP_Y + PH - 0.15, pc.z);
+    cap.position.set(pc.x, this.Y + PH - 0.15, pc.z);
     this.group.add(cap);
-    this.world.addCyl(pc.x, pc.z, 1.6, KEEP_Y - 30, KEEP_Y + PH);
+    this.world.addCyl(pc.x, pc.z, 1.6, this.Y - 30, this.Y + PH);
     this.grapplePost(r, 0, 0.55, PH, 0, -0.5);
     this.grapplePost(r, -3.2, 6.9, 0, -3.2, 5.9);
     this.secretTorches(r, [[-4.5, HALF - 0.3, 'far'], [4.5, HALF - 0.3, 'far']], 4.6, 6.6, 'magic');
@@ -421,17 +427,17 @@ export class Keep {
     const M = this.M;
     const near = this.L(r, 0, -4.5), far = this.L(r, 0, 6.5);
     const along = DIRS[r.din][0] === 0;
-    const fb = (p, lenW) => (along ? this.box(HALF * 2 + 2, 1, lenW, M.floor, p.x, KEEP_Y - 0.5, p.z) : this.box(lenW, 1, HALF * 2 + 2, M.floor, p.x, KEEP_Y - 0.5, p.z));
+    const fb = (p, lenW) => (along ? this.box(HALF * 2 + 2, 1, lenW, M.floor, p.x, this.Y - 0.5, p.z) : this.box(lenW, 1, HALF * 2 + 2, M.floor, p.x, this.Y - 0.5, p.z));
     fb(near, 9); fb(far, 5);
     const bc = this.L(r, 0, 1.5);
-    r.bridge = along ? this.box(3, 0.6, 5, M.trim, bc.x, KEEP_Y - 0.3, bc.z) : this.box(5, 0.6, 3, M.trim, bc.x, KEEP_Y - 0.3, bc.z);
+    r.bridge = along ? this.box(3, 0.6, 5, M.trim, bc.x, this.Y - 0.3, bc.z) : this.box(5, 0.6, 3, M.trim, bc.x, this.Y - 0.3, bc.z);
     r.bridge.s.off = true;
     r.bridge.m.scale.set(along ? 1 : 0.02, 1, along ? 0.02 : 1);
     r.bridgeT = 0;
     r.lever = { p: this.L(r, -6, -5.5), o: this.prop('Lever', this.L(r, -6, -5.5), this.yawIn(r) + Math.PI / 2, 1.2) };
     r.lever.handle = r.lever.o.getObjectByName('Keep_LeverHandle');
     if (r.lever.handle) r.lever.handle.rotation.x = 0.7;
-    this.world.addBox(r.lever.p.x, r.lever.p.z, 0.45, 0.45, 0, KEEP_Y - 1, KEEP_Y + 0.85);
+    this.world.addBox(r.lever.p.x, r.lever.p.z, 0.45, 0.45, 0, this.Y - 1, this.Y + 0.85);
     r.spawn = [[3, -3], [-3, -6]];
   }
 
@@ -447,7 +453,7 @@ export class Keep {
       for (const w of [-4.5, 4.5]) {
         if (r.doorSides?.[d] && Math.abs(w) < 2.5) continue;
         const [dx, dz] = DIRS[d], c = r.c, along = dx === 0;
-        slots.push({ p: V(c.x + dx * (HALF - 0.3) + (along ? w : 0), KEEP_Y + 2.6, c.z + dz * (HALF - 0.3) + (along ? 0 : w)), yaw: Math.atan2(-dx, -dz) });
+        slots.push({ p: V(c.x + dx * (HALF - 0.3) + (along ? w : 0), this.Y + 2.6, c.z + dz * (HALF - 0.3) + (along ? 0 : w)), yaw: Math.atan2(-dx, -dz) });
       }
     }
     shuffle(slots, this.R);
@@ -480,11 +486,11 @@ export class Keep {
   room_wind(r) {
     const M = this.M, along = DIRS[r.din][0] === 0;
     const walk = this.L(r, 0, 0);
-    if (along) this.box(3.6, 1, HALF * 2 + 2, M.floor, walk.x, KEEP_Y - 0.5, walk.z);
-    else this.box(HALF * 2 + 2, 1, 3.6, M.floor, walk.x, KEEP_Y - 0.5, walk.z);
+    if (along) this.box(3.6, 1, HALF * 2 + 2, M.floor, walk.x, this.Y - 0.5, walk.z);
+    else this.box(HALF * 2 + 2, 1, 3.6, M.floor, walk.x, this.Y - 0.5, walk.z);
     for (const w of [-7.5, 7.5]) {   // landings at both doors
       const p = this.L(r, 0, w);
-      if (along) this.box(HALF * 2 + 2, 1, 2, M.floor, p.x, KEEP_Y - 0.5, p.z); else this.box(2, 1, HALF * 2 + 2, M.floor, p.x, KEEP_Y - 0.5, p.z);
+      if (along) this.box(HALF * 2 + 2, 1, 2, M.floor, p.x, this.Y - 0.5, p.z); else this.box(2, 1, HALF * 2 + 2, M.floor, p.x, this.Y - 0.5, p.z);
     }
     r.posts = [];
     for (const [u, w] of [[-1.3, -4], [1.3, -1], [-1.3, 2], [1.3, 5]]) {
@@ -519,7 +525,7 @@ export class Keep {
   room_dining(r) {
     const yaw = this.yawIn(r);
     this.prop('Table', this.L(r, 0, 0), yaw + Math.PI / 2, 1.3);
-    this.world.addBox(r.c.x, r.c.z, ...(DIRS[r.din][0] === 0 ? [1.2, 3.3] : [3.3, 1.2]), 0, KEEP_Y - 1, KEEP_Y + 1.1);
+    this.world.addBox(r.c.x, r.c.z, ...(DIRS[r.din][0] === 0 ? [1.2, 3.3] : [3.3, 1.2]), 0, this.Y - 1, this.Y + 1.1);
     for (const w of [-2.4, -0.8, 0.8, 2.4]) for (const s of [-1, 1]) this.prop('Chair', this.L(r, s * 1.9, w), yaw + (s < 0 ? Math.PI / 2 : -Math.PI / 2), 1.2);
     for (const w of [-5, 0, 5]) {
       const p = this.L(r, 0, w, 5.2);
@@ -534,18 +540,18 @@ export class Keep {
     const yaw = this.yawIn(r);
     r.throne = this.L(r, 0, 6);
     this.prop('Throne', r.throne, yaw + Math.PI, 1.4);
-    this.world.addBox(r.throne.x, r.throne.z, 1.6, 1.2, yaw, KEEP_Y - 1, KEEP_Y + 1.0);
+    this.world.addBox(r.throne.x, r.throne.z, 1.6, 1.2, yaw, this.Y - 1, this.Y + 1.0);
     for (const [u, w] of [[-6, -4], [6, -4], [-6, 3], [6, 3]]) { this.prop('Pillar', this.L(r, u, w), 0, 1.2); this.cyl(this.L(r, u, w), 0.85, 6); }
     const cp = this.L(r, 0, -1);
     const carpet = new THREE.Mesh(new THREE.PlaneGeometry(3, 14).rotateX(-Math.PI / 2), this.M.carpet);
-    carpet.position.set(cp.x, KEEP_Y + 0.02, cp.z);
+    carpet.position.set(cp.x, this.Y + 0.02, cp.z);
     carpet.rotation.y = yaw;
     this.group.add(carpet);
     for (const s of [-1, 1]) this.banner(this.L(r, s * 7.4, 2, 3.5), yaw + s * Math.PI / 2);
   }
 
   // ---------------------------------------------------------------- bits
-  cyl(p, r, h) { return this.world.addCyl(p.x, p.z, r, KEEP_Y - 1, KEEP_Y + h); }
+  cyl(p, r, h) { return this.world.addCyl(p.x, p.z, r, this.Y - 1, this.Y + h); }
 
   banner(p, yaw) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 3.2), this.M.banner);
@@ -568,7 +574,7 @@ export class Keep {
 
   exitSide(r) {
     const [dx, dz] = DIRS[r.dout], c = r.c;
-    return { top: { p: V(c.x + dx * (HALF - 0.05), KEEP_Y + 5.2, c.z + dz * (HALF - 0.05)), yaw: Math.atan2(-dx, -dz) } };
+    return { top: { p: V(c.x + dx * (HALF - 0.05), this.Y + 5.2, c.z + dz * (HALF - 0.05)), yaw: Math.atan2(-dx, -dz) } };
   }
 
   // fire: a red eye that only wakes to a burning arrow
@@ -619,10 +625,10 @@ export class Keep {
     this.hooks.room?.(r);
     if (r.spawn && !r.spawned) {
       r.spawned = true;
-      for (const [u, w] of r.spawn) this.enemies.spawn(KINDS[Math.floor(Math.random() * KINDS.length)], this.L(r, u, w).x, this.L(r, u, w).z, { y: KEEP_Y, dark: true });
+      for (const [u, w] of r.spawn) this.enemies.spawn(KINDS[Math.floor(Math.random() * KINDS.length)], this.L(r, u, w).x, this.L(r, u, w).z, { y: this.Y, dark: true });
     }
     if (r.type === 'kill' && !r.guardsUp && !r.solved) {
-      r.guardsUp = r.guards.map(([u, w]) => { const p = this.L(r, u, w); return this.enemies.spawn(KINDS[Math.floor(Math.random() * KINDS.length)], p.x, p.z, { y: KEEP_Y, dark: true }); });
+      r.guardsUp = r.guards.map(([u, w]) => { const p = this.L(r, u, w); return this.enemies.spawn(KINDS[Math.floor(Math.random() * KINDS.length)], p.x, p.z, { y: this.Y, dark: true }); });
       this.sfx('door');
       this.hooks.guards?.(r);
     }
@@ -740,7 +746,7 @@ export class Keep {
       if (!dr.bars) continue;
       const want = dr.opened ? 4.2 : 0;
       dr.lift += (want - dr.lift) * (1 - Math.exp(-dt * (want > dr.lift ? 2.2 : 6)));
-      dr.bars.position.y = KEEP_Y + dr.lift;
+      dr.bars.position.y = this.Y + dr.lift;
       dr.bars.visible = dr.lift < 3.3;
       if (dr.lock) dr.lock.visible = !dr.opened;
       if (dr.req === 'locked' && !dr.opened && player.state === 'free' && player.pos.distanceTo(dr.bars.position) < 2.6) {
@@ -840,7 +846,7 @@ export class Keep {
     }
     // the way out
     if (r.type === 'entry' && player.pos.distanceTo(r.exitDoor.pos) < 2.6 && player.state === 'free') {
-      prompt = 'E / A  LEAVE THE KEEP';
+      prompt = this.exitText || 'E / A  LEAVE THE KEEP';
       if (inp.use) { this.hooks.leave?.(); return ''; }   // gone: nothing else in here may touch the hero this frame
     }
     // wind hall: gusts across the walk, pillars give shelter
@@ -860,9 +866,9 @@ export class Keep {
     } else this.wind = 0;
     this.twist = r.type === 'twist' ? 1 : 0;
     // anything that walks off into a pit is gone
-    for (const e of this.enemies.list) if (!e.dead && e.summoned && e.home.y === KEEP_Y && e.pos.y < KEEP_Y - 9) { e.dead = true; e.root.visible = false; }
+    for (const e of this.enemies.list) if (!e.dead && e.summoned && e.home.y === this.Y && e.pos.y < this.Y - 9) { e.dead = true; e.root.visible = false; }
     // fell into a pit: back to the door you came in by
-    if (this.active && player.pos.y < KEEP_Y - 9 && player.pos.y > KEEP_Y - 80 && !player.dead) this.hooks.fell?.(this.respawnPoint());
+    if (this.active && player.pos.y < this.Y - 9 && !player.dead) this.hooks.fell?.(this.respawnPoint());
     return prompt;
   }
 }

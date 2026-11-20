@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { ps1Mat } from './ps1.js';
 import { ps1ify, mouthTextures, retarget } from './puppet.js';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
 const wrap = (a) => (Number.isFinite(a) ? a - Math.PI * 2 * Math.round(a / (Math.PI * 2)) : 0);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -16,6 +17,15 @@ const FOLK = [
   { key: 'tilda', name: 'TILDA', h: 1.42, voice: 1.2, color: '#9feaff', idle: 'IdleRelaxed' },
   { key: 'kip', name: 'KIP', h: 1.02, voice: 1.5, color: '#ff8a7a', idle: 'IdleRelaxed', kid: true },
 ];
+// the folk who move out to each freed land (bodies borrowed from the village's five)
+const SETTLERS = [
+  [{ key: 'fern', base: 'wren', name: 'FERN', voice: 1.05, color: '#9cff7a', lines: ['Mossgrove is ours again! We\'re building by the shrine.', 'The boar\'s old wallow makes a fine pond.'] },
+    { key: 'bramble', base: 'kip', name: 'BRAMBLE', voice: 1.4, color: '#c8ff9a', kid: true, lines: ['I found a tusk! It\'s taller than me!', 'Will you visit lots?'] }],
+  [{ key: 'saffron', base: 'oska', name: 'SAFFRON', voice: 0.95, color: '#ffc86a', lines: ['Sunscar has a village now. Shade, water, shops soon!', 'Mind the dunes. They still rumble a bit.'] },
+    { key: 'cobb', base: 'tilda', name: 'COBB', voice: 1.1, color: '#ffe0a0', lines: ['We dug the well where the maw used to swim.', 'Thank you, hero.'] }],
+  [{ key: 'holly', base: 'tilda', name: 'HOLLY', voice: 1.18, color: '#bfefff', lines: ['Frostreach is quiet without the brute. Cozy, even.', 'Our chimneys are the warmest in the lands!'] },
+    { key: 'tor', base: 'oska', name: 'TOR', voice: 0.85, color: '#9fd0ff', lines: ['I carved a horn into a bench. Sit anytime.', 'Up there in the sky... is that a castle?'] }],
+];
 const CLIPS = ['IdleRelaxed', 'OldIdle', 'Talk', 'Talk2', 'Wave', 'Cheer', 'Nod', 'Surprised'];
 
 // short lines; the story stage picks the set
@@ -24,41 +34,47 @@ const LORE = {
     seal: ['The sword in the stone has slept a hundred years.', 'Three sigils seal it, one in each land.', 'Bring them home and the seal will break.'],
     open: ['The seal is broken! Something stirs at the stone...', 'Go, child. Take what is yours.'],
     castle: ['That keep rose from the old goblin pits!', 'Draw the sword, child. Quickly!'],
-    hero: ['The sword chose you. You are the hero of Hollowmere!', 'That keep belongs to Lord Gharn, the goblin king.', 'The sword\'s seal held him under. Drawing it woke him... and his three beasts.'],
-    rider: ['Gharn rides a horse black as pitch.', 'Dodge the charge, then strike the rider when he wheels about.', 'Block his arrows and send them back!'],
+    rider: ['The sword chose you! And now Lord Gharn rides against us.', 'His horse is black as pitch. Block his arrows and send them back!'],
     bow: ['His bow is yours now. The keep is full of old goblin locks.', 'Eye switches, levers, torches. Arrows open what swords cannot.', 'In his hall, three ghost sisters serve his supper. The last one throws fire. Your shield!'],
+    hunt: ['Gharn is beaten, but his beasts are loose!', 'Hunt them, hero. One in each land.', 'Free a land, and its folk will build a home there.'],
+    hunting: ['Each land you free, our folk move in. Look at them go!'],
+    sky: ['The keep is gone... and a fortress hangs in the sky!', 'Ride the beam where the keep stood.', 'Something up there wears your face, child. Be careful.'],
   },
   wren: {
     seal: ['Mossgrove is my forest. Watch the mushrooms, they bounce you sky-high!', 'Spitter plants lob seeds. Get close fast.'],
     open: ['The sigil braziers are all lit! I never thought I\'d see it.'],
     castle: ['The ground split and towers came up!', 'Bugs are crawling into it from everywhere...'],
-    hero: ['Hero! A great beast stalks Mossgrove. Bark for armor, tusks like logs.', 'When it charges, sidestep so it rams a tree. Its back cracks open!'],
-    rider: ['The beasts are down! You\'re a legend!'],
+    rider: ['Gharn on a horse! Be careful out there.'],
+    hunt: ['A great beast stalks Mossgrove. Bark for armor, tusks like logs.', 'When it charges, sidestep so it rams a tree. Its back cracks open!'],
+    sky: ['We\'re building in Mossgrove! Come see it.'],
     bow: ['Shoot an arrow through a lit brazier and it catches fire. Handy for torches!'],
   },
   oska: {
     seal: ['The Sunscar Dunes... scorpions with tails like crossbows.', 'Crabs block with their claws. Kick right through!'],
     open: ['Good trade, those sigils. The whole village owes you.'],
     castle: ['A castle? Overnight? Bad for business.'],
-    hero: ['Hail the hero! Something huge swims under the dunes.', 'When it bursts out, its belly glows. Hit that!'],
     rider: ['I sold Gharn horseshoes once. Never again.'],
+    hunt: ['Something huge swims under the dunes.', 'When it bursts out, its belly glows. Hit that!'],
+    sky: ['Boots that float? Up there? I want a pair.'],
     bow: ['Arrows are free, hero. The keep\'s quivers never run dry.'],
   },
   tilda: {
     seal: ['Frostreach bites. Ice crabs hit like falling rocks.', 'Wisps shoot three shards at once. Sidestep them.'],
     open: ['Did you hear that? Like a giant beetle under the square.'],
     castle: ['That storm came with the castle. My bones knew.'],
-    hero: ['Hero! A horned brute roams Frostreach.', 'Break its ice horns with heavy hits, then it can\'t guard.'],
     rider: ['Gharn\'s horse breathes black smoke. Mind the hooves!'],
+    hunt: ['A horned brute roams Frostreach.', 'Break its ice horns with heavy hits, then it can\'t guard.'],
+    sky: ['Cold wind up high. Wrap up, hero.'],
     bow: ['Wind howls through goblin halls. Hide behind pillars and go between gusts.'],
   },
   kip: {
     seal: ['PIP says you snore!', 'Hold the sword button to charge, then let go. Whoosh!', 'Run and roll into a jump to go really far.'],
     open: ['Nice shield! But I bet a charged attack still messes you up!'],
     castle: ['Is it gonna eat us?'],
-    hero: ['You\'re the HERO?! PIP said you\'d never wake up!', 'Hold RB or Tab to pick your item. When you have more!'],
-    rider: ['Gharn is scary. You\'re scarier!'],
-    bow: ['A BOW! Hold RB, pick it, then hold the attack button to aim!'],
+    rider: ['You\'re the HERO?! PIP said you\'d never wake up!', 'Gharn is scary. You\'re scarier!'],
+    hunt: ['Go get those beasts!'],
+    sky: ['A castle in the SKY?! Take me with you!'],
+    bow: ['A BOW! Hold RB, pick it, then hold RT to aim!'],
   },
 };
 
@@ -70,6 +86,8 @@ export class NPCs {
     this.list = [];
     this.src = {};
     folk.scene.traverse((o) => { if (/^Rig_/.test(o.name)) this.src[o.name.slice(4).replace(/_\d+$/, '')] = o; });
+    this.pristine = Object.fromEntries(Object.entries(this.src).map(([k, r]) => [k, SkeletonUtils.clone(r)]));
+    this.villages = [];
     this.clips = Object.fromEntries(clips.filter((c) => CLIPS.includes(c.name)).map((c) => [c.name, c]));
     this.heroRest = heroRest;
     this.place(world);
@@ -92,8 +110,8 @@ export class NPCs {
     });
   }
 
-  build(f, pos) {
-    const rig = this.src[f.key];
+  build(f, pos, body = null) {
+    const rig = body || this.src[f.key];
     if (!rig) return null;
     const root = new THREE.Group();
     rig.removeFromParent();
@@ -131,15 +149,36 @@ export class NPCs {
   }
 
   stage(G) {
+    if (G.beastsDone) return 'sky';
+    if (G.throneDone) return 'hunt';
     if (G.hasBow) return 'bow';
-    if (G.beastsDone) return 'rider';
-    if (G.swordDrawn) return 'hero';
+    if (G.swordDrawn) return 'rider';
     if (G.bossDone) return 'castle';
     if (G.got.every(Boolean)) return 'open';
     return 'seal';
   }
 
-  lines(n, G) { return LORE[n.f.key][this.stage(G)]; }
+  lines(n, G) {
+    if (n.f.lines) return n.f.lines;
+    if (n.f.key === 'bram' && G.huntOn && !G.beastsDone) return LORE.bram.hunting;
+    return LORE[n.f.key][this.stage(G)];
+  }
+
+  // a freed land's two settlers, standing at the hamlet's folk spots
+  addVillage(k, spots) {
+    if (this.villages[k]) return;
+    this.villages[k] = SETTLERS[k].map((d, i) => {
+      const base = FOLK.find((x) => x.key === d.base), p = spots[i].clone();
+      const f = { ...base, ...d, idle: base.idle, h: base.h };
+      const n = this.build(f, p, SkeletonUtils.clone(this.pristine[d.base]));
+      if (!n) return null;
+      n.yaw = n.homeYaw = Math.atan2(this.world.shrines[k].x - p.x, this.world.shrines[k].z - p.z);
+      n.hailed = true;
+      this.world.addCyl(p.x, p.z, 0.34, p.y - 1, p.y + f.h, { noCam: true });
+      this.list.push(n);
+      return n;
+    }).filter(Boolean);
+  }
 
   near(p) {
     let best = null, bd = 2.1;
@@ -184,7 +223,9 @@ export class NPCs {
       if (n.onceT > 0) { n.onceT -= dt; if (n.onceT <= 0) this.play(n, tk ? 'Talk' : (n.backTo === n.acts.Talk ? n.f.idle : n.backTo?.getClip().name) || n.f.idle, 0.3); }
       else if (tk && n.cur !== n.acts.Talk && n.cur !== n.acts.Talk2) this.play(n, Math.random() < 0.5 ? 'Talk' : 'Talk2', 0.2);
       else if (!tk && (n.cur === n.acts.Talk || n.cur === n.acts.Talk2)) this.play(n, n.f.idle, 0.35);
+      if (n.headMix) n.head.quaternion.copy(n.headMix);   // (see Player.applyWeights: the mixer skips unchanged bones)
       n.mixer.update(dt);
+      if (n.head) (n.headMix ||= n.head.quaternion.clone()).copy(n.head.quaternion);
       // head looks at the hero
       const hl = d < 9 ? clamp(wrap(Math.atan2(dx, dz) - n.yaw), -1.0, 1.0) : 0;
       n.look += (hl - n.look) * (1 - Math.exp(-dt * 4));

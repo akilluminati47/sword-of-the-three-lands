@@ -184,30 +184,20 @@ export function victoryBeats(c) {
   ];
 }
 
-// ---------------------------------------------------------------- drawing the sword wakes the beasts
+// ---------------------------------------------------------------- drawing the sword: the keep's gate grinds open
 export function swordBeats(c) {
-  const { player, fx, sfx, world, G } = c;
+  const { player, fx, sfx, castle } = c;
   const P = () => player.pos;
   let a0 = 0, ot = 0;
   const orbit = (dt, r = 3.4, h = 1.25) => { ot += dt; const a = a0 + ot * 0.4, p = P(); c.shot(V(p.x + Math.sin(a) * r, p.y + h + Math.min(ot, 4) * 0.2, p.z + Math.cos(a) * r), p.clone().add(V(0, 1.0, 0)), dt, 3); };
-  const sky = (dt) => { ot += dt; const p = P(); c.shot(V(p.x + Math.sin(a0) * 9, p.y + 6, p.z + Math.cos(a0) * 9), V(p.x - Math.sin(a0) * 30, p.y + 8, p.z - Math.cos(a0) * 30), dt, 1.5); };
-  const roared = [false, false, false];
+  // over the hero's shoulder, out toward the keep
+  const toKeep = (dt) => { const p = P(), d = castle.c.clone().sub(p).setY(0).normalize(); c.shot(p.clone().addScaledVector(d, -6).add(V(0, 4, 0)), castle.c.clone().setY(castle.base + 12), dt, 1.5); };
   return [
     { enter: () => { c.drawSword(); a0 = Math.atan2(c.camera.position.x - P().x, c.camera.position.z - P().z); }, until: (t) => t > 3.4, tick: (dt) => orbit(dt) },
     { say: 'PIP', text: 'It came free! The sword chose YOU!', ...PIP, tick: (dt) => orbit(dt) },
-    {
-      enter: () => { sfx('quake'); fx.shake = 1.4; },
-      until: (t) => t > 3.0,
-      tick: (dt, t) => {
-        sky(dt);
-        [0.3, 1.1, 1.9].forEach((x, i) => {
-          if (t > x && !roared[i]) { roared[i] = true; sfx('roar', { rate: [0.75, 0.6, 0.55][i], vol: 0.7 }); fx.shake = Math.max(fx.shake, 0.6); }
-        });
-      },
-    },
-    { say: 'PIP', text: 'Those roars came from all three lands!', ...PIP, tick: sky },
-    { say: 'PIP', text: 'The seal kept something asleep out there. Something big.', ...PIP, tick: sky },
-    { say: 'PIP', text: 'Everyone will want to see you now. Then let\'s hunt them down!', ...PIP, tick: (dt) => orbit(dt) },
+    { enter: () => { sfx('quake'); sfx('gate', { rate: 0.7 }); fx.shake = 1.2; }, until: (t) => t > 2.6, tick: (dt) => { toKeep(dt); fx.shake = Math.max(fx.shake, 0.3); } },
+    { say: 'PIP', text: 'Listen... the keep\'s gate is grinding open!', ...PIP, tick: toKeep },
+    { say: 'PIP', text: 'Something is riding out. Hurry!', ...PIP, tick: toKeep },
   ];
 }
 
@@ -264,7 +254,7 @@ export function gateBeats(c, rider) {
     },
     { enter: () => rider.rideOut(), until: (t) => t > 3.6, tick: (dt) => c.shot(rider.hpos.clone().addScaledVector(side, 9).add(V(0, 2.4, 0)), rider.hpos.clone().add(V(0, 2.0, 0)), dt, 3) },
     say('So. The little sword-thief of Hollowmere.', 'Point'),
-    say('You woke my beasts... then you broke them.', 'Taunt'),
+    say('That blade was buried for a reason, runt.', 'Taunt'),
     say('Kneel, and I might let you muck out my stables!', 'Point'),
     { say: 'PIP', text: 'His arrows! Put your sword away and raise your shield to send them back!', ...PIP,
       tick: (dt) => c.shot(player.pos.clone().addScaledVector(F, -3.2).addScaledVector(side, 1.2).add(V(0, 1.7, 0)), player.pos.clone().add(V(0, 1, 0)).addScaledVector(F, 2), dt, 3) },
@@ -297,7 +287,7 @@ export function fleeBeats(c, rider) {
       until: (t) => t > 2.6,
       tick: (dt) => { ot += dt; const a = ot * 0.5, p = player.pos; c.shot(V(p.x + Math.sin(a) * 3.2, p.y + 1.4, p.z + Math.cos(a) * 3.2), p.clone().add(V(0, 1.1, 0)), dt, 3); },
     },
-    { say: 'PIP', text: 'He dropped his bow! Hold RB, LB or Tab and pick it. Then hold attack to aim, and let go to shoot.', ...PIP },
+    { say: 'PIP', text: 'He dropped his bow! Hold RB, LB or Tab and pick it. Then hold RT or K to aim, and let go to shoot.', ...PIP },
     { say: 'PIP', text: 'The arrows never run out. Now... into his keep. Through the gate!', ...PIP },
   ];
 }
@@ -338,7 +328,7 @@ export function throneBeats(c, throne, room, y) {
   ];
 }
 
-// ---------------------------------------------------------------- the end: the keep falls, dawn
+// ---------------------------------------------------------------- Gharn falls: out under a clearing sky; his beasts get loose
 export function endingBeats(c, throne) {
   const { player, fx, sfx, audio, hud, castle } = c;
   const onG = (dt) => { const g = throne.pos, f = V(Math.sin(throne.yaw), 0, Math.cos(throne.yaw)); c.shot(g.clone().addScaledVector(f, 3.2).add(V(0.8, 1.3, 0)), g.clone().add(V(0, 0.8, 0)), dt, 3); };
@@ -350,17 +340,95 @@ export function endingBeats(c, throne) {
     const eye = cc.clone().addScaledVector(dir, -45 - ot).add(V(0, 0, 0)).setY(castle.base + 10);
     c.shot(eye, V(cc.x, castle.base + 8, cc.z), dt, 2);
   };
+  const near = (dt) => { ot += dt; const p = player.pos; c.shot(V(p.x + Math.sin(ot * 0.4) * 3.4, p.y + 1.4, p.z + Math.cos(ot * 0.4) * 3.4), p.clone().add(V(0, 1, 0)), dt, 3); };
   return [
     { until: (t) => t > 2.2, tick: (dt) => { throne.g.mixer.update(dt); onG(dt); } },
-    say('No... my hive... my keep...'),
-    say('Without my crown... it all... comes... down...'),
-    { enter: () => { fx.shake = 1.6; sfx('quake'); sfx('castle'); hud.flash('flash', 2.6); }, until: (t) => t > 2.4, tick: (dt) => { fx.shake = Math.max(fx.shake, 1); onG(dt); } },
-    { enter: () => { c.outside(); audio.music('overworld', 3); }, until: (t) => t > 5, tick: dawn },
-    { say: 'PIP', text: 'The keep is sinking back into the ground!', ...PIP, tick: dawn },
-    { say: 'PIP', text: 'The sky is clearing. The bugs are calm. You did it, hero!', ...PIP,
-      enter: () => player.layer('Resolve', { fadeIn: 0.15, auto: true, keep: true }),
-      tick: (dt) => { ot += dt; const p = player.pos; c.shot(V(p.x + Math.sin(ot * 0.4) * 3.4, p.y + 1.4, p.z + Math.cos(ot * 0.4) * 3.4), p.clone().add(V(0, 1, 0)), dt, 3); } },
-    { say: 'PIP', text: 'Come on. All of Hollowmere is waiting for you.', ...PIP,
-      tick: (dt) => { ot += dt; const p = player.pos; c.shot(V(p.x + Math.sin(ot * 0.4) * 3.4, p.y + 1.4, p.z + Math.cos(ot * 0.4) * 3.4), p.clone().add(V(0, 1, 0)), dt, 3); } },
+    say('No... my crown... my keep...'),
+    say('Laugh while you can, runt. My beasts still roam!'),
+    { enter: () => { fx.shake = 1.6; sfx('quake'); hud.flash('flash', 2.6); }, until: (t) => t > 2.4, tick: (dt) => { fx.shake = Math.max(fx.shake, 1); onG(dt); } },
+    { enter: () => { c.outside(); audio.music('overworld', 3); }, until: (t) => t > 4, tick: dawn },
+    { say: 'PIP', text: 'We\'re out! And the storm is clearing!', ...PIP, tick: dawn,
+      enter: () => player.layer('Resolve', { fadeIn: 0.15, auto: true, keep: true }) },
+    { enter: () => { [0, 0.8, 1.6].forEach((d, i) => setTimeout(() => { sfx('roar', { rate: [0.75, 0.6, 0.55][i], vol: 0.7 }); fx.shake = Math.max(fx.shake, 0.6); }, d * 1000)); }, until: (t) => t > 2.6, tick: dawn },
+    { say: 'PIP', text: 'Those roars! Gharn\'s beasts are loose in all three lands.', ...PIP, tick: near },
+    { say: 'PIP', text: 'Let\'s find Elder Bram in the village. He\'ll know what to do.', ...PIP, tick: near },
+  ];
+}
+
+// ---------------------------------------------------------------- all three beasts down: the keep sinks, the sky base forms
+export function skyBeats(c, isle) {
+  const { player, castle, fx, sfx, audio } = c;
+  let ot = 0;
+  const near = (dt) => { ot += dt; const p = player.pos; c.shot(V(p.x + Math.sin(ot * 0.4) * 3.4, p.y + 1.5, p.z + Math.cos(ot * 0.4) * 3.4), p.clone().add(V(0, 1, 0)), dt, 3); };
+  const view = (up) => (dt) => {
+    const cc = castle.c, dir = cc.clone().setY(0).normalize();
+    c.shot(cc.clone().addScaledVector(dir, -75).setY(castle.base + 14), V(cc.x, castle.base + 8 + up * (isle.y - castle.base - 8), cc.z), dt, 1.2);
+  };
+  let k = 0;
+  return [
+    { wait: 0.8, tick: near },
+    { say: 'PIP', text: 'That\'s all three! The lands are free!', ...PIP, tick: near },
+    { enter: () => { audio.music(null, 2); sfx('quake'); sfx('castle'); fx.shake = 1.2; castle.sink(); }, until: (t) => t > 6, tick: (dt) => { view(0)(dt); fx.shake = Math.max(fx.shake, 0.4); } },
+    { say: 'PIP', text: 'The keep is sinking for good!', ...PIP, tick: view(0) },
+    { enter: () => { isle.show(); sfx('beam'); }, until: (t) => t > 5, tick: (dt) => { k = Math.min(1, k + dt * 0.35); view(k)(dt); } },
+    { say: 'PIP', text: 'But up there... a fortress in the sky!', ...PIP, tick: view(1) },
+    { say: 'PIP', text: 'A beam of light stands where the keep was. Let\'s ride it up!', ...PIP, enter: () => audio.music('overworld', 3), tick: near },
+  ];
+}
+
+// ---------------------------------------------------------------- the sky base's sub-bosses and its master
+const SHADE = { color: '#c890ff', silent: true };
+function bossCam(c, at, h, d = 9) {
+  return (dt) => {
+    const p = c.player.pos, to = p.clone().sub(at()).setY(0).normalize();
+    c.shot(at().clone().addScaledVector(to, d).add(V(0, h, 0)), at().clone().add(V(0, h * 0.5, 0)), dt, 3);
+  };
+}
+
+export function wispBeats(c, wisp) {
+  const { sfx, hud, audio } = c, cam = bossCam(c, () => wisp.pos, 2.5, 10);
+  return [
+    { enter: () => { audio.music(null, 1.2); sfx('ghost_laugh', { rate: 0.5 }); sfx('gust'); }, until: (t) => t > 2.2, tick: cam },
+    { say: 'PIP', text: 'A storm spirit! Its gusts will blow you off the ring. Float back!', ...PIP, tick: cam },
+    { say: 'PIP', text: 'That lantern... a fire arrow might snuff it!', ...PIP, tick: cam },
+    { enter: () => { hud.card('STORM WISP', 'Lantern of the Gale'); audio.music('boss'); }, until: (t) => t > 1.8, tick: cam },
+  ];
+}
+
+export function shellBeats(c, shell) {
+  const { sfx, hud, audio, fx } = c, cam = bossCam(c, () => shell.pos, 2.2, 8);
+  return [
+    { enter: () => { audio.music(null, 1.2); sfx('clank', { rate: 0.5 }); sfx('roar', { rate: 1.3, vol: 0.6 }); fx.shake = 0.6; }, until: (t) => t > 2, tick: cam },
+    { say: 'PIP', text: 'Iron plates, head to tail! Your sword will just bounce.', ...PIP, tick: cam },
+    { say: 'PIP', text: 'Pound the floor next to it with the hammer. Flip it over!', ...PIP, tick: cam },
+    { enter: () => { hud.card('IRON SHELL', 'The Plated Thief'); audio.music('boss'); }, until: (t) => t > 1.8, tick: cam },
+  ];
+}
+
+export function shadeBeats(c, shade) {
+  const { sfx, hud, audio } = c, cam = bossCam(c, () => shade.pos, 1.6, 4.5);
+  const say = (text) => ({ say: 'SHADE', text, ...SHADE, enter: () => sfx('shade_laugh', { rate: 1.1, vol: 0.6 }), tick: cam });
+  return [
+    { enter: () => { audio.music(null, 1.5); sfx('shade_laugh'); }, until: (t) => t > 2.2, tick: cam },
+    { say: 'PIP', text: 'That\'s... YOU?!', ...PIP, tick: cam },
+    say('Every sword casts a shadow, hero.'),
+    say('I am the dark you cut away. Let\'s see who\'s sharper.'),
+    { say: 'PIP', text: 'It copies everything! Your sword won\'t get through. Knock it down first!', ...PIP, tick: cam },
+    { enter: () => { hud.card('SHADE', 'The Sword\'s Shadow'); audio.music('boss'); }, until: (t) => t > 1.8, tick: cam },
+  ];
+}
+
+export function finalBeats(c, isle) {
+  const { player, fx, sfx, hud, audio } = c;
+  let ot = 0;
+  const near = (dt) => { ot += dt; const p = player.pos; c.shot(V(p.x + Math.sin(ot * 0.35) * 3.6, p.y + 1.5, p.z + Math.cos(ot * 0.35) * 3.6), p.clone().add(V(0, 1, 0)), dt, 3); };
+  const up = (dt) => { const p = player.pos; c.shot(p.clone().add(V(-10, 3, -10)), V(isle.c.x, isle.y, isle.c.z), dt, 1.5); };
+  return [
+    { wait: 1.6, tick: near },
+    { say: 'PIP', text: 'It\'s gone... and the whole base is shaking!', ...PIP, enter: () => { sfx('quake'); fx.shake = 1.2; }, tick: (dt) => { near(dt); fx.shake = Math.max(fx.shake, 0.4); } },
+    { enter: () => { hud.flash('flash', 2.2); sfx('beam'); c.skyFall(); }, until: (t) => t > 1.2, tick: near },
+    { enter: () => { isle.crumble(); sfx('crumble'); audio.music('overworld', 3); }, until: (t) => t > 5, tick: up },
+    { say: 'PIP', text: 'Down it comes! The lands are free. For real, this time.', ...PIP, enter: () => player.layer('Resolve', { fadeIn: 0.15, auto: true, keep: true }), tick: near },
+    { say: 'PIP', text: 'Come on, hero. Everyone\'s waiting in the villages.', ...PIP, tick: near },
   ];
 }

@@ -917,6 +917,67 @@ export class World {
     this.fallers.push({ g, s: o.s, axis: new THREE.Vector3(dz / l, 0, -dx / l), t: 0, landed: false });
   }
 
+  // a land's folk build a hamlet by its shrine once its beast is down: three houses rise out of the
+  // ground (plants under them go), roofs tinted for the land. Returns the hamlet (houses, two folk spots).
+  buildHamlet(k, instant = false) {
+    this.hamlets ||= [];
+    if (this.hamlets[k]) return this.hamlets[k];
+    const s = this.shrines[k], M = this.M;
+    let r = 1013904223 + k * 7919;
+    const rand = () => ((r = (r * 1664525 + 1013904223) >>> 0) / 4294967296);
+    const roof = M.roof.clone();
+    roof.uniforms.uColor.value.set(BIOMES[k].color).lerp(new THREE.Color(0x8a4a2a), 0.45);
+    const a0 = Math.atan2(-s.z, -s.x), geo = roofGeo(4.6, 3.8, 1.6, 2.0);
+    const out = { k, houses: [], folk: [] };
+    for (const da of [-0.95, 0, 0.95]) {
+      let best = null;
+      for (let t = 0; t < 14 && !best; t++) {
+        const a = a0 + da + (rand() - 0.5) * 0.5, rr = 13 + rand() * 6;
+        const x = s.x + Math.cos(a) * rr, z = s.z + Math.sin(a) * rr, y = this.terrain(x, z);
+        if (y < 1.2) continue;
+        const slope = Math.max(...[[2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5]].map(([dx, dz]) => Math.abs(this.terrain(x + dx, z + dz) - y)));
+        if (slope > 1.3 && t < 12) continue;
+        if (out.houses.some((h) => Math.hypot(h.x - x, h.z - z) < 7.5)) continue;
+        best = { x, z, y: Math.min(y, ...[[2, 1.6], [-2, 1.6], [2, -1.6], [-2, -1.6]].map(([dx, dz]) => this.terrain(x + dx, z + dz))) };
+      }
+      if (!best) continue;
+      const { x, z, y } = best, yaw = Math.atan2(s.x - x, s.z - z);
+      // clear the plot
+      const cell = this.grid;
+      for (let gx = Math.floor((x - 5) / 8); gx <= Math.floor((x + 5) / 8); gx++) for (let gz = Math.floor((z - 5) / 8); gz <= Math.floor((z + 5) / 8); gz++) {
+        for (const so of cell.get(gx * 4096 + gz) || []) if (so.plant && !so.off && Math.hypot(so.x - x, so.z - z) < 4.2) {
+          so.off = true;
+          so.im.setMatrixAt(so.idx, new THREE.Matrix4().makeScale(0, 0, 0));
+          so.im.instanceMatrix.needsUpdate = true;
+        }
+      }
+      const g = new THREE.Group();
+      g.rotation.y = yaw;
+      this.mesh(box(4, 3.4, 3.2), M.plaster, 0, 0.9, 0, g);
+      this.mesh(geo, roof, 0, 2.6, 0, g);
+      this.mesh(box(0.8, 1.4, 0.06), M.wood, 0.6, 0.7, 1.61, g);
+      this.mesh(box(0.6, 0.5, 0.06), M.dark, -0.9, 1.5, 1.61, g);
+      this.mesh(box(0.9, 0.9, 0.9), M.wood, 2.55, 0.45, 0.7, g);
+      g.position.set(x, y - (instant ? 0 : 4.6), z);
+      this.group.add(g);
+      out.houses.push({ g, x, z, y, yaw, t: instant ? 99 : -out.houses.length * 1.1, solid: null });
+    }
+    for (const sd of [-1, 1]) {   // the two folk stand between the houses and the shrine
+      const a = a0 + sd * 0.45, rr = 8.5, x = s.x + Math.cos(a) * rr, z = s.z + Math.sin(a) * rr;
+      out.folk.push(new THREE.Vector3(x, this.ground(x, z), z));
+    }
+    this.hamlets[k] = out;
+    if (instant) for (const h of out.houses) this.settleHouse(h);
+    return out;
+  }
+
+  settleHouse(h) {
+    h.g.position.y = h.y;
+    if (h.solid) return;
+    h.solid = this.addRoof(h.x, h.z, 2.3, 1.9, h.yaw, h.y - 1, h.y + 2.6, h.y + 4.2);
+    this.perches.push(new THREE.Vector3(h.x, h.y + 4.2, h.z));
+  }
+
   takeSword() {
     this.swordStone.visible = false;
     this.swordBeam.visible = true;
@@ -945,5 +1006,15 @@ export class World {
       if (this.barrierMat.uniforms.uOpacity.value <= 0) this.barrier.visible = false;
     }
     if (this.swordBeam.visible) this.swordBeam.material.uniforms.uOpacity.value = 0.55 + Math.sin(t * 5) * 0.15;
+    for (const hm of this.hamlets || []) for (const h of hm?.houses || []) {
+      if (h.t >= 99) continue;
+      h.t += dt;
+      if (h.t < 0) continue;
+      const k = Math.min(1, h.t / 2.6), e = k * k * (3 - 2 * k);
+      h.g.position.y = h.y - 4.6 * (1 - e);
+      h.g.position.x = h.x + (k < 1 ? Math.sin(t * 40) * 0.04 : 0);
+      if (Math.random() < dt * 12 && k < 1) this.onRise?.(new THREE.Vector3(h.x + (Math.random() - 0.5) * 4, h.y, h.z + (Math.random() - 0.5) * 4), h);
+      if (k >= 1) { h.t = 99; h.g.position.x = h.x; this.settleHouse(h); this.onRisen?.(h); }
+    }
   }
 }

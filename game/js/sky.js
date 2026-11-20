@@ -1,0 +1,956 @@
+// Act 2: the sky base that forms over the old keep once the three beasts fall, and what waits in it.
+// The base is a fixed run of rooms on the keep's machinery (dungeon.js), 800 m up:
+//   entry     - the landing; the lift beam goes back down
+//   bootvault - the Float Boots in a big chest on a ledge: chain up to it, or shoot the eye to drop the ladder
+//   floatgap  - a gap no jump clears: hold jump in the air to float across (it drinks magic)
+//   wisp      - the Storm Wisp over a ring of floor: its gusts blow you off; a fire arrow to its lantern drops
+//               it on the middle platform, which only floating reaches. Its chest holds the Quake Hammer
+//   pegs      - pegs block the way on: pound them flat
+//   heavy     - a heavy floor switch only a pound presses
+//   combo     - float out to the island, pound its switch
+//   shell     - the Iron Shell: blades and arrows clank off; a pound flips it on its back
+//   shade     - the hero's dark mirror. It copies you and parries the sword; a pound floors it. At half health
+//               the floor breaks into islands: float between them; a fire arrow or its own beam sent back opens it up
+// No soft locks: magic always creeps back to one fire arrow's worth, every pit puts you back at the door,
+// a bridge rises to the wisp's platform once it falls, and the shade's islands are a short float apart.
+import * as THREE from 'three';
+import { ps1Mat } from './ps1.js';
+import { mulberry32 } from './noise.js';
+import { Keep, DIRS, HALF, LEDGE, KINDS, P } from './dungeon.js';
+
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const rnd = (a, b) => a + Math.random() * (b - a);
+const wrap = (a) => (Number.isFinite(a) ? a - Math.PI * 2 * Math.round(a / (Math.PI * 2)) : 0);
+export const SKY_Y = 800;
+const NAMES = { entry: 'SKY LANDING', bootvault: 'BOOT VAULT', floatgap: 'THE DRIFT', wisp: 'STORM HALL', pegs: 'PEG HALL',
+  heavy: 'WEIGHT ROOM', combo: 'THE ANVIL', shell: 'IRON NEST', shade: 'MIRROR HALL' };
+const ORDER = ['entry', 'bootvault', 'floatgap', 'wisp', 'pegs', 'heavy', 'combo', 'shell', 'shade'];
+const DIN = [0, 0, 0, 0, 1, 0, 3, 3, 0];   // the way in to each room (pit rooms run straight through)
+const REQ = ['open', 'open', 'open', 'barred', 'open', 'barred', 'barred', 'barred'];   // door out of each room
+
+// the boss record the enemy system hits (sword, arrows, reflected bolts all land in onHit)
+function bossRecord(boss, kind, T, pos, root, mats, centerY) {
+  const e = { isBoss: true, boss, kind, T: { r: 0.9, scale: 1, h: 2.4, biome: 0, goo: 0x9a40ff, heavy: true, ...T }, pos, vel: V(0, 0, 0), vy: 0, yaw: 0,
+    hp: 1, state: 'dormant', dead: true, flash: 0, guarding: false, mats, root };
+  Object.defineProperty(e, 'center', { get: () => pos.clone().add(V(0, centerY(), 0)) });
+  return e;
+}
+
+export class SkyBase extends Keep {
+  init(opts) {
+    Object.assign(this.names, NAMES);
+    this.sky = opts.skyTpl;
+    this.roomH = { wisp: 11, shade: 11, shell: 9 };
+    this.exitText = 'E / A  RIDE THE BEAM DOWN';
+    this.pegs = [];
+    this.plates = [];
+    this.steps = [];
+    this.tiles = [];
+  }
+
+  gen(seed) {
+    this.R = mulberry32(seed * 31 + 5);
+    const rooms = [];
+    let gx = 0, gz = 0;
+    ORDER.forEach((type, i) => {
+      if (i) { gx += DIRS[DIN[i]][0]; gz += DIRS[DIN[i]][1]; }
+      rooms.push({ type, gx, gz, din: DIN[i], dout: i < ORDER.length - 1 ? DIN[i + 1] : -1 });
+    });
+    this.rooms = rooms;
+    this.doors = REQ.map((req, i) => ({ a: i, b: i + 1, d: rooms[i].dout, req }));
+    this.attempts = 1;
+  }
+
+  // (the keep's build, minus the gate out: the landing has the lift beam instead)
+  build() {
+    this.rooms.forEach((r, i) => { r.i = i; r.c = this.center(r); r.h = this.roomH[r.type] || HALF; r.name = this.names[r.type]; r.solved = false; r.visited = false; });
+    for (const dr of this.doors) {
+      const a = this.rooms[dr.a], b = this.rooms[dr.b];
+      (a.doorSides ||= {})[dr.d] = dr;
+      (b.doorSides ||= {})[(dr.d + 2) % 4] = dr;
+      dr.ra = a; dr.rb = b;
+    }
+    for (const r of this.rooms) this.buildShell(r);
+    for (const dr of this.doors) this.buildDoor(dr);
+    for (const r of this.rooms) this['room_' + r.type]?.(r);
+    // clouds drifting under the open floors
+    const cm = ps1Mat({ color: 0xf2f4ff, transparent: true, opacity: 0.85, fog: true });
+    for (const r of this.rooms) if (this.PITS.has(r.type)) for (let i = 0; i < 6; i++) {
+      const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 0), cm);
+      m.scale.set(rnd(2.5, 4.5), rnd(0.8, 1.3), rnd(2, 3.5));
+      m.position.set(r.c.x + rnd(-r.h, r.h), this.Y - rnd(5, 12), r.c.z + rnd(-r.h, r.h));
+      m.userData.drift = rnd(0.3, 0.7);
+      this.group.add(m);
+      (this.clouds ||= []).push(m);
+    }
+  }
+
+  // a slab in room-local terms (u across, w along the way in)
+  bx(r, su, h, sw, mat, u, w, y, solid = true) {
+    const p = this.L(r, u, w, y), along = DIRS[r.din][0] === 0;
+    return along ? this.box(su, h, sw, mat, p.x, p.y, p.z, solid) : this.box(sw, h, su, mat, p.x, p.y, p.z, solid);
+  }
+
+  skyProp(name, p, yaw = 0, s = 1) {
+    const o = this.sky[name].clone();
+    o.position.copy(p);
+    o.rotation.y = yaw;
+    o.scale.setScalar(s);
+    this.group.add(o);
+    return o;
+  }
+
+  // ---------------------------------------------------------------- rooms
+  room_entry(r) {
+    for (const [u, w] of [[-5, -2], [5, -2], [-5, 4], [5, 4]]) { this.prop('Pillar', this.L(r, u, w), 0, 1.2); this.cyl(this.L(r, u, w), 0.85, 6); }
+    for (const s of [-1, 1]) this.banner(this.L(r, s * 7.4, 1, 3.5), this.yawIn(r) + s * Math.PI / 2);
+    const pad = this.L(r, 0, -4.5);
+    this.skyProp('Lift', pad, 0, 0.9);
+    this.beamAt(pad);
+    r.exitDoor = { pos: pad, outside: true };
+  }
+
+  // a soft column of light standing on a lift pad
+  beamAt(p) {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 9, 12, 1, true),
+      ps1Mat({ color: 0xbfe8ff, emissive: true, transparent: true, additive: true, opacity: 0.35, side: THREE.DoubleSide, fog: false }));
+    m.position.copy(p).add(V(0, 4.5, 0));
+    this.group.add(m);
+    (this.beams ||= []).push(m);
+  }
+
+  room_bootvault(r) {
+    const M = this.M;
+    // a stone ledge on the far left, far too high to jump; the big chest waits up there
+    this.bx(r, 3.4, LEDGE, 5.5, M.wall, -6.3, 4.5, LEDGE / 2);
+    this.bx(r, 3.6, 0.22, 5.7, M.trim, -6.3, 4.5, LEDGE + 0.11, false);
+    this.chestAt(r, -6.5, 5.2, 'boots', true, LEDGE);
+    // two ways up: bite the post on the ledge, or shoot the eye and the ladder drops
+    this.grapplePost(r, -6.3, 2.6, LEDGE, -6.0, 3.5);
+    const f = DIRS[r.din], lp = this.L(r, -4.45, 6.4);
+    const o = this.prop('Ladder', lp, Math.atan2(-f[1], f[0]), 1);
+    r.ladder = { o, y0: lp.y, up: LEDGE - 0.5, y: LEDGE - 0.5, base: this.L(r, -3.95, 6.4), top: this.L(r, -5.5, 6.4, LEDGE), fell: false };
+    o.position.y = lp.y + r.ladder.y;
+    r.eyes = [this.eye({ p: this.L(r, 4.5, -HALF + 0.05, 4.3), yaw: this.yawIn(r) }, false)];
+    r.spawn = [[3, -3], [4, 3]];
+  }
+
+  room_floatgap(r) {
+    const M = this.M;
+    this.bx(r, HALF * 2 + 2, 1, 5, M.floor, 0, -6.5, -0.5);
+    this.bx(r, HALF * 2 + 2, 1, 4, M.floor, 0, 7, -0.5);
+    // a few stones hanging in the gap (no footing, just a sense of the drop)
+    for (const [u, w, y] of [[-4, 0, -2.5], [3.5, 1.5, -3.5], [0.5, -1, -6]]) {
+      const m = new THREE.Mesh(new THREE.DodecahedronGeometry(0.9, 0), M.wall);
+      m.position.copy(this.L(r, u, w, y));
+      this.group.add(m);
+    }
+  }
+
+  room_wisp(r) {
+    const M = this.M, c = r.c, Y = this.Y;
+    // the middle platform: raised, ringed by a pit too wide to jump
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 1.8, 14, 10), M.wall);
+    col.position.set(c.x, Y + 0.9 - 7, c.z);
+    this.group.add(col);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(2.45, 2.35, 0.3, 10), M.trim);
+    cap.position.set(c.x, Y + 0.75, c.z);
+    this.group.add(cap);
+    this.world.addCyl(c.x, c.z, 2.35, Y - 30, Y + 0.9);
+    r.top = V(c.x, Y + 0.9, c.z);
+    // the ring: four slabs between 7 and 9.6 out; past it, another drop to the walls
+    this.box(19.2, 1, 2.6, M.floor, c.x, Y - 0.5, c.z + 8.3);
+    this.box(19.2, 1, 2.6, M.floor, c.x, Y - 0.5, c.z - 8.3);
+    this.box(2.6, 1, 14, M.floor, c.x + 8.3, Y - 0.5, c.z);
+    this.box(2.6, 1, 14, M.floor, c.x - 8.3, Y - 0.5, c.z);
+    for (const d of Object.keys(r.doorSides || {})) {   // footbridges from the doors to the ring
+      const [dx, dz] = DIRS[d];
+      if (dx === 0) this.box(3.6, 1, 2.2, M.floor, c.x, Y - 0.5, c.z + dz * 10.4);
+      else this.box(2.2, 1, 3.6, M.floor, c.x + dx * 10.4, Y - 0.5, c.z);
+    }
+    // the steps that rise to the platform once the wisp falls (out-door side)
+    const [ox, oz] = DIRS[r.dout];
+    for (let k = 0; k < 4; k++) {
+      const d = 6.3 - k * 1.05, y = Y - 0.5 + (k + 1) * 0.22;
+      const m = ox === 0 ? this.box(2.6, 1, 1.1, M.trim, c.x, y, c.z + oz * d) : this.box(1.1, 1, 2.6, M.trim, c.x + ox * d, y, c.z);
+      m.s.off = true;
+      m.m.visible = false;
+      m.y1 = y;
+      this.steps.push({ ...m, r, k, y, show: 0 });
+    }
+    this.chestAt(r, 0, 0, 'hammer', true, 0.9);
+    const ch = r.chest;
+    ch.p.set(c.x, Y + 0.9, c.z);
+    ch.o.position.copy(ch.p);
+    ch.hidden = true; ch.o.visible = false; ch.solid.off = true;
+  }
+
+  room_pegs(r) {
+    // three fat pegs stand in the passage out
+    const [dx, dz] = DIRS[r.dout];
+    for (const u of [-1.2, 0, 1.2]) {
+      const w = HALF + 1.4;
+      const p = V(r.c.x + dx * w + (dx === 0 ? u : 0), this.Y, r.c.z + dz * w + (dx === 0 ? 0 : u));
+      const o = this.skyProp('Peg', p, 0, 1.25);
+      const solid = this.world.addCyl(p.x, p.z, 0.42, this.Y - 1, this.Y + 1.2);
+      this.pegs.push({ r, p, o, solid, down: false, sink: 0 });
+    }
+    for (const [u, w] of [[-5, 5], [5, 5]]) this.prop('Brazier', this.L(r, u, w), 0, 1);
+    r.crabs = [[-3, 2], [3, 2], [0, -2]];
+  }
+
+  room_heavy(r) {
+    const p = this.L(r, 0, 1);
+    this.plate(r, p);
+    r.spawn = [[-4, -3], [4, -3]];
+    for (const [u, w] of [[-5, 5], [5, 5]]) { this.prop('Pillar', this.L(r, u, w), 0, 1.0); this.cyl(this.L(r, u, w), 0.75, 6); }
+  }
+
+  plate(r, p) {
+    const o = this.skyProp('Plate', p, 0, 1.15);
+    const top = o.getObjectByName('Sky_PlateTop');
+    this.plates.push({ r, p, o, top, down: false, sink: 0 });
+  }
+
+  room_combo(r) {
+    const M = this.M;
+    this.bx(r, HALF * 2 + 2, 1, 3, M.floor, 0, -7.5, -0.5);
+    this.bx(r, HALF * 2 + 2, 1, 3.5, M.floor, 0, 7.25, -0.5);
+    // the island
+    const ic = this.L(r, 0, 1);
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 1.4, 12, 9), M.wall);
+    col.position.set(ic.x, this.Y - 6, ic.z);
+    this.group.add(col);
+    this.world.addCyl(ic.x, ic.z, 2.1, this.Y - 30, this.Y);
+    this.plate(r, ic);
+  }
+
+  room_shell(r) {
+    for (const [u, w] of [[-5.5, -4], [5.5, -4], [-5.5, 4], [5.5, 4]]) { this.prop('Pillar', this.L(r, u, w), 0, 1.1); this.cyl(this.L(r, u, w), 0.8, 6); }
+    for (const s of [-1, 1]) this.banner(this.L(r, s * (r.h - 0.6), 0, 3.5), this.yawIn(r) + s * Math.PI / 2);
+  }
+
+  room_shade(r) {
+    // a floor of 6 x 6 tiles; at half health most of them fall and leave islands
+    const S = 3.6, keep = new Set(['2,2', '2,3', '3,2', '3,3', '0,2', '0,3', '5,2', '5,3', '2,0', '3,0', '2,5', '3,5']);
+    for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) {
+      const u = (i - 2.5) * S, w = (j - 2.5) * S;
+      // (the solid is the full tile, so the seams between them never let a foot through)
+      const b = this.bx(r, S - 0.08, 1, S - 0.08, (i + j) % 2 ? this.M.floor : this.M.trim, u, w, -0.5, false);
+      const c = this.L(r, u, w);
+      b.s = this.world.addBox(c.x, c.z, S / 2 + 0.01, S / 2 + 0.01, 0, this.Y - 1, this.Y);
+      this.tiles.push({ ...b, r, u, w, i, j, keep: keep.has(`${i},${j}`), fall: -1, y0: b.m.position.y });
+    }
+    r.islands = [[0, 0], [-9, 0.0], [9, 0], [0, -9], [0, 9]].map(([u, w]) => this.L(r, u, w));
+    for (const [u, w] of [[-9.6, -9.6], [9.6, -9.6], [-9.6, 9.6], [9.6, 9.6]]) {
+      const m = this.prop('Pillar', this.L(r, u, w, -20), 0, 3.5);
+      m.position.y = this.Y - 20;   // (tops just under the floor: they hold the islands up)
+    }
+  }
+
+  // the floor breaks: the tiles that aren't islands crack, shake and drop
+  breakFloor(r) {
+    for (const t of this.tiles) if (t.r === r && !t.keep && t.fall < 0) t.fall = rnd(0, 0.9);
+    this.sfx('crumble');
+    this.sfx('quake');
+  }
+
+  // ---------------------------------------------------------------- the hammer
+  pound(p) {
+    let any = false;
+    for (const g of this.pegs) if (!g.down && Math.hypot(p.x - g.p.x, p.z - g.p.z) < 1.9 && Math.abs(p.y - g.p.y) < 2) {
+      g.down = true;
+      g.solid.off = true;
+      this.sfx('peg');
+      this.fx.dust(g.p.clone(), 8, 0x8a7a6a);
+      any = true;
+      if (this.pegs.filter((x) => x.r === g.r).every((x) => x.down)) { g.r.solved = true; this.sfx('puzzle'); this.hooks.pegs?.(g.r); }
+    }
+    for (const pl of this.plates) if (!pl.down && Math.hypot(p.x - pl.p.x, p.z - pl.p.z) < 2.1 && Math.abs(p.y - pl.p.y) < 1.5) {
+      pl.down = true;
+      this.sfx('plate');
+      this.fx.ring(pl.p.clone().add(V(0, 0.3, 0)), 0xffa040, 3, 0.5);
+      this.solve(pl.r);
+      any = true;
+    }
+    return any;
+  }
+
+  // stepping on a heavy switch does nothing; say so once in a while
+  plateUnder(p) { return this.plates.find((pl) => !pl.down && Math.hypot(p.x - pl.p.x, p.z - pl.p.z) < 1.3 && Math.abs(p.y - pl.p.y) < 0.6); }
+
+  raiseSteps(r) { for (const s of this.steps) if (s.r === r && s.show === 0) s.show = 0.01 + s.k * 0.25; }
+
+  openChest(r, player) {
+    const c = r.chest;
+    if (c.kind !== 'boots' && c.kind !== 'hammer') return super.openChest(r, player);
+    c.open = true;
+    if (c.lid) c.lid.rotation.x = -1.6;
+    this.sfx('chest');
+    const name = c.kind === 'boots' ? 'Boots' : 'Hammer';
+    const o = this.skyProp(name, c.p.clone().add(V(0, c.kind === 'boots' ? 1.7 : 1.5, 0)), 0, c.kind === 'boots' ? 2.6 : 2.0);
+    (this.shows ||= []).push({ o, t: 2.6 });
+    this.hooks[c.kind]?.(c);
+  }
+
+  update(dt, t, player, inp) {
+    const prompt = super.update(dt, t, player, inp);
+    if (!this.active) return prompt;
+    for (const g of this.pegs) if (g.down && g.sink < 1) { g.sink = Math.min(1, g.sink + dt * 4); g.o.position.y = g.p.y - g.sink * 1.05; }
+    for (const pl of this.plates) if (pl.down && pl.sink < 1) { pl.sink = Math.min(1, pl.sink + dt * 1.2); if (pl.top) pl.top.position.y = -pl.sink * 0.16; }
+    for (const s of this.steps) if (s.show > 0 && s.show < 2) {
+      s.show += dt;
+      if (s.show > 1 && !s.m.visible) {
+        s.m.visible = true; s.s.off = false;
+        this.sfx('door', { rate: 1.4, vol: 0.6 });
+        this.fx.dust(s.m.position.clone(), 6, 0xc8d0e8);
+      }
+      if (s.m.visible) s.m.position.y = s.y - Math.max(0, 1.6 - s.show) * 2;
+    }
+    for (const tl of this.tiles) if (tl.fall >= 0 && tl.fall < 9) {
+      tl.fall += dt;
+      if (tl.fall > 1.0) {
+        tl.s.off = true;
+        tl.vy = (tl.vy || 0) + 18 * dt;
+        tl.m.position.y -= tl.vy * dt;
+        if (tl.m.position.y < this.Y - 60) { tl.m.visible = false; tl.fall = 9; }
+      } else if (tl.fall > 0.3) tl.m.position.x += Math.sin(t * 70 + tl.i) * 0.01;
+    }
+    for (const b of this.beams || []) b.material.uniforms.uOpacity.value = 0.28 + Math.sin(t * 3) * 0.08;
+    for (const m of this.clouds || []) { m.position.x += Math.sin(t * 0.1 + m.userData.drift * 9) * dt * m.userData.drift; }
+    return prompt;
+  }
+
+  respawnPoint() {
+    const r = this.cur;
+    // the mirror hall's door tile always stays
+    return (r?.entryPos || this.entry).clone();
+  }
+
+  get entry() { return this.L(this.rooms[0], 0, 1); }
+
+  enterRoom(r, player) {
+    super.enterRoom(r, player);
+    if (r.crabs && !r.crabsUp) {
+      r.crabsUp = true;
+      for (const [u, w] of r.crabs) { const p = this.L(r, u, w); this.enemies.spawn('crab', p.x, p.z, { y: this.Y, dark: true }); }
+    }
+  }
+
+  snapshot() {
+    const s = super.snapshot();
+    s.pegs = this.pegs.map((g) => (g.down ? 1 : 0));
+    s.plates = this.plates.map((p) => (p.down ? 1 : 0));
+    s.steps = this.steps.some((x) => x.show > 0) ? 1 : 0;
+    return s;
+  }
+
+  restore(s) {
+    if (!super.restore(s)) return false;
+    (s.pegs || []).forEach((v, i) => { const g = this.pegs[i]; if (g && v) { g.down = true; g.solid.off = true; g.sink = 1; g.o.position.y = g.p.y - 1.05; } });
+    (s.plates || []).forEach((v, i) => { const p = this.plates[i]; if (p && v) { p.down = true; p.sink = 1; if (p.top) p.top.position.y = -0.16; } });
+    if (s.steps) for (const st of this.steps) { st.show = 2; st.m.visible = true; st.s.off = false; st.m.position.y = st.y; }
+    for (const r of this.rooms) if (r.chest && (r.type === 'wisp') && r.solved) { r.chest.hidden = false; r.chest.o.visible = true; r.chest.solid.off = false; }
+    return true;
+  }
+}
+
+// ---------------------------------------------------------------- the Storm Wisp
+// A great storm-blue lantern ghost over the ring. It drifts round the middle, throws sleet and, every few
+// seconds, a gust that shoves you away from it (off the ring: float back). A fire arrow into its lantern
+// snuffs it: it drops onto the middle platform for a while. Only blades hurt it there. Twice at least.
+export class Wisp {
+  constructor(scene, fx, enemies, proj, sfx, ghosts) {
+    Object.assign(this, { scene, fx, enemies, proj, sfx });
+    this.m = ghosts.model({ color: 0x5a8cff, flame: 0xd8f4ff });
+    this.g = this.m.g;
+    this.g.scale.setScalar(2.3);
+    this.g.visible = false;
+    scene.add(this.g);
+    this.hpMax = 16;
+    this.pos = V(0, 0, 0);
+    this.hooks = {};
+    this.state = 'dormant';
+    this.e = bossRecord(this, 'wisp', { r: 1.3, h: 4, goo: 0x9fd8ff, name: 'STORM WISP' }, this.pos, this.g, this.m.mats, () => (this.state === 'down' ? 0.9 : 2.6));
+  }
+
+  setup(room, y) {
+    this.room = room;
+    this.y = y;
+    this.c = room.c.clone().setY(y);
+    this.a = 0;
+    this.pos.set(this.c.x, y + 5, this.c.z + 3);
+    this.g.visible = true;
+    this.state = 'idle';
+    for (const mat of this.m.mats) mat.uniforms.uOpacity.value = 0.9;
+    this.sync(0, 0);
+  }
+
+  startFight() {
+    const e = this.e;
+    e.dead = false;
+    e.hp = this.hpMax;
+    this.windows = 0;
+    this.go('drift');
+    if (!this.enemies.list.includes(e)) this.enemies.list.push(e);
+    this.hooks.hp?.(e.hp, this.hpMax);
+  }
+
+  go(s) { this.state = s; this.t = 0; this.done = false; this.e.state = s === 'die' ? 'dying' : 'boss'; }
+
+  get lantern() { return this.m.flame ? this.m.flame.getWorldPosition(V(0, 0, 0)) : this.pos.clone().add(V(0, 1.6, 0)); }
+
+  aimTarget() { return ['drift', 'gust', 'throw'].includes(this.state) ? this.lantern : null; }
+
+  // arrows near the lantern: fire snuffs it, anything else rings off
+  onArrow(p) {
+    if (!['drift', 'gust', 'throw'].includes(this.state)) return false;
+    if (p.pos.distanceTo(this.lantern) > 1.1) return false;
+    if (!p.fire) { this.fx.sparks(p.pos.clone(), 0xffffff, 8, 4); this.sfx('clank', { rate: 1.6 }); this.hooks.needFire?.(); return true; }
+    this.fx.sparks(this.lantern, 0xff9030, 20, 6);
+    this.fx.ring(this.lantern, 0xffc070, 2.5, 0.4);
+    this.sfx('fire', { rate: 0.6 });
+    this.sfx('ghost_die', { rate: 0.6, vol: 0.6 });
+    this.go('fall');
+    this.hooks.snuffed?.();
+    return true;
+  }
+
+  onHit(move, front, breaker, at) {
+    if (this.state !== 'down') { if (this.state !== 'dormant' && this.state !== 'die') this.fx.sparks(at, 0x9fd8ff, 6, 3); return; }
+    this.damage(move.dmg, at);
+  }
+
+  damage(n, at) {
+    const e = this.e, floor = this.windows <= 1 ? this.hpMax / 2 : 0;
+    e.hp = Math.max(floor, e.hp - n);
+    e.flash = 0.14;
+    this.fx.sparks(at, 0x9fd8ff, 12, 6);
+    this.hooks.hp?.(e.hp, this.hpMax);
+    this.sfx('ghost_swoosh', { rate: 0.7 });
+    if (e.hp <= 0) { this.go('die'); this.sfx('ghost_die', { rate: 0.5 }); this.hooks.dying?.(); }
+    else if (e.hp <= floor) { this.go('rise'); this.hooks.recover?.(); }
+  }
+
+  sync(dt, t) {
+    this.g.position.copy(this.pos);
+    const toP = this.player ? Math.atan2(this.player.pos.x - this.pos.x, this.player.pos.z - this.pos.z) : 0;
+    this.g.rotation.y = toP;
+    if (this.m.lantern) this.m.lantern.rotation.x = Math.sin(t * 3) * 0.3;
+    if (this.m.armL) this.m.armL.rotation.x = this.state === 'gust' ? -1.4 : Math.sin(t * 2) * 0.2;
+    if (this.m.armR) this.m.armR.rotation.x = this.state === 'gust' ? -1.4 : Math.sin(t * 2 + 1) * 0.2;
+    if (this.m.flame) this.m.flame.visible = !['fall', 'down', 'rise', 'die'].includes(this.state);
+  }
+
+  update(dt, player, t) {
+    if (this.state === 'dormant') return;
+    this.player = player;
+    this.t += dt;
+    const c = this.c, H = this.y + 5;
+    const toP = V(player.pos.x - this.pos.x, 0, player.pos.z - this.pos.z);
+    const phase2 = this.e.hp <= this.hpMax / 2;
+    switch (this.state) {
+      case 'idle': this.pos.y = H + Math.sin(t * 1.5) * 0.2; break;
+      case 'drift': {
+        this.a += dt * (phase2 ? 0.55 : 0.4);
+        const want = V(c.x + Math.cos(this.a) * 3.2, H + Math.sin(t * 1.5) * 0.3, c.z + Math.sin(this.a) * 3.2);
+        this.pos.lerp(want, 1 - Math.exp(-dt * 2));
+        if (this.t > (phase2 ? 2.4 : 3.2)) this.go(Math.random() < 0.55 ? 'gust' : 'throw');
+        break;
+      }
+      case 'throw':
+        if (this.t > 0.6 && !this.done) {
+          this.done = true;
+          const n = phase2 ? 3 : 1;
+          for (let i = 0; i < n; i++) {
+            const from = this.pos.clone().add(V(0, 2.2, 0)), tgt = player.pos.clone().add(V(0, 0.6, 0)).addScaledVector(player.hv, 0.4);
+            const d = tgt.sub(from), a = (i - (n - 1) / 2) * 0.25, sp = 16;
+            d.applyAxisAngle(V(0, 1, 0), a).normalize().multiplyScalar(sp);
+            this.proj.fire(from, d, { color: 0xbfe8ff, grav: 0, dmg: 1, owner: this.e, r: 0.35, life: 3 });
+          }
+          this.sfx('whoosh', { rate: 1.3 });
+        }
+        if (this.t > 1.2) this.go('drift');
+        break;
+      case 'gust': {
+        if (this.t < 0.9) {   // it draws breath
+          if (Math.random() < dt * 30) this.fx.sprite(this.pos.clone().add(V(rnd(-2, 2), rnd(1, 4), rnd(-2, 2))), 0xd8f0ff, { v: this.pos.clone().add(V(0, 2.5, 0)).sub(player.pos).multiplyScalar(0.15), life: 0.4, size: 0.3 });
+          break;
+        }
+        if (!this.done) { this.done = true; this.sfx('gust'); this.hooks.gust?.(); }
+        // the blast: shoves the hero straight away from it, harder close up
+        if (this.t < 2.2 && player.state !== 'cine') {
+          const d = Math.max(1, toP.length()), push = toP.normalize().multiplyScalar((phase2 ? 7.5 : 6) * Math.min(1.4, 9 / d));
+          player.pos.addScaledVector(push, dt);
+          if (Math.random() < dt * 50) this.fx.sprite(player.pos.clone().add(V(rnd(-3, 3), rnd(0.3, 2.5), rnd(-3, 3))), 0xe8f4ff, { v: push.clone().multiplyScalar(2.2), life: 0.5, size: 0.25 });
+        }
+        if (this.t > 2.4) this.go('drift');
+        break;
+      }
+      case 'fall': {   // snuffed: it drops onto the platform
+        const tgt = V(c.x, this.y + 0.9, c.z);
+        this.pos.lerp(tgt, 1 - Math.exp(-dt * 5));
+        if (this.t > 0.7) { this.go('down'); this.windows++; this.sfx('slam', { rate: 1.4 }); this.fx.dust(tgt.clone(), 10, 0xc8d0e8); this.hooks.down?.(); }
+        break;
+      }
+      case 'down':
+        this.pos.y = this.y + 0.9 + Math.sin(t * 6) * 0.03;
+        if (Math.random() < dt * 8) this.fx.sprite(this.pos.clone().add(V(rnd(-1, 1), rnd(0.5, 1.6), rnd(-1, 1))), 0x8090a0, { v: V(0, 1, 0), life: 0.6, size: 0.3 });
+        if (this.t > 6.5) { this.go('rise'); this.hooks.recover?.(); }
+        break;
+      case 'rise':
+        this.pos.y += (H - this.pos.y) * (1 - Math.exp(-dt * 2.5));
+        if (this.t > 1.2) { this.go('drift'); this.sfx('ghost_laugh', { rate: 0.55 }); }
+        break;
+      case 'die':
+        this.pos.y += dt * 1.2;
+        for (const mat of this.m.mats) mat.uniforms.uOpacity.value = Math.max(0, 0.9 - this.t * 0.5);
+        if (Math.random() < dt * 30) this.fx.sprite(this.pos.clone().add(V(rnd(-1.5, 1.5), rnd(0, 3), rnd(-1.5, 1.5))), 0x9fd8ff, { v: V(0, 2, 0), life: 0.6, size: 0.35 });
+        if (this.t > 2 && this.state !== 'dead') {
+          this.state = 'dead';
+          this.e.dead = true;
+          this.enemies.list = this.enemies.list.filter((x) => x !== this.e);
+          this.g.visible = false;
+          this.hooks.defeated?.();
+        }
+        break;
+    }
+    if (this.state !== 'dead') this.sync(dt, t);
+  }
+}
+
+// ---------------------------------------------------------------- the Iron Shell
+// The carapace thief's iron cousin. It stalks, snaps and charges; blades and arrows clank off the plates.
+// A hammer pound close by flips it onto its back: legs kicking, the soft belly glowing. Twice at least.
+export class IronShell {
+  constructor(scene, fx, enemies, proj, sfx, tpl, world) {
+    Object.assign(this, { scene, fx, enemies, proj, sfx, world });
+    this.g = tpl.clone(true);   // (the template is already on PS1 materials)
+    this.g.scale.setScalar(1.15);
+    this.g.visible = false;
+    this.root = new THREE.Group();
+    this.root.add(this.g);
+    scene.add(this.root);
+    const N = (n) => this.g.getObjectByName(n);
+    this.body = N('Sky_ShellBody'); this.head = N('Sky_ShellHead'); this.belly = N('Sky_ShellBelly');
+    this.jaws = [N('Sky_ShellJawL'), N('Sky_ShellJawR')];
+    this.legs = [0, 1, 2, 3, 4, 5].map((i) => N('Sky_ShellLeg' + i));
+    this.mats = [];
+    this.g.traverse((o) => { if (o.isMesh) this.mats.push(o.material); });
+    this.hpMax = 24;
+    this.pos = V(0, 0, 0);
+    this.yaw = 0;
+    this.hooks = {};
+    this.state = 'dormant';
+    this.e = bossRecord(this, 'shell', { r: 1.5, h: 1.8, goo: 0xffa040, name: 'IRON SHELL' }, this.pos, this.root, this.mats, () => 0.9);
+  }
+
+  setup(room, y) {
+    this.room = room;
+    this.y = y;
+    this.pos.copy(room.c).setY(y);
+    const f = DIRS[room.din];
+    this.pos.x += f[0] * 4; this.pos.z += f[1] * 4;
+    this.yaw = Math.atan2(-f[0], -f[1]);
+    this.root.visible = this.g.visible = true;
+    this.state = 'idle';
+    this.flipT = 0;
+    this.sync(0, 0);
+  }
+
+  startFight() {
+    const e = this.e;
+    e.dead = false;
+    e.hp = this.hpMax;
+    this.windows = 0;
+    this.go('stalk');
+    if (!this.enemies.list.includes(e)) this.enemies.list.push(e);
+    this.hooks.hp?.(e.hp, this.hpMax);
+  }
+
+  go(s) { this.state = s; this.t = 0; this.done = false; this.e.state = s === 'die' ? 'dying' : 'boss'; }
+
+  onHit(move, front, breaker, at) {
+    if (['dormant', 'idle', 'die', 'dead'].includes(this.state)) return;
+    if (this.state !== 'flipped') {
+      this.fx.sparks(at, 0xffffff, 10, 5);
+      this.sfx('clank', { rate: 0.75 });
+      this.e.flash = 0.03;
+      this.hooks.clank?.();
+      return;
+    }
+    this.damage(Math.ceil(move.dmg * 1.5), at);
+  }
+
+  // the hammer, close by: over it goes
+  onPound(p) {
+    if (['dormant', 'idle', 'die', 'dead', 'flipped', 'flip', 'right'].includes(this.state)) return false;
+    if (Math.hypot(p.x - this.pos.x, p.z - this.pos.z) > 3.6) return false;
+    this.go('flip');
+    this.windows++;
+    this.sfx('shell_flip');
+    this.fx.shake = Math.max(this.fx.shake, 1);
+    this.hooks.flipped?.();
+    return true;
+  }
+
+  damage(n, at) {
+    const e = this.e, floor = this.windows <= 1 ? this.hpMax / 2 : 0;
+    e.hp = Math.max(floor, e.hp - n);
+    e.flash = 0.14;
+    this.fx.sparks(at, 0xffa040, 12, 6);
+    this.fx.sparks(at, 0xffffff, 5, 4);
+    this.hooks.hp?.(e.hp, this.hpMax);
+    this.hooks.hurt?.();
+    if (e.hp <= 0) { this.go('die'); this.hooks.dying?.(); }
+    else if (e.hp <= floor && this.state === 'flipped') { this.go('right'); this.hooks.recover?.(); }
+  }
+
+  sync(dt, t) {
+    this.root.position.copy(this.pos);
+    this.root.rotation.y = this.yaw;
+    const k = this.flipT;   // 0 upright, 1 on its back
+    this.g.rotation.z = Math.PI * k;
+    this.g.position.y = Math.sin(Math.PI * k) * 1.2 + k * 1.75;
+    const walk = ['stalk', 'charge'].includes(this.state) ? (this.state === 'charge' ? 14 : 7) : 0;
+    this.legs.forEach((L, i) => {
+      if (!L) return;
+      const side = i % 2 ? 1 : -1, ph = t * (k > 0.5 ? 16 : walk) + i * 1.7;
+      L.rotation.x = (walk || k > 0.5 ? Math.sin(ph) * 0.35 : 0);
+      L.rotation.y = side * (k > 0.5 ? Math.sin(ph * 1.3) * 0.4 : 0);
+    });
+    const open = this.state === 'snap' ? Math.max(0, Math.sin(Math.min(1, this.t / 0.5) * Math.PI)) : 0.1 + Math.sin(t * 3) * 0.05;
+    if (this.jaws[0]) this.jaws[0].rotation.z = -open * 0.6;
+    if (this.jaws[1]) this.jaws[1].rotation.z = open * 0.6;
+    if (this.head) this.head.rotation.x = this.state === 'snap' ? -open * 0.3 : 0;
+    if (this.belly) this.belly.scale.setScalar(1 + (k > 0.5 ? Math.sin(t * 8) * 0.04 : 0));
+  }
+
+  update(dt, player, t) {
+    if (this.state === 'dormant' || this.state === 'dead') return;
+    this.t += dt;
+    const toP = V(player.pos.x - this.pos.x, 0, player.pos.z - this.pos.z), d = toP.length();
+    const want = Math.atan2(toP.x, toP.z), phase2 = this.e.hp <= this.hpMax / 2;
+    const turn = (k) => { this.yaw += wrap(want - this.yaw) * (1 - Math.exp(-dt * k)); };
+    const F = V(Math.sin(this.yaw), 0, Math.cos(this.yaw));
+    const move = (sp) => {
+      const nx = this.pos.x + F.x * sp * dt, nz = this.pos.z + F.z * sp * dt;
+      const rc = this.room.c, lim = this.room.h - 1.8;
+      const blocked = Math.abs(nx - rc.x) > lim || Math.abs(nz - rc.z) > lim || this.world.pointSolid(V(nx, this.y + 0.8, nz));
+      if (!blocked) { this.pos.x = nx; this.pos.z = nz; }
+      return !blocked;
+    };
+    switch (this.state) {
+      case 'idle': break;
+      case 'stalk':
+        turn(3);
+        if (d > 2.6) move(phase2 ? 3.2 : 2.4);
+        if (d < 3.0 && this.t > 0.8) this.go('snap');
+        else if (this.t > (phase2 ? 2.2 : 3.2) && d > 5) { this.go('aim'); this.sfx('snort', { rate: 0.6 }); }
+        break;
+      case 'snap':
+        turn(2);
+        if (this.t > 0.32 && !this.done) {
+          this.done = true;
+          this.sfx('clank', { rate: 0.5 });
+          if (d < 3.2 && Math.abs(wrap(want - this.yaw)) < 0.9) player.hurt(2, this.pos, true);
+        }
+        if (this.t > 0.9) this.go('stalk');
+        break;
+      case 'aim':
+        turn(6);
+        if (Math.random() < dt * 20) this.fx.dust(this.pos.clone().addScaledVector(F, -1.4), 1, 0x8a8aa0);
+        if (this.t > 0.8) { this.go('charge'); this.sfx('whoosh', { rate: 0.5 }); this.hooks.charge?.(); }
+        break;
+      case 'charge': {
+        const ok = move(phase2 ? 15 : 12);
+        if (d < 2.2 && !this.done) { this.done = true; player.hurt(2, this.pos, true); }
+        if (Math.random() < dt * 25) this.fx.dust(this.pos.clone(), 2, 0x8a8aa0);
+        if (!ok) {   // into a wall or pillar: it reels a moment
+          this.sfx('slam', { rate: 0.8 });
+          this.fx.shake = Math.max(this.fx.shake, 0.8);
+          this.go('daze');
+        } else if (this.t > 1.6) this.go('stalk');
+        break;
+      }
+      case 'daze': if (this.t > 1.2) this.go('stalk'); break;
+      case 'flip':
+        this.flipT = Math.min(1, this.t / 0.45);
+        if (this.flipT >= 1) { this.go('flipped'); this.fx.dust(this.pos.clone(), 14, 0x8a8aa0); this.sfx('land', { rate: 0.5, vol: 1.3 }); }
+        break;
+      case 'flipped':
+        if (this.t > 5.5) { this.go('right'); this.hooks.recover?.(); }
+        break;
+      case 'right':
+        this.flipT = Math.max(0, 1 - this.t / 0.6);
+        if (this.flipT <= 0) {
+          this.go('stalk');
+          if (phase2 && !this.angry) { this.angry = true; this.hooks.phase2?.(); }
+        }
+        break;
+      case 'die':
+        this.flipT = 1;
+        if (Math.random() < dt * 20) this.fx.sparks(this.pos.clone().add(V(rnd(-1, 1), 1, rnd(-1, 1))), 0xffa040, 4, 3);
+        if (this.t > 2.4) {
+          this.state = 'dead';
+          this.e.dead = true;
+          this.enemies.list = this.enemies.list.filter((x) => x !== this.e);
+          this.fx.shatter?.(this.pos.clone().add(V(0, 1, 0)), [0x5a5a6a, 0x3a3a48, 0xffa040], 40, 7);
+          this.root.visible = false;
+          this.hooks.defeated?.();
+        }
+        break;
+    }
+    this.pos.y = this.y;
+    this.sync(dt, t);
+  }
+}
+
+// ---------------------------------------------------------------- Shade, the hero's dark mirror
+// A clone of the hero's own body, dark through, red-eyed, with a dark copy of the sword from the stone.
+// Phase 1: it stands mirrored across the hall from you, matches your steps, swings when you're close and
+//          parries every blade. A hammer pound nearby floors it; then the sword gets through.
+// Phase 2 (half health): the floor falls into islands. It hops between them and throws dark beams; a fire
+//          arrow, or a beam blocked back at it, staggers it. Float across and cut. Each window is capped.
+export class Shade {
+  // rig: a skeleton clone of hero.glb taken before the hero's props came off it, on PS1 materials
+  constructor(scene, fx, enemies, proj, sfx, rig, clips) {
+    Object.assign(this, { scene, fx, enemies, proj, sfx });
+    this.root = rig;
+    this.root.visible = false;
+    scene.add(this.root);
+    this.mats = [];
+    for (const n of ['Sword', 'Shield']) rig.getObjectByName(n)?.removeFromParent();
+    const blade = rig.getObjectByName('LegendSword');
+    const darkBlade = ps1Mat({ color: 0x9a40ff, emissive: true });
+    blade?.traverse((o) => { if (o.isMesh) { o.material = darkBlade; o.userData.blade = true; } });
+    rig.traverse((o) => {
+      if (!o.isMesh || o.userData.blade) return;
+      o.frustumCulled = false;
+      const list = Array.isArray(o.material) ? o.material : [o.material];
+      const out = list.map((m) => {
+        const c = m.clone();
+        if (c.uniforms?.uColor) c.uniforms.uColor.value.set(0x2a1838);
+        this.mats.push(c);
+        return c;
+      });
+      o.material = Array.isArray(o.material) ? out : out[0];
+    });
+    this.bones = {};
+    rig.traverse((o) => { if (o.isBone) this.bones[o.name.replace(/\W/g, '')] = o; });
+    // red eyes on the head
+    const eyeM = ps1Mat({ color: 0xff2a1a, emissive: true, fog: false });
+    this.eyes = [-1, 1].map((s) => {
+      const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.035, 0), eyeM);
+      m.userData.s = s;
+      scene.add(m);
+      m.visible = false;
+      return m;
+    });
+    this.mixer = new THREE.AnimationMixer(rig);
+    this.acts = {};
+    for (const c of clips) this.acts[c.name] = this.mixer.clipAction(c);
+    for (const n of ['Slash', 'Overhead', 'Hurt', 'Knockdown', 'SideHopL', 'SideHopR', 'Backflip', 'Faint', 'Jump']) {
+      const a = this.acts[n];
+      if (a) { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; }
+    }
+    this.hpMax = 30;
+    this.pos = V(0, 0, 0);
+    this.yaw = 0;
+    this.vy = 0;
+    this.hooks = {};
+    this.state = 'dormant';
+    this.e = bossRecord(this, 'shade', { r: 0.6, h: 1.7, goo: 0x8a30ff, heavy: true, name: 'SHADE' }, this.pos, this.root, this.mats, () => (this.state === 'floored' ? 0.4 : 0.9));
+  }
+
+  play(name, fade = 0.12, ts = 1) {
+    const a = this.acts[name];
+    if (!a || this.cur === a) return;
+    a.reset().setEffectiveTimeScale(ts).setEffectiveWeight(1).fadeIn(fade).play();
+    this.cur?.fadeOut(fade);
+    this.cur = a;
+  }
+
+  setup(room, y, sky) {
+    this.room = room;
+    this.y = y;
+    this.sky = sky;
+    this.c = room.c.clone().setY(y);
+    const f = DIRS[room.din];
+    this.pos.set(this.c.x + f[0] * 5, y, this.c.z + f[1] * 5);
+    this.yaw = Math.atan2(-f[0], -f[1]);
+    this.root.visible = true;
+    for (const m of this.eyes) m.visible = true;
+    this.state = 'idle';
+    this.play('LockIdle', 0.01);
+    this.sync(0, 0);
+  }
+
+  startFight() {
+    const e = this.e;
+    e.dead = false;
+    e.hp = this.hpMax;
+    this.windows = 0;
+    this.phase2 = false;
+    this.go('mirror');
+    if (!this.enemies.list.includes(e)) this.enemies.list.push(e);
+    this.hooks.hp?.(e.hp, this.hpMax);
+  }
+
+  go(s) { this.state = s; this.t = 0; this.done = false; this.e.state = s === 'die' ? 'dying' : 'boss'; }
+
+  // what one weak window may take it down to
+  get floor() { return this.windows <= 1 ? this.hpMax / 2 : this.windows === 2 ? this.hpMax / 4 : 0; }
+
+  onHit(move, front, breaker, at) {
+    if (['dormant', 'idle', 'die', 'dead', 'break'].includes(this.state)) return;
+    if (move.reflected || (move.fire && this.phase2)) { this.stagger(at); return; }
+    if (this.state === 'floored' || this.state === 'stagger') { this.damage(move.dmg, at); return; }
+    // parried
+    this.fx.sparks(at, 0xb050ff, 12, 6);
+    this.fx.sparks(at, 0xffffff, 4, 4);
+    this.sfx('block', { rate: 0.8 });
+    if (this.state === 'mirror' || this.state === 'perch') this.play(Math.random() < 0.5 ? 'SideHopL' : 'SideHopR', 0.06, 1.4);
+    this.hooks.parry?.();
+  }
+
+  stagger(at) {
+    if (!this.phase2 || this.state === 'stagger') return;
+    this.windows++;
+    this.go('stagger');
+    this.play('Hurt', 0.05);
+    this.fx.sparks(at || this.pos.clone().add(V(0, 1, 0)), 0xff9030, 16, 6);
+    this.sfx('shade_laugh', { rate: 0.7 });
+    this.hooks.stagger?.();
+  }
+
+  onPound(p) {
+    if (this.phase2 || !['mirror', 'swing'].includes(this.state)) return false;
+    if (Math.hypot(p.x - this.pos.x, p.z - this.pos.z) > 4) return false;
+    this.windows++;
+    this.go('floored');
+    this.play('Knockdown', 0.05);
+    this.sfx('slam', { rate: 0.8 });
+    this.hooks.floored?.();
+    return true;
+  }
+
+  damage(n, at) {
+    const e = this.e, floor = this.floor;
+    e.hp = Math.max(floor, e.hp - n);
+    e.flash = 0.14;
+    this.fx.sparks(at, 0x8a30ff, 12, 6);
+    this.fx.sparks(at, 0xffffff, 5, 4);
+    this.hooks.hp?.(e.hp, this.hpMax);
+    this.hooks.hurt?.();
+    if (e.hp <= 0) { this.go('die'); this.play('Faint', 0.1); this.hooks.dying?.(); return; }
+    if (e.hp <= floor) {
+      if (!this.phase2) { this.phase2 = true; this.go('break'); this.play('Backflip', 0.05); this.hooks.phase2?.(); }
+      else { this.go('hop'); this.hooks.recover?.(); }
+    }
+  }
+
+  // which island it stands on next: never the one the hero is on
+  nextIsland(player) {
+    const isl = this.room.islands;
+    const mine = isl.reduce((b, p) => (p.distanceTo(player.pos) < b.distanceTo(player.pos) ? p : b), isl[0]);
+    const opts = isl.filter((p) => p !== mine && p.distanceTo(this.pos) > 1);
+    return opts[Math.floor(Math.random() * opts.length)] || isl[0];
+  }
+
+  sync(dt, t) {
+    this.root.position.copy(this.pos);
+    this.root.rotation.y = this.yaw;
+    this.mixer.update(dt);
+    this.root.updateMatrixWorld(true);
+    const h = this.bones.head;
+    if (h) {
+      const hp = h.getWorldPosition(V(0, 0, 0)), f = V(Math.sin(this.yaw), 0, Math.cos(this.yaw)), r = V(f.z, 0, -f.x);
+      for (const m of this.eyes) m.position.copy(hp).addScaledVector(f, 0.13).addScaledVector(r, m.userData.s * 0.055).add(V(0, 0.06, 0));
+    }
+  }
+
+  update(dt, player, t) {
+    if (this.state === 'dormant' || this.state === 'dead') return;
+    this.t += dt;
+    const c = this.c;
+    const toP = V(player.pos.x - this.pos.x, 0, player.pos.z - this.pos.z), d = toP.length();
+    const want = Math.atan2(toP.x, toP.z);
+    const turn = (k) => { this.yaw += wrap(want - this.yaw) * (1 - Math.exp(-dt * k)); };
+    switch (this.state) {
+      case 'idle': turn(4); break;
+      case 'mirror': {
+        // your reflection across the middle of the hall
+        const m = V(2 * c.x - player.pos.x, this.y, 2 * c.z - player.pos.z);
+        const lim = this.room.h - 1.5;
+        m.x = Math.max(c.x - lim, Math.min(c.x + lim, m.x)); m.z = Math.max(c.z - lim, Math.min(c.z + lim, m.z));
+        const before = this.pos.clone();
+        this.pos.lerp(m, 1 - Math.exp(-dt * 6));
+        turn(10);
+        const sp = before.distanceTo(this.pos) / Math.max(dt, 1e-3);
+        if (!['SideHopL', 'SideHopR'].includes(this.cur?.getClip().name) || !this.cur.isRunning()) this.play(sp > 1 ? 'LockFwd' : 'LockIdle', 0.15);
+        if (d < 2.8 && this.t > 0.7) { this.go('swing'); this.play(Math.random() < 0.5 ? 'Slash' : 'Overhead', 0.06, 1.1); this.sfx('swing', { rate: 0.7 }); }
+        break;
+      }
+      case 'swing':
+        turn(4);
+        if (this.t > 0.32 && !this.done) {
+          this.done = true;
+          if (d < 2.6 && Math.abs(wrap(want - this.yaw)) < 1.0) player.hurt(2, this.pos, false);
+        }
+        if (this.t > 0.8) this.go('mirror');
+        break;
+      case 'floored':
+        if (this.t > 3.6) { this.go('mirror'); this.play('LockIdle', 0.3); this.sfx('shade_laugh'); this.hooks.recover?.(); }
+        break;
+      case 'break':   // it leaps to the middle; the floor goes
+        this.pos.lerp(V(c.x, this.y, c.z), 1 - Math.exp(-dt * 4));
+        if (this.t > 0.6 && !this.done) { this.done = true; this.sky.breakFloor(this.room); this.sfx('shade_laugh', { rate: 0.8 }); }
+        if (this.t > 2.6) { this.go('hop'); }
+        break;
+      case 'hop': {
+        if (!this.hopTo) { this.hopTo = this.nextIsland(player); this.hopFrom = this.pos.clone(); this.play('Jump', 0.08); this.sfx('whoosh', { rate: 0.8 }); }
+        const k = Math.min(1, this.t / 0.9);
+        this.pos.lerpVectors(this.hopFrom, this.hopTo, k);
+        this.pos.y = this.y + Math.sin(k * Math.PI) * 3;
+        turn(6);
+        if (k >= 1) { this.pos.y = this.y; this.hopTo = null; this.go('perch'); this.play('LockIdle', 0.15); this.fx.dust(this.pos.clone(), 6, 0x4a3a5a); }
+        break;
+      }
+      case 'perch':
+        turn(6);
+        if (this.t > 1.0 && !this.done) {
+          this.done = true;
+          this.play('Overhead', 0.06, 1.2);
+          const from = this.pos.clone().add(V(0, 1.3, 0)), tgt = player.pos.clone().add(V(0, 0.7, 0));
+          this.proj.fire(from, tgt.sub(from).normalize().multiplyScalar(14), { color: 0x9a40ff, grav: 0, dmg: 2, owner: this.e, r: 0.4, life: 3, heavy: false });
+          this.sfx('fire', { rate: 0.6 });
+        }
+        if (this.t > 2.2) this.go(Math.random() < 0.5 ? 'perch' : 'hop');
+        // too close on its island: a swing
+        if (d < 2.4 && this.t > 0.4 && this.t < 1.0) { this.go('swing2'); this.play('Slash', 0.06, 1.2); }
+        break;
+      case 'swing2':
+        turn(4);
+        if (this.t > 0.32 && !this.done) { this.done = true; if (d < 2.6) player.hurt(2, this.pos, false); }
+        if (this.t > 0.9) this.go('hop');
+        break;
+      case 'stagger':
+        if (Math.random() < dt * 10) this.fx.sprite(this.pos.clone().add(V(rnd(-0.4, 0.4), rnd(0.6, 1.8), rnd(-0.4, 0.4))), 0xff9030, { v: V(0, 1, 0), life: 0.4, size: 0.25 });
+        if (this.t > 4.5) { this.go('hop'); this.hooks.recover?.(); }
+        break;
+      case 'die':
+        if (this.t > 2.6) {
+          this.state = 'dead';
+          this.e.dead = true;
+          this.enemies.list = this.enemies.list.filter((x) => x !== this.e);
+          this.fx.sparks(this.pos.clone().add(V(0, 1, 0)), 0x8a30ff, 30, 7);
+          this.root.visible = false;
+          for (const m of this.eyes) m.visible = false;
+          this.hooks.defeated?.();
+        }
+        break;
+    }
+    this.sync(dt, t);
+  }
+}

@@ -78,7 +78,7 @@ export class Input {
     const shift = k.has('ShiftLeft') || k.has('ShiftRight');
     const out = {
       ix, iy,
-      jump: p.has('Space'),
+      jump: p.has('Space'), jumpHeld: k.has('Space'),
       roll: p.has('ShiftLeft') || p.has('ShiftRight'), rollHeld: shift,
       sneak: k.has('KeyC'),
       sword: p.has('KeyJ') || p.has('Mouse0'), swordHeld: k.has('KeyJ') || m.has(0),
@@ -104,7 +104,7 @@ export class Input {
       const b = (i) => !!gp.buttons[i]?.pressed, edge = (i) => b(i) && !this.padPrev[i];
       // A use · B roll/sprint · X sword/bow · Y jump · LB/RB items · L3 sneak · LT lock/shield · RT kicks · Start pause
       out.use ||= edge(0); out.useHeld ||= b(0); out.roll ||= edge(1); out.rollHeld ||= b(1);
-      out.sword ||= edge(2); out.swordHeld ||= b(2); out.jump ||= edge(3);
+      out.sword ||= edge(2); out.swordHeld ||= b(2); out.jump ||= edge(3); out.jumpHeld ||= b(3);
       out.sneak ||= b(10); out.wheelHeld ||= b(4) || b(5); out.lockHeld ||= b(6); out.lockPressed ||= edge(6); out.tech ||= edge(7); out.techHeld ||= b(7);
       out.left ||= edge(14) || (lx < -0.6 && !(this.padLx < -0.6)); out.right ||= edge(15) || (lx > 0.6 && !(this.padLx > 0.6));
       this.padLx = lx;
@@ -223,6 +223,44 @@ export class Player {
     scene.add(gun);
   }
 
+  // the Quake Hammer (sky.glb): hung on the sword hand by the grip frame, handle along the blade line
+  setupHammer(mesh) {
+    const g = new THREE.Group();
+    g.matrixAutoUpdate = false;
+    const m = mesh.clone(true);
+    m.scale.setScalar(0.5);
+    m.rotation.y = Math.PI / 2;   // the mallet face (+X) comes down on the pound; the spike faces back
+    g.add(m);
+    g.visible = false;
+    this.props.Hammer = g;
+    this.sockets.hammerHand = { bone: this.handBone, M: this.gripM };
+    this.attach('Hammer', 'hammerHand');
+  }
+
+  // hammer: attack swings it overhead; the head lands in front with a quake
+  hammerInput(inp) {
+    if (!inp.sword) return;
+    if (!['free', 'land'].includes(this.state) || !this.grounded || this.live(this.sheathL)) return;
+    this.state = 'pound';
+    this.stateT = 0;
+    this.pounded = false;
+    this.endFidget();
+    this.hv.multiplyScalar(0.3);
+    this.clearLayers(0.05);
+    this.poundL = this.layer('Overhead', { ts: 0.78, fadeIn: 0.06 });
+    this.sfx('whoosh', { rate: 0.55, vol: 1.1 });
+  }
+
+  updPound(dt) {
+    this.decel(dt, 10);
+    const L = this.poundL, hitAt = 0.25;   // the haft points straight out in front here
+    if (!this.pounded && this.stateT >= hitAt) {
+      this.pounded = true;
+      this.hooks.pound?.(this.pos.clone().addScaledVector(this.F, 1.0));
+    }
+    if (this.stateT >= (L?.dur || 1) / 0.78 - 0.1 || (this.pounded && this.stateT > hitAt + 0.35 && (this.inDir.mag > 0.4 || this.jbuf > 0 || this.rbuf > 0))) this.toFree(0.15);
+  }
+
   // hauled along the chain to `hang` (the Chainshot moves us; no gravity on the line)
   zip() {
     this.clearLayers(0.08);
@@ -247,7 +285,7 @@ export class Player {
     if (it === this.item) return;
     this.item = it;
     this.aiming = false;
-    if (it === 'bow' || it === 'chain') {
+    if (it === 'bow' || it === 'chain' || it === 'hammer') {
       if (this.sheathL) { this.endLayer(this.sheathL, 0.05); this.sheathL = null; }
       if (this.armed) this.setArmed(false);
       this.sfx('sheathe');
@@ -256,17 +294,19 @@ export class Player {
   }
 
   // the bow: hold to draw, let go to loose. A weak pull just lets the string down (no spamming); a full
-  // draw flies far and flat and hits hard. With magic, K / RT draws a fire arrow instead.
+  // draw flies far and flat and hits hard. RT / K draws; with magic, X / J draws a fire arrow instead.
   // the Chainshot: hold to aim, let go to fire; a tap bites the ringed thing in front
   bowInput(inp, dt) {
     const chain = this.item === 'chain';
     const can = (this.state === 'free' || this.state === 'land') && !this.live(this.sheathL);
     this.bowCool = Math.max(0, (this.bowCool || 0) - dt);
+    // the trigger (RT / K / right mouse) draws a plain arrow; the face button (X / J / left mouse) a fire arrow
+    // when there's magic for one, else a plain one too. The Chainshot answers either.
     const fireOk = !chain && !!this.canFire?.();
-    const held = inp.swordHeld || (fireOk && inp.techHeld);
+    const held = inp.techHeld || inp.swordHeld;
     if (!can) { this.aiming = false; this.bowHeld = false; this.aimT = 0; this.draw = 0; return; }
     if (held && (this.bowHeld || this.bowCool <= 0)) {
-      if (!this.bowHeld) { this.drawFire = !inp.swordHeld; this.aimT = 0; this.draw = 0; this.fullDrawn = false; }
+      if (!this.bowHeld) { this.drawFire = fireOk && inp.swordHeld && !inp.techHeld; this.aimT = 0; this.draw = 0; this.fullDrawn = false; }
       this.bowHeld = true;
       this.aimT += dt;
       if (!this.aiming && this.aimT > (chain ? 0.14 : 0.05)) {
@@ -300,6 +340,7 @@ export class Player {
   }
 
   poseBow() {
+    if (this.props.Hammer) this.props.Hammer.visible = this.item === 'hammer' && !this.dead;
     if (this.chainModel) this.chainModel.visible = this.item === 'chain' && !this.dead;
     if (this.item === 'chain') { this.poseChain(); if (this.bowModel) this.bowModel.visible = this.nock.visible = false; return; }
     if (!this.bowModel) return;
@@ -365,6 +406,7 @@ export class Player {
     const d = V(-0.30, -0.62, -0.42).normalize(), hand = V(0.228, -0.048, 0.432);
     const sx = d.clone().cross(V(0, 0, 1)).normalize(), sz = sx.clone().cross(d);
     const Gs = frame(hand.clone().addScaledVector(d, 0.045), sx, d, sz);
+    this.gripM = Gs;   // the hand's grip frame (rest pose): handle along +Y
     // scabbard on the back: hilt over the left shoulder, blade down to the right hip, behind the shield
     const by = V(-0.45, 0, -0.89).normalize(), bz = V(0, 1, 0), bx = by.clone().cross(bz);
     const backM = frame(V(0.12, 0.175, 0.84), bx, by, bz).multiply(Gs.clone().invert());
@@ -534,7 +576,13 @@ export class Player {
       a.setEffectiveWeight(this.w[n] * lw);
     }
     for (const L of this.layers) if (L.kind === 'full') { L.a.time = Math.min(L.t, L.dur - 1e-4); L.a.setEffectiveWeight(Math.max(0, L.w) * scale); }
+    // three's mixer only writes a bone when its mixed value changes. On frames where a clip holds still it
+    // leaves last frame's bone as is, head turn and overlays included, and the head look then went on twice
+    // (the head twitch every second or so). Put back what the mixer last wrote first, so nothing piles up.
+    if (this.mixSnap) for (const [b, q, p] of this.mixSnap) { b.quaternion.copy(q); b.position.copy(p); }
     this.mixer.update(0);
+    if (!this.mixSnap) this.mixSnap = this.skel.bones.map((b) => [b, b.quaternion.clone(), b.position.clone()]);
+    else for (const [b, q, p] of this.mixSnap) { q.copy(b.quaternion); p.copy(b.position); }
     // upper-body overlays on top of whatever the legs are doing
     for (const L of this.layers) {
       if (L.kind !== 'ov' || L.w <= 0) continue;
@@ -614,10 +662,14 @@ export class Player {
     let lockHeld = false;
     if (inp && (this.item === 'bow' || this.item === 'chain') && !['cine', 'dead'].includes(this.state)) {
       this.bowInput(inp, dt);
-      const eatTech = this.item === 'bow' && !!this.canFire?.();   // K / RT is the fire arrow now, not a kick
-      inp = { ...inp, sword: false, swordHeld: false, ...(eatTech ? { tech: false, techHeld: false } : {}) };
+      inp = { ...inp, sword: false, swordHeld: false, tech: false, techHeld: false };   // both draw; no kicks with the bow out
     } else if (this.aiming) this.aiming = false;
+    if (inp && this.item === 'hammer' && !['cine', 'dead'].includes(this.state)) {
+      this.hammerInput(inp);
+      inp = { ...inp, sword: false, swordHeld: false };
+    }
     if (inp && !['cine', 'dead'].includes(this.state)) {
+      this.jumpHeld = !!inp.jumpHeld;
       if (inp.sword) { this.buf = 'sword'; this.bufT = 0.32; }
       if (inp.tech) { this.buf = 'tech'; this.bufT = 0.32; }
       if (inp.jump) this.jbuf = 0.2;
@@ -634,7 +686,7 @@ export class Player {
       if (len > 0) { mx /= len; mz /= len; }
       this.inDir = { mx, mz, mag: Math.min(1, len) };
       if (inp.use && this.state === 'free' && this.grounded && !this.blocking && !this.live(this.sheathL) && this.item === 'sword') this.toggleSheathe();
-    } else { this.inDir = { mx: 0, mz: 0, mag: 0 }; this.noInputT += dt; this.hold.sword = this.hold.tech = 0; }
+    } else { this.inDir = { mx: 0, mz: 0, mag: 0 }; this.noInputT += dt; this.hold.sword = this.hold.tech = 0; this.jumpHeld = false; }
     if (this.target && (this.target.dead || this.target.state === 'dying')) this.target = null;
 
     // shield: only with the sword put away, held on LT; stays up through hops and flips
@@ -658,6 +710,7 @@ export class Player {
         if (this.layers.find((L) => L.name === 'Knockdown')?.t >= 1.45) this.toFree(0.2);
         break;
       case 'land': this.decel(dt, 12); if (this.stateT > 0.26) this.toFree(0.15); break;
+      case 'pound': this.updPound(dt); break;
       case 'dead': this.decel(dt, 5); if (this.stateT > 2.6 && !this.reviving) { this.reviving = true; this.hooks.dead?.(); } break;
       default: this.decel(dt, 8);
     }
@@ -1116,7 +1169,9 @@ export class Player {
     else { this.hv.x *= 0.2; this.hv.z *= 0.2; }
     world.resolve(this.pos, RADIUS, this.pos.y, 1.2);
     const y0 = this.pos.y;
-    this.vy -= GRAV * this.gravScale * dt;
+    this.floating = !!this.canFloat?.() && this.state === 'free' && !this.grounded && this.jumpHeld && this.vy < 0.6;
+    if (this.floating) this.vy += (-0.35 - this.vy) * (1 - Math.exp(-dt * 9));
+    else this.vy -= GRAV * this.gravScale * dt;
     this.pos.y += this.vy * dt;
     const gs = world.groundSolid(this.pos.x, this.pos.z, Math.max(y0, this.pos.y));
     const g = gs.g;

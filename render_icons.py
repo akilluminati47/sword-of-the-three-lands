@@ -1,5 +1,5 @@
 """Item icons for the HUD and the item wheel, rendered from the game's own models:
-the old sword and the sword from the stone (hero.glb), Gharn's bow (gharn.glb), the Chainshot (keep.glb).
+the old sword and the sword from the stone (hero.glb), Gharn's bow (gharn.glb), the Chainshot (keep.glb), the Quake Hammer and the Float Boots (sky.glb).
 Each prop is laid along the icon's diagonal, lit, outlined, and saved as a small transparent PNG.
 
 blender -b --python render_icons.py
@@ -23,6 +23,8 @@ ITEMS = [
     ("legend", "hero.glb", "LegendSword", False, 25, 0.0, 1.0),
     ("bow", "gharn.glb", "Prop_Bow", False, 0, 0.5, 2.6),
     ("chain", "keep.glb", "Keep_Chainshot", True, 30, 0.25, 1.0),
+    ("hammer", "sky.glb", "Sky_Hammer", False, 20, 0.15, 1.0),
+    ("boots", "sky.glb", "Sky_Boots", False, 0, 0.15, 1.0),
 ]
 
 

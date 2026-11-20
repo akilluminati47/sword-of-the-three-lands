@@ -182,9 +182,22 @@ def impact(low=90, crack=1.0, body=1.0, d=0.3):
     return thump * 0.9 + snap * 0.8 + b * 0.7 + chit * 0.25
 
 
+def swing_bank():
+    # every swing is cut from the same full, low whoosh as the kicks (the user liked those best): three takes,
+    # a little apart in pitch and length; the sword from the stone adds a faint bell shimmer on top
+    takes = [(0.24, 300, 1500), (0.26, 270, 1380), (0.23, 330, 1650)]
+    for i, (d, lo, hi) in enumerate(takes, 1):
+        save(f"swing{i}", whoosh(d, lo, hi, 0.45), 0.7)
+    for i, ((d, lo, hi), f) in enumerate(zip(takes, (2637, 2960, 2349)), 1):
+        sw = whoosh(d, lo * 1.1, hi * 1.15, 0.45)
+        shimmer = np.zeros(n_(0.34))
+        for k, ff in enumerate([f, f * 1.26, f * 1.5]):
+            at(shimmer, bell(ff, 0.25, 0.15) * (0.12 - k * 0.03), 0.04 + k * 0.025)
+        save(f"lswing{i}", verb(mix(sw, shimmer), 0.2), 0.7)
+
+
 def sfx_bank():
-    for i, (lo, hi) in enumerate([(500, 2400), (650, 2900), (420, 2100)], 1):
-        save(f"swing{i}", whoosh(0.2, lo, hi, 0.3), 0.7)
+    swing_bank()
     save("whoosh", whoosh(0.24, 300, 1500, 0.45), 0.7)
     save("cut", whoosh(0.12, 1500, 4000, 0.4) + lp(noise(0.12), 3000) * np.exp(-tt(0.12) / 0.03) * 0.3, 0.5)
     for i, lo in enumerate([95, 80, 110], 1):
@@ -332,13 +345,7 @@ def mix(*xs):
 
 def legend_bank():
     # the sword from the stone: a brighter, airier swing with a little bell shimmer riding it; a glint on hits
-    for i, (lo, hi, f) in enumerate([(700, 3200, 2637), (820, 3600, 2960), (620, 3000, 2349)], 1):
-        d = 0.32
-        sw = whoosh(0.22, lo, hi, 0.28)
-        shimmer = np.zeros(n_(d))
-        for k, ff in enumerate([f, f * 1.26, f * 1.5]):
-            at(shimmer, bell(ff, 0.25, 0.15) * (0.25 - k * 0.05), 0.03 + k * 0.025)
-        save(f"lswing{i}", verb(mix(sw, shimmer), 0.25), 0.7)
+    # (the legend swings are in swing_bank)
     save("lting", verb(mix(bell(3136, 0.5, 0.25), bell(4186, 0.4, 0.2) * 0.5, hp(noise(0.08), 4000) * np.exp(-tt(0.08) / 0.01) * 0.3), 0.3), 0.55)
 
 
@@ -392,6 +399,89 @@ def chain_bank():
     at(yank, impact(80, 1.0, 1.2, 0.35), 0.0)
     at(yank, rattle(0.4, 50, 20, (1800, 3000), 0.4), 0.1)
     save("chain_yank", verb(yank, 0.25), 0.9)
+
+
+def sky_bank():
+    # Act 2: the Quake Hammer, pegs, the heavy switch, the Float Boots, the lift beam, village builders, the sky foes
+    d = 0.9
+    pound = np.zeros(n_(d))
+    at(pound, impact(55, 1.4, 1.6, 0.6) * 1.2, 0.0)                          # stone on stone, deep
+    at(pound, lp(brown(0.8), 160) * np.exp(-tt(0.8) / 0.25) * 1.4, 0.0)      # the ground answering
+    at(pound, metal(310, 0.6) * 0.5, 0.0)                                    # iron head ringing
+    at(pound, bell(622, 0.7, 0.4) * 0.22, 0.02)                              # the rune
+    save("pound", verb(pound, 0.25), 0.95)
+    d = 0.5
+    peg = np.zeros(n_(d))
+    at(peg, wood(170, 0.35) * 1.1, 0.0)
+    at(peg, impact(120, 0.8, 1.0, 0.25) * 0.7, 0.0)
+    at(peg, lp(noise(0.3), 600) * np.exp(-tt(0.3) / 0.08) * 0.5, 0.03)        # grinding into the floor
+    save("peg", verb(peg, 0.18), 0.85)
+    d = 1.2
+    t = tt(d)
+    plate = lp(brown(d), 300) * np.sin(np.pi * np.clip(t / 0.9, 0, 1)) * 0.9  # stone grinding down
+    at(plate, impact(70, 0.5, 1.2, 0.4), 0.85)                               # the clunk at the bottom
+    at(plate, metal(440, 0.5) * 0.4, 0.86)
+    save("plate", verb(plate, 0.3), 0.85)
+    d = 0.5
+    t = tt(d)
+    fl = bp(noise(d), 1600, 900) * np.sin(np.pi * t / d) ** 2 * 0.5         # a soft rush of air
+    for k, f in enumerate([1568, 2093, 2637]):
+        at(fl, bell(f, 0.3, 0.2) * (0.07 - k * 0.015), 0.04 + k * 0.08)     # feather sparkle
+    save("float", fl, 0.5)
+    d = 2.2
+    t = tt(d)
+    beam = np.zeros(n_(d))
+    for k, f in enumerate([523, 659, 784, 1047, 1319]):
+        at(beam, bell(f, 1.6, 0.9) * (0.3 - k * 0.04), k * 0.16)
+    beam += bp(noise(d), 2400, 1400) * np.sin(np.pi * t / d) * 0.25
+    save("beam", verb(beam, 0.4, IR_HALL), 0.7)
+    d = 1.4
+    build = np.zeros(n_(d))
+    for k, t0 in enumerate([0.0, 0.32, 0.6, 0.95, 1.18]):                    # village hammers
+        at(build, wood(rng.uniform(420, 560), 0.15) * 0.9, t0)
+        at(build, impact(200, 0.5, 0.4, 0.1) * 0.4, t0)
+    save("build", verb(build, 0.3), 0.7)
+    d = 1.3
+    t = tt(d)
+    gust = sweep(noise(d), [300, 900, 1800, 600], 0.6, ([0, 0.3, 0.7, d], [0, 1, 2, 3])) * np.sin(np.pi * t / d) ** 1.2
+    save("gust", verb(gust, 0.3), 0.85)
+    d = 0.9
+    flip = np.zeros(n_(d))
+    at(flip, metal(240, 0.8) * 1.0, 0.0)
+    at(flip, metal(377, 0.6) * 0.6, 0.02)
+    at(flip, impact(70, 1.0, 1.4, 0.5), 0.0)
+    at(flip, bp(noise(0.5), 1200, 600) * np.exp(-tt(0.5) / 0.15) * 0.5, 0.1)  # scraping onto its back
+    save("shell_flip", verb(flip, 0.25), 0.9)
+    save("shade_laugh", verb(lp(snicker(150, 4, 0.16, 0.12), 2600) * 1.2, 0.35, IR_HALL), 0.75)
+    d = 0.7
+    t = tt(d)
+    crack = hp(noise(d), 600) * np.exp(-t / 0.12) * 0.8
+    at(crack, impact(60, 1.6, 1.4, 0.5), 0.0)
+    for k in range(6):
+        at(crack, wood(rng.uniform(300, 700), 0.1) * 0.4, rng.uniform(0.05, 0.5))   # stones tumbling
+    save("crumble", verb(crack, 0.3), 0.9)
+
+
+def sky_theme():
+    """The sky base: A lydian, airy; harp running up, a soft pad of fifths, high bells like wind chimes."""
+    def pads(buf, b):
+        roots = [57, 59, 57, 55]
+        for i, m in enumerate(roots * 2):
+            at(buf, cello(m, b * 7.5) * 0.35, i * 8 * b)
+            at(buf, cello(m + 7, b * 7.5) * 0.22, i * 8 * b)
+
+    def harpline(buf, b):
+        scale = [69, 71, 73, 75, 76, 78, 80, 81]
+        for bar in range(16):
+            for k in range(6):
+                if (bar * 6 + k) % 11 == 10: continue
+                at(buf, harp(scale[(bar + k * 2) % len(scale)] - (12 if k % 3 == 0 else 0), b * 1.2) * 0.22, (bar * 4 + k * 0.66) * b)
+
+    def chimes(buf, b):
+        for k in rng.integers(0, len(buf) - n_(1.0), 30):
+            at(buf, bell(rng.choice([1760, 1976, 2217, 2489, 2637]), 0.9, 0.6) * 0.06, k / SR)
+
+    return song(84, 64, [pads, harpline, chimes], wet=0.55, hall=True)
 
 
 def bank2():
@@ -631,10 +721,18 @@ if __name__ == "__main__":
     if "keep" in sys.argv:
         save("music_keep", keep_theme(), 0.8)
         raise SystemExit
+    if "swings" in sys.argv:
+        swing_bank()
+        raise SystemExit
+    if "sky" in sys.argv:
+        sky_bank()
+        save("music_sky", sky_theme(), 0.8)
+        raise SystemExit
     sfx_bank()
     bank2()
     legend_bank()
     chain_bank()
-    for name, fn in (("music_overworld", overworld), ("music_boss", boss_theme), ("music_storm", storm_theme), ("music_keep", keep_theme)):
+    sky_bank()
+    for name, fn in (("music_overworld", overworld), ("music_boss", boss_theme), ("music_storm", storm_theme), ("music_keep", keep_theme), ("music_sky", sky_theme)):
         save(name, fn(), 0.8)
     print("audio:", sorted(f for f in os.listdir(OUT) if f.endswith(".ogg")))

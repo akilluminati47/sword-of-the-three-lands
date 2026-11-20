@@ -64,6 +64,33 @@ the keep sinks, dawn, THE END with stats).
 - [ ] nice-to-have: Bram's staff leans with his stoop; the boar's stumps are code lathes (bark texture from beasts.glb)
 
 ## Log
+- 2026-11-20 (asked): ACT 2 (handoff plan). Story now: sword -> Gharn rides out at once (swordBeats + gateBeats, roars
+  gone) -> horse fight -> bow -> keep -> sisters -> throne -> outside, castle stays, storm clears, roars (endingBeats) ->
+  ELDER BRAM sends you on the hunt (talk to him: startHunt, beasts wake) -> each beast: heart container + a hamlet of
+  three houses rises by its shrine with two settlers (world.buildHamlet, npcs.addVillage: FERN/BRAMBLE, SAFFRON/COBB,
+  HOLLY/TOR) -> all three: the keep sinks, a floating island forms 70 m over it with a beam and a lift pad (skyBeats,
+  main isle) -> E on the pad: THE SKY BASE (sky.js SkyBase on dungeon.js Keep, now built at any height: this.Y,
+  opts tpl/colors/pits/names; fixed 9-room run at SKY_Y 800): landing, boot vault (chain post or eye-ladder up to the
+  big chest: FLOAT BOOTS), the drift (9 m gap: hold jump in the air after the top of a jump, sinks 0.35 m/s, 6 magic/s),
+  STORM WISP (ghost.glb x2.3, storm blue; gusts shove you off the ring, sleet; fire arrow into its lantern drops it on
+  the raised middle platform for 6.5 s; first window stops at half; steps rise to the platform and its chest holds the
+  QUAKE HAMMER), peg hall (three pegs in the passage out: pound them), weight room (heavy plate), the anvil (float to the
+  island, pound its plate), IRON SHELL (sky.glb beetle; swords and arrows clank; a pound within 3.6 m flips it 5.5 s;
+  belly takes 1.5x; first window stops at half), MIRROR HALL: SHADE (a skeleton clone of hero.glb, dark, red eyes, dark
+  legend blade; mirrors your position across the hall, parries every blade; a pound floors it; at half the floor drops
+  to 5 islands; it hops and throws dark beams; a fire arrow or a blocked-back beam staggers it; windows cap at 1/2 and
+  1/4) -> finalBeats: the island falls -> THE END. Hammer: 4th wheel slot (down), Overhead clip at 0.78x, strike at
+  0.25 s when the haft points out; stuns small foes, flips guarded ones, drives pegs, presses plates. build_sky.py ->
+  sky.glb (Boots, Hammer with a mallet face and a back spike, Peg, Plate, Lift, Shell); icons for hammer and boots;
+  gen_audio.py sky: pound, peg, plate, float, beam, build, gust, shell_flip, shade_laugh, crumble, music_sky.
+  Saves v2 (throneDone, huntOn, skyOpen, inSky, hasBoots, hasHammer, wispDone, shellDone, sky snapshot); v1 saves whose
+  beasts fell before Gharn count the hunt as done. Debug: __game.act2({ boots, hammer, sky }).
+  Also asked: every swing uses the kick (RT) whoosh recipe (swing_bank; legend keeps a faint shimmer). Bow: the trigger
+  (RT / K) draws plain arrows, the face button (X / J) fire arrows. Sound after loading a save: audio starts at boot and
+  resumes on any input (gamepad too). HEAD TWITCH (the old one): three's mixer skips writing a bone whose mixed value
+  did not change, so on frames where a clip holds still the head kept last frame's look turn and the look went on twice
+  (a full-angle snap every second or so). Player.applyWeights now puts back what the mixer last wrote before each update
+  (all bones); villagers' heads the same. Tested: idle glancing 10 s, 0 pops (was 3 in 7 s).
 - 2026-11-20 (asked): TITLE v2 wired in. The 3D opening (game/js/intro.js, from drafts/intro3d.js) hangs in front of
   the title camera: 900 specks fly out of the dark onto the Blender swirl (title.glb), it shines, the Blender logo
   (assets/logo.png) fades in over its lower half, the hero's own LegendSword drops and sticks tip-down in the curl
