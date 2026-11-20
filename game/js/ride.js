@@ -21,6 +21,37 @@ function noise(x, y) {
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
 
+// the hero's horse: a brown coat all over; a black muzzle; white mane; white fur over the hooves; the tail black
+// where it leaves the body, white at the tip. (Gharn's iron face plate comes off; the eyes are kind and dark.)
+const shade = (r, g, b, lo, hi) => Math.max(lo, Math.min(hi, 0.74 + ((r + g + b) / 765 - 0.15) * 1.4));
+const BROWN = (r, g, b) => { const k = shade(r, g, b, 0.62, 1.12); return [134 * k, 80 * k, 42 * k]; };
+const WHITE = (r, g, b) => { const k = shade(r, g, b, 0.8, 1.05); return [242 * k, 238 * k, 230 * k]; };
+// darken a mesh toward black along one axis: k(v) 0..1 from the vertex position (multiplies its colour)
+function blackBy(mesh, fn) {
+  mesh.geometry = mesh.geometry.clone();
+  const pos = mesh.geometry.attributes.position, col = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) { const k = fn(pos.getX(i), pos.getY(i), pos.getZ(i)), c = 1 - 0.88 * k; col.set([c, c * 0.95, c * 0.92], i * 3); }
+  mesh.geometry.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const m = mesh.material.clone();
+  m.vertexColors = true;
+  m.needsUpdate = true;
+  mesh.material = m;
+}
+const ramp = (a, b, v) => Math.max(0, Math.min(1, (v - a) / (b - a)));
+function paintBay(hr) {
+  hr.traverse((o) => {
+    if (!o.isMesh) return;
+    const name = (Array.isArray(o.material) ? o.material[0] : o.material).name || '';
+    if (/Coat/.test(name)) recolor(o, BROWN);
+    else if (/Mane/.test(name)) recolor(o, WHITE);
+    else if (/Eye/.test(name) && o.material.uniforms?.uColor) { o.material = o.material.clone(); o.material.uniforms.uColor.value.set(0x24160c); }
+    if (o.name === 'Horse_Chamfron') o.visible = false;
+  });
+  const skull = hr.getObjectByName('Horse_Skull'), tail = hr.getObjectByName('Horse_TailMesh');
+  if (skull) blackBy(skull, (x, y, z) => ramp(0.4, 0.56, z));             // the muzzle, at the front of the head
+  if (tail) blackBy(tail, (x, y, z) => ramp(-0.62, -0.3, y));             // black at the root (top), white down to the tip
+}
+
 export class Steed {
   constructor(scene, world, fx, sfx, src) {
     Object.assign(this, { scene, world, fx, sfx });
@@ -28,16 +59,7 @@ export class Steed {
     hr.removeFromParent();
     for (const n of ['Rig_gharn', 'Prop_Bow', 'Prop_Quiver', 'Prop_Arrow']) src.getObjectByName(n)?.removeFromParent();
     this.m = new HorseModel(hr, { fx });
-    // brown and white: the coat's shading kept, warm brown with big white patches
-    recolor(hr, (r, g, b, x, y, w, h) => {
-      const mx = Math.max(r, g, b), mn = Math.min(r, g, b), sat = mx > 0 ? (mx - mn) / mx : 0;
-      if (sat > 0.3 && b >= r && b > g) return [62 * (0.6 + mx / 400), 40 * (0.6 + mx / 400), 26 * (0.6 + mx / 400)];   // his purple mane and hooves: dark brown
-      if (sat > 0.35 && mx > 70) return [r * 1.1, g * 1.1, b * 1.1];   // coloured tack and trim: kept
-      const l = (r + g + b) / 765, n = noise((x / w) * 6, (y / h) * 6) * 0.7 + noise((x / w) * 13, (y / h) * 13) * 0.3;
-      const k = Math.max(0.62, Math.min(1.15, 0.78 + (l - 0.15) * 1.4));   // the coat's own shading, lifted
-      return n > 0.56 ? [238 * k, 232 * k, 220 * k] : [140 * k, 82 * k, 42 * k];
-    });
-    hr.traverse((o) => { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { if (/Eye/i.test(m.name) && m.uniforms?.uColor) m.uniforms.uColor.value.set(0x24160c); }); });   // kind dark eyes, not his red ones
+    paintBay(hr);
     this.m.root.scale.setScalar(SCALE);
     this.root = this.m.root;
     this.root.visible = false;
