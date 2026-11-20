@@ -86,7 +86,7 @@ export class Input {
       lockHeld: k.has('KeyQ') || m.has(2), lockPressed: p.has('KeyQ') || p.has('Mouse2'),
       use: p.has('KeyE') || p.has('KeyF'), useHeld: k.has('KeyE') || k.has('KeyF'), pause: p.has('Escape') || p.has('KeyP'), wheelHeld: k.has('Tab'),
       left: p.has('KeyA') || p.has('ArrowLeft'), right: p.has('KeyD') || p.has('ArrowRight'),
-      confirm: p.has('Enter') || p.has('NumpadEnter'), again: p.has('KeyR'), load: p.has('KeyL'),
+      confirm: p.has('Enter') || p.has('NumpadEnter'), again: p.has('KeyR'), load: p.has('KeyL'), drink: p.has('KeyR'),
       up: p.has('ArrowUp') || p.has('KeyW'), down: p.has('ArrowDown') || p.has('KeyS'), back: p.has('Escape') || p.has('Backspace'),
       camX: this.mdx * 0.0028, camY: this.mdy * 0.0022,
       camKeys: (k.has('ArrowRight') ? 1 : 0) - (k.has('ArrowLeft') ? 1 : 0),
@@ -109,7 +109,7 @@ export class Input {
       out.left ||= edge(14) || (lx < -0.6 && !(this.padLx < -0.6)); out.right ||= edge(15) || (lx > 0.6 && !(this.padLx > 0.6));
       this.padLx = lx;
       out.pause ||= edge(9); out.confirm ||= edge(0) || edge(9); out.again ||= edge(3); out.back ||= edge(1);
-      out.up ||= edge(12) || (ly < -0.6 && !(this.padLy < -0.6)); out.down ||= edge(13) || (ly > 0.6 && !(this.padLy > 0.6));
+      out.up ||= edge(12) || (ly < -0.6 && !(this.padLy < -0.6)); out.down ||= edge(13) || (ly > 0.6 && !(this.padLy > 0.6)); out.drink ||= edge(13);
       this.padLy = ly;
       out.any ||= !!(lx || ly || out.padCamX || out.padCamY || gp.buttons.some((x) => x.pressed));
       this.padPrev = gp.buttons.map((x) => x.pressed);
@@ -1110,6 +1110,7 @@ export class Player {
     this.clearLayers(0.04);
     this.stateT = 0;
     this.combo = { step: -1, t: 0 };
+    if (this.hearts <= 0 && this.hooks.lastChance?.()) this.hearts = this.maxHearts;   // a purple potion in a jar
     if (this.hearts <= 0) {
       this.state = 'dead';
       this.dead = true;

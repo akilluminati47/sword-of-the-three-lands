@@ -57,7 +57,7 @@ const box = (x, y, z) => new THREE.BoxGeometry(x, y, z);
 
 // a gabled roof: two slopes, the gable ends in line with the walls (gw: the wall's half-width), and a
 // soffit underneath so it reads as one solid piece from below (no peeking into a hollow shell)
-function roofGeo(w, d, h, gw = w / 2) {
+function roofGeo(w, d, h, gw = w / 2, soffit = true) {
   const hw = w / 2, hd = d / 2;
   const q = (a, b, c, e) => [...a, ...b, ...c, ...a, ...c, ...e];
   const pos = [
@@ -65,11 +65,11 @@ function roofGeo(w, d, h, gw = w / 2) {
     ...q([hw, 0, -hd], [-hw, 0, -hd], [-hw, h, 0], [hw, h, 0]),
     gw, 0, hd, gw, 0, -hd, gw, h, 0,
     -gw, 0, -hd, -gw, 0, hd, -gw, h, 0,
-    ...q([-hw, 0.01, -hd], [hw, 0.01, -hd], [hw, 0.01, hd], [-hw, 0.01, hd]),
+    ...(soffit ? q([-hw, 0.01, -hd], [hw, 0.01, -hd], [hw, 0.01, hd], [-hw, 0.01, hd]) : []),
   ];
   const s = w / 3;
   const uq = [0, 0, s, 0, s, 1, 0, 0, s, 1, 0, 1];
-  const uv = [...uq, ...uq, 0, 0, 1, 0, 0.5, 0.6, 0, 0, 1, 0, 0.5, 0.6, ...uq];
+  const uv = [...uq, ...uq, 0, 0, 1, 0, 0.5, 0.6, 0, 0, 1, 0, 0.5, 0.6, ...(soffit ? uq : [])];
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
@@ -679,7 +679,22 @@ export class World {
     for (const sx of [-1, 1]) this.mesh(box(0.15, 2.2, 2.6), M.wood, sx * 1.7, H + 1.1, -0.5, g);
     this.mesh(box(0.06, 0.6, 0.7), M.dark, 1.78, H + 1.3, -0.5, g);
     this.mesh(box(0.06, 0.6, 0.7), M.dark, -1.78, H + 1.3, -0.5, g);
-    this.mesh(roofGeo(4.0, 3.2, 1.3, 1.72), M.roof, 0, H + 2.2, -0.5, g);
+    // the roof is open underneath: from inside you look up into the peak, over the rafters
+    this.mesh(roofGeo(4.0, 3.2, 1.3, 1.72, false), M.roof, 0, H + 2.2, -0.5, g);
+    const ridge = this.mesh(box(3.5, 0.12, 0.12), M.bark, 0, H + 3.38, -0.5, g);
+    ridge.rotation.y = 0;
+    for (const rx of [-1.15, 0, 1.15]) for (const sd of [-1, 1]) {   // rafters following the slopes
+      const r = this.mesh(box(0.09, 0.09, 2.05), M.bark, rx, H + 2.83, -0.5 + sd * 0.8, g);
+      r.rotation.x = sd * Math.atan2(1.3, 1.6);
+    }
+    this.mesh(box(3.4, 0.1, 0.1), M.bark, 0, H + 2.2, 1.0, g);   // tie beam across the open front
+    // a rope net strung across the back corner, sagging, with two cork floats caught in it
+    const ng = new THREE.PlaneGeometry(1.5, 1.3, 6, 6), np = ng.attributes.position;
+    for (let i = 0; i < np.count; i++) { const u = np.getX(i) / 0.75, v = (np.getY(i) + 0.65) / 1.3; np.setZ(i, -Math.sin(Math.PI * (u + 1) / 2) * (1 - v) * 0.35); }
+    ng.computeVertexNormals();
+    const net = this.mesh(ng, ps1Mat({ map: T.net, alphaTest: 0.5, side: THREE.DoubleSide }), 1.13, H + 1.6, -1.22, g);
+    net.rotation.y = -Math.PI / 4 + Math.PI;
+    for (const [fx, fy] of [[0.95, H + 1.3], [1.35, H + 1.12]]) this.mesh(ico(0.09), ps1Mat({ color: 0xc89a5a }), fx, fy, -1.05 - (fx - 0.95) * 0.6, g);
     // bed: straw mattress, pillow, blanket; a lantern and a stool
     this.mesh(box(1.0, 0.22, 1.9), straw, -0.95, H + 0.11, -0.75, g);
     this.mesh(box(0.7, 0.12, 0.35), cloth, -0.95, H + 0.28, -1.5, g);
@@ -696,13 +711,14 @@ export class World {
       if (Math.cos(pa) > 0.55 || (pa > 0.6 && pa < 1.4)) continue;   // open front and the stair landing
       this.mesh(box(0.08, 0.7, 0.08), M.wood, Math.sin(pa) * 3.25, H + 0.35, Math.cos(pa) * 3.25, g);
     }
-    for (const [bx, bz] of [[-2.2, -2.2], [2.3, -2.0], [0, -2.9]]) {
-      const b = this.mesh(cyl(0.16, 0.28, 4.6, 5), M.bark, bx * 0.8, H + 2.2, bz * 0.8, g);
-      b.rotation.set(bz * -0.12, 0, bx * 0.12);
+    // (branches and canopy stay outside the hut: the roof is open underneath now)
+    for (const [bx, bz] of [[-2.5, -2.6], [2.6, -2.4], [0, -3.0]]) {
+      const b = this.mesh(cyl(0.16, 0.28, 4.4, 5), M.bark, bx, H + 3.4, bz, g);
+      b.rotation.set(bz * -0.06, 0, bx * 0.06);
     }
-    this.mesh(ico(2.7), M.leaves, 0, H + 5.0, -0.8, g);
-    this.mesh(ico(2.0), M.leaves, 1.9, H + 4.3, -1.6, g);
-    this.mesh(ico(1.9), M.leaves, -2.0, H + 4.5, -1.2, g);
+    this.mesh(ico(2.7), M.leaves, 0, H + 6.4, -0.8, g);
+    this.mesh(ico(2.0), M.leaves, 2.0, H + 5.7, -1.8, g);
+    this.mesh(ico(1.9), M.leaves, -2.1, H + 5.8, -1.4, g);
     // colliders: trunk wall, deck floor, hut walls, roof, bed
     this.addCyl(tx, tz, 1.1, g0 - 1, g0 + H - 0.35);
     this.addCyl(tx, tz, 3.4, g0 + H - 0.35, g0 + H, { noCam: true });
@@ -813,7 +829,7 @@ export class World {
       const o = { x, y: h - 0.05, z, ry: R() * Math.PI * 2, s: 0.8 + R() * 0.6 };
       const q = R();
       if (hub > 0.55) {
-        if (q < 0.45) L.tuft.push(o); else if (q < 0.56) L.flower.push(o); else if (q < 0.59 && rr > 30) L.tree.push(o);
+        if (q < 0.45) L.tuft.push(o); else if (q < 0.56) L.flower.push(o); else if (q < 0.59 && rr > 30) L.tree.push(o); else if (q < 0.64 && rr > 19) L.bush.push(o);
         continue;
       }
       const slope = (Math.abs(this.terrain(x + 1.5, z) - this.terrain(x - 1.5, z)) + Math.abs(this.terrain(x, z + 1.5) - this.terrain(x, z - 1.5))) / 3;
@@ -824,15 +840,15 @@ export class World {
       if (belt === '02') {   // taiga: forest meeting the snow
         if (q < 0.2) put('pine'); else if (q < 0.27) put('tree'); else if (q < 0.33) put('rockS'); else if (q < 0.6) put('tuft');
       } else if (belt === '01') {   // savanna: scattered trees in dry grass
-        if (q < 0.045) put('tree'); else if (q < 0.13) put('bush'); else if (q < 0.48) put('dry'); else if (q < 0.6) put('tuft');
+        if (q < 0.045) put('tree'); else if (q < 0.17) put('bush'); else if (q < 0.5) put('dry'); else if (q < 0.6) put('tuft');
       } else if (belt === '12') {   // badlands: rock and dry scrub
         if (q < 0.1) put('rockD'); else if (q < 0.16) put('rockS'); else if (q < 0.42) put('dry');
       } else if (k === 0) {   // woods and clearings; reeds and bushes along the river
         const woods = this.noise.fbm(x * 0.018 + 3, z * 0.018 - 8, 2) > -0.12;
         const bank = this.river && this.riverAt(x, z).d < 12;
-        if (bank) { if (q < 0.05) put('tree'); else if (q < 0.25) put('bush'); else if (q < 0.75) put('tuft'); }
-        else if (woods) { if (q < 0.42) put('tree'); else if (q < 0.52) put('bush'); else if (q < 0.57) put('shroom'); else put('tuft'); }
-        else { if (q < 0.04) put('tree'); else if (q < 0.26) put('flower'); else if (q < 0.62) put('tuft'); }
+        if (bank) { if (q < 0.05) put('tree'); else if (q < 0.3) put('bush'); else if (q < 0.75) put('tuft'); }
+        else if (woods) { if (q < 0.38) put('tree'); else if (q < 0.56) put('bush'); else if (q < 0.61) put('shroom'); else put('tuft'); }
+        else { if (q < 0.04) put('tree'); else if (q < 0.12) put('bush'); else if (q < 0.3) put('flower'); else if (q < 0.64) put('tuft'); }
       } else if (k === 1) {
         if (this.mesaAt(x, z) > 4) { if (q < 0.08) put('rockD'); else if (q < 0.25) put('dry'); }
         else if (q < 0.08) put('cactus'); else if (q < 0.16) put('rockD'); else if (q < 0.19) put('spire'); else if (q < 0.46) put('dry');
@@ -852,13 +868,41 @@ export class World {
         qt.setFromEuler(e.set(0, o.ry, 0));
         m4.compose(p.set(o.x, o.y, o.z), qt, sc.setScalar(o.s));
         im.setMatrixAt(i, m4);
-        if (def.col) this.addCyl(o.x, o.z, def.col * o.s, o.y - 1, o.y + def.top * o.s, { noCam: !!def.noCam, ...(PLANTS.has(key) ? { plant: key, im, idx: i, o } : {}) });
+        if (def.col) this.addCyl(o.x, o.z, def.col * o.s, o.y - 1, o.y + def.top * o.s, { noCam: !!def.noCam, kind: key, im, idx: i, o, ...(PLANTS.has(key) ? { plant: key } : {}) });
       });
       im.frustumCulled = false;
       this.group.add(im);
       if (def.cut) this.cuttable.push({ im, list });
     }
     this.counts = Object.fromEntries(Object.entries(L).map(([k, v]) => [k, v.length]));
+  }
+
+  // a sword swing meets the scenery in front: bushes and cacti come apart; trees, rocks and ice only shed a little
+  // (the sword from the stone fells trees). done: one set per swing, so each thing is struck once.
+  // Returns [{ kind, p, cut, fell, s }]
+  strike(pos, facing, reach, legend, done) {
+    const fx = Math.sin(facing), fz = Math.cos(facing), out = [], R = reach + 2;
+    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (let gx = Math.floor((pos.x - R) / 8); gx <= Math.floor((pos.x + R) / 8); gx++) for (let gz = Math.floor((pos.z - R) / 8); gz <= Math.floor((pos.z + R) / 8); gz++) {
+      for (const so of this.grid.get(gx * 4096 + gz) || []) {
+        if (!so.kind || so.off || done.has(so)) continue;
+        const dx = so.x - pos.x, dz = so.z - pos.z, cd = Math.hypot(dx, dz), d = cd - so.r;
+        if (d > reach || (cd > 0.3 && (dx * fx + dz * fz) / cd < -0.2)) continue;
+        if (so.y1 < pos.y - 0.4 || so.y0 > pos.y + 2.2) continue;
+        done.add(so);
+        const p = new THREE.Vector3(so.x - (dx / (cd || 1)) * so.r, pos.y + 0.9, so.z - (dz / (cd || 1)) * so.r);
+        if (so.kind === 'bush' || so.kind === 'cactus') {
+          so.off = true;
+          so.im.setMatrixAt(so.idx, zero);
+          so.im.instanceMatrix.needsUpdate = true;
+          out.push({ kind: so.kind, p: new THREE.Vector3(so.x, so.o.y + 0.5 * so.o.s, so.z), cut: true, s: so });
+        } else if ((so.kind === 'tree' || so.kind === 'pine') && legend) {
+          this.fell(so, dx, dz);
+          out.push({ kind: so.kind, p, fell: true, s: so });
+        } else out.push({ kind: so.kind, p, s: so });
+      }
+    }
+    return out;
   }
 
   cutTufts(pos, facing) {

@@ -256,5 +256,8 @@ export function makeTextures() {
   T.glow = tex(32, 32, (x, y) => { const u = (x + 0.5) / 16 - 1, v = (y + 0.5) / 16 - 1, d = Math.min(1, Math.hypot(u, v)); return [1, 1, 1, (1 - d) ** 2]; });
   T.barrier = tex(16, 32, (x, y) => [1, 1, 1, (x % 8 < 3 ? 0.95 : 0.35) * (1 - y / 32) * (0.85 + 0.3 * N())]);
   T.beam = tex(4, 32, (x, y) => [1, 1, 1, (1 - y / 32) ** 1.5]);
+  // a knotted rope net: diagonal cords, a knot where they cross (alpha-cut)
+  T.net = tex(32, 32, (x, y) => { const a = (x + y) % 8, b = (x - y + 64) % 8, knot = a === 0 && b === 0;
+    return a === 0 || b === 0 ? sh([0.62, 0.5, 0.32], knot ? 0.7 : 0.95 + 0.1 * N()).slice(0, 3).concat([1]) : [0, 0, 0, 0]; });
   return T;
 }

@@ -39,7 +39,7 @@ export class TextBox {
     if (fast) return true;
     if (this.typing) {
       if (adv) { this.n = this.full.length; adv = false; }
-      else this.n = Math.min(this.full.length, this.n + dt * (held ? 240 : 46));
+      else this.n = Math.min(this.full.length, this.n + dt * (held ? 240 : this.cps || 46));
       const k = Math.floor(this.n);
       this.textEl.textContent = this.full.slice(0, k);
       this.blipT -= dt;

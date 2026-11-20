@@ -64,6 +64,22 @@ the keep sinks, dawn, THE END with stats).
 - [ ] nice-to-have: Bram's staff leans with his stoop; the boar's stumps are code lathes (bark texture from beasts.glb)
 
 ## Log
+- 2026-11-20 (asked): the Carapace Thief drops the first heart container (and 25 coins). SETTINGS on the pause menu
+  and the title (kept in localStorage sotl_settings): master / music / effects volume, camera speed, invert camera,
+  screen shake, text speed, pixels (240 / 360 / 480 lines), dither, fullscreen, defaults; left / right adjust.
+  Treehouse: the roof is open underneath (roofGeo soffit=false) with a ridge beam and rafters, so from inside you look
+  up into the peak; a knotted rope net (T.net, alpha-cut, sagging) hangs across the back corner with two floats; the
+  canopy and branches moved outside the hut. More bushes everywhere (hub fringe, woods, clearings, banks, savanna).
+  Scenery on every swing (world.strike, one set per swing, outdoors): bushes burst (leaves; coins 38%, a heart if hurt,
+  a STINKER 12%), cacti chunk away (either sword), trees shed leaves and bark and the sword from the stone fells them
+  (TIMBER!), rocks and ice shed chips and dust and stay. Money: coins (copper 1, silver 5, gold 20) from foes, bushes,
+  grass, bosses; purse under the hearts. OLLO the trader on a carpet at the edge of the square (an Oska-bodied folk,
+  carpet texture, jars on display): talk opens his shop on the pause menu: EMPTY JAR 30 (the first after the thief,
+  a second after Gharn's horse fight, two at most), PURPLE POTION 20 (fills an empty jar; R / d-pad down drinks it
+  for full hearts; it also saves you from fainting by itself), SELL A STINKER +25. Stinkers (the title swirl, small,
+  steaming) turn up when cutting bushes; E scoops one into an empty jar and the hero holds it up overhead with Pip's
+  line every time (holdUp; buying a jar or a potion does the same). Saves keep coins, jars, stinkers, metOllo.
+  New sounds (gen_audio.py shop): coin, scoop, drink, leaves, chip.
 - 2026-11-20 (asked): ACT 2 (handoff plan). Story now: sword -> Gharn rides out at once (swordBeats + gateBeats, roars
   gone) -> horse fight -> bow -> keep -> sisters -> throne -> outside, castle stays, storm clears, roars (endingBeats) ->
   ELDER BRAM sends you on the hunt (talk to him: startHunt, beasts wake) -> each beast: heart container + a hamlet of

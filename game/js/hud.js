@@ -128,6 +128,11 @@ export class Hud {
 
   keys(n) { $('keys').textContent = n ? `KEY x${n}` : ''; }
 
+  coins(n) { $('coins').textContent = n; }
+
+  // the merchant's jars: empty, purple potion, or a scooped stinker
+  jars(list) { $('jars').innerHTML = list.map((j) => `<div class="jar ${j}"></div>`).join(''); }
+
   icon(key) { return (key === 'sword' && this.legend ? ICON.legend : ICON[key]) || ''; }
   item(key) { const k = key + this.legend; if (this.itemKey !== k) { this.itemKey = k; $('item').innerHTML = this.icon(key); } }
 

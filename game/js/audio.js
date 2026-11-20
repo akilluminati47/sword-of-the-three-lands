@@ -7,7 +7,7 @@ const NAMES = ['arrow', 'arrowhit', 'blip', 'block', 'bonk', 'bounce', 'bowdraw'
   'kill', 'land', 'lever', 'lock', 'lswing1', 'lswing2', 'lswing3', 'lting', 'music_boss', 'music_keep', 'music_overworld', 'music_storm', 'puzzle', 'quake', 'rain', 'roar',
   'roll', 'sheathe', 'shield', 'sigil', 'slam', 'snort', 'splat', 'steal', 'step1', 'step2', 'step3', 'surprise',
   'swing1', 'swing2', 'swing3', 'switch', 'sword', 'target', 'thunder1', 'thunder2', 'tick', 'torch', 'unlock',
-  'wheel', 'whoosh', 'wind', 'pound', 'peg', 'plate', 'float', 'beam', 'build', 'gust', 'shell_flip', 'shade_laugh', 'crumble', 'music_sky'];
+  'wheel', 'whoosh', 'wind', 'pound', 'peg', 'plate', 'float', 'beam', 'build', 'gust', 'shell_flip', 'shade_laugh', 'crumble', 'music_sky', 'coin', 'scoop', 'drink', 'leaves', 'chip'];
 // game event -> sample (and default volume)
 const MAP = {
   swing: ['swing', 0.55], whoosh: ['whoosh', 0.55], hit: ['hit', 0.8], kill: ['kill', 0.85], pop: ['splat', 0.5],
@@ -20,6 +20,7 @@ const MAP = {
 };
 
 let ctx = null, master, sfxBus, musicBus, ambBus, verbIn;
+const vols = { master: 1, music: 1, sfx: 1 };   // the player's settings, 0..1
 const buffers = {}, ambs = {};
 let musicNow = null, wantMusic = null;
 
@@ -36,17 +37,28 @@ export const audio = {
   init() {
     if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
     ctx = new AudioContext();
-    master = ctx.createGain(); master.gain.value = 0.9; master.connect(ctx.destination);
+    master = ctx.createGain(); master.gain.value = 0.9 * vols.master; master.connect(ctx.destination);
     const verb = ctx.createConvolver(); verb.buffer = makeIR(ctx);
     verbIn = ctx.createGain(); verbIn.gain.value = 0.18; verbIn.connect(verb); verb.connect(master);
-    sfxBus = ctx.createGain(); sfxBus.connect(master); sfxBus.connect(verbIn);
-    musicBus = ctx.createGain(); musicBus.gain.value = 0.42; musicBus.connect(master);
-    ambBus = ctx.createGain(); ambBus.gain.value = 0.5; ambBus.connect(master);
+    sfxBus = ctx.createGain(); sfxBus.gain.value = vols.sfx; sfxBus.connect(master); sfxBus.connect(verbIn);
+    musicBus = ctx.createGain(); musicBus.gain.value = 0.42 * vols.music; musicBus.connect(master);
+    ambBus = ctx.createGain(); ambBus.gain.value = 0.5 * vols.sfx; ambBus.connect(master);
     for (const n of NAMES) {
       fetch(`assets/audio/${n}.ogg`).then((r) => r.arrayBuffer()).then((a) => ctx.decodeAudioData(a))
         .then((b) => { buffers[n] = b; if (n.startsWith('music_') && wantMusic === n.slice(6)) this.music(wantMusic, 0.5); if (ambs[n]) this.amb(n, ambs[n].want, true); })
         .catch(() => {});
     }
+  },
+
+  // master / music / effects, each 0..1
+  setVolumes(v) {
+    Object.assign(vols, v);
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    master.gain.setTargetAtTime(0.9 * vols.master, t, 0.05);
+    musicBus.gain.setTargetAtTime(0.42 * vols.music, t, 0.05);
+    sfxBus.gain.setTargetAtTime(vols.sfx, t, 0.05);
+    ambBus.gain.setTargetAtTime(0.5 * vols.sfx, t, 0.05);
   },
 
   sfx(name, { vol = 1, rate = 1, vary = 0.07 } = {}) {

@@ -462,6 +462,39 @@ def sky_bank():
     save("crumble", verb(crack, 0.3), 0.9)
 
 
+def shop_bank():
+    # coins, scooping a stinker into a jar, drinking a potion, the leaves and chips the sword knocks off things
+    d = 0.35
+    coin = np.zeros(n_(d))
+    at(coin, bell(2637, 0.3, 0.18) * 0.5, 0.0)
+    at(coin, bell(3520, 0.25, 0.15) * 0.4, 0.05)
+    at(coin, metal(5200, 0.06) * 0.3, 0.0)
+    save("coin", coin, 0.6)
+    d = 0.7
+    scoop = np.zeros(n_(d))
+    at(scoop, lp(noise(0.25), 900) * np.exp(-tt(0.25) / 0.06) * 0.8, 0.0)          # the squelch
+    at(scoop, membrane(140, 0.3, drop=0.6, slap=0.2) * 0.6, 0.02)
+    at(scoop, bell(1568, 0.35, 0.25) * 0.35, 0.22)                                  # glass clink as the lid goes on
+    at(scoop, metal(2800, 0.08) * 0.3, 0.24)
+    save("scoop", verb(scoop, 0.15), 0.75)
+    d = 1.0
+    drink = np.zeros(n_(d))
+    for k in range(4):                                                              # glugs
+        at(drink, membrane(rng.uniform(170, 230), 0.16, drop=0.4, slap=0.1) * 0.6, 0.08 + k * 0.17)
+    for k, f in enumerate([784, 988, 1175, 1568]):
+        at(drink, bell(f, 0.5, 0.35) * 0.18, 0.7 + k * 0.05)                        # the sparkle after
+    save("drink", verb(drink, 0.2), 0.7)
+    d = 0.3
+    leaves = bp(noise(d), 3000, 1800) * np.exp(-tt(d) / 0.08) * 0.7
+    at(leaves, wood(330, 0.15) * 0.3, 0.0)
+    save("leaves", leaves, 0.55)
+    chip = np.zeros(n_(0.35))
+    at(chip, impact(260, 1.2, 0.5, 0.2) * 0.8, 0.0)
+    for k in range(3):
+        at(chip, metal(rng.uniform(2400, 3600), 0.05) * 0.25, 0.03 + k * 0.05)      # bits skittering
+    save("chip", chip, 0.7)
+
+
 def sky_theme():
     """The sky base: A lydian, airy; harp running up, a soft pad of fifths, high bells like wind chimes."""
     def pads(buf, b):
@@ -724,6 +757,9 @@ if __name__ == "__main__":
     if "swings" in sys.argv:
         swing_bank()
         raise SystemExit
+    if "shop" in sys.argv:
+        shop_bank()
+        raise SystemExit
     if "sky" in sys.argv:
         sky_bank()
         save("music_sky", sky_theme(), 0.8)
@@ -733,6 +769,7 @@ if __name__ == "__main__":
     legend_bank()
     chain_bank()
     sky_bank()
+    shop_bank()
     for name, fn in (("music_overworld", overworld), ("music_boss", boss_theme), ("music_storm", storm_theme), ("music_keep", keep_theme), ("music_sky", sky_theme)):
         save(name, fn(), 0.8)
     print("audio:", sorted(f for f in os.listdir(OUT) if f.endswith(".ogg")))

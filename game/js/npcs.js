@@ -164,6 +164,20 @@ export class NPCs {
     return LORE[n.f.key][this.stage(G)];
   }
 
+  // Ollo the trader, on his carpet in the square (a borrowed body, like the settlers)
+  addMerchant(pos, yaw) {
+    const base = FOLK.find((x) => x.key === 'oska');
+    const f = { ...base, key: 'ollo', name: 'OLLO', voice: 0.8, color: '#ffb0e0', shop: true, idle: 'OldIdle' };
+    const n = this.build(f, pos.clone(), SkeletonUtils.clone(this.pristine.oska));
+    if (!n) return null;
+    n.yaw = n.homeYaw = yaw;
+    n.hailed = true;
+    this.world.addCyl(pos.x, pos.z, 0.34, pos.y - 1, pos.y + f.h, { noCam: true });
+    this.list.push(n);
+    this.merchant = n;
+    return n;
+  }
+
   // a freed land's two settlers, standing at the hamlet's folk spots
   addVillage(k, spots) {
     if (this.villages[k]) return;

@@ -198,6 +198,21 @@ function spawnJar(p, big = false) {
   pickups.push(m);
 }
 
+// coins: copper 1, silver 5, gold 20
+const coinGeo = new THREE.CylinderGeometry(0.11, 0.11, 0.03, 8).rotateX(Math.PI / 2);
+const COIN = { 1: ps1Mat({ color: 0xd08a3a, emissive: true }), 5: ps1Mat({ color: 0xdde6f0, emissive: true }), 20: ps1Mat({ color: 0xffd040, emissive: true }) };
+function spawnCoin(p, v = 1) {
+  const m = new THREE.Mesh(coinGeo, COIN[v]);
+  m.position.copy(p);
+  m.scale.setScalar(v >= 20 ? 1.6 : v >= 5 ? 1.25 : 1);
+  m.userData = { vy: 3.5 + Math.random() * 2, life: 25, still: false, base: p.y, coin: v };
+  scene.add(m);
+  pickups.push(m);
+}
+function dropCoins(p, total) {
+  while (total > 0) { const v = total >= 20 ? 20 : total >= 5 ? 5 : 1; total -= v; spawnCoin(p.clone().add(V(rnd(-0.45, 0.45), 0, rnd(-0.45, 0.45))), v); }
+}
+
 // weather: snow (cold biome) and rain (storm)
 const snowN = 700;
 const snowGeo = new THREE.BufferGeometry();
@@ -288,7 +303,11 @@ function onPlayerHit(e, m) {
   sfx('hit');
 }
 player.hooks.hit = (m, i, set) => {
-  if (!set.cut) { set.cut = true; const cut = world.cutTufts(player.pos, player.facing); cut.forEach(burst); if (cut.length) sfx('cut'); }
+  if (!set.cut) { set.cut = true; const cut = world.cutTufts(player.pos, player.facing); cut.forEach(burst); if (cut.length) sfx('cut'); for (const p of cut) if (Math.random() < 0.05) dropCoins(p, 1); }
+  if (!G.inKeep) {
+    const legend = player.bladeName === 'LegendSword' && !m.tech;
+    for (const h of world.strike(player.pos, player.facing, (m.range || 1.9) + (legend ? 0.55 : 0), legend, set.scen ||= new Set())) sceneryHit(h);
+  }
   const mm = player.bladeName === 'LegendSword' && !m.tech ? { ...m, dmg: m.dmg + 1, range: m.range + 0.55, legend: true } : m;
   enemies.hitTest(player, mm, i, set, (e) => onPlayerHit(e, mm));
   if (proj.swordDeflect(player, m, enemies)) { G.hitstop = Math.max(G.hitstop, 0.06); }
@@ -311,6 +330,40 @@ player.hooks.plunge = (pm) => {
   G.hitstop = Math.max(G.hitstop, 0.07);
   sfx('slam');
 };
+// a swing meets the scenery: bushes burst (coins, a heart, now and then a stinker), cacti chunk away; trees shed
+// leaves and bark, rocks and ice shed chips and stay put; the sword from the stone fells trees
+const ROCK = { rockD: 0xc8a070, spire: 0xc8a070, rockS: 0x9a9aa8, ice: 0xbfefff };
+function sceneryHit(h) {
+  const up = (k) => h.p.clone().add(V(rnd(-0.4, 0.4), rnd(0, k), rnd(-0.4, 0.4)));
+  if (h.kind === 'bush') {
+    burst(h.p); burst(h.p.clone().add(V(0, 0.3, 0)));
+    fx.sparks(h.p, 0x4a8a2a, 14, 4);
+    sfx('leaves');
+    const r = Math.random();
+    if (r < 0.12) spawnPoop(h.p);
+    else if (r < 0.5) dropCoins(h.p.clone().add(V(0, 0.3, 0)), Math.random() < 0.2 ? 5 : 1);
+    else if (r < 0.62 && player.hearts < player.maxHearts) spawnHeart(h.p.clone().add(V(0, 0.4, 0)));
+  } else if (h.kind === 'cactus') {
+    fx.shatter(h.p, [0x4a8a3a, 0x6aa84a, 0x3a6a2a], 18, 5);
+    sfx('cut', { rate: 0.7 }); sfx('leaves', { rate: 0.6 });
+    if (Math.random() < 0.3) dropCoins(h.p.clone().add(V(0, 0.3, 0)), 1);
+  } else if (h.kind === 'tree' || h.kind === 'pine') {
+    const leaf = h.kind === 'pine' ? 0x2a5a3a : 0x4a8a2a;
+    for (let k = 0; k < (h.fell ? 18 : 9); k++) fx.sprite(up(h.fell ? 3 : 2.2).add(V(0, 1.2, 0)), Math.random() < 0.7 ? leaf : 0x6a4a2a, { v: V(rnd(-0.6, 0.6), -rnd(0.4, 1.0), rnd(-0.6, 0.6)), life: 1.2, size: 0.16 });
+    fx.sparks(h.p, 0x6a4a2a, 6, 3);
+    sfx('chip', { rate: 0.7, vol: 0.8 }); sfx('leaves', { rate: 0.8, vol: 0.6 });
+    if (h.fell) { fx.shake = Math.max(fx.shake, 0.6); hud.toast('TIMBER!'); }
+    else { G.hitstop = Math.max(G.hitstop, 0.04); player.hv.addScaledVector(player.F, -1.5); }
+  } else if (ROCK[h.kind]) {
+    fx.sparks(h.p, ROCK[h.kind], 10, 4);
+    fx.sparks(h.p, 0xffffff, 3, 3);
+    fx.dust(h.p.clone().setY(h.p.y - 0.6), 4, ROCK[h.kind]);
+    sfx('chip'); sfx('clank', { rate: 1.25, vol: 0.4 });
+    G.hitstop = Math.max(G.hitstop, 0.05);
+    player.hv.addScaledVector(player.F, -2);
+  }
+}
+
 // the Quake Hammer: a pound in front shakes the floor: stuns small foes, flips guarded ones, drives pegs,
 // presses heavy switches, flips the Iron Shell, floors Shade
 player.hooks.pound = (p) => {
@@ -403,6 +456,7 @@ player.hooks.dead = () => {
 enemies.onKill = () => { G.slow = Math.max(G.slow, 0.22); G.kills++; sfx('kill'); };
 enemies.onExplode = (e, c) => {
   sfx('pop');
+  if (Math.random() < 0.55) dropCoins(c.clone(), Math.random() < 0.2 ? 5 : 1 + Math.floor(Math.random() * 2));
   if (player.hearts < player.maxHearts ? Math.random() < 0.4 : Math.random() < 0.12) spawnHeart(c.clone());
   else if (G.hasMagic && Math.random() < (G.mp < MP_MAX ? 0.4 : 0.1)) spawnJar(c.clone(), Math.random() < 0.15);
 };
@@ -431,6 +485,8 @@ boss.hooks.dying = () => { G.slow = 2.2; sfx('roar', { rate: 0.7 }); audio.music
 boss.hooks.defeated = (c) => {
   sfx('kill', { rate: 0.6, vol: 1.4 });
   G.bossDone = true;
+  spawnContainer(boss.e.pos.clone().add(V(0, 1.2, 0)));   // the first heart container
+  dropCoins(boss.e.pos.clone().add(V(0, 0.8, 0)), 25);
   hud.bossBar(false);
   startStory(victoryBeats(ctx), () => hud.banner('NIGHT FALLS', 'Draw the sword'));
 };
@@ -469,6 +525,7 @@ for (const b of beasts) {
     G.beasts[bb.k] = true;
     hud.bossBar(false);
     spawnContainer(at.clone().add(V(0, 1.2, 0)));
+    dropCoins(at.clone().add(V(0, 0.8, 0)), 40);
     audio.music('overworld', 3);
     hud.banner(bb.D.name, 'Defeated');
     buildVillage(bb.k);
@@ -581,6 +638,7 @@ function snapshot() {
     pos: player.pos.toArray(), facing: player.facing, checkpoint: G.checkpoint ? G.checkpoint.toArray() : null, keep: keep.snapshot(),
     throneDone: !!G.throneDone, huntOn: !!G.huntOn, skyOpen: !!G.skyOpen, inSky: !!G.inSky, hasBoots: !!G.hasBoots, hasHammer: !!G.hasHammer,
     wispDone: !!G.wispDone, shellDone: !!G.shellDone, sky: skyBase.snapshot(),
+    coins: G.coins, jars: G.jars.slice(), jarsBought: G.jarsBought, stinkers: G.stinkers || 0, metOllo: !!G.metOllo,
   };
 }
 
@@ -591,6 +649,47 @@ function slotLabel(i) {
   return `SLOT ${i + 1} &middot; ${d.stage} &middot; ${d.maxHearts} HEARTS &middot; ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')} &middot; WORLD ${d.seed}`;
 }
 
+// ---------------------------------------------------------------- settings (kept in this browser)
+const SET_KEY = 'sotl_settings';
+const SET_DEF = { master: 8, music: 7, sfx: 8, cam: 5, invert: false, shake: true, text: 1, pixels: 0, dither: true };
+const SET = { ...SET_DEF };
+try { Object.assign(SET, JSON.parse(localStorage.getItem(SET_KEY) || '{}')); } catch { /* private window: defaults */ }
+const TEXT_SPEEDS = [['SLOW', 26], ['NORMAL', 46], ['FAST', 90]], PIXELS = [['CHUNKY', 240], ['SHARP', 360], ['FINE', 480]];
+function applySettings(save = true) {
+  audio.setVolumes({ master: SET.master / 10, music: SET.music / 10, sfx: SET.sfx / 10 });
+  box.cps = TEXT_SPEEDS[SET.text][1];
+  if (pipe.lines !== PIXELS[SET.pixels][1]) { pipe.lines = PIXELS[SET.pixels][1]; resize(); }
+  if (pipe.post?.material.uniforms.uDither) pipe.post.material.uniforms.uDither.value = SET.dither ? 1 : 0;
+  if (save) try { localStorage.setItem(SET_KEY, JSON.stringify(SET)); } catch { /* not kept */ }
+}
+const onOff = (v) => (v ? 'ON' : 'OFF'), bar = (v) => `${'|'.repeat(v)}${'.'.repeat(10 - v)}`;
+function settingItems() {
+  const num = (k, lo = 0) => (d) => { SET[k] = Math.max(lo, Math.min(10, SET[k] + d)); applySettings(); sfx('tick', { rate: 1 + SET[k] * 0.05 }); };
+  const flip = (k) => () => { SET[k] = !SET[k]; applySettings(); sfx('tick', { rate: 1.3 }); };
+  const cyc = (k, n) => (d) => { SET[k] = (SET[k] + (d || 1) + n) % n; applySettings(); sfx('tick', { rate: 1.3 }); };
+  const it = (t, adj) => ({ t, adj, a: () => adj(1) });
+  return [
+    it(`MASTER VOLUME &nbsp;${bar(SET.master)}`, num('master')),
+    it(`MUSIC &nbsp;${bar(SET.music)}`, num('music')),
+    it(`EFFECTS &nbsp;${bar(SET.sfx)}`, num('sfx')),
+    it(`CAMERA SPEED &nbsp;${bar(SET.cam)}`, num('cam', 1)),
+    it(`INVERT CAMERA &nbsp;${onOff(SET.invert)}`, flip('invert')),
+    it(`SCREEN SHAKE &nbsp;${onOff(SET.shake)}`, flip('shake')),
+    it(`TEXT SPEED &nbsp;${TEXT_SPEEDS[SET.text][0]}`, cyc('text', 3)),
+    it(`PIXELS &nbsp;${PIXELS[SET.pixels][0]}`, cyc('pixels', 3)),
+    it(`DITHER &nbsp;${onOff(SET.dither)}`, flip('dither')),
+    { t: `FULLSCREEN &nbsp;${onOff(!!document.fullscreenElement)}`, a: () => { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen())?.then?.(() => renderMenu()).catch?.(() => {}); } },
+    { t: 'DEFAULTS', a: () => { Object.assign(SET, SET_DEF); applySettings(); sfx('enter'); renderMenu(); } },
+  ];
+}
+// the camera answers the settings: speed, and up/down the other way if inverted
+function camInput(inp) {
+  const k = 0.4 + SET.cam * 0.12, y = SET.invert ? -1 : 1;
+  return { ...inp, camX: inp.camX * k, camY: inp.camY * k * y, padCamX: inp.padCamX * k, padCamY: inp.padCamY * k * y, camKeys: inp.camKeys * k, camKeysY: inp.camKeysY * k * y };
+}
+
+applySettings(false);
+
 // the pause / load menu
 const MENU = { page: 'main', sel: 0, from: 'pause', msg: '' };
 function menuItems() {
@@ -598,9 +697,12 @@ function menuItems() {
     { t: 'RESUME', a: () => setPause(false) },
     { t: 'SAVE GAME', a: () => openMenu('save') },
     { t: 'LOAD GAME', a: () => openMenu('load') },
+    { t: 'SETTINGS', a: () => openMenu('settings') },
     { t: 'CONTROLS', a: () => openControls() },
     { t: 'QUIT TO TITLE', a: () => { location.search = `?seed=${seed}`; } },
   ];
+  if (MENU.page === 'settings') return [...settingItems(), { t: 'BACK', a: () => menuBack() }];
+  if (MENU.page === 'shop') return shopItems();
   const slots = [0, 1, 2].map((i) => (MENU.page === 'save'
     ? { t: slotLabel(i), a: () => { if (writeSave(i, snapshot())) { MENU.msg = `SAVED TO SLOT ${i + 1}`; sfx('sigil', { vol: 0.6 }); } else MENU.msg = 'COULD NOT SAVE'; renderMenu(); } }
     : { t: slotLabel(i), dim: !readSave(i), a: () => { const d = readSave(i); if (!d) { sfx('deny'); return; } sfx('enter'); location.search = `?seed=${d.seed}&slot=${i}`; } }));
@@ -609,15 +711,17 @@ function menuItems() {
 function openMenu(page, from) {
   MENU.page = page; MENU.sel = 0; MENU.msg = '';
   if (from) MENU.from = from;
-  $('menutitle').textContent = page === 'save' ? 'SAVE GAME' : page === 'load' ? 'LOAD GAME' : 'PAUSED';
+  $('menutitle').textContent = page === 'save' ? 'SAVE GAME' : page === 'load' ? 'LOAD GAME' : page === 'settings' ? 'SETTINGS' : page === 'shop' ? 'OLLO\'S CARPET' : 'PAUSED';
   renderMenu();
 }
 function renderMenu() {
   const items = menuItems();
+  if (MENU.page === 'shop') $('menutitle').textContent = `OLLO'S CARPET \u00b7 ${G.coins} COINS`;
   $('menu').innerHTML = items.map((it, k) => `<div class="mi${k === MENU.sel ? ' sel' : ''}${it.dim ? ' dim' : ''}" data-k="${k}">${it.t}</div>`).join('')
     + (MENU.msg ? `<p class="msg">${MENU.msg}</p>` : '');
 }
 function menuBack() {
+  if (MENU.from === 'shop') { closeShop(); return; }
   if (MENU.page !== 'main' && MENU.from === 'pause') { openMenu('main'); return; }
   if (MENU.from === 'title') { G.state = 'title'; $('pause').classList.add('hidden'); $('title').classList.remove('hidden'); return; }
   setPause(false);
@@ -626,7 +730,9 @@ function menuInput(inp) {
   const n = menuItems().length;
   if (inp.up) { MENU.sel = (MENU.sel + n - 1) % n; sfx('tick', { rate: 1.3 }); renderMenu(); }
   if (inp.down) { MENU.sel = (MENU.sel + 1) % n; sfx('tick', { rate: 1.3 }); renderMenu(); }
-  if (inp.confirm || inp.use) menuItems()[MENU.sel]?.a();
+  const cur = menuItems()[MENU.sel];
+  if ((inp.left || inp.right) && cur?.adj) { cur.adj(inp.right ? 1 : -1); renderMenu(); }
+  else if (inp.confirm || inp.use) { cur?.a(); if (MENU.page === 'settings') renderMenu(); }
   else if (inp.back || inp.pause) menuBack();
 }
 $('menu').addEventListener('click', (ev) => {
@@ -634,6 +740,7 @@ $('menu').addEventListener('click', (ev) => {
   if (!el) return;
   MENU.sel = +el.dataset.k;
   menuItems()[MENU.sel]?.a();
+  if (MENU.page === 'settings') renderMenu();
 });
 function openTitleLoad() {
   if (!anySave()) return;
@@ -653,6 +760,7 @@ const TMENU = { sel: 0 };
 const titleItems = () => [
   { t: 'NEW GAME', a: () => start() },
   { t: 'LOAD GAME', dim: !anySave(), a: () => { if (anySave()) openTitleLoad(); else sfx('deny'); } },
+  { t: 'SETTINGS', a: () => { G.state = 'titlemenu'; $('title').classList.add('hidden'); $('pause').classList.remove('hidden'); openMenu('settings', 'title'); } },
   { t: 'CONTROLS', a: () => openControls() },
 ];
 function renderTitleMenu() {
@@ -773,6 +881,12 @@ function bootFromSave(d) {
   G.wispDone = !!d.wispDone;
   G.shellDone = !!d.shellDone;
   if (G.hasHammer && d.item === 'hammer') player.setItem('hammer');
+  setCoins(d.coins || 0);
+  G.jars = (d.jars || []).slice(0, 2);
+  G.jarsBought = d.jarsBought || G.jars.length;
+  G.stinkers = d.stinkers || 0;
+  G.metOllo = !!d.metOllo;
+  hud.jars(G.jars);
   hud.item(player.item);
   if (d.ghostsDone) G.ghostsOn = G.ghostsDone = true;
   if (d.won) { G.won = true; G.stormWant = G.storm = 0; castle.group.visible = false; }
@@ -1126,6 +1240,151 @@ function leaveKeep() {
   camera.up.set(0, 1, 0);
   sfx('door');
 }
+
+// ---------------------------------------------------------------- money, jars, stinkers and Ollo's carpet
+function setCoins(n) { G.coins = Math.max(0, Math.min(999, n)); hud.coins(G.coins); }
+G.coins = 0; G.jars = []; G.jarsBought = 0;
+hud.coins(0); hud.jars([]);
+// a stinker: the title's swirl, small, steaming; scoop it into an empty jar, sell it to Ollo
+const poopTpl = titleGltf.scene.getObjectByName('Title_Swirl').clone(true);
+ps1ify(poopTpl);
+{ const bb = new THREE.Box3().setFromObject(poopTpl), h = bb.max.y - bb.min.y || 1; poopTpl.scale.multiplyScalar(0.34 / h); poopTpl.position.y = -bb.min.y * 0.34 / h; }
+const poops = [];
+function spawnPoop(p) {
+  const g = new THREE.Group();
+  g.add(poopTpl.clone(true));
+  g.position.set(p.x, world.ground(p.x, p.z, p.y + 1), p.z);
+  g.rotation.y = Math.random() * Math.PI * 2;
+  scene.add(g);
+  poops.push({ g, t: Math.random() * 5 });
+  sfx('splat', { rate: 1.3, vol: 0.5 });
+}
+window.__game.spawnPoop = spawnPoop;
+// a glass jar with something in it, for holding up and for the carpet
+const glassMat = ps1Mat({ color: 0xcfe4ff, transparent: true, opacity: 0.45, emissive: true, fog: true }), corkMat = ps1Mat({ color: 0xc89a5a });
+const fillMat = { potion: ps1Mat({ color: 0xb040ff, emissive: true }), poop: ps1Mat({ color: 0x6a3c18 }) };
+function makeJar(kind) {
+  const g = new THREE.Group();
+  const glass = new THREE.Mesh(jarGeo, glassMat);
+  glass.renderOrder = 4;
+  g.add(glass);
+  if (kind === 'poop') { const sw = poopTpl.clone(true); sw.scale.multiplyScalar(0.48); sw.position.y = 0.012; g.add(sw); }   // a little swirl in the glass
+  else if (fillMat[kind]) { const f = new THREE.Mesh(jarGeo, fillMat[kind]); f.scale.set(0.82, 0.6, 0.82); f.position.y = 0.01; g.add(f); }
+  const cork = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.045, 0.05, 6), corkMat);
+  cork.position.y = 0.245;
+  g.add(cork);
+  return g;
+}
+// the hero holds a thing up over his head and the text says what it is
+function holdUp(kind, title, lines, after) {
+  const jar = makeJar(kind);
+  jar.scale.setScalar(2.2);
+  scene.add(jar);
+  const hand = player.bone('handL');
+  const place = () => { player.model.updateMatrixWorld(true); hand.getWorldPosition(jar.position); jar.position.y += 0.08; jar.rotation.y += 0.03; };
+  let ot = 0;
+  const near = (dt) => { ot += dt; place(); const p = player.pos, a = player.facing + 0.5; shot(V(p.x + Math.sin(a) * 2.6, p.y + 1.5, p.z + Math.cos(a) * 2.6), p.clone().add(V(0, 1.4, 0)), dt, 4); };
+  startStory([
+    { enter: () => { player.clearLayers(0.05); player.layer('Raise', { ts: 1, fadeIn: 0.12, keep: true }); hud.banner(title, ''); sfx(kind === 'poop' ? 'scoop' : 'sigil', { vol: 0.8 }); }, until: (t) => t > 1.5, tick: near },
+    ...lines.map((text) => ({ say: 'PIP', text, ...PIP, tick: near })),
+  ], () => { scene.remove(jar); player.toFree(0.2); after?.(); });
+}
+const STINK_LINES = [
+  ['A stinker! Ollo pays good coin for these. Somehow.'],
+  ['Scooped! Hold it away from me, please.'],
+  ['Another one! Don\'t ask me what Ollo does with them.'],
+  ['It\'s still warm... Off to Ollo with it!'],
+  ['Into the jar it goes. Peee-yew!'],
+];
+function scoop(pp) {
+  const i = G.jars.indexOf('empty');
+  G.jars[i] = 'poop';
+  hud.jars(G.jars);
+  scene.remove(pp.g);
+  poops.splice(poops.indexOf(pp), 1);
+  G.stinkers = (G.stinkers || 0) + 1;
+  holdUp('poop', 'STINKER', G.stinkers === 1 ? ['A stinker! Ollo, the trader in the square, pays good coin for these.'] : STINK_LINES[Math.floor(Math.random() * STINK_LINES.length)]);
+}
+function updatePoops(dt) {
+  for (const pp of poops) {
+    pp.t += dt;
+    if (Math.random() < dt * 3) fx.sprite(pp.g.position.clone().add(V(rnd(-0.1, 0.1), 0.35 + Math.random() * 0.2, rnd(-0.1, 0.1))), 0xb8d090, { v: V(0, 0.5, 0), life: 1.2, size: 0.22 });
+  }
+}
+// the purple potion: drink it any time, and it saves you from fainting by itself
+function drinkPotion(auto) {
+  const i = G.jars.indexOf('potion');
+  if (i < 0) return false;
+  G.jars[i] = 'empty';
+  hud.jars(G.jars);
+  sfx('drink');
+  fx.ring(player.pos.clone().add(V(0, 0.8, 0)), 0xb040ff, 2.6, 0.5);
+  fx.sparks(player.pos.clone().add(V(0, 1.1, 0)), 0xd080ff, 20, 4);
+  if (!auto) { player.hearts = player.maxHearts; hud.hearts(player.hearts, player.maxHearts); }
+  hud.toast(auto ? 'THE PURPLE POTION SAVED YOU!' : 'PURPLE POTION. HEARTS FULL');
+  return true;
+}
+player.hooks.lastChance = () => drinkPotion(true) && (hud.flash('flash', 0.6), true);
+// Ollo's carpet: a spot on the edge of the square, clear of paths, houses, the treehouse and folk
+const olloAt = (() => {
+  const paths = world.shrines.map((s) => Math.atan2(s.z, s.x)), th = world.treehouse;
+  let best = null, bs = -1;
+  for (let k = 0; k < 48; k++) {
+    const a = (k / 48) * Math.PI * 2, r = 15.5, x = Math.cos(a) * r, z = Math.sin(a) * r;
+    const clear = Math.min(Math.min(...paths.map((p) => Math.abs(Math.atan2(Math.sin(a - p), Math.cos(a - p))))) * r,
+      ...world.houses.map((h) => Math.hypot(h.x - x, h.z - z) - 4), Math.hypot(th.x - x, th.z - z) - 5, ...npcs.list.map((n) => Math.hypot(n.pos.x - x, n.pos.z - z) - 1.5));
+    if (clear > bs) { bs = clear; best = V(x, world.ground(x, z), z); }
+  }
+  return best;
+})();
+const ollo = npcs.addMerchant(olloAt, Math.atan2(-olloAt.x, -olloAt.z));
+{
+  // the carpet: red, a gold border, a woven diamond in the middle; his wares at the front edge
+  const W = 32, d = new Uint8Array(W * W * 4);
+  for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
+    const e = Math.min(x, y, W - 1 - x, W - 1 - y), dm = Math.abs(x - 15.5) + Math.abs(y - 15.5);
+    const c = e < 2 ? [224, 168, 58] : e < 3 ? [90, 20, 30] : dm < 6 ? [224, 168, 58] : dm < 8 ? [40, 60, 140] : (x + y) % 6 < 1 ? [150, 40, 50] : [170, 34, 48];
+    d.set([...c, 255], (y * W + x) * 4);
+  }
+  const t = new THREE.DataTexture(d, W, W, THREE.RGBAFormat);
+  t.magFilter = t.minFilter = THREE.NearestFilter; t.needsUpdate = true;
+  const yaw = Math.atan2(-olloAt.x, -olloAt.z), f = V(Math.sin(yaw), 0, Math.cos(yaw)), sd = V(f.z, 0, -f.x);
+  const rug = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 3.0).rotateX(-Math.PI / 2), ps1Mat({ map: t, side: THREE.DoubleSide }));
+  rug.position.copy(olloAt).addScaledVector(f, 0.7); rug.position.y = world.ground(rug.position.x, rug.position.z) + 0.04;
+  rug.rotation.y = yaw;
+  rug.material.polygonOffset = true; rug.material.polygonOffsetFactor = -2;
+  scene.add(rug);
+  [['empty', -0.6], ['potion', 0], ['empty', 0.6]].forEach(([k, u]) => {
+    const j = makeJar(k);
+    j.scale.setScalar(1.7);
+    j.position.copy(olloAt).addScaledVector(f, 1.7).addScaledVector(sd, u);
+    j.position.y = world.ground(j.position.x, j.position.z) + 0.05;
+    scene.add(j);
+  });
+}
+// the shop: on the pause screen's menu
+const PRICE = { jar: 30, potion: 20, stinker: 25 };
+const jarCap = () => (G.hasBow ? 2 : G.bossDone ? 1 : 0);   // one after the thief, a second after Gharn's horse fight
+function openShop() {
+  G.state = 'shop';
+  $('pause').classList.remove('hidden');
+  openMenu('shop', 'shop');
+  document.exitPointerLock?.();
+}
+function shopItems() {
+  const say = (m) => { MENU.msg = m; renderMenu(); };
+  const pay = (n) => { if (G.coins < n) { sfx('deny'); say('NOT ENOUGH COINS'); return false; } setCoins(G.coins - n); sfx('coin'); return true; };
+  const cap = jarCap();
+  return [
+    G.jarsBought < cap
+      ? { t: `EMPTY JAR &middot; ${PRICE.jar} COINS`, a: () => { if (!pay(PRICE.jar)) return; G.jarsBought++; G.jars.push('empty'); hud.jars(G.jars); closeShop(); holdUp('empty', 'EMPTY JAR', ['An empty jar! Scoop up a stinker with it, or fill it with Ollo\'s purple potion.']); } }
+      : { t: `EMPTY JAR &middot; ${cap === 0 ? 'NONE YET' : G.jarsBought >= 2 ? 'SOLD OUT' : 'NONE YET'}`, dim: true, a: () => { sfx('deny'); say(cap === 0 ? '"THE ROADS ARE TOO WILD. MAYBE LATER."' : G.jarsBought >= 2 ? '"THAT WAS MY LAST ONE!"' : '"MORE JARS COME WHEN THE ROADS ARE SAFER."'); } },
+    { t: `PURPLE POTION &middot; ${PRICE.potion} COINS`, dim: !G.jars.includes('empty'), a: () => { if (!G.jars.includes('empty')) { sfx('deny'); say('YOU NEED AN EMPTY JAR'); return; } if (!pay(PRICE.potion)) return; G.jars[G.jars.indexOf('empty')] = 'potion'; hud.jars(G.jars); closeShop(); holdUp('potion', 'PURPLE POTION', ['Purple potion! Drink it with R or the d-pad down. If you faint, it saves you all by itself.']); } },
+    { t: `SELL A STINKER &middot; +${PRICE.stinker} COINS`, dim: !G.jars.includes('poop'), a: () => { const i = G.jars.indexOf('poop'); if (i < 0) { sfx('deny'); say('"NO STINKERS? CUT SOME BUSHES."'); return; } G.jars[i] = 'empty'; hud.jars(G.jars); setCoins(G.coins + PRICE.stinker); sfx('coin'); sfx('coin', { rate: 1.2 }); say('"OOH, A RIPE ONE! PLEASURE DOING BUSINESS."'); } },
+    { t: 'LEAVE', a: () => closeShop() },
+  ];
+}
+function closeShop() { $('pause').classList.add('hidden'); G.state = 'play'; lockPointer(); }
 
 // ---------------------------------------------------------------- the sky base
 function enterSky() {
@@ -1504,13 +1763,31 @@ function updatePlay(dt, gdt, inp) {
   const folk = calm ? npcs.near(player.pos) : null;
   hud.prompt(nearSword ? 'E / A  DRAW THE SWORD' : folk ? `SHIFT / B  TALK TO ${folk.f.name}` : '');
   if (nearSword && inp.use) { startStory([...swordBeats(ctx), ...gateBeats(ctx, rider)], startGharn); return; }
+  // a stinker underfoot: scoop it into an empty jar
+  const pp = !nearSword && !folk && player.state === 'free' && player.grounded ? poops.find((q) => q.g.position.distanceTo(player.pos) < 1.4) : null;
+  if (pp) {
+    const has = G.jars.includes('empty');
+    hud.prompt(has ? 'E / A  SCOOP THE STINKER' : G.jars.length ? 'A STINKER! EMPTY A JAR FIRST' : 'A STINKER! OLLO SELLS JARS');
+    if (inp.use && has) { scoop(pp); return; }
+  }
+  if (inp.drink && G.state === 'play' && player.state === 'free') {
+    if (!G.jars.includes('potion')) { if (G.jars.length) hud.toast('NO PURPLE POTION'); }
+    else if (player.hearts >= player.maxHearts) hud.toast('YOUR HEARTS ARE FULL');
+    else drinkPotion(false);
+  }
+  if (folk && (inp.roll || inp.use) && folk.f.shop) {
+    const first = !G.metOllo;
+    G.metOllo = true;
+    startStory(talkBeats(ctx, folk, first ? ['Welcome, welcome! Ollo\'s carpet: jars, potions...', '...and I buy stinkers. Don\'t ask.'] : ['Back again? Have a look!']), openShop);
+    return;
+  }
   if (folk && (inp.roll || inp.use)) {
     const hunt = folk.f.key === 'bram' && G.throneDone && !G.huntOn;
     startStory(talkBeats(ctx, folk, npcs.lines(folk, G)), hunt ? startHunt : undefined);
     return;
   }
   if (G.wheel) closeWheel();
-  rig.input(inp, dt);
+  rig.input(camInput(inp), dt);
   updateLock(inp);
   if (player.item === 'bow' || player.item === 'chain') updateAim(); else hud.cross(false);
   player.update(gdt, inp, rig.yaw, world, enemies);
@@ -1782,6 +2059,14 @@ function updateBits(dt) {
     const c = player.pos.clone().add(V(0, 0.6, 0)), d = m.position.distanceTo(c);
     if (d < (u.still ? 1.2 : 2.6)) m.position.lerp(c, 1 - Math.exp(-dt * 8));
     if (d < 0.6 && !player.dead) {
+      if (u.coin) {
+        setCoins(G.coins + u.coin);
+        fx.sparks(m.position.clone(), 0xffe070, 6, 2);
+        sfx('coin', { rate: u.coin >= 20 ? 0.8 : u.coin >= 5 ? 0.9 : 1 });
+        u.life = 0;
+        scene.remove(m); pickups.splice(i, 1);
+        continue;
+      }
       if (u.mp) {
         setMP(G.mp + u.mp);
         fx.sparks(m.position.clone(), 0x4ae070, 10, 3);
@@ -1860,7 +2145,7 @@ function tick(now) {
   } else if (G.state === 'controls') {
     if (inp.back || inp.pause || inp.confirm || inp.use) closeControls();
     if (G.ctlPrev === 'title') { const a = t * 0.08; camera.position.set(Math.sin(a) * 20, HUB_H + 7, Math.cos(a) * 20); camera.lookAt(0, HUB_H + 2, 0); }
-  } else if (G.state === 'pause' || G.state === 'titlemenu') {
+  } else if (G.state === 'pause' || G.state === 'titlemenu' || G.state === 'shop') {
     menuInput(inp);
     if (G.state === 'titlemenu') { const a = t * 0.08; camera.position.set(Math.sin(a) * 20, HUB_H + 7, Math.cos(a) * 20); camera.lookAt(0, HUB_H + 2, 0); }
   } else if (G.state === 'cine') {
@@ -1882,8 +2167,10 @@ function tick(now) {
   world.update(gdt, t);
   castle.update(gdt, t);
   isle.update(gdt, t);
+  updatePoops(dt);
   npcs.update(dt, t, player, G, G.talking, box.typing);
   updateFlights(dt);
+  if (!SET.shake) fx.shake = 0;
   fx.update(gdt, camera);
   updateFairy(dt, t);
   updateAtmosphere(dt, G.state === 'title' ? V(0, 0, 0) : player.pos);
