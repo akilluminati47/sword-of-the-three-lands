@@ -143,6 +143,7 @@ export class Grottos {
     const W = this.world;
     for (let gx = Math.floor((x - r - 2) / 8); gx <= Math.floor((x + r + 2) / 8); gx++) for (let gz = Math.floor((z - r - 2) / 8); gz <= Math.floor((z + r + 2) / 8); gz++) {
       for (const s of W.grid.get(gx * 4096 + gz) || []) {
+        if (s.y0 > 200) continue;   // (the keep, the sky base and the grottos float far overhead)
         const sr = s.k === 0 ? s.r : Math.hypot(s.hx, s.hz);
         if (Math.hypot(s.x - x, s.z - z) - sr < r) return true;
       }
@@ -184,9 +185,9 @@ export class Grottos {
     const a = Math.atan2(h.p.z, h.p.x) + Math.PI;
     for (let k = 0; k < 8; k++) {
       const aa = a + k * 0.8, x = h.p.x + Math.cos(aa) * 2.4, z = h.p.z + Math.sin(aa) * 2.4;
-      if (!this.solidNear(x, z, 0.6)) return V(x, this.world.ground(x, z), z);
+      if (!this.solidNear(x, z, 0.6)) return V(x, this.world.ground(x, z, h.top + 3), z);
     }
-    return V(h.p.x + 2.4, this.world.ground(h.p.x + 2.4, h.p.z), h.p.z);
+    return V(h.p.x + 2.4, this.world.ground(h.p.x + 2.4, h.p.z, h.top + 3), h.p.z);
   }
 
   // ---------------------------------------------------------------- the rooms

@@ -206,6 +206,19 @@ def make_all():
             feathers.append(withmat(prism([(-0.05, 0), (0.05, 0), (0.035, -ln), (0, -ln - 0.06), (-0.035, -ln)], 0.015,
                                           Matrix.Translation((x0, -0.02 * row, z0)) @ Matrix.Rotation(math.pi / 2, 4, 'X') @ Matrix.Rotation(ang * 0.4, 4, 'Z')), mat))
     k.part("X_Wing", combine(withmat(tube([(0, 0, 0), (0.6, 0, 0.12), (1.2, 0, 0.05)], [0.07, 0.06, 0.03], 5), 0), *feathers), [white, tip], r)
+    x += 2
+    # ---- Gharn's longsword: the grip at the origin, the blade up +Z (three.js +Y); a wide crossguard, a red gem
+    r = k.root("Extra_Longsword", x)
+    steel = pmat("Extra Steel", (0.78, 0.8, 0.86), plain("extra_steel", (0.78, 0.8, 0.86), 0.1))
+    dark = pmat("Extra Grip", (0.18, 0.08, 0.06), plain("extra_grip", (0.18, 0.08, 0.06), 0.2))
+    blade = prism([(-0.045, 0.0), (0.045, 0.0), (0.04, 1.18), (0.0, 1.32), (-0.04, 1.18)], 0.018, Matrix.Translation((0, 0.009, 0.16)) @ Matrix.Rotation(math.pi / 2, 4, 'X'))
+    k.part("X_Longsword", combine(withmat(blade, 0),
+                                  withmat(box((0, 0, 0.15), (0.42, 0.06, 0.05)), 1),
+                                  *[withmat(sphere((sx * 0.22, 0, 0.15), 0.035, sides=5, rings=3), 1) for sx in (-1, 1)],
+                                  withmat(tube([(0, 0, 0.13), (0, 0, -0.16)], [0.026, 0.024], 6), 2),
+                                  withmat(sphere((0, 0, -0.19), 0.045, sides=6, rings=4), 1),
+                                  withmat(sphere((0, -0.035, 0.15), 0.028, sides=5, rings=3), 3)),
+           [steel, M["gold"], dark, M["ruby"]], r)
     return coll
 
 

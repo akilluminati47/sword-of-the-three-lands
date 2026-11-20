@@ -13,8 +13,9 @@ import { Hud, DEV, devText, t3d } from './hud.js';
 import { audio, sfx } from './audio.js';
 import { TextBox, Story } from './story.js';
 import { NPCs } from './npcs.js';
-import { introBeats, talkBeats, stealBeats, victoryBeats, swordBeats, beastBeats, gateBeats, fleeBeats, ghostBeats, throneBeats, endingBeats, skyBeats, wispBeats, shellBeats, shadeBeats, finalBeats, PIP, tipFor, hintFor } from './scenes.js';
+import { introBeats, talkBeats, stealBeats, victoryBeats, swordBeats, beastBeats, gateBeats, fleeBeats, ghostBeats, throneBeats, endingBeats, skyBeats, wispBeats, shellBeats, shadeBeats, finalBeats, PIP, GHARN, tipFor, hintFor } from './scenes.js';
 import { Grottos, Fairies, GROTTO_Y, FAIRY_TINTS, makeFairy } from './grotto.js';
+import { Warlord } from './warlord.js';
 import { Ghosts } from './ghosts.js';
 import { Throne } from './throne.js';
 import { Rider } from './goblin.js';
@@ -90,6 +91,7 @@ const boss = new Boss(scene, world, fx, enemies, proj, sfx);
 const castle = new Castle(scene, world, fx, T);
 const npcs = new NPCs(scene, world, folkGltf, gltf.animations, heroRest);
 const beasts = [0, 1, 2].map((k) => new Beast(k, scene, world, fx, enemies, proj, sfx, beastGltf));
+const gharnSrc2 = SkeletonUtils.clone(gharnGltf.scene);   // (a second Gharn and horse for the summit, before the first takes his)
 const rider = new Rider(scene, world, fx, enemies, proj, sfx, gharnGltf, gltf.animations, heroRest, castle);
 proj.arrowModel = rider.arrowModel;
 player.setupBow(scene, rider.bow.clone(), rider.arrowModel.clone());
@@ -113,6 +115,7 @@ const shell = new IronShell(scene, fx, enemies, proj, sfx, skyTpl.Shell, world);
 ps1ify(shadeRig);
 shadeRig.traverse((o) => { if (o.isMesh && /PS1 (Mask|Fringe)/.test(o.material.name)) { o.material.uniforms.uAlphaTest.value = 0.5; o.material.side = THREE.DoubleSide; } });
 const shade = new Shade(scene, fx, enemies, proj, sfx, shadeRig, gltf.animations);
+const warlord = new Warlord(scene, fx, enemies, sfx, gharnSrc2, gltf.animations, heroRest, XT);
 player.setupHammer(skyTpl.Hammer);
 let dun = keep;   // the dungeon the hero is in: the keep, or the sky base
 chain.points = () => (G.inKeep ? (G.inSky ? skyBase.grapples : [...keep.grapples, throne.grapple]) : []);
@@ -752,6 +755,7 @@ function snapshot() {
     olloSpent: G.olloSpent || 0, fish: G.fishCaught || 0, fairies: G.fairiesJarred || 0, at: Date.now(),
     // (saved inside a grotto: you'll be standing beside its hole)
     ...(G.inGrotto ? { pos: grottos.exitOf(G.grottoHole).toArray() } : {}),
+    ...(G.summit ? { checkpoint: null } : {}),   // (saved on the summit: back at the sky landing)
   };
 }
 // where a save goes when no slot is picked: the slot this game came from, else the first empty, else the oldest
@@ -1134,6 +1138,8 @@ function updateCine(dt, gdt, adv, fast, held) {
   for (const b of beasts) b.update(gdt, player, U.uTime.value);
   rider.update(gdt, player, U.uTime.value);
   if (G.inKeep && !G.cine?.story?.beat?.tick) throne.update(gdt, player, U.uTime.value);
+  if (G.summit && warlord.state === 'intro') { warlord.g.mixer.update(gdt); warlord.sync(); }
+  if (G.summit && warlord.state === 'beaten' && !warlord.landed) warlord.update(gdt, player, U.uTime.value);
   if (c.story) c.story.update(dt, adv, fast, held);
 }
 
@@ -1372,7 +1378,7 @@ function showOutdoors(on) {
   world.group.visible = on;
   castle.group.visible = on && castle.progress > 0;
   castle.rift.visible = on && castle.progress > 0;
-  sky.visible = on || G.inSky;
+  sky.visible = on || G.inSky || !!G.summit;
   for (const n of npcs.list) n.root.visible = on;
   keep.group.visible = !on && !G.inSky && !G.inGrotto;
   skyBase.group.visible = !on && !!G.inSky;
@@ -1594,7 +1600,7 @@ const olloAt = (() => {
     const a = (k / 48) * Math.PI * 2, r = 15.5, x = Math.cos(a) * r, z = Math.sin(a) * r;
     const clear = Math.min(Math.min(...paths.map((p) => Math.abs(Math.atan2(Math.sin(a - p), Math.cos(a - p))))) * r,
       ...world.houses.map((h) => Math.hypot(h.x - x, h.z - z) - 4), Math.hypot(th.x - x, th.z - z) - 5, ...npcs.list.map((n) => Math.hypot(n.pos.x - x, n.pos.z - z) - 1.5));
-    if (clear > bs) { bs = clear; best = V(x, world.ground(x, z), z); }
+    if (clear > bs) { bs = clear; best = V(x, world.ground(x, z, HUB_H + 4), z); }
   }
   return best;
 })();
@@ -1611,7 +1617,7 @@ const ollo = npcs.addMerchant(olloAt, Math.atan2(-olloAt.x, -olloAt.z));
   t.magFilter = t.minFilter = THREE.NearestFilter; t.needsUpdate = true;
   const yaw = Math.atan2(-olloAt.x, -olloAt.z), f = V(Math.sin(yaw), 0, Math.cos(yaw)), sd = V(f.z, 0, -f.x);
   const rug = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 3.0).rotateX(-Math.PI / 2), ps1Mat({ map: t, side: THREE.DoubleSide }));
-  rug.position.copy(olloAt).addScaledVector(f, 0.7); rug.position.y = world.ground(rug.position.x, rug.position.z) + 0.04;
+  rug.position.copy(olloAt).addScaledVector(f, 0.7); rug.position.y = world.ground(rug.position.x, rug.position.z, HUB_H + 4) + 0.04;
   rug.rotation.y = yaw;
   rug.material.polygonOffset = true; rug.material.polygonOffsetFactor = -2;
   scene.add(rug);
@@ -1619,7 +1625,7 @@ const ollo = npcs.addMerchant(olloAt, Math.atan2(-olloAt.x, -olloAt.z));
     const j = makeJar(k);
     j.scale.setScalar(1.7);
     j.position.copy(olloAt).addScaledVector(f, 1.7).addScaledVector(sd, u);
-    j.position.y = world.ground(j.position.x, j.position.z) + 0.05;
+    j.position.y = world.ground(j.position.x, j.position.z, HUB_H + 4) + 0.05;
     scene.add(j);
   });
 }
@@ -1630,7 +1636,7 @@ const jarCap = () => 1 + (G.bossDone ? 1 : 0) + (G.hasBow ? 1 : 0);
 // Ollo gets richer with every sale: coins, a vase, more coins, a parasol, a crown (extras.glb)
 const RICHES = (() => {
   const yaw = Math.atan2(-olloAt.x, -olloAt.z), f = V(Math.sin(yaw), 0, Math.cos(yaw)), sd = V(f.z, 0, -f.x);
-  const at = (u, w) => { const p = olloAt.clone().addScaledVector(sd, u).addScaledVector(f, w); p.y = world.ground(p.x, p.z) + 0.04; return p; };
+  const at = (u, w) => { const p = olloAt.clone().addScaledVector(sd, u).addScaledVector(f, w); p.y = world.ground(p.x, p.z, HUB_H + 4) + 0.04; return p; };
   const list = [[30, 'CoinPile', at(0.95, 0.3)], [99, 'Vase', at(-0.95, 0.2)], [150, 'CoinPile', at(1.05, 1.15)], [150, 'CoinPile', at(-1.05, 1.2)], [250, 'Parasol', at(0.35, -0.45)]];
   return list.map(([need, k, p]) => { const m = XT[k].clone(); m.position.copy(p); m.rotation.y = yaw + need; m.visible = false; scene.add(m); return { need, m }; });
 })();
@@ -1976,7 +1982,189 @@ shade.hooks.recover = () => hud.toast('IT\'S UP AGAIN!');
 shade.hooks.phase2 = () => { fx.shake = 1.4; hud.toast('THE FLOOR! FLOAT BETWEEN THE ISLANDS'); };
 shade.hooks.stagger = () => { G.slow = Math.max(G.slow, 0.5); hud.toast('IT\'S REELING! GET OVER THERE!'); };
 shade.hooks.dying = () => { G.slow = 2.4; audio.music(null, 2); };
-shade.hooks.defeated = () => { hud.bossBar(false); startStory(finalBeats(ctx, isle), theEnd); };
+shade.hooks.defeated = () => { hud.bossBar(false); audio.music(null, 2); startStory(summitBeats(), startDuel); };
+
+// ---------------------------------------------------------------- the summit: Gharn comes back for the last duel
+// an open stone ring high over the sky base, a low wall of boulders round the edge, clouds below
+const summit = (() => {
+  const c = skyBase.rooms.find((r) => r.type === 'shade').c.clone().add(V(0, 46, 0)), R = 12;
+  const g = new THREE.Group();
+  g.visible = false;
+  scene.add(g);
+  const stone = ps1Mat({ map: T.tiles, color: 0xe4e6f4, affine: 0.4 }), rock = ps1Mat({ map: T.rock, color: 0xb8bccc }), gold = ps1Mat({ color: 0xe0b040 });
+  const floorGeo = new THREE.CircleGeometry(R + 0.3, 28).rotateX(-Math.PI / 2), uv = floorGeo.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * R / 1.4, uv.getY(i) * R / 1.4);
+  const floor = new THREE.Mesh(floorGeo, stone); floor.position.copy(c); g.add(floor);
+  const under = new THREE.Mesh(new THREE.ConeGeometry(R + 0.3, 14, 14).rotateX(Math.PI), rock); under.position.copy(c).add(V(0, -7, 0)); g.add(under);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(3.2, 3.6, 28).rotateX(-Math.PI / 2), gold); ring.position.copy(c).add(V(0, 0.02, 0)); g.add(ring);
+  world.addCyl(c.x, c.z, R + 0.3, c.y - 1, c.y);
+  const n = 30;
+  for (let k = 0; k < n; k++) {
+    const a = (k / n) * Math.PI * 2, x = c.x + Math.cos(a) * (R + 0.6), z = c.z + Math.sin(a) * (R + 0.6);
+    const b = new THREE.Mesh(new THREE.DodecahedronGeometry(0.9 + (k % 3) * 0.2, 0), rock);
+    b.position.set(x, c.y + 0.4, z); b.rotation.set(k, k * 2, 0); b.scale.y = 0.9 + (k % 2) * 0.4;
+    g.add(b);
+    world.addCyl(x, z, 1.0, c.y - 1, c.y + 14);
+  }
+  for (const a of [0.4, 2.0, 3.6, 5.2]) {   // four tall banner posts
+    const x = c.x + Math.cos(a) * (R - 1), z = c.z + Math.sin(a) * (R - 1);
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 6, 6), rock); post.position.set(x, c.y + 3, z); g.add(post);
+    const ban = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 2.6), ps1Mat({ color: 0x8a1428, side: THREE.DoubleSide })); ban.position.set(x, c.y + 4.4, z); ban.rotation.y = -a; g.add(ban);
+    world.addCyl(x, z, 0.3, c.y - 1, c.y + 6);
+  }
+  const cm = ps1Mat({ color: 0xf2f4ff, transparent: true, opacity: 0.85 });
+  for (let i = 0; i < 14; i++) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 0), cm); m.scale.set(rnd(4, 8), rnd(1, 2), rnd(3, 6)); m.position.copy(c).add(V(rnd(-30, 30), rnd(-18, -9), rnd(-30, 30))); g.add(m); }
+  warlord.setup(c, c.y, R);
+  return { c, R, g, spawn: c.clone().add(V(0, 0, 7)) };
+})();
+window.__game.warlord = warlord; window.__game.summit = summit;
+const towardC = (p) => Math.atan2(summit.c.x - p.x, summit.c.z - p.z);
+function summitBeats() {
+  const near = (dt) => { const p = player.pos; shot(p.clone().add(V(Math.sin(player.facing + 2.4) * 3.6, 1.8, Math.cos(player.facing + 2.4) * 3.6)), p.clone().add(V(0, 1.1, 0)), dt, 3); };
+  const onG = (dt) => { const w = warlord.pos; shot(w.clone().add(V(Math.sin(warlord.yaw) * 7.5, 3.4, Math.cos(warlord.yaw) * 7.5)), w.clone().add(V(0, 2.6, 0)), dt, 3); };
+  return [
+    { wait: 1.2, tick: near },
+    { say: 'PIP', text: 'Shade is gone... but the whole base is humming. Up there!', ...PIP, tick: near },
+    { enter: () => { sfx('beam'); hud.flash('flash', 1.0); }, until: (t) => t > 0.6, tick: (dt, t) => { near(dt); fade(t / 0.5); } },
+    { enter: () => {
+        G.summit = true; summit.g.visible = true; skyBase.group.visible = false;
+        player.spawn(summit.spawn.clone(), towardC(summit.spawn)); camera.position.copy(summit.spawn).add(V(0, 3, 6)); G.checkpoint = summit.spawn.clone();
+      }, until: (t) => t > 0.7, tick: (dt, t) => { near(dt); fade(1 - t / 0.6); } },
+    { enter: () => {
+        sfx('thunder'); sfx('slam'); hud.flash('flash', 0.6); fx.shake = 1.2;
+        const p = summit.c.clone().add(V(0, 0, -3.5));
+        warlord.appear(p, Math.atan2(player.pos.x - p.x, player.pos.z - p.z));
+        fx.ring(p.clone(), 0xffd060, 5, 0.6); fx.dust(p.clone(), 20, 0x9a9ab0);
+      }, until: (t) => t > 2.0, tick: onG },
+    { say: 'LORD GHARN', text: 'You took my keep. You took my sky.', ...GHARN, tick: onG },
+    { say: 'LORD GHARN', text: 'Now face me, blade to blade!', ...GHARN, enter: () => { warlord.g.play('Taunt', 0.1); sfx('gob_grunt', { rate: 0.8 }); }, tick: onG },
+    { say: 'PIP', text: 'He\'s huge! Hit him from behind, or charge through his guard!', ...PIP, tick: near },
+  ];
+}
+function startDuel() {
+  warlord.startFight();
+  hud.bossBar(true, 'LORD GHARN', 1);
+  audio.music('boss', 1);
+  hud.toast('HIS BLADE TURNS BLOWS. CHARGE IT, OR GET BEHIND HIM');
+}
+const wToast = (m) => { if (G.time - (G.wT || -9) > 4.5) { G.wT = G.time; hud.toast(m); } };
+warlord.hooks.hp = (hp, max) => hud.bossBar(true, 'LORD GHARN', hp / max);
+warlord.hooks.clank = () => { sfx('clank'); sfx('block', { rate: 0.8 }); G.hitstop = Math.max(G.hitstop, 0.05); player.hv.addScaledVector(player.F, -2.5); wToast('HIS BLADE TURNS IT! CHARGE (HOLD J / X) OR GET BEHIND'); };
+warlord.hooks.broken = () => { sfx('kill', { rate: 0.7 }); G.slow = Math.max(G.slow, 0.5); fx.shake = Math.max(fx.shake, 0.9); hud.toast('HIS GUARD BROKE! GO!'); };
+warlord.hooks.hurt = () => { sfx('gob_hurt', { rate: 0.85 }); G.hitstop = Math.max(G.hitstop, 0.06); };
+warlord.hooks.swing = () => { sfx('gob_grunt', { rate: 0.8 }); sfx('swing', { rate: 0.5, vol: 1.3 }); };
+warlord.hooks.whoosh = () => sfx('whoosh', { rate: 0.55, vol: 1.1 });
+warlord.hooks.leap = () => { sfx('whoosh', { rate: 0.45, vol: 1.3 }); sfx('gob_grunt', { rate: 0.7 }); };
+warlord.hooks.slam = (p) => { fx.ring(p, 0xffd060, 4.4, 0.55); fx.dust(p, 18, 0x9a9ab0); fx.shake = Math.max(fx.shake, 1.3); sfx('slam'); wToast('JUMP THE RING!'); };
+warlord.hooks.phase2 = () => { sfx('gob_grunt', { rate: 0.7 }); fx.shake = 1.2; hud.toast('HE\'S FURIOUS'); };
+warlord.hooks.dying = () => { G.slow = 2.2; sfx('gob_hurt', { rate: 0.75 }); audio.music(null, 2); hud.bossBar(false); };
+warlord.hooks.defeated = () => setTimeout(() => startStory(rescueBeats(), homecoming), 600);
+// beaten: he kneels before the sword. His horse comes for him on white wings, and carries him off
+function rescueBeats() {
+  const H = warlord.horse, W = warlord, c = summit.c;
+  const side = V(Math.cos(W.yaw), 0, -Math.sin(W.yaw));
+  const land = W.pos.clone().addScaledVector(side, 2.6), far = c.clone().add(V(-38, 16, -30)), away = c.clone().add(V(60, 22, 40));
+  let fly = 1;
+  const horseAt = (p, yaw, sp, fl, low = 0, dt = 0.016) => { H.root.position.copy(p); H.root.rotation.y = yaw; H.animate(dt, sp, G.time, { fly: fl, low }); };
+  const wide = (dt) => shot(W.pos.clone().add(V(Math.sin(W.yaw + 0.9) * 8, 3.2, Math.cos(W.yaw + 0.9) * 8)), W.pos.clone().add(V(0, 1.4, 0)), dt, 2.5);
+  const hero = (dt) => { const p = player.pos; shot(W.pos.clone().add(V(Math.sin(W.yaw) * 2.4, 1.2, Math.cos(W.yaw) * 2.4)).add(side.clone().multiplyScalar(1.6)), p.clone().add(V(0, 1.3, 0)), dt, 3); };
+  return [
+    { enter: () => {
+        player.spawn(W.pos.clone().add(V(Math.sin(W.yaw) * 3.4, 0, Math.cos(W.yaw) * 3.4)), W.yaw + Math.PI);
+        player.setItem('sword'); player.setArmed(true); player.clearLayers(0.1); player.layer('Resolve', { fadeIn: 0.2, auto: true, keep: true });
+      }, until: (t) => t > 2.4, tick: wide },
+    { say: 'PIP', text: 'It\'s over, Gharn.', ...PIP, tick: hero },
+    { say: 'LORD GHARN', text: '...Not like this.', ...GHARN, tick: wide },
+    { enter: () => { H.root.visible = true; sfx('snort', { rate: 0.8 }); sfx('wind', { vol: 0.8 }); },
+      until: (t) => t > 3.2,
+      tick: (dt, t) => {
+        const k = Math.min(1, t / 3.0), e = 1 - (1 - k) ** 2;
+        const p = far.clone().lerp(land, e); p.y = land.y + (1 - e) * (far.y - land.y) + Math.sin(e * Math.PI) * 3;
+        fly = k < 0.92 ? 1 : 1 - (k - 0.92) / 0.08;
+        horseAt(p, Math.atan2(land.x - far.x, land.z - far.z), 4 * (1 - k), fly, 0, dt);
+        if (k > 0.9 && !W.landed) { W.landed = true; sfx('land', { rate: 0.6, vol: 1.3 }); fx.dust(land.clone(), 14, 0xd8d8e8); }
+        shot(W.pos.clone().add(V(Math.sin(W.yaw + 1.6) * 9, 4, Math.cos(W.yaw + 1.6) * 9)), p.clone().lerp(W.pos, 0.4).add(V(0, 1.5, 0)), dt, 2.5);
+      } },
+    { enter: () => {   // he hauls himself into the saddle, holding his side; the horse hangs its head
+        H.hb.body.add(W.rig); W.rig.position.copy(H.seat).add(V(0, -0.9, 0)); W.rig.rotation.set(0, 0, 0);
+        W.g.play('RideHurt', 0.2); W.rig.scale.setScalar(1.3);
+        sfx('gob_hurt', { rate: 0.7, vol: 0.8 });
+      }, until: (t) => t > 1.6,
+      tick: (dt) => { horseAt(land, W.yaw + Math.PI / 2, 0, 0, 1, dt); W.g.mixer.update(dt); W.g.acts.RideHurt && (W.g.acts.RideHurt.time = Math.min(W.g.acts.RideHurt.time, 0.5)); wide(dt); } },
+    { until: (t) => t > 5.5,
+      tick: (dt, t) => {   // a slow walk, then low and heavy into the air and away
+        const k = Math.min(1, t / 5.5), dir = away.clone().sub(land).normalize();
+        const p = land.clone().addScaledVector(dir, k * k * 70); p.y = land.y + Math.max(0, k - 0.25) ** 1.6 * 30;
+        horseAt(p, Math.atan2(dir.x, dir.z), k < 0.25 ? 1.5 : 3, k < 0.25 ? 0 : Math.min(1, (k - 0.25) * 4), 1, dt);
+        W.g.mixer.update(dt);
+        shot(player.pos.clone().add(V(Math.sin(player.facing + 2.6) * 3.2, 1.9, Math.cos(player.facing + 2.6) * 3.2)), p.clone().add(V(0, 1.6, 0)), dt, 2);
+      } },
+    { say: 'PIP', text: 'I think he\'s gone...', ...PIP, enter: () => { H.root.visible = false; W.root.visible = false; }, tick: (dt) => hero(dt) },
+    { say: 'PIP', text: 'Let\'s go back to the village.', ...PIP, tick: (dt) => hero(dt) },
+  ];
+}
+// home: the sky base comes down behind you; you walk up the square and everyone is out waving
+function homecoming() {
+  const folk = ['bram', 'wren', 'oska', 'tilda', 'kip', 'ollo'].map((k) => npcs.list.find((n) => n.f.key === k)).filter(Boolean);
+  const meet = V(0, 0, 13.5), start = V(0, 0, 27);
+  const gy = (x, z) => world.ground(x, z, HUB_H + 4);   // (ground level: not the sky base overhead)
+  meet.y = gy(meet.x, meet.z); start.y = gy(start.x, start.z);
+  const lines = [
+    ['bram', 'The skies are clear... You did it, hero.'],
+    ['wren', 'We watched the sky base fall from right here!'],
+    ['kip', 'Did you REALLY beat Lord Gharn? With that sword?!'],
+    ['PIP', 'He flew off on a horse with wings. He won\'t be back soon.'],
+    ['oska', 'Then tonight, we feast!'],
+    ['ollo', 'A feast? I\'ll do a discount. A small one.'],
+    ['tilda', 'The three lands sing again. Thank you.'],
+    ['PIP', 'Go on, hero. Wave back!'],
+  ];
+  const speakerAt = (k) => (k === 'PIP' ? fairy.position.clone() : (folk.find((n) => n.f.key === k)?.pos.clone().add(V(0, 1.3, 0)) || meet.clone().add(V(0, 1.4, 0))));
+  let pan = 0;
+  const beats = [
+    { enter: () => {
+        fade(1);
+        G.summit = false; summit.g.visible = false;
+        ctx.skyFall(); isle.crumble(); isle.gone = true; isle.g.visible = false;
+        G.stormWant = G.storm = 0;
+        audio.music('overworld', 2);
+        // everyone out in the square, in a wide arc facing the road in
+        folk.forEach((n, i) => {
+          const a = (i - (folk.length - 1) / 2) * 0.42, p = V(meet.x + Math.sin(a) * 4.6, 0, meet.z - Math.cos(a) * 4.6 + 2.2);
+          p.y = gy(p.x, p.z);
+          n.pos.copy(p); n.root.position.copy(p);
+          n.homeYaw = n.yaw = Math.atan2(start.x - p.x, start.z - p.z);
+          n.root.visible = true;
+        });
+        player.spawn(start.clone(), Math.PI); player.setArmed(false); player.clearLayers(0.1);
+        camera.position.copy(meet).add(V(6, 4, -4)); G.camLook = meet.clone().add(V(0, 1.4, 6));
+      }, until: (t) => t > 4.2,
+      tick: (dt, t) => {
+        fade(1 - t / 0.8);
+        const want = meet.clone().add(V(0, 0, 4.2));
+        if (player.pos.distanceTo(want) > 0.4) { const d = want.clone().sub(player.pos).setY(0).normalize(); player.hv.copy(d.multiplyScalar(3.4)); player.facing = Math.PI; }
+        for (const [i, n] of folk.entries()) if (Math.floor((t + i * 0.37) / 1.35) !== Math.floor((t + i * 0.37 - dt) / 1.35)) npcs.once(n, n.f.kid ? 'Cheer' : 'Wave');
+        pan += dt;
+        shot(meet.clone().add(V(Math.sin(pan * 0.18) * 9 + 2, 3.2, -5 + Math.cos(pan * 0.18) * 2)), player.pos.clone().lerp(meet, 0.5).add(V(0, 1.3, 0)), dt, 1.4);
+      } },
+    ...lines.map(([k, text]) => {
+      const n = folk.find((x) => x.f.key === k);
+      const st = k === 'PIP' ? { ...PIP } : { color: n?.f.color || '#ffd060', pitch: n?.f.voice || 1 };
+      let ot = 0;
+      return {
+        say: k === 'PIP' ? 'PIP' : n?.f.name || k, text, ...st,
+        enter: () => { G.talking = n || null; if (k === 'PIP') G.fairy = player.pos.clone().add(V(0.6, 1.6, -0.6)); if (text.startsWith('Go on')) setTimeout(() => player.layer('Wave', { fadeIn: 0.15, auto: true, keep: true }), 900); },
+        tick: (dt) => {   // a slow drift round whoever is talking
+          ot += dt;
+          const sp = speakerAt(k), to = player.pos.clone().add(V(0, 1.2, 0)), side = V(to.z - sp.z, 0, sp.x - to.x).normalize();
+          shot(sp.clone().lerp(to, 0.35).addScaledVector(side, 2.6 + Math.sin(ot * 0.4) * 0.4).add(V(0, 0.5, 0)), sp.clone().lerp(to, 0.15), dt, 2.2);
+        },
+      };
+    }),
+    { until: (t) => t > 2.6, tick: (dt, t) => { pan += dt; shot(meet.clone().add(V(Math.sin(pan * 0.3) * 11, 4.5 + t, 8 + Math.cos(pan * 0.3) * 4)), meet.clone().add(V(0, 1.2, 2)), dt, 1.2); } },
+  ];
+  startStory(beats, theEnd);
+}
 
 const PAN_ROOMS = new Set(['swing', 'trial', 'chains', 'vault', 'chasm', 'floatgap', 'wind']);
 keep.hooks.room = (r) => {
@@ -2273,7 +2461,10 @@ function updatePlay(dt, gdt, inp) {
     if (Math.random() < dt * 30) fx.sprite(player.pos.clone().add(V(rnd(-0.25, 0.25), 0.05, rnd(-0.25, 0.25))), Math.random() < 0.5 ? 0xbfe8ff : 0xffffff, { v: V(0, -1.2, 0), life: 0.4, size: 0.16 });
     if (G.mp <= 0.06 && G.time - (G.dryT || -9) > 4) { G.dryT = G.time; hud.toast('OUT OF MAGIC'); }
   }
-  if (G.inGrotto) {
+  if (G.summit) {
+    warlord.update(gdt, player, G.time);
+    if (player.pos.y < summit.c.y - 6) { player.spawn(summit.spawn.clone(), towardC(summit.spawn)); rig.snap = true; }   // (never off the edge for good)
+  } else if (G.inGrotto) {
     const kp = grottoUpdate(G.inGrotto, inp, dt);
     if (kp === true) return;
     if (kp) hud.prompt(kp);

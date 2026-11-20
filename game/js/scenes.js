@@ -465,6 +465,7 @@ export function tipFor(e) {
   if (e.isBoss) {
     if (e.kind === 'rider') return 'He\'s up too high. Block his arrows back (Q / LT)!';
     if (e.kind === 'gharn') return 'Block a bolt back, or shoot his crown gem as he casts!';
+    if (e.kind === 'warlord') return 'His blade blocks the front. Charge it (hold J / X), or get behind him!';
     return BOSS_TIPS[e.T?.name] || 'Watch it closely. Every big foe has a weak spot!';
   }
   return (TIPS[e.kind] || 'Keep moving and strike when it opens up!') + (e.dark ? ' Dark ones hit harder.' : '');
