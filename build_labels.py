@@ -150,8 +150,8 @@ T = {
     "combo": (flame((1.0, 0.86, 0.3)), (0.3, 0.05, 0.0)),   # the hit counter: hot gold on a dark red body   # the menus: the logo's gold on dark brown
 }
 KEEP_ROOMS = ["GATE HALL", "HALL OF EYES", "GUARD ROOM", "THE PIT", "EMBER ROOM", "CRYSTAL ROOM", "STORE ROOM", "WIND HALL",
-              "TWISTING HALL", "DINING HALL", "THRONE ROOM", "CHAIN VAULT", "THE CHASM"]
-SKY_ROOMS = ["SKY LANDING", "BOOT VAULT", "THE DRIFT", "STORM HALL", "PEG HALL", "WEIGHT ROOM", "THE ANVIL", "IRON NEST", "MIRROR HALL"]
+              "TWISTING HALL", "DINING HALL", "THRONE ROOM", "CHAIN VAULT", "THE CHASM", "LANTERN HALL", "RISING HALL"]
+SKY_ROOMS = ["SKY LANDING", "BOOT VAULT", "THE DRIFT", "STORM HALL", "PEG HALL", "WEIGHT ROOM", "THE ANVIL", "IRON NEST", "MIRROR HALL", "CHAIN HALL"]
 LABELS = ([("HOLLOWMERE", "hub"), ("MOSSGROVE", "moss"), ("SUNSCAR DUNES", "sand"), ("FROSTREACH", "frost"),
            ("THE HIVE KEEP", "keep"), ("THE SKY BASE", "sky"), ("GROTTO", "grotto"), ("FAIRY FOUNTAIN", "fountain"),
            ("CARAPACE THIEF", "thief"), ("BARKBACK", "boar"), ("DUNEMAW", "maw"), ("FROSTHORN", "yak"), ("LORD GHARN", "gharn"),

@@ -189,7 +189,7 @@
   #keys { position: absolute; left: calc(var(--u) * 16); bottom: calc(var(--u) * 16); font-size: calc(var(--u) * 11); color: #ffe070; text-shadow: var(--x3d);
     display: flex; flex-direction: column; gap: calc(var(--u) * 8); align-items: flex-start; }
   #keys:empty { display: none; }
-  #keys span { display: flex; align-items: center; gap: calc(var(--u) * 7); }
+  #keys > span { display: flex; align-items: center; gap: calc(var(--u) * 7); }
   #keys .sk { display: inline-block; width: calc(var(--u) * 11); height: calc(var(--u) * 24); border: 2px solid #000; box-shadow: 0 calc(var(--u) * 2) 0 rgba(0, 0, 0, .5);
     background: radial-gradient(circle at 50% 22%, transparent 0 22%, #c8ccd8 24% 40%, transparent 42%), linear-gradient(90deg, transparent 38%, #a8acb8 38% 62%, transparent 62%);
     border: none; filter: drop-shadow(1px 1px 0 #000) drop-shadow(-1px -1px 0 #000); }
@@ -213,6 +213,28 @@
   .mi.slider .val { width: 2.2em; text-align: right; }
   /* controls: the column for what you're using stands out */
   #ctl:not(.pad) td:nth-child(3), #ctl.pad td:nth-child(2) { opacity: .35; }
+  /* the 3D font: glyph images sized by font-size, sat on one baseline */
+  .t3d { display: inline-flex; align-items: flex-end; white-space: nowrap; vertical-align: bottom; line-height: 1; }
+  .t3d i.g3 { display: inline-block; height: 1.5em; width: calc(var(--w) * 1.5em); margin: 0 -0.075em; background: url(assets/font3d/atlas.png) no-repeat;
+    background-size: calc(var(--atlasW) * 1.5em) 1.5em; background-position: calc(var(--x) * -1.5em) 0; filter: drop-shadow(0 0.08em 0.06em rgba(0, 0, 0, .55)); }
+  .t3d i.sp { display: inline-block; width: 0.42em; }
+  .t3d b.g3t { color: #ffe070; text-shadow: var(--x3d); align-self: center; padding: 0 0.12em; }
+  #prompt, #toast, #banner small, #keys, .mi, #purse, .slot span, #menu .msg, #menutitle .gemcount { text-shadow: none; }
+  #prompt { font-size: calc(var(--u) * 9); }
+  #toast { font-size: calc(var(--u) * 7.5); }
+  #banner small { font-size: calc(var(--u) * 7); }
+  .mi { font-size: clamp(10px, 1.35vw, 14px); padding-top: 8px; padding-bottom: 8px; }
+  .slot span { font-size: 9px; }
+  /* key row: one icon column (the same box for both), the words line up after it; the boss key glows */
+  #keys b.ki { display: inline-flex; width: calc(var(--u) * 24); height: calc(var(--u) * 24); align-items: center; justify-content: center; }
+  #keys b.ki img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .7)); }
+  #keys b.ki.boss img { transform: scale(1.25); filter: drop-shadow(0 0 6px #ff5040) drop-shadow(0 2px 2px rgba(0, 0, 0, .7)); }
+  #keys { font-size: calc(var(--u) * 8); }
+  /* the money: the number (no taller than a heart), then the rendered gem */
+  #purse { font-size: calc(var(--u) * 10); top: calc(var(--u) * 12); }
+  #purse i.gem { width: calc(var(--u) * 20); height: calc(var(--u) * 20); background: none; clip-path: none; animation: none; filter: none; }
+  #purse i.gem img { width: 100%; height: 100%; filter: drop-shadow(0 0 4px rgba(120, 255, 150, .6)) drop-shadow(0 2px 2px rgba(0, 0, 0, .7)); }
+  #menutitle .gemcount img.gemimg { width: 26px; height: 26px; }
   /* menus taller than the screen scroll instead of losing their title */
   #pause, #gameover { overflow-y: auto; justify-content: safe center; }
   @media (max-height: 720px) { #menu { gap: 6px; } .mi { padding: 8px 14px; } #pause { gap: 12px; } }

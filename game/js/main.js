@@ -9,7 +9,7 @@ import { Projectiles } from './projectiles.js';
 import { Boss } from './boss.js';
 import { Castle } from './castle.js';
 import { Fx } from './fx.js';
-import { Hud, DEV, devText } from './hud.js';
+import { Hud, DEV, devText, t3d } from './hud.js';
 import { audio, sfx } from './audio.js';
 import { TextBox, Story } from './story.js';
 import { NPCs } from './npcs.js';
@@ -837,11 +837,11 @@ function openMenu(page, from) {
 }
 function renderMenu() {
   const items = menuItems();
-  $('menutitle').innerHTML = (hud.plate(MENU.title) || MENU.title) + (MENU.page === 'shop' ? `<small class="gemcount"><i class="gem"></i>${G.coins} GEMS</small>` : '');
+  $('menutitle').innerHTML = (hud.plate(MENU.title) || t3d(MENU.title)) + (MENU.page === 'shop' ? `<small class="gemcount">${t3d(`${G.coins}`)}${hud.icons?.gem ? `<img class="gemimg" src="${hud.icons.gem}" alt="">` : ''}</small>` : '');
   $('menu').innerHTML = items.map((it, k) => (it.slider
-    ? `<div class="mi slider${k === MENU.sel ? ' sel' : ''}" data-k="${k}"><span class="lbl">${it.t}</span><span class="bar" data-key="${it.slider.k}" data-lo="${it.slider.lo}"><i style="width:${SET[it.slider.k] * 10}%"></i></span><b class="val">${SET[it.slider.k]}</b></div>`
-    : `<div class="mi${k === MENU.sel ? ' sel' : ''}${it.dim ? ' dim' : ''}" data-k="${k}">${devText(it.t)}</div>`)).join('')
-    + (MENU.msg ? `<p class="msg">${devText(MENU.msg)}</p>` : '');
+    ? `<div class="mi slider${k === MENU.sel ? ' sel' : ''}" data-k="${k}"><span class="lbl">${t3d(it.t)}</span><span class="bar" data-key="${it.slider.k}" data-lo="${it.slider.lo}"><i style="width:${SET[it.slider.k] * 10}%"></i></span><b class="val">${SET[it.slider.k]}</b></div>`
+    : `<div class="mi${k === MENU.sel ? ' sel' : ''}${it.dim ? ' dim' : ''}" data-k="${k}">${t3d(devText(it.t))}</div>`)).join('')
+    + (MENU.msg ? `<p class="msg">${t3d(devText(MENU.msg))}</p>` : '');
 }
 // a slider follows the pointer: click anywhere on the bar, or drag it, and it changes live
 function slideTo(bar, ev) {
@@ -913,7 +913,7 @@ const titleItems = () => [
   { t: 'CONTROLS', a: () => openControls() },
 ];
 function renderTitleMenu() {
-  $('tmenu').innerHTML = titleItems().map((it, k) => `<div class="mi${k === TMENU.sel ? ' sel' : ''}${it.dim ? ' dim' : ''}" data-k="${k}">${it.t}</div>`).join('');
+  $('tmenu').innerHTML = titleItems().map((it, k) => `<div class="mi${k === TMENU.sel ? ' sel' : ''}${it.dim ? ' dim' : ''}" data-k="${k}">${t3d(it.t)}</div>`).join('');
 }
 function showTitleMenu() {
   G.tStage = 'menu';
@@ -1467,6 +1467,26 @@ function makeJar(kind) {
     hud.jarIcons[k] = r.domElement.toDataURL();
     sc.remove(j);
   }
+  // the gem and the keys, fitted to the frame at a good angle (the purse and the key row use them)
+  const fit = (obj, rx, ry, rz, size = 72) => {
+    r.setSize(size, size);
+    const g = new THREE.Group(), o = obj.clone();
+    g.add(o);
+    o.rotation.set(rx, ry, rz);
+    g.updateMatrixWorld(true);
+    const bb = new THREE.Box3().setFromObject(g, true), c = bb.getCenter(V(0, 0, 0)), sz = bb.getSize(V(0, 0, 0));
+    o.position.sub(c);
+    sc.add(g);
+    const fcam = new THREE.PerspectiveCamera(24, 1, 0.01, 50), d = Math.max(sz.x, sz.y) / (2 * Math.tan(THREE.MathUtils.degToRad(12))) * 1.04;
+    fcam.position.set(0, 0, d + sz.z * 0.5); fcam.lookAt(0, 0, 0);
+    r.render(sc, fcam);
+    const url = r.domElement.toDataURL();
+    sc.remove(g);
+    return url;
+  };
+  const gem = XT.Gem.clone();
+  gem.traverse((o) => { if (o.isMesh) o.material = gemMat[1]; });
+  hud.icons = { gem: fit(gem, 0.28, 0.35, 0, 64), key: fit(keep.tpl.Key, 0, 0.5, 0.75), bossKey: fit(XT.BossKey, 0.15, 0.45, 0.6) };
   U.uSnap.value = snap; U.uSunCol.value.copy(sun); U.uAmb.value.copy(amb);
   r.dispose(); r.forceContextLoss?.();
 }
@@ -2366,7 +2386,7 @@ const goItems = () => [
   { t: 'QUIT', a: () => { sfx('enter'); location.search = `?seed=${seed}&title=load`; } },
 ];
 function renderGO() {
-  $('golist').innerHTML = goItems().map((it, k) => `<div class="mi${k === G.goSel ? ' sel' : ''}" data-k="${k}">${it.t}</div>`).join('');
+  $('golist').innerHTML = goItems().map((it, k) => `<div class="mi${k === G.goSel ? ' sel' : ''}" data-k="${k}">${t3d(it.t)}</div>`).join('');
   $('gotip').textContent = devText('PIP: Save often! ESC / START, then SAVE GAME.');
 }
 $('golist').addEventListener('click', (ev) => { const el = ev.target.closest('.mi'); if (!el || G.goStage !== 'menu') return; G.goSel = +el.dataset.k; goItems()[G.goSel].a(); });

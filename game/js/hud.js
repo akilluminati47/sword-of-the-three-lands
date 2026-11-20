@@ -12,6 +12,24 @@ const ICON = { sword: img('sword'), legend: img('legend'), bow: img('bow'), chai
 const KB = new Set(['E', 'F', 'SHIFT', 'Q', 'K', 'J', 'R', 'T', 'TAB', 'SPACE', 'ESC', 'ENTER', 'C', 'L', 'P', 'CLICK', 'WASD', 'MOUSE']);
 const PAD = new Set(['A', 'B', 'X', 'Y', 'LT', 'RT', 'LB', 'RB', 'START', '▼', '◀', '▲', '▶', 'L3', 'R3']);
 export const DEV = { mode: 'kb' };
+
+// the 3D font (build_font3d.py): any text set in the logo's extruded gold, glyph by glyph. Size follows font-size.
+let FONT = null;
+fetch('assets/font3d/font3d.json').then((r) => r.json()).then((j) => { FONT = j; document.documentElement.style.setProperty('--atlasW', (j.w / j.h).toFixed(3)); }).catch(() => {});   // one atlas image for every glyph
+const ENT = { '&middot;': '\u00b7', '&nbsp;': ' ', '&amp;': '&', '&quot;': '"', '&#39;': "'" };
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+export function t3d(s) {
+  if (s == null || s === '') return '';
+  const str = String(s).replace(/&[a-z#0-9]+;/g, (e) => ENT[e] ?? e);
+  if (!FONT) return esc(str);
+  let out = '';
+  for (const ch of str) {
+    if (ch === ' ') { out += '<i class="sp"></i>'; continue; }
+    const g = FONT.g[ch.codePointAt(0)];   // [x, width] in the atlas
+    out += g ? `<i class="g3" style="--w:${(g[1] / FONT.h).toFixed(3)};--x:${(g[0] / FONT.h).toFixed(3)}"></i>` : `<b class="g3t">${esc(ch)}</b>`;
+  }
+  return `<span class="t3d" aria-label="${esc(str)}">${out}</span>`;
+}
 export function devText(s) {
   if (!s) return s;
   return String(s).replace(/([A-Z▼◀▲▶][A-Z0-9▼◀▲▶]*)((?: \/ [A-Z▼◀▲▶][A-Z0-9▼◀▲▶]*)+)/g, (all) => {
@@ -63,16 +81,16 @@ export class Hud {
     return this.plates?.has(slug) ? `<img class="plate" src="assets/labels/${slug}.png" alt="${title}">` : '';
   }
 
-  banner(title, sub = '') { this.fade('banner', `${this.plate(title) || title}<small>${devText(sub)}</small>`, 2800); }
-  toast(msg) { this.fade('toast', devText(msg), 1800); }
+  banner(title, sub = '') { this.fade('banner', `${this.plate(title) || t3d(title)}<small>${t3d(devText(sub))}</small>`, 2800); }
+  toast(msg) { this.fade('toast', t3d(devText(msg)), 1800); }
   letterbox(on) { $('lb').classList.toggle('on', on); }
-  card(title, sub = '') { this.fade('card', `${this.plate(title) || title}<small>${devText(sub)}</small>`, 3200); }
+  card(title, sub = '') { this.fade('card', `${this.plate(title) || t3d(title)}<small>${t3d(devText(sub))}</small>`, 3200); }
 
   prompt(text) {
     const k = DEV.mode + text;
     if (this.p === k) return;
     this.p = k;
-    $('prompt').textContent = devText(text);
+    $('prompt').innerHTML = t3d(devText(text));
   }
 
   time(sec) {
@@ -115,7 +133,7 @@ export class Hud {
 
   bossBar(show, name, frac) {
     $('bossbar').classList.toggle('hidden', !show);
-    if (name && name !== this.bossN) { this.bossN = name; $('bossname').innerHTML = this.plate(name) || name; }
+    if (name && name !== this.bossN) { this.bossN = name; $('bossname').innerHTML = this.plate(name) || t3d(name); }
     if (frac !== undefined) $('bossfill').style.width = `${Math.max(0, frac) * 100}%`;
   }
 
@@ -131,7 +149,7 @@ export class Hud {
       for (const it of items) {
         const d = document.createElement('div');
         d.className = 'slot';
-        d.innerHTML = `${it.jar ? (this.jarIcons?.[it.jar] ? `<img src="${this.jarIcons[it.jar]}" alt="">` : '') : this.icon(it.key)}<span>${it.locked ? '?' : it.name}</span>`;
+        d.innerHTML = `${it.jar ? (this.jarIcons?.[it.jar] ? `<img src="${this.jarIcons[it.jar]}" alt="">` : '') : this.icon(it.key)}<span></span>`;
         w.appendChild(d);
       }
     }
@@ -142,7 +160,8 @@ export class Hud {
       d.style.setProperty('--y', `${Math.round(-Math.sin(a) * 110 * rad)}px`);
       d.classList.toggle('sel', i === sel);
       d.classList.toggle('locked', !!items[i].locked);
-      d.querySelector('span').textContent = items[i].locked ? '?' : items[i].name;
+      const nm = items[i].locked ? '?' : items[i].name, sp = d.querySelector('span');
+      if (sp.dataset.t !== nm) { sp.dataset.t = nm; sp.innerHTML = t3d(nm); }
     });
   }
 
@@ -156,14 +175,17 @@ export class Hud {
   // small keys and the boss key, under the compass
   keys(n, boss = this.bossKey) {
     this.bossKey = boss;
-    $('keys').innerHTML = (n ? `<span><i class="sk"></i>KEY x${n}</span>` : '') + (boss ? '<span><i class="bk"></i>BOSS KEY</span>' : '');
+    const ic = (k, cls) => `<b class="ki ${cls}">${this.icons?.[k] ? `<img src="${this.icons[k]}" alt="">` : ''}</b>`;
+    $('keys').innerHTML = (n ? `<span>${ic('key', 'small')}${t3d(`KEY x${n}`)}</span>` : '') + (boss ? `<span>${ic('bossKey', 'boss')}${t3d('BOSS KEY')}</span>` : '');
   }
 
   // the purse: gems; the count pops when it goes up
   coins(n) {
     const e = $('coins');
-    if (+e.textContent < n) { e.parentElement.classList.remove('pop'); void e.offsetWidth; e.parentElement.classList.add('pop'); }
-    e.textContent = n;
+    if ((this.coinN ?? 0) < n) { e.parentElement.classList.remove('pop'); void e.offsetWidth; e.parentElement.classList.add('pop'); }
+    this.coinN = n;
+    e.innerHTML = t3d(String(n));
+    if (this.icons?.gem && !this.gemSet) { this.gemSet = true; $('purse').querySelector('i.gem').innerHTML = `<img src="${this.icons.gem}" alt="">`; }
   }
 
   // the jars: empty, purple potion, a scooped stinker, a fish, a fairy. They show in the item wheel, as 3D jars
