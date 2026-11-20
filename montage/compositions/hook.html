@@ -1,0 +1,44 @@
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #000; }
+  .v { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; object-fit: cover; }
+  .t3d { display: inline-flex; align-items: flex-end; white-space: nowrap; line-height: 1; }
+  .t3d i.g { display: inline-block; background-image: url(assets/font3d/atlas.png); background-repeat: no-repeat; }
+  .t3d i.sp { display: inline-block; }
+  .t3d b.gt { color: #ffd060; font-family: 'Archivo Black', sans-serif; align-self: center; }
+  .band { position: absolute; left: 0; right: 0; bottom: 0; height: 132px; background: #000; }
+  .bandtop { position: absolute; left: 0; right: 0; top: 0; height: 0px; background: #000; }
+  .cap { position: absolute; left: 0; right: 0; bottom: 30px; display: flex; justify-content: center; }
+  .chapter { position: absolute; left: 0; right: 0; top: 170px; display: flex; justify-content: center; }
+  .kicker { position: absolute; left: 0; right: 0; top: 640px; display: flex; justify-content: center; }
+  .url { position: absolute; left: 0; right: 0; top: 760px; display: flex; justify-content: center; }
+  .plate { position: absolute; left: 0; right: 0; top: 64px; display: flex; justify-content: center; }
+  .plate img { height: 120px; filter: drop-shadow(0 8px 10px rgba(0,0,0,.6)); }
+  .plate .pin { display: flex; justify-content: center; transform-origin: 50% 50%; }
+  .plate.logo { top: 250px; } .plate.logo img, .plate.endlogo img { height: auto; width: 1180px; }
+  .plate.endlogo { top: 300px; }
+  .flash { position: absolute; inset: 0; background: #fff; }
+  .score { position: absolute; left: 0; right: 0; top: 330px; display: flex; justify-content: center; align-items: flex-end; gap: 24px; }
+  .score img.dig { height: 300px; filter: drop-shadow(0 10px 14px rgba(0,0,0,.7)); }
+  .box { position: absolute; left: 50%; bottom: 60px; width: 1500px; margin-left: -750px; box-sizing: border-box; padding: 44px 48px 40px;
+    background: linear-gradient(rgba(16, 20, 56, .92), rgba(8, 10, 30, .92)); border: 6px solid #e8dcc0; border-radius: 18px;
+    box-shadow: 0 0 0 6px #000, 12px 12px 0 rgba(0,0,0,.5); min-height: 180px; }
+  .box .tag { position: absolute; left: 30px; top: -34px; background: #1a1030; border: 6px solid #e8dcc0; border-radius: 12px; padding: 8px 18px; box-shadow: 0 0 0 4px #000; }
+  .box .line { display: flex; flex-wrap: wrap; }
+</style>
+<div id="root" data-composition-id="hook" data-width="1920" data-height="1080" data-start="0" data-duration="7">
+  <video id="hook-v0" class="clip v" src="assets/clips/summit.mp4" muted playsinline data-start="0" data-duration="7" data-media-start="8.5" data-track-index="1" style="z-index:1"></video>
+  <div id="hook-t0" class="clip kicker" data-start="1.2" data-duration="5.6" data-track-index="4" style="z-index:50"><span class="t3d "><i class="g" style="width:54.0px;height:72px;background-size:3962.1px 72px;background-position:-1092.7px 0;margin:0 -3.6px"></i><i class="g" style="width:64.6px;height:72px;background-size:3962.1px 72px;background-position:-402.4px 0;margin:0 -3.6px"></i><i class="g" style="width:52.9px;height:72px;background-size:3962.1px 72px;background-position:-235.1px 0;margin:0 -3.6px"></i><i class="sp" style="width:21.6px"></i><i class="g" style="width:61.4px;height:72px;background-size:3962.1px 72px;background-position:-980.5px 0;margin:0 -3.6px"></i><i class="g" style="width:52.9px;height:72px;background-size:3962.1px 72px;background-position:-235.1px 0;margin:0 -3.6px"></i><i class="g" style="width:62.5px;height:72px;background-size:3962.1px 72px;background-position:-1210.2px 0;margin:0 -3.6px"></i><i class="g" style="width:36.0px;height:72px;background-size:3962.1px 72px;background-position:-468.0px 0;margin:0 -3.6px"></i><i class="g" style="width:52.9px;height:72px;background-size:3962.1px 72px;background-position:-235.1px 0;margin:0 -3.6px"></i><i class="g" style="width:83.6px;height:72px;background-size:3962.1px 72px;background-position:-1273.8px 0;margin:0 -3.6px"></i></span></div>
+  <div id="hook-p0" class="clip plate logo" data-start="0.15" data-duration="6.8" data-track-index="5" style="z-index:60"><div id="hook-p0-in" class="pin"><img id="hook-p0-img" src="assets/logo.png" alt=""></div></div>
+</div>
+<script>
+    window.__timelines = window.__timelines || {};
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#hook-t0 .t3d > *", {opacity: 0}, {opacity: 1, duration: 0.01, stagger: 0.0333}, 1.2);
+    tl.fromTo("#hook-t0 .t3d", {scale: 1.35}, {scale: 1, duration: 0.23, ease: "expo.out"}, 1.2);
+    tl.fromTo("#hook-p0-img", {scale: 1.6, opacity: 0}, {scale: 1, opacity: 1, duration: 0.23, ease: "expo.out"}, 0.15);
+    tl.fromTo("#hook-p0-img", {x: 6}, {x: 0, duration: 0.1, ease: "steps(3)"}, 0.38);
+    tl.to({}, { duration: 7 }, 0);
+    window.__timelines["hook"] = tl;
+</script>
+</template>

@@ -235,29 +235,33 @@ export const SHOTS = [
     },
   },
   {
-    name: 'trial', frames: 270,
+    name: 'trial', frames: 330,
     setup: () => {
       g.begin(); g.step(5); runStory(); noFoes();
       Object.assign(G, { bossDone: true, swordDrawn: true, hasBow: true, gateOpen: true });
       g.story('enterKeep'); g.step(5); runStory();
       const r = K.rooms.find((x) => x.type === 'trial');
       window.TR = r; window.fw = K.yawIn(r);
-      P.spawn(K.L(r, 5.4, -4.9), window.fw + Math.PI); g.step(3);
-      if (G.state === 'cine') runStory();
-      window.ph = 0;
+      P.spawn(K.L(r, 4.2, -5.6), window.fw + Math.PI); g.step(3);
+      window.ph = 0; window.pulled = 0; window.air = false;
     },
     tick: (f) => {
+      // the room's pan plays first; then pull the lever, run along the edge (clear of the pit) and hop the stones. Each
+      // jump goes at the stone's edge (or near enough the next one); on the second stone, back up a step for a run-up
       const r = window.TR, fw = window.fw;
       if (G.state !== 'play') { hold.iy = 0; return; }
-      if (f === 6) once.use = true;   // pull the lever
-      const hops = [[0, -5.2], [0, -3.3], [1.7, -0.6], [-1.1, 2.0], [0, 5.0]];
-      if (f < 30) return;
-      const i = window.ph, t = K.L(r, hops[Math.min(i, 4)][0], hops[Math.min(i, 4)][1]);
-      const d = goTo(t.x, t.z, 0.7, 0.2);
-      if (i === 0 && d < 0.5) window.ph = 1;
-      else if (i > 0 && i < 5 && P.grounded && !window.air && d < 2.9) { once.jump = true; window.air = true; }
+      if (!window.pulled) { if (r.trial.t > 0) window.pulled = f; else { hold.iy = 0; once.use = true; return; } }
+      if (f - window.pulled < 6) return;
+      const steps = [[0.4, -5.8, 'walk', 1], [0, -3.3, 2.3, 0.85, null], [1.7, -0.6, 2.3, 0.85, [0, -3.3]], [2.1, -1.0, 'walk', 0.4],
+        [-1.1, 2.0, 2.9, 1, [1.7, -0.6]], [0, 5.4, 2.8, 1, [-1.1, 2.0]]];
+      const s = steps[window.ph];
+      if (!s) { hold.iy = 0; return; }
+      const t = K.L(r, s[0], s[1]), d = goTo(t.x, t.z, s[3], 0.3);
+      if (s[2] === 'walk') { if (d < 0.4) window.ph++; return; }
+      const q = P.pos.clone().sub(r.c), u = q.x * Math.cos(fw) - q.z * Math.sin(fw), w = q.x * Math.sin(fw) + q.z * Math.cos(fw);
+      const on = s[4], edge = on ? Math.max(Math.abs(u - on[0]), Math.abs(w - on[1])) > 0.62 : w > -4.85;
+      if (P.grounded && !window.air && (d < s[2] || edge)) { once.jump = true; window.air = true; }
       if (window.air && P.grounded && f % 2 === 0) { window.air = false; if (Math.hypot(t.x - P.pos.x, t.z - P.pos.z) < 1.3) window.ph++; }
-      if (i >= 5) hold.iy = 0;
     },
   },
   {
@@ -341,8 +345,8 @@ export const SHOTS = [
     },
     tick: (f) => {
       if (!window.homeReady) {
-        if (G.state === 'cine' && G.cine.story.beats.length > 10) window.homeReady = true;
-        else { for (let i = 0; i < 40 && !(G.state === 'cine' && G.cine.story.beats.length > 10); i++) { hold.confirm = (i % 6) < 2; g.step(1); } hold.confirm = false; }
+        if (G.state === 'cine' && G.cine.story.beats.length >= 10) window.homeReady = true;
+        else { for (let i = 0; i < 40 && !(G.state === 'cine' && G.cine.story.beats.length >= 10); i++) { hold.confirm = (i % 6) < 2; g.step(1); } hold.confirm = false; }
       }
       auto();
     },
@@ -386,6 +390,19 @@ export const SHOTS = [
       if (f > 70 && f % 24 === 0) once.tech = true;
       if (f === 220) once.jump = true;
     },
+  },
+  {
+    name: 'ocarina', frames: 330,
+    setup: () => {
+      g.begin(); g.step(5); runStory(); noFoes();
+      G.hasHorse = g.steed.owned = true; G.hasOcarina = true;
+      const [x, z] = landPoint(0, 62);
+      g.tp(x, z); g.step(3); g.rig.yaw = Math.atan2(-x, -z) + Math.PI; g.rig.snap = true; g.step(3);
+      hold.wheelHeld = true; g.step(2);
+      const slots = [...document.querySelectorAll('#wheel .slot')].map((d) => d.querySelector(':scope > span').dataset.t);
+      G.wheel.sel = slots.indexOf('OCARINA'); hold.wheelHeld = false;
+    },
+    tick: () => {},
   },
   {
     name: 'wheel', frames: 90,

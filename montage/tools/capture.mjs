@@ -21,6 +21,7 @@ const browser = await puppeteer.launch({
   headless: 'new',
   args: ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--enable-gpu-rasterization', '--autoplay-policy=no-user-gesture-required', `--window-size=${W},${H}`],
   defaultViewport: { width: W, height: H, deviceScaleFactor: 1 },
+  protocolTimeout: 600000,
 });
 for (const shot of SHOTS) {
   if (only.length && !only.includes(shot.name)) continue;

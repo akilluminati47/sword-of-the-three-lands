@@ -10,3 +10,9 @@ montage/footage/
 montage/renders/
 montage/assets/clips/
 montage/node_modules/
+montage/sheets/
+montage/*.log
+montage/.hyperframes/
+montage/.thumbnails/
+montage/.transcode-cache/
+montage/.waveform-cache/

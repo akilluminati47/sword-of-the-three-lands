@@ -4,6 +4,7 @@ in compositions/. Every word is set in the game's own 3D gold font (assets/font3
 """
 import json
 import os
+import subprocess
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FONT = json.load(open(os.path.join(ROOT, 'assets', 'font3d', 'font3d.json')))
@@ -29,6 +30,7 @@ def t3d(text, h, cls=''):
 
 
 # ---------------------------------------------------------------- the plan
+TRIAL_MS, TRIAL_FX, RESCUE_MS = 1.4, 5.1, 6.2   # (set from the latest takes' contact sheets)
 # clip: (file, scene start s, duration s, media start s); text: (kind, text, start, duration); plate: (img, start, dur)
 # kinds: 'title' big centre-top, 'verdict' in the closing letterbox band, 'cap' small in the band
 SCENES = [
@@ -52,22 +54,22 @@ SCENES = [
                 ('cap', 'stand still and every fairy comes', 5.4, 3.8), ('cap', 'jars live in the wheel', 9.6, 1.8),
                 ('cap', 'faint, and you save and carry on', 11.6, 2.3)],
          fx=[('whoosh', 0.2), ('fish', 3.4), ('fairy', 6.2), ('heal', 7.4), ('gameover', 11.7)]),
-    dict(id='keep', dur=16, clips=[('swing', 0, 6, 1.6), ('trial', 6, 5, 0.6), ('bosskey', 11, 5, 3)],
-         plates=[('the_hive_keep.png', 0.15, 2.6, 'place'), ('lantern_hall.png', 2.9, 2.4, 'place'), ('rising_hall.png', 6.15, 2.6, 'place')],
-         texts=[('cap', 'swing on lantern chains. jump at the top', 3.0, 2.9), ('cap', 'pull the lever. the stones rise. run', 7.0, 3.6),
+    dict(id='keep', dur=16, clips=[('swing', 0, 5.0, 0.2), ('trial', 5.0, 6.0, TRIAL_MS), ('bosskey', 11, 5, 2.0)],
+         plates=[('the_hive_keep.png', 0.15, 2.6, 'place'), ('lantern_hall.png', 2.3, 2.5, 'place'), ('rising_hall.png', 5.15, 2.6, 'place')],
+         texts=[('cap', 'swing on lantern chains. jump at the top', 2.6, 2.2), ('cap', 'pull the lever. the stones rise. run', 6.2, 4.4),
                 ('cap', 'the boss key: a third kind of chest', 12.0, 3.6)],
-         fx=[('chain_pull', 1.6), ('whoosh', 3.3), ('crumble', 6.6), ('chest', 12.2), ('sigil', 13.2)]),
-    dict(id='sky', dur=17, clips=[('sky', 0, 3.5, 1.2), ('summit', 3.5, 7, 1.5), ('rescue', 10.5, 6.5, 8.2)],
+         fx=[('chain_pull', 1.6), ('whoosh', 3.0), ('crumble', TRIAL_FX), ('chest', 12.2), ('sigil', 13.2)]),
+    dict(id='sky', dur=17, clips=[('sky', 0, 3.5, 1.2), ('summit', 3.5, 4, 5.3), ('summit', 7.5, 3, 12.3), ('rescue', 10.5, 6.5, RESCUE_MS)],
          plates=[('the_sky_base.png', 0.15, 2.6, 'place'), ('lord_gharn.png', 3.65, 2.8, 'place')],
          texts=[('cap', 'float boots drink magic', 0.9, 2.4), ('cap', 'he comes back. bigger. with a longsword', 4.6, 3.6),
                 ('cap', 'beaten, he kneels. his horse comes for him', 11.0, 4.2)],
-         fx=[('whoosh', 3.6), ('slam', 4.0), ('snort', 12.6)]),
-    dict(id='home', dur=13, clips=[('home', 0, 5, 3), ('ollo', 5, 4, 5.3), ('ride', 9, 4, 1.6)],
-         plates=[('hollowmere.png', 0.15, 2.6, 'place'), ('ollo_s_carpet.png', 5.15, 2.6, 'place')],
-         texts=[('cap', 'home to a square full of waving folk', 0.9, 3.6), ('cap', 'ollo sells jars, potions, and a horse', 5.8, 3.0),
-                ('cap', 'kick to gallop. shoot from the saddle', 9.6, 3.2)],
-         fx=[('gembig', 7.3), ('snort', 9.2), ('arrow', 11.2)]),
-    dict(id='verdict', dur=7, clips=[('home', 0, 7, 10.5)],
+         fx=[('whoosh', 3.6), ('slam', 4.0), ('hit1', 8.0), ('clank', 8.9), ('snort', 12.6)]),
+    dict(id='home', dur=16, clips=[('home', 0, 4.5, 3), ('ollo', 4.5, 3.5, 5.3), ('ocarina', 8, 5, 1.0), ('ride', 13, 3, 1.6)],
+         plates=[('hollowmere.png', 0.15, 2.6, 'place'), ('ollo_s_carpet.png', 4.65, 2.6, 'place')],
+         texts=[('cap', 'home to a square full of waving folk', 0.9, 3.2), ('cap', 'ollo sells jars, potions, and a horse', 5.2, 2.6),
+                ('cap', 'an ocarina tune calls your horse', 8.5, 4.0), ('cap', 'kick to gallop. shoot from the saddle', 13.3, 2.5)],
+         fx=[('gembig', 6.4), ('horsecall', 8.1), ('snort', 12.4), ('arrow', 14.6)]),
+    dict(id='verdict', dur=7, clips=[('home', 0, 7, 1.5)],
          texts=[('chapter', 'THE VERDICT', 0.25, 6.6), ('cap', 'a world worth cutting through', 2.6, 4.2)],
          score=True, fx=[('sigil', 1.0), ('gembig', 1.3)]),
     dict(id='ahead', dur=15, clips=[('fountain', 0, 7.5, 0.5), ('village', 7.5, 4, 0), ('title', 11.5, 3.5, 6)],
@@ -75,11 +77,11 @@ SCENES = [
               ('Next: Ollo\'s horse runs mail between the three hamlets.', 5.8, 2.7), ('Gharn\'s winged horse could be won. A second sky.', 8.6, 2.7),
               ('The sigils were a lock. Who built it, and why?', 11.4, 2.6)],
          texts=[], fx=[]),
-    dict(id='end', dur=6, clips=[('title', 0, 6, 7.4)], plates=[('logo.png', 0.4, 5.6, 'endlogo')],
+    dict(id='end', dur=6, clips=[('title', 0, 4, 0.2)], black=(3.1, 0.8), plates=[('logo.png', 0.4, 5.6, 'endlogo')],
          texts=[('kicker', 'PLAY IT FREE IN YOUR BROWSER', 2.2, 3.8), ('url', 'sword-of-the-three-lands.pages.dev', 2.9, 3.1)], fx=[('sword', 0.5)]),
 ]
 MUSIC = [('music_overworld', 0, 24.6, 0, 0.0, 1.2), ('music_boss', 23.8, 17.6, 0, 0.8, 1.0), ('music_keep', 40.8, 30.4, 6, 0.8, 1.0),
-         ('music_boss', 70.8, 17.4, 10, 0.8, 1.0), ('music_overworld', 87.8, 20.6, 17.8, 0.8, 1.2), ('music_sky', 107.6, 20.4, 0, 1.0, 2.0)]
+         ('music_boss', 70.8, 17.4, 10, 0.8, 1.0), ('music_overworld', 87.8, 23.6, 14.8, 0.8, 1.2), ('music_sky', 110.6, 21.4, 0, 1.0, 2.0)]
 
 STYLE = """
   #root { position: absolute; inset: 0; overflow: hidden; background: #000; }
@@ -96,6 +98,7 @@ STYLE = """
   .url { position: absolute; left: 0; right: 0; top: 760px; display: flex; justify-content: center; }
   .plate { position: absolute; left: 0; right: 0; top: 64px; display: flex; justify-content: center; }
   .plate img { height: 120px; filter: drop-shadow(0 8px 10px rgba(0,0,0,.6)); }
+  .plate .pin { display: flex; justify-content: center; transform-origin: 50% 50%; }
   .plate.logo { top: 250px; } .plate.logo img, .plate.endlogo img { height: auto; width: 1180px; }
   .plate.endlogo { top: 300px; }
   .flash { position: absolute; inset: 0; background: #fff; }
@@ -123,7 +126,7 @@ def scene_html(s):
     for i, (_, text, st, du) in enumerate(caps):
         out.append(f'<div id="{sid}-band{i}" class="clip band" data-start="{st - 0.25:.2f}" data-duration="{du + 0.5:.2f}" data-track-index="3" style="z-index:30"><div id="{sid}-bandin{i}" style="position:absolute;inset:0;background:#000"></div></div>')
         tl.append(f'tl.fromTo("#{sid}-bandin{i}", {{yPercent: 100}}, {{yPercent: 0, duration: 0.27, ease: "power3.out"}}, {st - 0.25:.2f});')
-        tl.append(f'tl.fromTo("#{sid}-bandin{i}", {{yPercent: 0}}, {{yPercent: 100, duration: 0.2, ease: "power2.in"}}, {st + du - 0.03:.2f});')
+        tl.append(f'tl.to("#{sid}-bandin{i}", {{yPercent: 100, duration: 0.2, ease: "power2.in"}}, {st + du - 0.03:.2f});')
     for i, (kind, text, st, du) in enumerate(s.get('texts', [])):
         h = {'cap': 54, 'chapter': 104, 'kicker': 72, 'url': 50}[kind]
         tid = f'{sid}-t{i}'
@@ -134,14 +137,25 @@ def scene_html(s):
     for i, (img, st, du, cls) in enumerate(s.get('plates', [])):
         pid = f'{sid}-p{i}'
         src = 'assets/' + img if img == 'logo.png' else 'assets/labels/' + img
-        out.append(f'<div id="{pid}" class="clip plate {cls}" data-start="{st}" data-duration="{du}" data-track-index="5" style="z-index:{60 + i}"><img id="{pid}-img" src="{src}" alt=""></div>')
-        tl.append(f'tl.fromTo("#{pid}-img", {{scale: 1.6, opacity: 0}}, {{scale: 1, opacity: 1, duration: 0.23, ease: "expo.out"}}, {st});')
-        tl.append(f'tl.fromTo("#{pid}-img", {{x: 6}}, {{x: 0, duration: 0.1, ease: "steps(3)"}}, {st + 0.23:.2f});')
+        out.append(f'<div id="{pid}" class="clip plate {cls}" data-start="{st}" data-duration="{du}" data-track-index="5" style="z-index:{60 + i}"><div id="{pid}-in" class="pin"><img id="{pid}-img" src="{src}" alt=""></div></div>')
+        if cls == 'place':   # like the game's place titles: in from dark, out by darkening, blurring and smearing away
+            tl.append(f'tl.fromTo("#{pid}-in", {{opacity: 0, filter: "brightness(0.3) blur(6px)"}}, {{opacity: 1, filter: "brightness(1) blur(0px)", duration: 0.5, ease: "power2.out"}}, {st});')
+            out_at = st + du - 1.05
+            tl.append(f'tl.to("#{pid}-in", {{filter: "brightness(0.38) blur(2px)", scaleX: 1.015, duration: 0.42, ease: "power1.in"}}, {out_at:.2f});')
+            tl.append(f'tl.to("#{pid}-in", {{opacity: 0, filter: "brightness(0.12) blur(14px)", scaleX: 1.07, duration: 0.6, ease: "power2.in"}}, {out_at + 0.42:.2f});')
+        else:
+            tl.append(f'tl.fromTo("#{pid}-img", {{scale: 1.6, opacity: 0}}, {{scale: 1, opacity: 1, duration: 0.23, ease: "expo.out"}}, {st});')
+            tl.append(f'tl.fromTo("#{pid}-img", {{x: 6}}, {{x: 0, duration: 0.1, ease: "steps(3)"}}, {st + 0.23:.2f});')
     if s.get('score'):   # 8 out of 10, in the hit counter's fiery digits
         out.append(f'<div id="{sid}-score" class="clip score" data-start="0.9" data-duration="{s["dur"] - 1.0}" data-track-index="6" style="z-index:70">'
                    f'<img id="{sid}-dig" class="dig" src="assets/labels/8.png" alt="8"><span id="{sid}-of">{t3d("/ 10", 110)}</span></div>')
         tl.append(f'tl.fromTo("#{sid}-dig", {{scale: 2.2, opacity: 0}}, {{scale: 1, opacity: 1, duration: 0.27, ease: "expo.out"}}, 0.9);')
         tl.append(f'tl.fromTo("#{sid}-of", {{opacity: 0}}, {{opacity: 1, duration: 0.2}}, 1.25);')
+    if s.get('black'):   # the footage fades to black under the closing card
+        st, du = s['black']
+        out.append(f'<div id="{sid}-black" class="clip" data-start="{st}" data-duration="{s["dur"] - st}" data-track-index="2" style="z-index:20;position:absolute;inset:0">'
+                   f'<div id="{sid}-blackin" style="position:absolute;inset:0;background:#000"></div></div>')
+        tl.append(f'tl.fromTo("#{sid}-blackin", {{opacity: 0}}, {{opacity: 1, duration: {du}, ease: "power1.inOut"}}, {st});')
     for i, (text, st, du) in enumerate(s.get('box', [])):
         bid = f'{sid}-box{i}'
         out.append(f'<div id="{bid}" class="clip box" data-start="{st}" data-duration="{du}" data-track-index="6" style="z-index:80">'
@@ -165,6 +179,12 @@ def scene_html(s):
 """
 
 
+def secs(f):
+    """an audio file's length (s), so each effect is timed to what it actually plays"""
+    r = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f], capture_output=True, text=True)
+    return float(r.stdout.strip() or 1)
+
+
 def main():
     os.makedirs(os.path.join(ROOT, 'compositions'), exist_ok=True)
     t, hosts, fx = 0, [], []
@@ -172,9 +192,10 @@ def main():
         open(os.path.join(ROOT, 'compositions', f"{s['id']}.html"), 'w', encoding='utf-8').write(scene_html(s))
         hosts.append(f'<div id="{s["id"]}" data-composition-id="{s["id"]}" data-composition-src="compositions/{s["id"]}.html" data-start="{t}" data-duration="{s["dur"]}" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>')
         for i, (name, at) in enumerate(s.get('fx', [])):
-            fx.append(f'<audio id="fx-{s["id"]}-{i}" class="clip" src="assets/audio/{name}.ogg" data-start="{t + at:.2f}" data-track-index="8" data-volume="0.8"></audio>')
+            du = min(secs(os.path.join(ROOT, 'assets', 'audio', f'{name}.ogg')), s['dur'] - at + (0 if s is SCENES[-1] else 1.5))
+            fx.append(f'<audio id="fx-{s["id"]}-{i}" class="clip" src="assets/audio/{name}.ogg" data-start="{t + at:.2f}" data-duration="{du:.2f}" data-track-index="{8 + len(fx) % 3}" data-volume="0.8"></audio>')
         t += s['dur']
-    music = [f'<audio id="mus{i}" class="clip" src="assets/audio/{n}.ogg" data-start="{st}" data-duration="{du}" data-media-start="{ms}" data-volume="0.55" data-fade-in="{fi}" data-fade-out="{fo}" data-track-index="7"></audio>'
+    music = [f'<audio id="mus{i}" class="clip" src="assets/audio/{n}.ogg" data-start="{st}" data-duration="{du}" data-media-start="{ms}" data-volume="0.55" data-fade-in="{fi}" data-fade-out="{fo}" data-track-index="{7 if i % 2 == 0 else 11}"></audio>'
              for i, (n, st, du, ms, fi, fo) in enumerate(MUSIC)]
     nl = '\n    '
     html = f"""<!doctype html>

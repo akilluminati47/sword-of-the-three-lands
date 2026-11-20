@@ -1,0 +1,49 @@
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #000; }
+  .v { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; object-fit: cover; }
+  .t3d { display: inline-flex; align-items: flex-end; white-space: nowrap; line-height: 1; }
+  .t3d i.g { display: inline-block; background-image: url(assets/font3d/atlas.png); background-repeat: no-repeat; }
+  .t3d i.sp { display: inline-block; }
+  .t3d b.gt { color: #ffd060; font-family: 'Archivo Black', sans-serif; align-self: center; }
+  .band { position: absolute; left: 0; right: 0; bottom: 0; height: 132px; background: #000; }
+  .bandtop { position: absolute; left: 0; right: 0; top: 0; height: 0px; background: #000; }
+  .cap { position: absolute; left: 0; right: 0; bottom: 30px; display: flex; justify-content: center; }
+  .chapter { position: absolute; left: 0; right: 0; top: 170px; display: flex; justify-content: center; }
+  .kicker { position: absolute; left: 0; right: 0; top: 640px; display: flex; justify-content: center; }
+  .url { position: absolute; left: 0; right: 0; top: 760px; display: flex; justify-content: center; }
+  .plate { position: absolute; left: 0; right: 0; top: 64px; display: flex; justify-content: center; }
+  .plate img { height: 120px; filter: drop-shadow(0 8px 10px rgba(0,0,0,.6)); }
+  .plate .pin { display: flex; justify-content: center; transform-origin: 50% 50%; }
+  .plate.logo { top: 250px; } .plate.logo img, .plate.endlogo img { height: auto; width: 1180px; }
+  .plate.endlogo { top: 300px; }
+  .flash { position: absolute; inset: 0; background: #fff; }
+  .score { position: absolute; left: 0; right: 0; top: 330px; display: flex; justify-content: center; align-items: flex-end; gap: 24px; }
+  .score img.dig { height: 300px; filter: drop-shadow(0 10px 14px rgba(0,0,0,.7)); }
+  .box { position: absolute; left: 50%; bottom: 60px; width: 1500px; margin-left: -750px; box-sizing: border-box; padding: 44px 48px 40px;
+    background: linear-gradient(rgba(16, 20, 56, .92), rgba(8, 10, 30, .92)); border: 6px solid #e8dcc0; border-radius: 18px;
+    box-shadow: 0 0 0 6px #000, 12px 12px 0 rgba(0,0,0,.5); min-height: 180px; }
+  .box .tag { position: absolute; left: 30px; top: -34px; background: #1a1030; border: 6px solid #e8dcc0; border-radius: 12px; padding: 8px 18px; box-shadow: 0 0 0 4px #000; }
+  .box .line { display: flex; flex-wrap: wrap; }
+</style>
+<div id="root" data-composition-id="verdict" data-width="1920" data-height="1080" data-start="0" data-duration="7">
+  <video id="verdict-v0" class="clip v" src="assets/clips/home.mp4" muted playsinline data-start="0" data-duration="7" data-media-start="1.5" data-track-index="1" style="z-index:1"></video>
+  <div id="verdict-band0" class="clip band" data-start="2.35" data-duration="4.70" data-track-index="3" style="z-index:30"><div id="verdict-bandin0" style="position:absolute;inset:0;background:#000"></div></div>
+  <div id="verdict-t0" class="clip chapter" data-start="0.25" data-duration="6.6" data-track-index="4" style="z-index:50"><span class="t3d "><i class="g" style="width:78.0px;height:104px;background-size:5723.1px 104px;background-position:-1578.4px 0;margin:0 -5.2px"></i><i class="g" style="width:93.3px;height:104px;background-size:5723.1px 104px;background-position:-581.2px 0;margin:0 -5.2px"></i><i class="g" style="width:76.5px;height:104px;background-size:5723.1px 104px;background-position:-339.5px 0;margin:0 -5.2px"></i><i class="sp" style="width:31.2px"></i><i class="g" style="width:90.2px;height:104px;background-size:5723.1px 104px;background-position:-1748.1px 0;margin:0 -5.2px"></i><i class="g" style="width:76.5px;height:104px;background-size:5723.1px 104px;background-position:-339.5px 0;margin:0 -5.2px"></i><i class="g" style="width:88.7px;height:104px;background-size:5723.1px 104px;background-position:-1416.2px 0;margin:0 -5.2px"></i><i class="g" style="width:85.6px;height:104px;background-size:5723.1px 104px;background-position:-252.4px 0;margin:0 -5.2px"></i><i class="g" style="width:52.0px;height:104px;background-size:5723.1px 104px;background-position:-676.0px 0;margin:0 -5.2px"></i><i class="g" style="width:79.5px;height:104px;background-size:5723.1px 104px;background-position:-171.3px 0;margin:0 -5.2px"></i><i class="g" style="width:78.0px;height:104px;background-size:5723.1px 104px;background-position:-1578.4px 0;margin:0 -5.2px"></i></span></div>
+  <div id="verdict-t1" class="clip cap" data-start="2.6" data-duration="4.2" data-track-index="4" style="z-index:51"><span class="t3d "><i class="g" style="width:34.9px;height:54px;background-size:2971.6px 54px;background-position:-1154.6px 0;margin:0 -2.7px"></i><i class="sp" style="width:16.2px"></i><i class="g" style="width:50.0px;height:54px;background-size:2971.6px 54px;background-position:-1947.2px 0;margin:0 -2.7px"></i><i class="g" style="width:35.7px;height:54px;background-size:2971.6px 54px;background-position:-1661.3px 0;margin:0 -2.7px"></i><i class="g" style="width:32.6px;height:54px;background-size:2971.6px 54px;background-position:-1775.6px 0;margin:0 -2.7px"></i><i class="g" style="width:24.6px;height:54px;background-size:2971.6px 54px;background-position:-1540.6px 0;margin:0 -2.7px"></i><i class="g" style="width:38.1px;height:54px;background-size:2971.6px 54px;background-position:-1262.6px 0;margin:0 -2.7px"></i><i class="sp" style="width:16.2px"></i><i class="g" style="width:50.0px;height:54px;background-size:2971.6px 54px;background-position:-1947.2px 0;margin:0 -2.7px"></i><i class="g" style="width:35.7px;height:54px;background-size:2971.6px 54px;background-position:-1661.3px 0;margin:0 -2.7px"></i><i class="g" style="width:32.6px;height:54px;background-size:2971.6px 54px;background-position:-1775.6px 0;margin:0 -2.7px"></i><i class="g" style="width:27.0px;height:54px;background-size:2971.6px 54px;background-position:-1840.8px 0;margin:0 -2.7px"></i><i class="g" style="width:39.7px;height:54px;background-size:2971.6px 54px;background-position:-1406.4px 0;margin:0 -2.7px"></i><i class="sp" style="width:16.2px"></i><i class="g" style="width:33.4px;height:54px;background-size:2971.6px 54px;background-position:-1229.3px 0;margin:0 -2.7px"></i><i class="g" style="width:39.7px;height:54px;background-size:2971.6px 54px;background-position:-1868.6px 0;margin:0 -2.7px"></i><i class="g" style="width:27.0px;height:54px;background-size:2971.6px 54px;background-position:-1840.8px 0;margin:0 -2.7px"></i><i class="g" style="width:27.0px;height:54px;background-size:2971.6px 54px;background-position:-1840.8px 0;margin:0 -2.7px"></i><i class="g" style="width:24.6px;height:54px;background-size:2971.6px 54px;background-position:-1446.9px 0;margin:0 -2.7px"></i><i class="g" style="width:39.7px;height:54px;background-size:2971.6px 54px;background-position:-1621.6px 0;margin:0 -2.7px"></i><i class="g" style="width:34.9px;height:54px;background-size:2971.6px 54px;background-position:-1370.6px 0;margin:0 -2.7px"></i><i class="sp" style="width:16.2px"></i><i class="g" style="width:27.0px;height:54px;background-size:2971.6px 54px;background-position:-1840.8px 0;margin:0 -2.7px"></i><i class="g" style="width:39.7px;height:54px;background-size:2971.6px 54px;background-position:-1406.4px 0;margin:0 -2.7px"></i><i class="g" style="width:32.6px;height:54px;background-size:2971.6px 54px;background-position:-1775.6px 0;margin:0 -2.7px"></i><i class="g" style="width:35.7px;height:54px;background-size:2971.6px 54px;background-position:-1661.3px 0;margin:0 -2.7px"></i><i class="g" style="width:39.7px;height:54px;background-size:2971.6px 54px;background-position:-1868.6px 0;margin:0 -2.7px"></i><i class="g" style="width:34.9px;height:54px;background-size:2971.6px 54px;background-position:-1370.6px 0;margin:0 -2.7px"></i><i class="g" style="width:39.7px;height:54px;background-size:2971.6px 54px;background-position:-1406.4px 0;margin:0 -2.7px"></i></span></div>
+  <div id="verdict-score" class="clip score" data-start="0.9" data-duration="6.0" data-track-index="6" style="z-index:70"><img id="verdict-dig" class="dig" src="assets/labels/8.png" alt="8"><span id="verdict-of"><span class="t3d "><i class="g" style="width:64.7px;height:110px;background-size:6053.2px 110px;background-position:-5428.8px 0;margin:0 -5.5px"></i><i class="sp" style="width:33.0px"></i><i class="g" style="width:58.2px;height:110px;background-size:6053.2px 110px;background-position:-4366.0px 0;margin:0 -5.5px"></i><i class="g" style="width:76.0px;height:110px;background-size:6053.2px 110px;background-position:-4288.4px 0;margin:0 -5.5px"></i></span></span></div>
+</div>
+<script>
+    window.__timelines = window.__timelines || {};
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#verdict-bandin0", {yPercent: 100}, {yPercent: 0, duration: 0.27, ease: "power3.out"}, 2.35);
+    tl.to("#verdict-bandin0", {yPercent: 100, duration: 0.2, ease: "power2.in"}, 6.77);
+    tl.fromTo("#verdict-t0 .t3d > *", {opacity: 0}, {opacity: 1, duration: 0.01, stagger: 0.0333}, 0.25);
+    tl.fromTo("#verdict-t0 .t3d", {scale: 1.35}, {scale: 1, duration: 0.23, ease: "expo.out"}, 0.25);
+    tl.fromTo("#verdict-t1 .t3d > *", {opacity: 0}, {opacity: 1, duration: 0.01, stagger: 0.0333}, 2.6);
+    tl.fromTo("#verdict-dig", {scale: 2.2, opacity: 0}, {scale: 1, opacity: 1, duration: 0.27, ease: "expo.out"}, 0.9);
+    tl.fromTo("#verdict-of", {opacity: 0}, {opacity: 1, duration: 0.2}, 1.25);
+    tl.to({}, { duration: 7 }, 0);
+    window.__timelines["verdict"] = tl;
+</script>
+</template>
