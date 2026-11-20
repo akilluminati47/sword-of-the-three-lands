@@ -659,6 +659,7 @@ export class Player {
     this.t += dt;
     this.stateT += dt;
     this.iframes = Math.max(0, this.iframes - dt);
+    this.launchT = this.grounded ? 0 : Math.max(0, (this.launchT || 0) - dt);
     this.tiredT = Math.max(0, this.tiredT - dt);
     this.combo.t = Math.max(0, this.combo.t - dt);
     if (this.combo.t <= 0 && this.state !== 'attack') this.combo.step = -1;
@@ -825,10 +826,15 @@ export class Player {
     // sprint stage tiredness feeds the tired idle
     if (this.speed > SPD.run + 0.6) this.sprintT += dt;
     else if (this.sprintT > 0) { if (this.sprintT > 1.5 && mag < 0.1) this.tiredT = 3.5; if (mag < 0.1 || target < SPD.run) this.sprintT = 0; }
-    const accel = this.grounded ? (target > this.speed ? 7 : 10) : 2.5;
-    const k = 1 - Math.exp(-dt * accel);
-    this.hv.x += (mx * target - this.hv.x) * k;
-    this.hv.z += (mz * target - this.hv.z) * k;
+    if (!this.grounded && this.launchT > 0) {   // flung off a swinging chain: keep the speed, steer a little
+      const sp = Math.hypot(this.hv.x, this.hv.z), k = 1 - Math.exp(-dt * 1.4);
+      if (mag > 0.1) { this.hv.x += (mx * sp - this.hv.x) * k; this.hv.z += (mz * sp - this.hv.z) * k; }
+    } else {
+      const accel = this.grounded ? (target > this.speed ? 7 : 10) : 2.5;
+      const k = 1 - Math.exp(-dt * accel);
+      this.hv.x += (mx * target - this.hv.x) * k;
+      this.hv.z += (mz * target - this.hv.z) * k;
+    }
     if (this.aiming) this.facing += wrap(Math.atan2(this.aimDir.x, this.aimDir.z) - this.facing) * (1 - Math.exp(-dt * 18));
     else if (this.target) this.faceTo(this.target.pos.x, this.target.pos.z, 14, dt);
     else if (mag > 0.05 && !this.blocking) this.facing += wrap(Math.atan2(mx, mz) - this.facing) * (1 - Math.exp(-dt * (this.speed > SPD.run + 0.5 ? 6 : 13)));
@@ -1171,7 +1177,7 @@ export class Player {
     if (![this.pos.x, this.pos.y, this.pos.z, this.hv.x, this.hv.z, this.vy, this.facing].every(Number.isFinite)) {
       this.hv.set(0, 0, 0); this.vy = 0; this.facing = 0; this.pos.copy(world.start);
     }
-    if (this.state === 'zip' || this.state === 'climb') { this.hv.set(0, 0, 0); this.vy = 0; this.grounded = this.state === 'climb'; return; }   // moved by the chain / the ladder
+    if (this.state === 'zip' || this.state === 'climb' || this.state === 'hang') { this.hv.set(0, 0, 0); this.vy = 0; this.grounded = this.state === 'climb'; return; }   // moved by the chain / the ladder / a lantern chain
     const nx = this.pos.x + this.hv.x * dt, nz = this.pos.z + this.hv.z * dt;
     if (this.canStep(nx, nz, world)) { this.pos.x = nx; this.pos.z = nz; }
     else if (this.canStep(nx, this.pos.z, world)) { this.pos.x = nx; this.hv.z *= 0.5; }

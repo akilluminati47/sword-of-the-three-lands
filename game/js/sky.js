@@ -23,10 +23,11 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 const wrap = (a) => (Number.isFinite(a) ? a - Math.PI * 2 * Math.round(a / (Math.PI * 2)) : 0);
 export const SKY_Y = 800;
 const NAMES = { entry: 'SKY LANDING', bootvault: 'BOOT VAULT', floatgap: 'THE DRIFT', wisp: 'STORM HALL', pegs: 'PEG HALL',
-  heavy: 'WEIGHT ROOM', combo: 'THE ANVIL', shell: 'IRON NEST', shade: 'MIRROR HALL' };
-const ORDER = ['entry', 'bootvault', 'floatgap', 'wisp', 'pegs', 'heavy', 'combo', 'shell', 'shade'];
-const DIN = [0, 0, 0, 0, 1, 0, 3, 3, 0];   // the way in to each room (pit rooms run straight through)
-const REQ = ['open', 'open', 'open', 'barred', 'open', 'barred', 'barred', 'barred'];   // door out of each room
+  heavy: 'WEIGHT ROOM', chains: 'CHAIN HALL', combo: 'THE ANVIL', shell: 'IRON NEST', shade: 'MIRROR HALL' };
+const ORDER = ['entry', 'bootvault', 'floatgap', 'wisp', 'pegs', 'heavy', 'chains', 'combo', 'shell', 'shade'];
+const DIN = [0, 0, 0, 0, 1, 0, 0, 3, 3, 0];   // the way in to each room (pit rooms run straight through)
+// door out of each room; the mirror hall's is the boss door (its key is up the chain hall's balcony)
+const REQ = ['open', 'open', 'open', 'barred', 'open', 'barred', 'open', 'barred', 'boss'];
 
 // the boss record the enemy system hits (sword, arrows, reflected bolts all land in onHit)
 function bossRecord(boss, kind, T, pos, root, mats, centerY) {
@@ -133,6 +134,14 @@ export class SkyBase extends Keep {
     o.position.y = lp.y + r.ladder.y;
     r.eyes = [this.eye({ p: this.L(r, 4.5, -HALF + 0.05, 4.3), yaw: this.yawIn(r) }, false)];
     r.spawn = [[3, -3], [4, 3]];
+  }
+
+  // the chain hall: lanterns on chains over the drop, a ladder back up from the catwalk below, the boss chest
+  // on the balcony the second chain climbs to
+  room_chains(r) {
+    this.balconyChest = 'boss';
+    this.room_swing(r);
+    this.balconyChest = null;
   }
 
   room_floatgap(r) {

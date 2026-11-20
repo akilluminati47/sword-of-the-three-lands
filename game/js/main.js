@@ -93,7 +93,7 @@ const beasts = [0, 1, 2].map((k) => new Beast(k, scene, world, fx, enemies, proj
 const rider = new Rider(scene, world, fx, enemies, proj, sfx, gharnGltf, gltf.animations, heroRest, castle);
 proj.arrowModel = rider.arrowModel;
 player.setupBow(scene, rider.bow.clone(), rider.arrowModel.clone());
-const keep = new Keep(scene, world, fx, enemies, proj, sfx, keepGltf, T, seed);
+const keep = new Keep(scene, world, fx, enemies, proj, sfx, keepGltf, T, seed, { extra: { Lantern: XT.Lantern, ChainLink: XT.ChainLink, BossChest: XT.BossChest, BossKey: XT.BossKey } });
 const ghosts = new Ghosts(scene, fx, enemies, proj, sfx, ghostGltf);
 const throne = new Throne(scene, world, fx, enemies, proj, sfx, rider);
 // the Chainshot, waiting in the keep's vault
@@ -106,7 +106,7 @@ for (const c of [...skyGltf.scene.children]) if (c.name.startsWith('Sky_')) {
   c.removeFromParent(); c.position.set(0, 0, 0); ps1ify(c); skyTpl[c.name.slice(4)] = c;
   c.traverse((o) => { if (o.isMesh && /Glow/.test(o.material.name)) o.material = ps1Mat({ color: o.material.uniforms.uColor.value.clone(), emissive: true }); });
 }
-const skyBase = new SkyBase(scene, world, fx, enemies, proj, sfx, null, T, seed, { Y: SKY_Y, tpl: keep.tpl, skyTpl, pits: ['floatgap', 'wisp', 'combo', 'shade'],
+const skyBase = new SkyBase(scene, world, fx, enemies, proj, sfx, null, T, seed, { Y: SKY_Y, tpl: keep.tpl, skyTpl, pits: ['floatgap', 'wisp', 'combo', 'shade', 'chains'],
   colors: { wall: 0xc8d0e8, floor: 0x9aa8c8, trim: 0x8090b8, dark: 0x6a7898 } });
 const wisp = new Wisp(scene, fx, enemies, proj, sfx, ghosts);
 const shell = new IronShell(scene, fx, enemies, proj, sfx, skyTpl.Shell, world);
@@ -1054,15 +1054,15 @@ function bootFromSave(d) {
   } else if (d.inKeep) {
     enterKeep();
     const kept = keep.restore(d.keep);
-    if (!kept) { G.hasChain = G.hasMagic = false; setMP(0); if (player.item === 'chain') player.setItem('bow'); hud.keys(0); }
-    hud.keys(keep.keys);
+    if (!kept) { G.hasChain = G.hasMagic = false; setMP(0); if (player.item === 'chain') player.setItem('bow'); hud.keys(0, false); }
+    hud.keys(keep.keys, keep.bossKey);
     const cp = kept && d.checkpoint ? V(...d.checkpoint) : keep.entry;
     player.spawn(cp, 0);
     G.checkpoint = cp.clone();
   } else {
     // dungeon progress stays even when the hero is outdoors (a continue puts you back in Hollowmere)
     keep.restore(d.keep);
-    hud.keys(0);
+    hud.keys(0, false);
     skyBase.restore(d.sky);
     const p = V(...d.pos);
     if (p.y > 300 || !Number.isFinite(p.y)) p.copy(world.start);
@@ -1381,6 +1381,7 @@ function showOutdoors(on) {
 
 function enterKeep() {
   dun = keep;
+  hud.keys(keep.keys, keep.bossKey);
   G.inKeep = true;
   keep.active = true;
   showOutdoors(false);
@@ -1396,6 +1397,7 @@ function enterKeep() {
 }
 
 function leaveKeep() {
+  hud.keys(0, false);
   G.inKeep = false;
   keep.active = false;
   keep.climb = null;
@@ -1469,8 +1471,8 @@ function makeJar(kind) {
   r.dispose(); r.forceContextLoss?.();
 }
 // the hero holds a thing up over his head and the text says what it is
-function holdUp(kind, title, lines, after) {
-  const jar = makeJar(kind);
+function holdUp(kind, title, lines, after, model = null) {
+  const jar = model || makeJar(kind);
   jar.scale.setScalar(2.2);
   scene.add(jar);
   const hand = player.bone('handL');
@@ -1771,6 +1773,7 @@ function grottoUpdate(r, inp, dt) {
 // ---------------------------------------------------------------- the sky base
 function enterSky() {
   dun = skyBase;
+  hud.keys(skyBase.keys, skyBase.bossKey);
   G.inKeep = G.inSky = true;
   skyBase.active = true;
   showOutdoors(false);
@@ -1786,6 +1789,7 @@ function enterSky() {
 }
 
 function leaveSky() {
+  hud.keys(0, false);
   G.inKeep = G.inSky = false;
   skyBase.active = false;
   skyBase.climb = null;
@@ -1870,7 +1874,7 @@ const SKY_ATM = { fog: [0.66, 0.74, 0.9], zen: [0.24, 0.44, 0.86], near: 28, far
 const skyToast = (m) => { if (G.time - (G.skyT || -9) > 4.5) { G.skyT = G.time; hud.toast(m); } };
 skyBase.hooks.room = (r) => {
   G.checkpoint = skyBase.respawnPoint();
-  if (r.type !== 'entry' && !r.named) { r.named = true; hud.banner(r.name, ''); }
+  if (r.type !== 'entry' && !r.named) { r.named = true; hud.banner(r.name, ''); if (PAN_ROOMS.has(r.type)) setTimeout(() => roomPan(r), 30); }
   if (r.type === 'floatgap') skyToast(G.hasBoots ? 'HOLD JUMP IN THE AIR TO FLOAT' : 'TOO FAR TO JUMP...');
   if (r.type === 'wisp' && !G.wispDone && !G.wispOn) {
     G.wispOn = true;
@@ -1954,9 +1958,10 @@ shade.hooks.stagger = () => { G.slow = Math.max(G.slow, 0.5); hud.toast('IT\'S R
 shade.hooks.dying = () => { G.slow = 2.4; audio.music(null, 2); };
 shade.hooks.defeated = () => { hud.bossBar(false); startStory(finalBeats(ctx, isle), theEnd); };
 
+const PAN_ROOMS = new Set(['swing', 'trial', 'chains', 'vault', 'chasm', 'floatgap', 'wind']);
 keep.hooks.room = (r) => {
   G.checkpoint = keep.respawnPoint();
-  if (r.type !== 'entry' && !r.named) { r.named = true; hud.banner(r.name, ''); }
+  if (r.type !== 'entry' && !r.named) { r.named = true; hud.banner(r.name, ''); if (PAN_ROOMS.has(r.type)) setTimeout(() => roomPan(r), 30); }
   if (r.type === 'dining' && !G.ghostsOn) {
     G.ghostsOn = true;
     startStory(ghostBeats(ctx, ghosts, r, KEEP_Y), () => { ghosts.endPreview(); ghosts.start(r, KEEP_Y); audio.music('boss', 1.5); });
@@ -2043,7 +2048,31 @@ function theEnd() {
   player.state = 'cine';
   $('end').querySelector('h1').textContent = 'THE END';
 }
-keep.hooks.solved = () => hud.toast('THE BARS RISE');
+// ---------------------------------------------------------------- quick camera moments for the dungeons (no text)
+// the camera swings over to what just changed, holds a beat, swings back. Any button skips.
+function miniShot(target, dur = 1.5, high = 2.4) {
+  if (G.state !== 'play' || !target) return;
+  const look = target.clone(), cam0 = camera.position.clone();
+  const away = cam0.clone().sub(look).setY(0);
+  if (away.lengthSq() < 0.01) away.set(0, 0, 1);
+  away.normalize();
+  const pos = look.clone().addScaledVector(away, 6).add(V(0, high, 0));
+  startStory([{ until: (t) => t > dur, tick: (dt, t) => { const back = t > dur - 0.4; shot(back ? cam0 : pos, back ? player.pos.clone().add(V(0, 1.1, 0)) : look, dt, back ? 10 : 5.5); } }]);
+  G.cine.freeze = true;
+  G.cine.skip = () => {};
+  hud.letterbox(false);
+}
+// a first look over a room you have to cross
+function roomPan(r) {
+  if (G.state !== 'play') return;
+  const c = r.c.clone(), cam0 = camera.position.clone(), back = player.pos.clone().sub(c).setY(0).normalize();
+  const hi = c.clone().addScaledVector(back, 2).add(V(0, 8, 0)), mid = c.clone().addScaledVector(back, -3).add(V(0, 0, 0));
+  startStory([{ until: (t) => t > 1.7, tick: (dt, t) => { if (t < 1.25) shot(hi, mid, dt, 4); else shot(cam0, player.pos.clone().add(V(0, 1.1, 0)), dt, 9); } }]);
+  G.cine.freeze = true;
+  G.cine.skip = () => {};
+  hud.letterbox(false);
+}
+keep.hooks.solved = (dr) => { hud.toast('THE BARS RISE'); if (dr?.bars) miniShot(dr.bars.position.clone().add(V(0, 1.6, 0))); };
 keep.hooks.map = () => { sfx('sigil', { vol: 0.7 }); hud.banner('MAP & COMPASS', 'The keep is on your map now'); G.mapT = 0; };
 keep.hooks.chain = (c) => {
   G.hasChain = true;
@@ -2055,15 +2084,28 @@ keep.hooks.chain = (c) => {
     { say: 'PIP', text: 'Hold attack to aim, let go to fire. Rings in reach turn your sight gold!', ...PIP, tick: near },
   ], () => { player.setItem('chain'); hud.item('chain'); player.toFree(0.2); });
 };
-keep.hooks.ladder = () => hud.toast('A LADDER DROPS');
+keep.hooks.ladder = () => { hud.toast('A LADDER DROPS'); const lr = dun.cur?.ladder; if (lr) miniShot(lr.base.clone().add(V(0, 1.5, 0)), 1.3); };
 keep.hooks.needFire = () => gToast('THE RED EYE SHRUGS IT OFF');
-keep.hooks.secret = () => hud.toast('A CHEST APPEARS!');
+keep.hooks.secret = (r) => { hud.toast('A CHEST APPEARS!'); if (r?.chest) miniShot(r.chest.p.clone().add(V(0, 0.8, 0)), 1.4, 2); };
 keep.hooks.magic = (c) => { spawnJar(c.p.clone().add(V(0, 1.4, 0)), true); hud.banner('MAGIC JAR', 'Magic refilled'); };
 keep.hooks.guards = () => hud.toast('THE BARS SLAM SHUT!');
 keep.hooks.crystal = () => hud.toast('QUICK, THE BARS ARE UP!');
 keep.hooks.key = (n) => { hud.keys(n); hud.banner('SMALL KEY', 'It opens one lock'); };
 keep.hooks.keys = (n) => hud.keys(n);
-keep.hooks.lever = () => hud.toast('A BRIDGE SLIDES OUT');
+keep.hooks.lever = (r) => { hud.toast('A BRIDGE SLIDES OUT'); if (r?.bridge) setTimeout(() => miniShot(r.bridge.m.position.clone(), 1.6, 3), 450); };
+keep.hooks.gems = (c) => { dropGems(c.p.clone().add(V(0, 1.2, 0)), 30); hud.banner('GEMS', '+30'); };
+// the boss key: this one matters, so it gets the hold-up and a word from Pip
+keep.hooks.bossKey = () => {
+  hud.keys(dun.keys, true);
+  const k = XT.BossKey.clone();
+  k.scale.setScalar(0.55);
+  holdUp('boss', 'BOSS KEY', [dun === skyBase ? 'The boss key! The red door to the Mirror Hall, then the top.' : 'The BOSS KEY! It opens the big red door. Gharn waits behind it.'], undefined, k);
+};
+keep.hooks.bossDoor = (dr) => { hud.keys(dun.keys, false); hud.banner('THE BOSS DOOR', ''); miniShot(dr.bars.position.clone().add(V(0, 1.6, 0)), 1.6); };
+keep.hooks.trial = () => hud.toast('THE STONES RISE! RUN!');
+keep.hooks.trialTick = (n) => { if (n > 0) hud.toast(`${n}`); };
+keep.hooks.trialEnd = () => hud.toast('THE STONES SINK. PULL IT AGAIN');
+keep.hooks.hang = () => { if (!G.hangTip) { G.hangTip = true; hud.toast('PUSH TO SWING. JUMP TO LET GO'); } };
 keep.hooks.leave = () => leaveKeep();
 keep.hooks.fell = (p) => {
   hud.flash('hurt', 0.7);
@@ -2074,7 +2116,7 @@ keep.hooks.fell = (p) => {
   player.vy = 0;
   rig.snap = true;
 };
-for (const k of ['fell', 'solved', 'secret', 'magic', 'guards', 'key', 'keys', 'map', 'ladder', 'needFire', 'crystal', 'lever', 'chain']) skyBase.hooks[k] = keep.hooks[k];
+for (const k of ['fell', 'solved', 'secret', 'magic', 'guards', 'key', 'keys', 'map', 'ladder', 'needFire', 'crystal', 'lever', 'chain', 'gems', 'bossKey', 'bossDoor', 'trial', 'trialTick', 'trialEnd', 'hang']) skyBase.hooks[k] = keep.hooks[k];
 const KEEP_ATM = { fog: [0.05, 0.035, 0.07], zen: [0.02, 0.01, 0.03], near: 7, far: 48, sun: [0.55, 0.48, 0.62], amb: [0.36, 0.3, 0.42] };
 const GROTTO_ATM = { fog: [0.03, 0.06, 0.07], zen: [0.01, 0.02, 0.03], near: 6, far: 26, sun: [0.55, 0.6, 0.6], amb: [0.42, 0.48, 0.5] };
 const FOUNTAIN_ATM = { fog: [0.16, 0.08, 0.16], zen: [0.05, 0.02, 0.06], near: 9, far: 34, sun: [0.95, 0.85, 0.95], amb: [0.62, 0.55, 0.66] };
