@@ -64,6 +64,16 @@ the keep sinks, dawn, THE END with stats).
 - [ ] nice-to-have: Bram's staff leans with his stoop; the boar's stumps are code lathes (bark texture from beasts.glb)
 
 ## Log
+- 2026-11-19 (asked): GEOGRAPHY. The island is ~25% bigger (N 156, ISLAND_R 262) with a ragged coast of bays and
+  points. Lands meet along sweeping, bending borders in belts (taiga, savanna, badlands) instead of a speckled seam.
+  Mossgrove: rolling woods with clearings; a river springs from the hills by Frostreach and runs through a lake to the
+  sea, on the side away from the shrine (paths cross at shallow fords; gently shelving banks, reeds and bushes).
+  Sunscar: a basin of dunes combed across a seeded wind, with four wide flat-topped mesas (rock cliffs, one ramp each).
+  Frostreach: foothills to a ridged massif up to ~50 m, cut by a swinging glacial valley; the shrine and its path sit
+  on the valley floor; pines below 15 m, bare rock and ice above. Paths ease the ground under them (no cliffs). The
+  castle and Gharn's field get flat pads (world.castleSpot). Props follow the ground (woods vs clearings, the snow
+  line, no trees on cliffs). Roofs: gables in line with the walls, a soffit underneath, double-sided (no hollow shells
+  or gaps from below); the treehouse trunk no longer pokes through the deck (the flickering "mat").
 - 2026-11-19 (asked): the BOW draws: hold to pull, let go to loose; a weak pull lets the string down (no tap
   spam, a short cooldown between shots); a full draw flies fast and flat and hits for 3. The sword is never in hand with
   the bow out. Aiming tilts the camera well up (switches high on walls), the shot flies at whatever the sight is really

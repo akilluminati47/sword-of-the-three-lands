@@ -9,7 +9,7 @@ export class Castle {
   constructor(scene, world, fx, T) {
     Object.assign(this, { scene, world, fx });
     // opposite the start, between the hub and the coast
-    const a = -Math.PI / 2 + (world.R() - 0.5) * 0.6, r = 92;
+    const cs = world.castleSpot, a = cs ? cs.a : -Math.PI / 2 + (world.R() - 0.5) * 0.6, r = cs ? cs.r : 92;
     this.c = V(Math.cos(a) * r, 0, Math.sin(a) * r);
     let lo = 1e9;
     for (let i = 0; i < 16; i++) { const b = (i / 16) * Math.PI * 2; lo = Math.min(lo, world.terrain(this.c.x + Math.cos(b) * 18, this.c.z + Math.sin(b) * 18)); }

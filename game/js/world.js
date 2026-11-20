@@ -1,28 +1,36 @@
-// Seeded island: a hub village with the sealed sword, three biome sectors,
-// one shrine (sigil) per biome, paths, props, colliders and walkable platforms.
+// Seeded island: a hub village with the sealed sword, three biome lands, one shrine (sigil) per land,
+// paths, props, colliders and walkable platforms. Each land has its own geography:
+//   Mossgrove   rolling woods and clearings; a river runs from the hills through a lake to the sea
+//               (paths cross it at shallow fords)
+//   Sunscar     a basin of wind-combed dunes with flat-topped mesas (each has one ramp up)
+//   Frostreach  foothills climbing to a ridged massif; a glacial valley runs down the middle to the shrine
+// The lands meet in broad belts (taiga, savanna, badlands) instead of a speckled seam, the coast has bays
+// and points, and the bugs' castle and Gharn's field get flat ground.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32, makeNoise } from './noise.js';
 import { ps1Mat } from './ps1.js';
 
-export const N = 128, CELL = 4, HALF = (N * CELL) / 2;
+export const N = 156, CELL = 4, HALF = (N * CELL) / 2;
 const W1 = N + 1;
-export const ISLAND_R = 215, HUB_R = 42, HUB_H = 3;
+export const ISLAND_R = 262, HUB_R = 42, HUB_H = 3;
 
 export const BIOMES = [
   { key: 'forest', name: 'MOSSGROVE', sigil: 'LEAF SIGIL', color: 0x7dff5a,
-    fog: [0.55, 0.68, 0.55], zen: [0.32, 0.52, 0.42], near: 18, far: 95, sun: [0.95, 0.95, 0.8], amb: [0.36, 0.46, 0.36] },
+    fog: [0.55, 0.68, 0.55], zen: [0.32, 0.52, 0.42], near: 22, far: 115, sun: [0.95, 0.95, 0.8], amb: [0.36, 0.46, 0.36] },
   { key: 'desert', name: 'SUNSCAR DUNES', sigil: 'SUN SIGIL', color: 0xffa83a,
     fog: [0.94, 0.8, 0.58], zen: [0.45, 0.62, 0.88], near: 40, far: 170, sun: [1.12, 0.98, 0.78], amb: [0.55, 0.48, 0.4] },
   { key: 'snow', name: 'FROSTREACH', sigil: 'FROST SIGIL', color: 0x9feaff,
-    fog: [0.86, 0.9, 0.96], zen: [0.55, 0.66, 0.85], near: 14, far: 85, sun: [0.92, 0.96, 1.05], amb: [0.55, 0.58, 0.66] },
+    fog: [0.86, 0.9, 0.96], zen: [0.55, 0.66, 0.85], near: 20, far: 120, sun: [0.92, 0.96, 1.05], amb: [0.55, 0.58, 0.66] },
 ];
 export const HUB = { name: 'HOLLOWMERE', fog: [0.8, 0.84, 0.86], zen: [0.4, 0.58, 0.86], near: 40, far: 170,
   sun: [1.0, 0.95, 0.85], amb: [0.45, 0.48, 0.55] };
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const lerp = (a, b, t) => a + (b - a) * t;
-const angDiff = (a, b) => { let d = (a - b) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return Math.abs(d); };
+const angSigned = (a, b) => { let d = (a - b) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
+const angDiff = (a, b) => Math.abs(angSigned(a, b));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // geometry helpers: every part non-indexed, tagged with a material slot
 function P(geo, mat, o = {}) {
@@ -47,18 +55,21 @@ const octa = (r) => new THREE.OctahedronGeometry(r, 0);
 const dodec = (r) => new THREE.DodecahedronGeometry(r, 0);
 const box = (x, y, z) => new THREE.BoxGeometry(x, y, z);
 
-function roofGeo(w, d, h) {
+// a gabled roof: two slopes, the gable ends in line with the walls (gw: the wall's half-width), and a
+// soffit underneath so it reads as one solid piece from below (no peeking into a hollow shell)
+function roofGeo(w, d, h, gw = w / 2) {
   const hw = w / 2, hd = d / 2;
   const q = (a, b, c, e) => [...a, ...b, ...c, ...a, ...c, ...e];
   const pos = [
     ...q([-hw, 0, hd], [hw, 0, hd], [hw, h, 0], [-hw, h, 0]),
     ...q([hw, 0, -hd], [-hw, 0, -hd], [-hw, h, 0], [hw, h, 0]),
-    hw, 0, hd, hw, 0, -hd, hw, h, 0,
-    -hw, 0, -hd, -hw, 0, hd, -hw, h, 0,
+    gw, 0, hd, gw, 0, -hd, gw, h, 0,
+    -gw, 0, -hd, -gw, 0, hd, -gw, h, 0,
+    ...q([-hw, 0.01, -hd], [hw, 0.01, -hd], [hw, 0.01, hd], [-hw, 0.01, hd]),
   ];
   const s = w / 3;
   const uq = [0, 0, s, 0, s, 1, 0, 0, s, 1, 0, 1];
-  const uv = [...uq, ...uq, 0, 0, 1, 0, 0.5, 0.6, 0, 0, 1, 0, 0.5, 0.6];
+  const uv = [...uq, ...uq, 0, 0, 1, 0, 0.5, 0.6, 0, 0, 1, 0, 0.5, 0.6, ...uq];
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
@@ -81,11 +92,17 @@ export class World {
     this.a0 = this.R() * Math.PI * 2;
     this.centers = [0, 1, 2].map((k) => this.a0 + (k * Math.PI * 2) / 3);
     this.pads = [];
+    this.windA = this.R() * Math.PI;            // the dunes run across the desert wind
+    this.valleyBend = 0.12 + this.R() * 0.16;   // the glacial valley's swing
+    this.valleyPh = this.R() * 6.28;
     this.makeMaterials();
+    this.placeCastle();
     this.placeShrines();
+    this.makePaths();
+    this.makeRiver();
+    this.makeMesas();
     this.H = new Float32Array(W1 * W1);
     for (let j = 0; j < W1; j++) for (let i = 0; i < W1; i++) this.H[j * W1 + i] = this.heightRaw(-HALF + i * CELL, -HALF + j * CELL);
-    this.makePaths();
     this.buildTerrain();
     this.buildWater();
     this.buildDais();
@@ -109,7 +126,7 @@ export class World {
       tuft: t(T.tuft, { alphaTest: 0.5, side: THREE.DoubleSide, affine: 0.3 }),
       flower: t(T.flower, { alphaTest: 0.5, side: THREE.DoubleSide, affine: 0.3 }),
       dry: t(T.dry, { alphaTest: 0.5, side: THREE.DoubleSide, affine: 0.3 }),
-      plaster: t(T.plaster), roof: t(T.roof), wood: t(T.wood), stone: t(T.stone), tiles: t(T.tiles, { affine: 0.4 }),
+      plaster: t(T.plaster), roof: t(T.roof, { side: THREE.DoubleSide }), wood: t(T.wood), stone: t(T.stone), tiles: t(T.tiles, { affine: 0.4 }),
       dark: ps1Mat({ color: 0x15100c }), gold: ps1Mat({ color: 0xe0a83a }), blade: ps1Mat({ color: 0xdfe6f0 }),
       grip: ps1Mat({ color: 0x8c1d12 }), gem: ps1Mat({ color: 0xff3a24, emissive: true }),
     };
@@ -117,13 +134,14 @@ export class World {
 
   // ---------------------------------------------------------------- terrain
   weights(x, z) {
-    const warp = this.noise.fbm(x * 0.006 + 11.3, z * 0.006 - 7.1, 3) * 0.7;
-    const th = Math.atan2(z, x) + warp;
+    const r = Math.hypot(x, z);
+    // the borders sweep and bend as they run out from the hub (a slow warp, bigger further out)
+    const warp = this.noise.fbm(x * 0.0055 + 11.3, z * 0.0055 - 7.1, 3) * (0.35 + Math.min(1, r / 160) * 0.65);
+    const th = Math.atan2(z, x) + warp, sharp = 2 + r / 15;
     const w = [0, 0, 0];
     let s = 0;
-    for (let k = 0; k < 3; k++) { w[k] = Math.max(0, Math.cos(angDiff(th, this.centers[k]))) ** 6; s += w[k]; }
+    for (let k = 0; k < 3; k++) { w[k] = Math.exp(sharp * (Math.cos(angDiff(th, this.centers[k])) - 1)); s += w[k]; }
     for (let k = 0; k < 3; k++) w[k] /= s || 1;
-    const r = Math.hypot(x, z);
     const hub = smooth(HUB_R + 22, HUB_R - 4, r + this.noise.n2(x * 0.05, z * 0.05) * 6);
     return { w, hub };
   }
@@ -150,16 +168,126 @@ export class World {
   heightRaw(x, z) {
     const n = this.noise, r = Math.hypot(x, z);
     const { w, hub } = this.weights(x, z);
-    const hF = 3.5 + n.fbm(x * 0.022 + 5, z * 0.022 + 5, 4) * 6;
-    const dune = Math.abs(Math.sin((x * 0.7 + z * 0.7) * 0.07 + n.fbm(x * 0.01, z * 0.01, 2) * 4));
-    const hD = 2.5 + dune * 3.5 + n.fbm(x * 0.013 - 9, z * 0.013, 3) * 3;
-    const ridge = n.ridged(x * 0.011 + 3, z * 0.011 - 4, 4);
-    const hS = 4 + ridge ** 2.4 * 36 * smooth(HUB_R + 10, HUB_R + 90, r) + n.fbm(x * 0.05, z * 0.05, 2) * 1.5;
+    const pd = this.paths ? this.pathDist(x, z) : 1e9, onPath = smooth(13, 3, pd);
+    // Mossgrove: rolling hills
+    let hills = n.fbm(x * 0.011 + 5, z * 0.011 + 5, 4);
+    if (hills < -0.25) hills = -0.25 + (hills + 0.25) * 0.25;   // dells, not puddles: the river and lake hold the water
+    const hF = 3.4 + hills * 7.5 + n.fbm(x * 0.04, z * 0.04, 2) * 0.8;
+    // Sunscar: dunes combed across the wind, a low basin, mesas standing out of it
+    const wx = Math.cos(this.windA), wz = Math.sin(this.windA);
+    const dune = Math.abs(Math.sin((x * wx + z * wz) * 0.075 + n.fbm(x * 0.009, z * 0.009, 2) * 4));
+    let hD = 2.4 + dune * 3.2 * (0.6 + 0.4 * n.fbm(x * 0.02 + 3, z * 0.02, 2)) + n.fbm(x * 0.012 - 9, z * 0.012, 3) * 2.2;
+    if (w[1] > 0.02) hD = Math.max(hD, this.mesaAt(x, z));
+    // Frostreach: foothills, then a ridged massif, cut by the glacial valley the path runs up
+    let hS = 4.6 + n.fbm(x * 0.02, z * 0.02, 3) * 2.6 + n.fbm(x * 0.06, z * 0.06, 2) * 1.0;
+    if (w[2] > 0.02) {
+      const massif = smooth(66, 150, r) * smooth(9, 30, this.valleyDist(x, z));
+      hS += n.ridged(x * 0.009 + 3, z * 0.009 - 4, 5) ** 2.1 * 48 * massif;
+    }
     let h = w[0] * hF + w[1] * hD + w[2] * hS;
+    // paths ease the ground under them: never a cliff on the way to a shrine
+    if (onPath > 0) {
+      const low = w[0] * (3.4 + hills * 2.4) + w[1] * (2.4 + dune * 1.2) + w[2] * (5.2 + n.fbm(x * 0.02, z * 0.02, 3) * 1.6);
+      h = lerp(h, low, onPath * 0.85);
+    }
+    // the river and its lake (shallow fords where a path crosses)
+    if (this.river && r > 55) {
+      const rv = this.riverAt(x, z);
+      if (rv.d < 34) {
+        const wd = 2.4 + rv.t * 3.4, bed = pd < 7 ? 0.3 : -0.7;
+        h = lerp(h, Math.min(h, 3.2), smooth(wd + 24, wd + 6, rv.d) * 0.55);   // the valley it has cut
+        h = lerp(h, Math.min(h, bed), smooth(wd + 12, wd, rv.d));   // gently shelving banks
+      }
+      const L = this.lake, ld = Math.hypot(x - L.x, z - L.z) + n.n2(x * 0.08, z * 0.08) * 3;
+      if (ld < L.r + 26) {
+        h = lerp(h, Math.min(h, 3), smooth(L.r + 24, L.r + 6, ld) * 0.6);
+        h = lerp(h, Math.min(h, pd < 7 ? 0.3 : -1.3), smooth(L.r + 6, L.r, ld));
+      }
+    }
     h = lerp(h, HUB_H + n.fbm(x * 0.03, z * 0.03, 2) * 0.6 * smooth(12, 30, r), hub);
-    const coast = ISLAND_R + n.fbm(x * 0.012 + 40, z * 0.012, 3) * 22;
-    h = lerp(-9, h, smooth(coast + 12, coast - 38, r));
+    // a ragged coast: bays and points
+    const coast = ISLAND_R + n.fbm(x * 0.0058 + 40, z * 0.0058, 3) * 46 + n.fbm(x * 0.028, z * 0.028, 2) * 6;
+    h = lerp(-9, h, smooth(coast + 10, coast - 34, r));
     for (const p of this.pads) h = lerp(h, p.h, smooth(p.r + 10, p.r + 1, Math.hypot(x - p.x, z - p.z)));
+    return h;
+  }
+
+  // ---------------------------------------------------------------- geography
+  // the bugs' castle rises between the hub and the coast: it and Gharn's field in front get flat ground
+  placeCastle() {
+    const a = -Math.PI / 2 + (this.R() - 0.5) * 0.6, r = 112;
+    this.castleSpot = { a, r };
+    for (const [d, pr] of [[0, 30], [36, 24]]) {
+      const x = Math.cos(a) * (r - d), z = Math.sin(a) * (r - d);
+      this.pads.push({ x, z, h: clamp(this.heightRaw(x, z), 2.2, 6), r: pr });
+    }
+  }
+
+  // the glacial valley: from the hub out along Frostreach, swinging gently
+  valleyAxis(r) { return this.centers[2] + this.valleyBend * Math.sin(r * 0.011 + this.valleyPh); }
+  valleyDist(x, z) { const r = Math.hypot(x, z); return angDiff(Math.atan2(z, x), this.valleyAxis(r)) * r; }
+
+  // Mossgrove's river: springs from the hills near Frostreach, runs out to sea on the side away from the shrine
+  makeRiver() {
+    const R = this.R, c0 = this.centers[0], s0 = this.shrines[0];
+    const side = angSigned(Math.atan2(s0.z, s0.x), c0) > 0 ? -1 : 1;
+    const aS = c0 + side * 0.4, aE = c0 + side * 0.14 + (R() - 0.5) * 0.16, ph = R() * 50;
+    const pts = [];
+    for (let i = 0; i <= 48; i++) {
+      const t = i / 48, r = lerp(70, ISLAND_R + 44, t);
+      const a = lerp(aS, aE, t) + this.noise.n2(t * 3.4 + ph, 41.7) * 0.15;
+      pts.push([Math.cos(a) * r, Math.sin(a) * r, t]);
+    }
+    this.river = pts;
+    const li = Math.round(48 * (0.3 + R() * 0.16));   // a lake partway down
+    this.lake = { x: pts[li][0], z: pts[li][1], r: 12 + R() * 5 };
+  }
+
+  // distance to the river's line, and how far down it (0 spring .. 1 sea)
+  riverAt(x, z) {
+    let best = 1e9, bt = 0;
+    const P = this.river;
+    for (let i = 0; i < P.length - 1; i++) {
+      const [ax, az, at] = P[i], [bx, bz, b2] = P[i + 1], vx = bx - ax, vz = bz - az;
+      if (Math.abs(x - ax) > 60 && Math.abs(x - bx) > 60) continue;
+      const t = clamp(((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz), 0, 1);
+      const d = Math.hypot(x - ax - t * vx, z - az - t * vz);
+      if (d < best) { best = d; bt = at + (b2 - at) * t; }
+    }
+    return { d: best, t: bt };
+  }
+
+  // Sunscar's mesas: clear of paths, shrines, the castle field and each other
+  makeMesas() {
+    const R = this.R, c1 = this.centers[1];
+    this.mesas = [];
+    for (let t = 0; t < 160 && this.mesas.length < 4; t++) {
+      const a = c1 + (R() - 0.5) * 1.6, r = 80 + R() * 150, x = Math.cos(a) * r, z = Math.sin(a) * r;
+      const mr = 15 + R() * 9, top = 7 + R() * 5;   // wide enough to read as a table at 4 m terrain cells
+      if (this.region(x, z).idx !== 1 || r + mr > ISLAND_R - 28) continue;
+      if (this.pathDist(x, z) < mr + 14) continue;
+      if (this.pads.some((p) => Math.hypot(x - p.x, z - p.z) < p.r + mr + 16)) continue;
+      if (this.mesas.some((m) => Math.hypot(x - m.x, z - m.z) < m.r + mr + 18)) continue;
+      this.mesas.push({ x, z, r: mr, top, ramp: R() * Math.PI * 2, ph: R() * 10 });
+    }
+  }
+
+  // a flat-topped table rock with steep sides and one ramp up its flank (0 = not on one)
+  mesaAt(x, z) {
+    let h = 0;
+    for (const m of this.mesas || []) {
+      const dx = x - m.x, dz = z - m.z, d = Math.hypot(dx, dz);
+      if (d > m.r + 30) continue;
+      const a = Math.atan2(dz, dx);
+      const edge = m.r * (1 + 0.15 * this.noise.n2(Math.cos(a) * 1.3 + m.ph, Math.sin(a) * 1.3));
+      let v = m.top * smooth(edge + 2.2, edge - 0.6, d);
+      const rx = Math.cos(m.ramp), rz = Math.sin(m.ramp), along = dx * rx + dz * rz, across = Math.abs(-dx * rz + dz * rx);
+      if (along > 0 && across < 3.4) {
+        const k = 1 - (along - edge + 1) / 24;
+        if (k > 0) v = Math.max(v, m.top * Math.min(1, k) * smooth(3.4, 2.4, across));
+      }
+      if (v > 0.05) h = Math.max(h, 2.4 + v);
+    }
     return h;
   }
 
@@ -202,7 +330,8 @@ export class World {
     for (let k = 0; k < 3; k++) {
       let best = null;
       for (let t = 0; t < 30; t++) {
-        const a = this.centers[k] + (this.R() - 0.5) * 0.7, rad = 125 + this.R() * 45;
+        const rad = 150 + this.R() * 46;
+        const a = k === 2 ? this.valleyAxis(rad) + (this.R() - 0.5) * 0.08 : this.centers[k] + (this.R() - 0.5) * 0.7;
         const x = Math.cos(a) * rad, z = Math.sin(a) * rad, h = this.heightRaw(x, z);
         const sl = Math.abs(this.heightRaw(x + 4, z) - this.heightRaw(x - 4, z)) + Math.abs(this.heightRaw(x, z + 4) - this.heightRaw(x, z - 4));
         const score = sl + (h < 2 ? 50 : 0) + (h > 22 ? (h - 22) * 0.6 : 0);
@@ -218,8 +347,15 @@ export class World {
       const a = Math.atan2(s.z, s.x), pts = [];
       const sx = Math.cos(a) * 11, sz = Math.sin(a) * 11, ex = s.x - Math.cos(a) * 5, ez = s.z - Math.sin(a) * 5;
       const px = -Math.sin(a), pz = Math.cos(a);
+      const sr = Math.hypot(s.x, s.z);
       for (let i = 0; i <= 24; i++) {
-        const t = i / 24, off = this.noise.n2(t * 2.5, k * 9.1) * 18 * Math.sin(Math.PI * t);
+        const t = i / 24;
+        if (k === 2) {   // up the glacial valley's floor
+          const rr = lerp(11, sr - 5, t), va = this.valleyAxis(rr), aa = va + angSigned(a, va) * smooth(0.75, 1, t);
+          pts.push([Math.cos(aa) * rr, Math.sin(aa) * rr]);
+          continue;
+        }
+        const off = this.noise.n2(t * 2.5, k * 9.1) * 18 * Math.sin(Math.PI * t);
         pts.push([lerp(sx, ex, t) + px * off, lerp(sz, ez, t) + pz * off]);
       }
       return pts;
@@ -490,7 +626,7 @@ export class World {
   buildVillage() {
     const M = this.M, R = this.R;
     const pathAngles = this.shrines.map((s) => Math.atan2(s.z, s.x));
-    const roof = roofGeo(4.6, 3.8, 1.6);
+    const roof = roofGeo(4.6, 3.8, 1.6, 2.0);
     for (let t = 0; t < 60 && this.houses.length < 6; t++) {
       const a = R() * Math.PI * 2, r = 22 + R() * 12;
       if (pathAngles.some((p) => angDiff(p, a) < 0.42) || angDiff(a, Math.PI / 2) < 0.35) continue;
@@ -535,7 +671,7 @@ export class World {
     g.rotation.y = yaw;
     this.group.add(g);
     const straw = ps1Mat({ map: T.wood, color: 0xf0d878 }), cloth = ps1Mat({ map: T.white, color: 0xd8d0f0 });
-    this.mesh(cyl(0.9, 1.25, H + 0.4, 7), M.bark, 0, H / 2 - 0.2, 0, g);
+    this.mesh(cyl(0.9, 1.25, H - 0.12, 7), M.bark, 0, H / 2 - 0.26, 0, g);
     for (let i = 0; i < 4; i++) { const rt = this.mesh(cone(0.5, 1.6, 5), M.bark, Math.sin(i * 1.6) * 1.1, 0.25, Math.cos(i * 1.6) * 1.1, g); rt.rotation.set(Math.cos(i * 1.6) * 1.1, 0, -Math.sin(i * 1.6) * 1.1); }
     this.mesh(cyl(3.4, 3.2, 0.3, 10), M.wood, 0, H - 0.15, 0, g);
     // hut: open front (toward the square), walls, window, roof
@@ -543,7 +679,7 @@ export class World {
     for (const sx of [-1, 1]) this.mesh(box(0.15, 2.2, 2.6), M.wood, sx * 1.7, H + 1.1, -0.5, g);
     this.mesh(box(0.06, 0.6, 0.7), M.dark, 1.78, H + 1.3, -0.5, g);
     this.mesh(box(0.06, 0.6, 0.7), M.dark, -1.78, H + 1.3, -0.5, g);
-    this.mesh(roofGeo(4.0, 3.2, 1.3), M.roof, 0, H + 2.2, -0.5, g);
+    this.mesh(roofGeo(4.0, 3.2, 1.3, 1.72), M.roof, 0, H + 2.2, -0.5, g);
     // bed: straw mattress, pillow, blanket; a lantern and a stool
     this.mesh(box(1.0, 0.22, 1.9), straw, -0.95, H + 0.11, -0.75, g);
     this.mesh(box(0.7, 0.12, 0.35), cloth, -0.95, H + 0.28, -1.5, g);
@@ -601,7 +737,7 @@ export class World {
     for (let k = 0; k < 3; k++) {
       let made = 0;
       for (let t = 0; t < 200 && made < 7; t++) {
-        const a = this.centers[k] + (R() - 0.5) * 1.5, rr = 60 + R() * 130;
+        const a = this.centers[k] + (R() - 0.5) * 1.5, rr = 60 + R() * (ISLAND_R - 90);
         const x = Math.cos(a) * rr, z = Math.sin(a) * rr;
         if (this.region(x, z).idx !== k || this.terrain(x, z) < 1.5 || this.reserved(x, z)) continue;
         const dir = R() * Math.PI * 2, n = 4 + Math.floor(R() * 3);
@@ -666,7 +802,8 @@ export class World {
     };
     const L = {}, PLANTS = new Set(['tree', 'pine', 'cactus', 'bush']);   // a charging Barkback knocks these down
     for (const k in defs) L[k] = [];
-    for (let i = 0; i < 9500; i++) {
+    const nScatter = Math.round(9500 * ((ISLAND_R + 15) / 230) ** 2);
+    for (let i = 0; i < nScatter; i++) {
       const a = R() * Math.PI * 2, rr = Math.sqrt(R()) * (ISLAND_R + 15);
       const x = Math.cos(a) * rr, z = Math.sin(a) * rr;
       if (rr < 13) continue;
@@ -679,11 +816,31 @@ export class World {
         if (q < 0.45) L.tuft.push(o); else if (q < 0.56) L.flower.push(o); else if (q < 0.59 && rr > 30) L.tree.push(o);
         continue;
       }
-      const u = R();
-      const k = u < w[0] ? 0 : u < w[0] + w[1] ? 1 : 2;
-      if (k === 0) { if (q < 0.3) L.tree.push(o); else if (q < 0.42) L.bush.push(o); else if (q < 0.46) L.shroom.push(o); else L.tuft.push(o); }
-      else if (k === 1) { if (q < 0.09) L.cactus.push(o); else if (q < 0.19) L.rockD.push(o); else if (q < 0.225) L.spire.push(o); else if (q < 0.5) L.dry.push(o); }
-      else { if (q < 0.3) L.pine.push(o); else if (q < 0.38) L.rockS.push(o); else if (q < 0.44) L.ice.push(o); }
+      const slope = (Math.abs(this.terrain(x + 1.5, z) - this.terrain(x - 1.5, z)) + Math.abs(this.terrain(x, z + 1.5) - this.terrain(x, z - 1.5))) / 3;
+      const steep = slope > 0.7;
+      const ord = [0, 1, 2].sort((p, r2) => w[r2] - w[p]), k = ord[0];
+      const belt = w[k] < 0.78 ? [k, ord[1]].sort().join('') : '';
+      const put = (key) => { if (!steep || key.startsWith('rock') || key === 'ice' || key === 'dry' || key === 'tuft') L[key].push(o); };
+      if (belt === '02') {   // taiga: forest meeting the snow
+        if (q < 0.2) put('pine'); else if (q < 0.27) put('tree'); else if (q < 0.33) put('rockS'); else if (q < 0.6) put('tuft');
+      } else if (belt === '01') {   // savanna: scattered trees in dry grass
+        if (q < 0.045) put('tree'); else if (q < 0.13) put('bush'); else if (q < 0.48) put('dry'); else if (q < 0.6) put('tuft');
+      } else if (belt === '12') {   // badlands: rock and dry scrub
+        if (q < 0.1) put('rockD'); else if (q < 0.16) put('rockS'); else if (q < 0.42) put('dry');
+      } else if (k === 0) {   // woods and clearings; reeds and bushes along the river
+        const woods = this.noise.fbm(x * 0.018 + 3, z * 0.018 - 8, 2) > -0.12;
+        const bank = this.river && this.riverAt(x, z).d < 12;
+        if (bank) { if (q < 0.05) put('tree'); else if (q < 0.25) put('bush'); else if (q < 0.75) put('tuft'); }
+        else if (woods) { if (q < 0.42) put('tree'); else if (q < 0.52) put('bush'); else if (q < 0.57) put('shroom'); else put('tuft'); }
+        else { if (q < 0.04) put('tree'); else if (q < 0.26) put('flower'); else if (q < 0.62) put('tuft'); }
+      } else if (k === 1) {
+        if (this.mesaAt(x, z) > 4) { if (q < 0.08) put('rockD'); else if (q < 0.25) put('dry'); }
+        else if (q < 0.08) put('cactus'); else if (q < 0.16) put('rockD'); else if (q < 0.19) put('spire'); else if (q < 0.46) put('dry');
+      } else {   // pines below the snow line, bare rock and ice above
+        if (h < 15) { if (q < 0.32) put('pine'); else if (q < 0.38) put('rockS'); else if (q < 0.43) put('ice'); }
+        else if (h < 26) { if (q < 0.08) put('pine'); else if (q < 0.2) put('rockS'); else if (q < 0.26) put('ice'); }
+        else if (q < 0.08) put('rockS'); else if (q < 0.16) put('ice');
+      }
     }
     const m4 = new THREE.Matrix4(), qt = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), p = new THREE.Vector3();
     this.cuttable = [];
