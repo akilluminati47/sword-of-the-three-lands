@@ -4,3 +4,9 @@ turntable/
 hero_ps1_turntable.mp4
 hero_ps1_turntable.gif
 .wrangler/
+
+# the montage reel: footage, frames and renders stay local
+montage/footage/
+montage/renders/
+montage/assets/clips/
+montage/node_modules/
