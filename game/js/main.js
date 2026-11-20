@@ -57,7 +57,7 @@ const hud = new Hud(BIOMES);
 const input = new Input(canvas);
 const fx = new Fx(scene, world, T);
 
-const [gltf, moveData, folkGltf, beastGltf, gharnGltf, keepGltf, ghostGltf] = await Promise.all([
+const [gltf, moveData, folkGltf, beastGltf, gharnGltf, keepGltf, ghostGltf, titleGltf] = await Promise.all([
   new GLTFLoader().loadAsync('assets/hero.glb'),
   fetch('assets/moves.json').then((r) => r.json()),
   new GLTFLoader().loadAsync('assets/folk.glb'),
@@ -65,6 +65,7 @@ const [gltf, moveData, folkGltf, beastGltf, gharnGltf, keepGltf, ghostGltf] = aw
   new GLTFLoader().loadAsync('assets/gharn.glb'),
   new GLTFLoader().loadAsync('assets/keep.glb'),
   new GLTFLoader().loadAsync('assets/ghost.glb'),
+  new GLTFLoader().loadAsync('assets/title.glb'),
 ]);
 const heroRest = {};
 gltf.scene.traverse((o) => { if (o.isBone && (o.name === 'hips' || o.name === 'root')) heroRest[o.name] = o.position.clone(); });
@@ -449,6 +450,7 @@ document.addEventListener('pointerlockchange', () => {
 
 function start() {
   audio.init();
+  intro.hide();
   $('title').classList.add('hidden');
   hud.show(true);
   sfx('enter');
@@ -574,10 +576,11 @@ function openTitleLoad() {
   openMenu('load', 'title');
 }
 // ---------------------------------------------------------------- the title: the opening, then a menu
-const intro = new Intro($('introfx'), (n, o) => sfx(n, o));
+const intro = new Intro(scene, camera, titleGltf.scene, player.props.LegendSword, fx, (n, o) => sfx(n, o));
 intro.title = () => $('logo').classList.add('on');
 intro.music = () => audio.music('overworld');
 intro.menu = () => showTitleMenu();
+intro.flash = () => hud.flash('flash', 0.5);
 window.__game.intro = intro;
 const TMENU = { sel: 0 };
 const titleItems = () => [
@@ -603,7 +606,7 @@ $('tmenu').addEventListener('click', (ev) => {
   titleItems()[TMENU.sel]?.a();
 });
 G.tStage = qs.has('skip') || qs.has('slot') ? 'menu' : 'tap';
-if (G.tStage === 'menu') { intro.t = 99; intro.draw(); showTitleMenu(); }
+if (G.tStage === 'menu') { intro.t = 99; intro.done = true; intro.pose(0); showTitleMenu(); }
 function titleInput(dt, inp) {
   if (G.tStage === 'tap') {   // the first key or click (browsers want one before any sound)
     if (inp.any && (inp.confirm || inp.use || inp.jump || inp.pause || inp.sword || inp.roll || inp.back || G.click || inp.up || inp.down)) { audio.init(); G.tStage = 'intro'; $('tapkey').classList.add('hidden'); intro.start(); }
@@ -641,6 +644,7 @@ $('title').addEventListener('click', () => { audio.init(); if (G.state === 'titl
 
 // start straight into a saved game (?seed=..&slot=..)
 function bootFromSave(d) {
+  intro.hide();
   $('title').classList.add('hidden');
   hud.show(true);
   G.state = 'play';

@@ -68,15 +68,12 @@
   .screen h1 { font-size: clamp(22px, 6vw, 56px); margin: 0; color: var(--gold); text-shadow: 4px 4px 0 #6a1a08; font-weight: normal; }
   .screen p { font-size: clamp(8px, 1.4vw, 12px); line-height: 2.1; margin: 0; max-width: 640px; }
   .blink { animation: blink 1s steps(2) infinite; }
-  /* the title: the opening plays on a chunky canvas behind the logo and the menu */
+  /* the title: the 3D opening plays in front of the title camera, under the logo and the menu */
   #title { justify-content: flex-start; background: none; }
-  #introfx { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; z-index: 0; }
-  #title > :not(#introfx) { position: relative; z-index: 1; }
-  #logo { margin-top: 63vh; text-align: center; opacity: 0; transition: opacity .9s; }
-  #logo h1 { font-size: clamp(18px, 4.6vw, 44px); }
+  #logo { margin-top: 45vh; text-align: center; opacity: 0; transition: opacity .9s; }
+  #logo img { display: block; width: min(80vw, 900px); margin: 0 auto; image-rendering: auto; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .7)); }
   #logo.on { opacity: 1; }
-  #logo h1 { text-shadow: 4px 4px 0 #3a1a08, 0 0 18px rgba(0, 0, 0, .6); }
-  #logo .sub { color: #e8d8b0; font-size: clamp(8px, 1.3vw, 12px); margin-top: 12px; text-shadow: 2px 2px 0 #3a1a08; max-width: none; }
+  #logo .sub { font-weight: bold; color: #e8d8b0; font-size: clamp(8px, 1.3vw, 12px); margin-top: 12px; text-shadow: 2px 2px 0 #3a1a08; max-width: none; }
   #tmenu { display: flex; flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 3.5vh; opacity: 0; transition: opacity .5s; }
   #tmenu .mi { min-width: 150px; text-align: center; }
   #tmenu.on { opacity: 1; }
@@ -167,8 +164,7 @@
 <div id="flash"></div>
 <div id="hurt"></div>
 <div id="title" class="screen">
-  <canvas id="introfx"></canvas>
-  <div id="logo"><h1>SWORD OF THE<br>THREE LANDS</h1><p class="sub">SOMETHING STINKS IN THE THREE LANDS</p></div>
+  <div id="logo"><img src="assets/logo.png" alt="SWORD OF THE THREE LANDS"><p class="sub">SOMETHING STINKS IN THE THREE LANDS</p></div>
   <div id="tmenu"></div>
   <p id="tapkey" class="blink">PRESS ANY KEY</p>
   <p id="loadhint" class="hidden"></p>

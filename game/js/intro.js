@@ -1,171 +1,204 @@
-// The opening: brown specks swirl in out of the dark and settle into a swirly emblem (the island's
-// least noble landmark), the title fades in, the sword from the stone drops and sticks in it with a
-// splat and a flash, and the island fades in behind. Drawn 240 px tall (as wide as the window's shape
-// needs), scaled up chunky.
-const H = 240, CY = 104, SW = 0.72;
-let W = 320, CX = 160;
-const ease = (t) => 1 - (1 - Math.min(1, Math.max(0, t))) ** 3;
+// The opening, in 3D through the game's own PS1 pipeline: brown specks fly in out of the dark and
+// settle onto the swirl emblem (title.glb, Blender-built), it shines, the title fades in, the sword
+// from the stone (the hero's own model) drops and sticks in the top with a splat and a flash, and the
+// island fades in behind. Everything hangs in front of the title camera.
+import * as THREE from 'three';
+import { ps1Mat } from './ps1.js';
+import { ps1ify } from './puppet.js';
 
-// the emblem: three stacked, rounded tiers with a curl on top, shaded like a little sculpture
-function drawEmblem(c, x, y) {
-  const tier = (dx, dy, rx, ry) => {
-    c.fillStyle = '#2a1608';   // outline
-    c.beginPath(); c.ellipse(x + dx, y + dy, rx + 2, ry + 2, 0, 0, Math.PI * 2); c.fill();
-    const g = c.createLinearGradient(0, y + dy - ry, 0, y + dy + ry);
-    g.addColorStop(0, '#a8703c'); g.addColorStop(0.45, '#7a4a22'); g.addColorStop(1, '#4a2a10');
-    c.fillStyle = g;
-    c.beginPath(); c.ellipse(x + dx, y + dy, rx, ry, 0, 0, Math.PI * 2); c.fill();
-    c.fillStyle = 'rgba(255, 226, 170, 0.45)';   // a glossy highlight up and left
-    c.beginPath(); c.ellipse(x + dx - rx * 0.35, y + dy - ry * 0.45, rx * 0.32, ry * 0.22, -0.2, 0, Math.PI * 2); c.fill();
-  };
-  tier(0, 30, 46, 15);
-  tier(2, 12, 35, 13);
-  tier(-1, -4, 24, 11);
-  // the curl
-  c.fillStyle = '#2a1608';
-  c.beginPath(); c.moveTo(x - 12, y - 10); c.quadraticCurveTo(x - 4, y - 34, x + 12, y - 30); c.quadraticCurveTo(x + 4, y - 22, x + 8, y - 10); c.closePath(); c.fill();
-  c.fillStyle = '#8a5428';
-  c.beginPath(); c.moveTo(x - 9, y - 11); c.quadraticCurveTo(x - 3, y - 31, x + 9, y - 28); c.quadraticCurveTo(x + 2, y - 21, x + 5, y - 11); c.closePath(); c.fill();
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const ease = (t) => 1 - (1 - Math.min(1, Math.max(0, t))) ** 3;
+const DIST = 5.6, BASE = -0.85;   // emblem distance in front of the camera, and where its base sits
+// the assembly: specks set off over SPREAD s and each takes FLY s to land; every later beat is shifted by D
+const SPREAD = 1.7, FLY = 2.0, D = 1.5;
+const SHADES = [0x5a3214, 0x7a4a22, 0x3e200b, 0x96602e, 0x6a3c18];
+
+function fadeable(m) {
+  m.transparent = true;
+  m.depthWrite = true;
+  return m;
 }
 
 export class Intro {
-  constructor(canvas, sfx, music) {
-    Object.assign(this, { canvas, sfx, music });
-    this.layout();
-    addEventListener('resize', () => this.layout());
-    this.sword = new Image();
-    this.sword.src = 'assets/icons/legend.png';
+  // swirlScene: title.glb's scene; swordProp: player.props.LegendSword (a mesh in rest-pose coords)
+  constructor(scene, camera, swirlScene, swordProp, fx, sfx) {
+    Object.assign(this, { camera, fx, sfx });
+    if (!camera.parent) scene.add(camera);
+    const g = this.group = new THREE.Group();
+    camera.add(g);
+    // the dark, until the island shows through (drawn over the world, under the emblem)
+    this.dark = new THREE.Mesh(new THREE.PlaneGeometry(40, 24), ps1Mat({ color: 0x000000, emissive: true, transparent: true, fog: false }));
+    this.dark.material.depthTest = false;
+    this.dark.material.depthWrite = false;
+    this.dark.position.set(0, 0, -DIST - 1.2);
+    this.dark.renderOrder = 50;
+    g.add(this.dark);
+    // the emblem
+    const em = swirlScene.getObjectByName('Title_Swirl') || swirlScene.children[0];
+    this.em = em.clone();
+    ps1ify(this.em);
+    this.mats = [];
+    this.em.traverse((o) => { if (o.isMesh) { o.material = fadeable(o.material.clone()); o.renderOrder = 60; this.mats.push(o.material); } });
+    this.emHolder = new THREE.Group();
+    this.emHolder.position.set(0, BASE, -DIST);
+    this.emHolder.rotation.x = 0.22;
+    this.emHolder.add(this.em);
+    g.add(this.emHolder);
+    // the specks: points on the emblem's surface they fly to
+    this.emHolder.updateMatrixWorld(true);
+    const mesh = this.em.isMesh ? this.em : this.em.getObjectByProperty('isMesh', true);
+    const geo = mesh.geometry, pos = geo.attributes.position, idx = geo.index;
+    const toG = new THREE.Matrix4().copy(this.emHolder.matrix).multiply(this.em.matrix);
+    const N = 900, tri = idx ? idx.count / 3 : pos.count / 3;
+    this.specks = [];
+    const a = V(0, 0, 0), b = V(0, 0, 0), c = V(0, 0, 0);
+    for (let i = 0; i < N; i++) {
+      const f = Math.floor(Math.random() * tri) * 3, k = (j) => (idx ? idx.getX(f + j) : f + j);
+      a.fromBufferAttribute(pos, k(0)); b.fromBufferAttribute(pos, k(1)); c.fromBufferAttribute(pos, k(2));
+      let u = Math.random(), v = Math.random();
+      if (u + v > 1) { u = 1 - u; v = 1 - v; }
+      const p = a.clone().addScaledVector(b.clone().sub(a), u).addScaledVector(c.clone().sub(a), v).applyMatrix4(toG);
+      const dir = V(Math.random() - 0.5, Math.random() - 0.5, Math.random() * 0.4).normalize();
+      this.specks.push({ to: p, from: dir.multiplyScalar(5 + Math.random() * 5), spin: 2 + Math.random() * 2.5, delay: Math.random() * SPREAD, size: 0.6 + Math.random() * 0.8 });
+    }
+    this.inst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.06, 0.06, 0.06), ps1Mat({ color: 0xffffff, transparent: true, fog: false }), N);
+    this.inst.renderOrder = 61;
+    this.inst.frustumCulled = false;
+    const col = new THREE.Color();
+    this.specks.forEach((s, i) => this.inst.setColorAt(i, col.set(SHADES[i % SHADES.length])));
+    g.add(this.inst);
+    // the sword from the stone: the hero's own blade, centred, long axis up (CHECK: tip must point down;
+    // flip with sw.rotation.z = Math.PI if it comes out hilt-down)
+    this.sword = new THREE.Group();
+    // (the prop is a group of rigid meshes: blade, hilt, gem)
+    const sw = new THREE.Group(), parts = [], bb = new THREE.Box3();
+    swordProp.traverse((o) => {
+      if (!o.isMesh) return;
+      const mat = Array.isArray(o.material) ? o.material.map((x) => fadeable(x.clone())) : fadeable(o.material.clone());
+      const m = new THREE.Mesh(o.geometry.clone(), mat);
+      m.renderOrder = 62;
+      m.frustumCulled = false;
+      m.geometry.computeBoundingBox();
+      bb.union(m.geometry.boundingBox);
+      parts.push(m);
+      sw.add(m);
+    });
+    const mid = bb.getCenter(V(0, 0, 0));
+    for (const m of parts) m.geometry.translate(-mid.x, -mid.y, -mid.z);
+    // the blade sits at a slant in the hand's rest pose: find its long axis (the two points farthest apart)
+    // and which end is the tip (the narrow one; the crossguard makes the hilt end wide), then stand it tip-down
+    const pts = [];
+    for (const m of parts) { const pa = m.geometry.attributes.position; for (let i = 0; i < pa.count; i++) pts.push(V(0, 0, 0).fromBufferAttribute(pa, i)); }
+    const far = (from) => pts.reduce((best, p) => (p.distanceToSquared(from) > best.distanceToSquared(from) ? p : best), pts[0]);
+    const e1 = far(V(0, 0, 0)), e2 = far(e1), dir = e2.clone().sub(e1).normalize();
+    const along = pts.map((p) => p.dot(dir)), lo = Math.min(...along), hi = Math.max(...along), len = hi - lo;
+    const spread = (a, b) => { let s = 0; pts.forEach((p, i) => { if (along[i] >= a && along[i] <= b) s = Math.max(s, p.clone().addScaledVector(dir, -along[i]).length()); }); return s; };
+    const tipDir = spread(hi - len * 0.35, hi) < spread(lo, lo + len * 0.35) ? dir : dir.clone().negate();
+    sw.quaternion.setFromUnitVectors(tipDir, V(0, -1, 0));
+    // re-centre along the axis so the stuck height maths holds
+    const cc = (lo + hi) / 2;
+    for (const m of parts) m.geometry.translate(-dir.x * cc, -dir.y * cc, -dir.z * cc);
+    this.swordLen = len;
+    this.swordInner = sw;
+    this.sword.add(sw);
+    this.sword.scale.setScalar(2.3);
+    this.sword.visible = false;
+    g.add(this.sword);
+    // stink puffs
+    this.puffs = Array.from({ length: 6 }, (_, i) => {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0xb8d090, transparent: true, opacity: 0, depthTest: false, depthWrite: false }));
+      s.renderOrder = 63;
+      s.userData.ph = i / 6;
+      g.add(s);
+      return s;
+    });
+    this.splatMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.07, 0.07, 0.07), ps1Mat({ color: 0x5a3214, transparent: true, fog: false }), 24);
+    this.splatMesh.renderOrder = 63;
+    this.splatMesh.frustumCulled = false;
+    this.splatMesh.count = 0;
+    g.add(this.splatMesh);
     this.splats = [];
     this.t = -1;
     this.done = false;
+    this.setOpacity(0);
+    this.inst.count = 0;
   }
 
-  // match the window's shape so nothing stretches; the emblem and its specks are drawn for that width
-  layout() {
-    W = Math.max(240, Math.round(H * innerWidth / Math.max(1, innerHeight)));
-    CX = Math.round(W / 2);
-    const canvas = this.canvas;
-    canvas.width = W; canvas.height = H;
-    this.c = canvas.getContext('2d');
-    this.c.imageSmoothingEnabled = false;
-    this.gc = null;
-    // the finished emblem, drawn once; the specks take its colours
-    this.em = document.createElement('canvas');
-    this.em.width = W; this.em.height = H;
-    const e = this.em.getContext('2d');
-    drawEmblem(e, CX, CY);
-    const px = e.getImageData(0, 0, W, H).data;
-    this.specks = [];
-    for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) {
-      const i = (y * W + x) * 4;
-      if (px[i + 3] < 200) continue;
-      const a = Math.random() * Math.PI * 2, r = 170 + Math.random() * 120;
-      this.specks.push({ tx: x, ty: y, a, r, delay: Math.random() * 0.9 + (Math.hypot(x - CX, y - CY) / 60) * 0.25, col: `rgb(${px[i]},${px[i + 1]},${px[i + 2]})` });
-    }
-    if (this.t >= 0) this.draw();
-  }
+  setOpacity(o) { for (const m of this.mats) { if (m.uniforms?.uOpacity) m.uniforms.uOpacity.value = o; m.visible = o > 0.002; } }
 
-  start() { this.t = 0; this.beat = 0; this.done = false; this.sfx('wind', { rate: 1.7, vol: 0.5 }); }
+  // where the sword's middle sits once stuck (its tip in the coil's top)
+  stuck() { return V(0.06, BASE + 2.05 + this.swordLen * 2.3 * 0.5 - 0.42, -DIST + 0.25); }
 
-  // straight to the end: emblem, sword in, island showing
-  skip() {
-    if (this.t < 0) this.t = 0;
-    this.t = Math.max(this.t, 6.2);
-    this.beat = 9;
-    this.reveal?.();
-    this.menu?.();
-  }
+  start() { this.t = 0; this.done = false; this.sfx('wind', { rate: 1.7, vol: 0.5 }); }
+
+  skip() { if (this.t < 0) this.t = 0; this.t = Math.max(this.t, 6.2 + D); this.title?.(); this.music?.(); this.menu?.(); this.done = true; this.pose(0); }
+
+  hide() { this.group.visible = false; this.camera.remove(this.group); }
 
   update(dt) {
-    if (this.t < 0) { this.draw(); return; }
     const t0 = this.t;
-    this.t += dt;
-    const t = this.t, at = (s) => t0 < s && t >= s;
-    if (at(1.2)) this.sfx('whoosh', { rate: 0.6, vol: 0.8 });
+    if (this.t >= 0) this.t += dt;
+    const at = (s) => t0 < s + D && this.t >= s + D;   // beats after the assembly
+    if (t0 < 1.2 && this.t >= 1.2) this.sfx('whoosh', { rate: 0.5, vol: 0.8 });
+    if (t0 < 2.4 && this.t >= 2.4) this.sfx('whoosh', { rate: 0.4, vol: 0.6 });
     if (at(2.15)) { this.sfx('splat', { rate: 0.55 }); this.sfx('bonk', { rate: 0.5, vol: 0.6 }); }
     if (at(2.5)) this.sfx('lting', { rate: 0.9, vol: 0.7 });
     if (at(2.7)) this.title?.();
     if (at(3.7)) this.sfx('whoosh', { rate: 1.2 });
-    if (at(4.0)) {   // it sticks
+    if (at(4.0)) {
       this.sfx('splat', { rate: 0.8 }); this.sfx('slam', { vol: 0.8 }); this.sfx('sword', { vol: 0.8 });
-      for (let i = 0; i < 26; i++) { const a = -Math.PI * Math.random(); this.splats.push({ x: CX + 4, y: CY - 12, vx: Math.cos(a) * (30 + Math.random() * 60), vy: Math.sin(a) * (40 + Math.random() * 60), life: 0.8 }); }
+      this.flash?.();
+      const tip = this.stuck().add(V(0, -this.swordLen * 2.3 * 0.5, 0));
+      for (let i = 0; i < 18; i++) this.splats.push({ p: tip.clone().add(V(0, 0.3, 0)), v: V((Math.random() - 0.5) * 3, 1 + Math.random() * 2.5, (Math.random() - 0.3) * 1.5), life: 0.8 });
     }
-    if (at(4.25)) { this.reveal?.(); this.music?.(); }
-    if (at(5.4)) this.menu?.();
-    if (t > 5.4) this.done = true;
-    for (const s of this.splats) { s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 220 * dt; s.life -= dt; }
-    this.splats = this.splats.filter((s) => s.life > 0);
-    this.draw();
+    if (at(4.25)) this.music?.();
+    if (at(5.4)) { this.menu?.(); this.done = true; }
+    this.pose(dt);
   }
 
-  draw() {
-    const c = this.c, t = Math.max(0, this.t);
-    c.clearRect(0, 0, W, H);
-    // the dark, until the island fades in behind
-    const dark = this.t < 0 ? 1 : 1 - ease((t - 4.25) / 1.1);
-    if (dark > 0) { c.fillStyle = `rgba(0,0,0,${dark})`; c.fillRect(0, 0, W, H); }
-    if (this.t < 0) return;
-    const shake = t > 4 && t < 4.35 ? (Math.random() - 0.5) * 6 * (4.35 - t) / 0.35 : 0;
-    c.save();
-    c.translate(shake, shake * 0.6);
-    // specks swirling in
-    if (t < 2.4) {
-      for (const s of this.specks) {
-        const k = ease((t - s.delay) / 1.15);
-        if (k <= 0) continue;
-        const ang = s.a + (1 - k) * 2.6, rr = s.r * (1 - k);
-        const x = s.tx + Math.cos(ang) * rr, y = s.ty + Math.sin(ang) * rr * 0.7;
-        c.fillStyle = s.col;
-        c.fillRect(x | 0, y | 0, 2, 2);
-      }
+  pose(dt) {
+    const t0 = Math.max(0, this.t), pre = this.t < 0;
+    const t = t0 - D;   // beat time: 2.1 is when the solid emblem takes over
+    const dark = pre ? 1 : 1 - ease((t - 4.25) / 1.1);
+    this.dark.material.uniforms.uOpacity.value = dark;
+    this.dark.visible = dark > 0.002;
+    // specks fly in, spiralling, then the solid emblem takes over
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s3 = V(1, 1, 1), p = V(0, 0, 0), up = V(0, 1, 0);
+    if (!pre && t < 2.45) {
+      this.inst.count = this.specks.length;
+      this.specks.forEach((s, i) => {
+        const k = ease((t0 - s.delay) / FLY);
+        p.copy(s.from).multiplyScalar(1 - k).applyAxisAngle(up, (1 - k) * s.spin).add(s.to);
+        if (k <= 0) p.set(0, 0, 50);   // not yet: behind the camera, out of sight
+        s3.setScalar(s.size * (k < 1 ? 1 : 1 - Math.min(1, (t - 2.15) / 0.3)));
+        q.setFromAxisAngle(up, t0 * 6 + i);
+        this.inst.setMatrixAt(i, m.compose(p, q, s3));
+      });
+      this.inst.instanceMatrix.needsUpdate = true;
+    } else this.inst.count = 0;
+    this.setOpacity(pre ? 0 : Math.min(1, Math.max(0, (t - 2.1) / 0.3)));
+    this.emHolder.rotation.y = pre ? 0 : (1 - ease((t - 2.1) / 1.6)) * 2.2 + Math.sin(t * 0.6) * 0.12;
+    for (const mm of this.mats) if (mm.uniforms?.uFlash) mm.uniforms.uFlash.value = t > 2.45 && t < 2.85 ? Math.sin((t - 2.45) / 0.4 * Math.PI) * 0.35 : 0;
+    // the sword drops and sticks
+    this.sword.visible = !pre && t >= 3.7;
+    if (this.sword.visible) {
+      const f = Math.min(1, (t - 3.7) / 0.3), end = this.stuck();
+      this.sword.position.set(end.x, end.y + (1 - f * f) * 6, end.z);
+      this.sword.rotation.set(0, 0, t > 4 && t < 4.4 ? Math.sin((t - 4) * 40) * 0.05 * (4.4 - t) : 0);
     }
-    // the finished emblem (with a soft shadow once the island shows)
-    if (t >= 2.1) {
-      c.globalAlpha = Math.min(1, (t - 2.1) / 0.3);
-      if (dark < 1) { c.globalAlpha *= 0.35 * (1 - dark); c.filter = 'blur(2px)'; c.drawImage(this.em, 3, 4); c.filter = 'none'; c.globalAlpha = Math.min(1, (t - 2.1) / 0.3); }
-      c.drawImage(this.em, 0, 0);
-      c.globalAlpha = 1;
-      // a glint across it
-      if (t > 2.45 && t < 3.0) {   // only on the emblem itself
-        const gx = CX - 60 + (t - 2.45) / 0.55 * 140;
-        this.gc ||= Object.assign(document.createElement('canvas'), { width: W, height: H });
-        const g = this.gc.getContext('2d');
-        g.clearRect(0, 0, W, H);
-        g.globalCompositeOperation = 'source-over';
-        g.drawImage(this.em, 0, 0);
-        g.globalCompositeOperation = 'source-in';
-        g.fillStyle = 'rgba(255, 250, 220, 0.6)';
-        g.beginPath(); g.moveTo(gx, CY - 40); g.lineTo(gx + 10, CY - 40); g.lineTo(gx - 20, CY + 50); g.lineTo(gx - 30, CY + 50); g.fill();
-        c.drawImage(this.gc, 0, 0);
-      }
-    }
-    // the sword from the stone drops and sticks in the top
-    if (t >= 3.7 && this.sword.complete && this.sword.naturalWidth) {
-      // the icon lies on the diagonal (tip up-right); turned 135 degrees the tip points down, 57 px
-      // below the image's middle: put the middle so the tip sinks into the top tier
-      const s = SW, stuckY = CY - 12 - 57 * s, f = Math.min(1, (t - 3.7) / 0.3);
-      c.save();
-      c.translate(CX + 4, -120 + (stuckY + 120) * f * f);
-      c.rotate(Math.PI * 0.75);
-      c.drawImage(this.sword, -48 * s, -48 * s, 96 * s, 96 * s);
-      c.restore();
-    }
-    // stink lines, once it has settled in the light
-    if (t > 4.6) {
-      c.strokeStyle = `rgba(190, 210, 150, ${Math.min(0.7, (t - 4.6) * 0.8)})`;
-      c.lineWidth = 2;
-      for (let i = -1; i <= 1; i++) {
-        c.beginPath();
-        for (let y = 0; y < 26; y += 2) {
-          const x = CX + i * 26 + Math.sin(y * 0.35 + t * 4 + i) * 3;
-          if (y === 0) c.moveTo(x, CY - 34 - y); else c.lineTo(x, CY - 34 - y);
-        }
-        c.stroke();
-      }
-    }
-    for (const s of this.splats) { c.fillStyle = '#6a3e1c'; c.fillRect(s.x | 0, s.y | 0, 3, 3); }
-    c.restore();
-    // the flash when it sticks
-    if (t > 4.0 && t < 4.5) { c.fillStyle = `rgba(255,255,255,${1 - (t - 4.0) / 0.5})`; c.fillRect(0, 0, W, H); }
+    const sh = t > 4 && t < 4.35;
+    this.group.position.set(sh ? (Math.random() - 0.5) * 0.12 : 0, sh ? (Math.random() - 0.5) * 0.08 : 0, 0);
+    for (const s of this.splats) { s.v.y -= 9 * dt; s.p.addScaledVector(s.v, dt); s.life -= dt; }
+    this.splats = this.splats.filter((s) => s.life > 0);
+    this.splats.forEach((s, i) => this.splatMesh.setMatrixAt(i, m.compose(s.p, q.identity(), s3.setScalar(1))));
+    this.splatMesh.count = this.splats.length;
+    this.splatMesh.instanceMatrix.needsUpdate = true;
+    // stink puffs rise once the island shows
+    this.puffs.forEach((s) => {
+      const ph = (t * 0.35 + s.userData.ph) % 1, on = t > 4.6 ? Math.min(1, (t - 4.6) * 0.8) : 0;
+      s.position.set(Math.sin(ph * 9 + s.userData.ph * 20) * 0.35 + (s.userData.ph - 0.5) * 0.9, BASE + 2.2 + ph * 1.2, -DIST + 0.2);
+      s.scale.setScalar(0.25 + ph * 0.35);
+      s.material.opacity = on * Math.sin(ph * Math.PI) * 0.45;
+    });
   }
 }

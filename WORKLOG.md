@@ -64,6 +64,13 @@ the keep sinks, dawn, THE END with stats).
 - [ ] nice-to-have: Bram's staff leans with his stoop; the boar's stumps are code lathes (bark texture from beasts.glb)
 
 ## Log
+- 2026-11-20 (asked): TITLE v2 wired in. The 3D opening (game/js/intro.js, from drafts/intro3d.js) hangs in front of
+  the title camera: 900 specks fly out of the dark onto the Blender swirl (title.glb), it shines, the Blender logo
+  (assets/logo.png) fades in over its lower half, the hero's own LegendSword drops and sticks tip-down in the curl
+  with a splat and a flash, and the island fades in behind. The 2D introfx canvas is gone. The sword prop is a group
+  of meshes set at a slant in the hand, so the intro finds its long axis and narrow (tip) end and stands it tip-down.
+  The user found the assembly a bit fast: specks now set off over 1.7 s and fly 2 s each (was 0.9 s and 1.2 s);
+  every later beat moved back 1.5 s (menu at ~6.9 s). ?skip / ?slot poses the end state and shows the menu.
 - 2026-11-19 (asked, via the Windhawk session): the TITLE. Press any key (browsers want one before sound), then
   game/js/intro.js plays: brown specks swirl in out of the dark and settle into a shiny three-tier swirl emblem, a
   glint, the title and "SOMETHING STINKS IN THE THREE LANDS" fade in, the sword from the stone drops and sticks in it
