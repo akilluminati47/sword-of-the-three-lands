@@ -2200,7 +2200,7 @@ warlord.hooks.slam = (p) => { fx.ring(p, 0xffd060, 4.4, 0.55); fx.dust(p, 18, 0x
 warlord.hooks.phase2 = () => { sfx('gob_grunt', { rate: 0.7 }); fx.shake = 1.2; hud.toast('HE\'S FURIOUS'); };
 warlord.hooks.dying = () => { G.slow = 2.2; sfx('gob_hurt', { rate: 0.75 }); audio.music(null, 2); hud.bossBar(false); };
 warlord.hooks.defeated = () => setTimeout(() => startStory(rescueBeats(), homecoming), 600);
-// beaten: he kneels before the sword. His horse comes for him on white wings, and carries him off
+// beaten: he kneels before the sword. His horse comes for him on black wings, and carries him off
 function rescueBeats() {
   const H = warlord.horse, W = warlord, c = summit.c;
   const side = V(Math.cos(W.yaw), 0, -Math.sin(W.yaw));

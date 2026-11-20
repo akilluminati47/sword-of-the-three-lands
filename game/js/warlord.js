@@ -5,7 +5,7 @@
 //   combo   - two or three cuts as he wades in (shield up, or roll clear); after it he's open for a moment
 //   thrust  - a lunge from range
 //   phase 2 - (half health) faster; a leaping chop that sends a shock ring (jump it)
-// Behind him is always open. Beaten, he drops to one knee; his horse comes for him on white wings (main.js).
+// Behind him is always open. Beaten, he drops to one knee; his horse comes for him on black wings (main.js).
 import * as THREE from 'three';
 import { puppet } from './puppet.js';
 import { HorseModel, recolor, vivid } from './horse.js';

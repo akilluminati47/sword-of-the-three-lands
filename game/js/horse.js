@@ -1,5 +1,5 @@
 // A horse from gharn.glb (Blender-built: Body, Neck, Head, Tail, Leg0-3, Shin0-3, Seat), posed in code: a rotary
-// gallop by speed, a walk, the head and tail; optional white wings. Used for Gharn's winged horse and for the
+// gallop by speed, a walk, the head and tail; optional black wings that fold and beat. Used for Gharn's winged horse and for the
 // horse Ollo sells. recolor() repaints the painted textures (brighter, or brown and white).
 import * as THREE from 'three';
 import { ps1ify } from './puppet.js';
@@ -60,14 +60,14 @@ export class HorseModel {
     this.phase = 0;
     this.fx = fx;
     this.wings = [];
-    if (wings) for (const s of [-1, 1]) {   // white wings at the shoulders
+    if (wings) for (const s of [-1, 1]) {   // black wings on the shoulders, each hand hinged at the wrist
       const w = wings.clone();   // (extras.glb props come already in PS1 materials)
       const pivot = new THREE.Group();
-      pivot.position.set(s * 0.32, this.seat.y - 0.05, 0.55);
-      w.scale.set(1.5 * s, 1.5, 1.5);
+      pivot.position.set(s * WING.at[0], WING.at[1], WING.at[2]);
+      w.scale.set(WING.size * s, WING.size, WING.size);
       pivot.add(w);
       (this.hb.body || this.horse).add(pivot);
-      this.wings.push({ pivot, s });
+      this.wings.push({ pivot, s, hand: w.getObjectByName('X_WingHand') });
     }
   }
 
@@ -97,10 +97,27 @@ export class HorseModel {
       }
       if (hb.neck) hb.neck.rotation.x -= rear * 0.3;
     }
-    for (const w of this.wings) {   // folded on the ground, a slow strong beat in the air
-      const beat = fly > 0.05 ? Math.sin(t * 5.5 * flap) * 0.75 : 0;
-      w.pivot.rotation.z = w.s * (fly > 0.05 ? 0.15 + beat : -1.25 + 0.05 * Math.sin(t * 2));
-      w.pivot.rotation.y = w.s * (fly > 0.05 ? 0.1 : 0.9);
+    if (!this.wings.length) return;
+    // in the air: a long driving downstroke (the leading edge tips down, the hand trails up), then a quick upstroke
+    // with the wrist folded back so the hand slips up through the air. On the ground: folded along the flanks.
+    const C = WING, u = (t * C.rate * flap) % 1, dn = u < C.dn;
+    const k = dn ? u / C.dn : (u - C.dn) / (1 - C.dn), e = 0.5 - 0.5 * Math.cos(Math.PI * k), sk = Math.sin(Math.PI * k);
+    const A = dn ? C.up + (C.down - C.up) * e : C.down + (C.up - C.down) * e;
+    const wristFly = dn ? 0.08 * (1 - e) : sk * 0.8, droop = dn ? 0.22 * sk : -0.32 * sk, twist = dn ? 0.14 * sk : -0.08 * sk;
+    const f = fly * fly * (3 - 2 * fly), breathe = Math.sin(t * 1.7) * 0.025;
+    for (const w of this.wings) {
+      const s = w.s;
+      const qFold = Q(AX, C.slope + breathe).multiply(Q(AY, s * (Math.PI / 2 - C.flare))).multiply(Q(AX, -Math.PI / 2 - C.splay));
+      const qFly = Q(AY, s * C.sweep).multiply(Q(AZ, s * A)).multiply(Q(AX, twist));
+      w.pivot.quaternion.slerpQuaternions(qFold, qFly, f);
+      if (w.hand) w.hand.quaternion.copy(Q(AY, C.wrist + (wristFly - C.wrist) * f)).multiply(Q(AZ, droop * f));
     }
   }
 }
+
+const AX = V(1, 0, 0), AY = V(0, 1, 0), AZ = V(0, 0, 1);
+const Q = (ax, a) => new THREE.Quaternion().setFromAxisAngle(ax, a);
+// the wings: root on the shoulder (x, y, z), folded (flare out from the flank, leading edge slope, feathers splayed out
+// at the bottom, wrist bent down), in the air (beat up/down angles, sweep back, beats per second, downstroke share)
+export const WING = { at: [0.47, 2.42, 0.5], size: 1.2, flare: 0.1, slope: -0.14, splay: 0.12, wrist: 0.9,
+  up: 0.85, down: -0.55, sweep: 0.12, rate: 0.85, dn: 0.58 };

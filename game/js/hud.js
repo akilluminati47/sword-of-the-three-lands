@@ -70,8 +70,15 @@ export class Hud {
   fade(id, html, ms) {
     const e = $(id);
     e.innerHTML = html;
-    e.style.opacity = 1;
     clearTimeout(this.timers[id]);
+    if (id === 'banner' || id === 'card') {   // titles: in from dark, out by darkening and smearing (CSS)
+      e.classList.remove('in', 'out');
+      void e.offsetWidth;
+      e.classList.add('in');
+      this.timers[id] = setTimeout(() => e.classList.replace('in', 'out'), ms);
+      return;
+    }
+    e.style.opacity = 1;
     this.timers[id] = setTimeout(() => { e.style.opacity = 0; }, ms);
   }
 

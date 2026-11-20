@@ -191,21 +191,39 @@ def make_all():
                                 withmat(box((0.07, 0, -0.24), (0.12, 0.04, 0.06)), 0), withmat(box((0.06, 0, -0.12), (0.09, 0.04, 0.05)), 0),
                                 withmat(lathe([(0.05, 0.27), (0.05, 0.31)], 8), 0)), [M["gold"], M["ruby"]], r)
     x += 1
-    # ---- a white wing for Gharn's horse: rows of long feathers from a root at the shoulder (Blender +X out, +Z up)
+    # ---- a black wing for Gharn's horse, built like a bird's: an arm (shoulder to wrist) and a hand hinged at the wrist
+    # (X_WingHand, so it can fold back). Spread flat: the bones along +X, the feathers trailing back (+Y, three.js -Z):
+    # coverts on top, secondaries on the arm, primaries fanning from the hand
     r = k.root("Extra_Wing", x)
-    white = pmat("Extra Feather", (0.97, 0.96, 0.93), plain("extra_feather", (0.97, 0.96, 0.93), 0.08))
-    tip = pmat("Extra Feather Tip", (0.85, 0.88, 0.95))
-    feathers = []
-    for row, (L0, z0, mat) in enumerate([(0.55, 0.0, 0), (0.85, -0.06, 0), (1.1, -0.12, 1)]):
-        n = 6 + row
-        for i in range(n):
-            t = i / (n - 1)
-            x0 = 0.15 + t * (0.9 + row * 0.15)
-            ln = L0 * (0.7 + 0.5 * math.sin(t * math.pi * 0.8))
-            ang = math.radians(-20 - t * 50)
-            feathers.append(withmat(prism([(-0.05, 0), (0.05, 0), (0.035, -ln), (0, -ln - 0.06), (-0.035, -ln)], 0.015,
-                                          Matrix.Translation((x0, -0.02 * row, z0)) @ Matrix.Rotation(math.pi / 2, 4, 'X') @ Matrix.Rotation(ang * 0.4, 4, 'Z')), mat))
-    k.part("X_Wing", combine(withmat(tube([(0, 0, 0), (0.6, 0, 0.12), (1.2, 0, 0.05)], [0.07, 0.06, 0.03], 5), 0), *feathers), [white, tip], r)
+    bone = pmat("Extra Wing Bone", (0.09, 0.07, 0.11), plain("extra_wing_bone", (0.09, 0.07, 0.11), 0.15))
+    flight = pmat("Extra Feather", (0.05, 0.045, 0.065), plain("extra_feather", (0.05, 0.045, 0.065), 0.18))
+    covert = pmat("Extra Feather Covert", (0.1, 0.08, 0.13), plain("extra_covert", (0.1, 0.08, 0.13), 0.18))
+    tip = pmat("Extra Feather Tip", (0.2, 0.09, 0.3))
+    SH, EL, WR, TP = Vector((0, 0, 0)), Vector((0.46, -0.05, 0.04)), Vector((0.9, 0.02, 0.02)), Vector((1.42, 0.1, -0.02))
+
+    def feather(root, ang, ln, w, z, mat):
+        """a flat feather from `root`, pointing back (+Y) turned `ang` toward +X; `z` lifts it (layers don't fight)"""
+        prof = [(-w, 0.04), (w, 0.04), (w * 0.85, -ln * 0.82), (0, -ln), (-w * 0.85, -ln * 0.82)]
+        return withmat(prism(prof, 0.016, Matrix.Translation(root + Vector((0, 0, z))) @ Matrix.Rotation(math.pi - ang, 4, 'Z')), mat)
+
+    def edge(a, b, c, t):   # along the leading edge a-b-c
+        return a.lerp(b, t * 2) if t < 0.5 else b.lerp(c, t * 2 - 1)
+    arm = [withmat(tube([SH, EL, WR], [0.075, 0.058, 0.045], 6), 0)]
+    for i in range(9):   # secondaries: short by the body, longest mid-arm
+        t = i / 8
+        arm.append(feather(edge(SH, EL, WR, 0.06 + t * 0.92), 0.04 + t * 0.2, 0.56 + 0.22 * math.sin(t * math.pi * 0.85), 0.075, -0.004 * i, 1))
+    for i in range(7):   # coverts over their roots
+        t = i / 6
+        arm.append(feather(edge(SH, EL, WR, 0.04 + t * 0.9), 0.08 + t * 0.15, 0.3 + 0.06 * math.sin(t * math.pi), 0.07, 0.03, 2))
+    arm_ob = k.part("X_Wing", combine(*arm), [bone, flight, covert], r)
+    hand = [withmat(tube([WR, TP], [0.045, 0.022], 6), 0)]
+    for i in range(7):   # primaries: from straight back at the wrist to swept out at the tip; the outer two tipped violet
+        t = i / 6
+        hand.append(feather(WR.lerp(TP, 0.05 + t * 0.9), 0.3 + t * 0.95, 0.72 + 0.2 * math.sin(t * math.pi * 0.8), 0.068, -0.03 - 0.005 * i, 3 if i >= 5 else 1))
+    for i in range(4):
+        t = i / 3
+        hand.append(feather(WR.lerp(TP, 0.05 + t * 0.75), 0.35 + t * 0.6, 0.3, 0.06, 0.02, 2))
+    k.part("X_WingHand", combine(*hand), [bone, flight, covert, tip], arm_ob, pivot=tuple(WR))
     x += 2
     # ---- Gharn's longsword: the grip at the origin, the blade up +Z (three.js +Y); a wide crossguard, a red gem
     r = k.root("Extra_Longsword", x)
