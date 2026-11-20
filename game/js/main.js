@@ -61,6 +61,20 @@ const sky = makeSky();
 scene.add(sky);
 const hud = new Hud(BIOMES);
 const input = new Input(canvas);
+// rumble for what you hear: hits, kills, blocks, quakes, chests, item gets... [light motor, heavy motor, ms]. It only
+// reaches the pad being played with (player.js Input.rumble); hooves only while you ride
+const RUMBLE = {
+  hit: [0.35, 0.12, 60], kill: [0.45, 0.35, 110], hurt: [0.5, 0.85, 230], faint: [0.6, 1, 600], block: [0.3, 0.3, 70],
+  deflect: [0.45, 0.2, 90], clank: [0.25, 0.2, 60], shield: [0.18, 0.08, 45], slam: [0.6, 0.9, 260], quake: [0.45, 0.8, 450],
+  thunder: [0.3, 0.55, 350], roar: [0.35, 0.5, 450], castle: [0.5, 0.8, 600], pound: [0.7, 1, 240], crumble: [0.3, 0.5, 220],
+  chip: [0.2, 0.1, 50], thunk: [0.35, 0.3, 80], crystal: [0.3, 0.1, 90], chest: [0.35, 0.15, 160], sigil: [0.4, 0.2, 320],
+  key: [0.3, 0, 140], unlock: [0.3, 0.15, 120], lever: [0.35, 0.25, 120], gate: [0.3, 0.5, 500], door: [0.25, 0.35, 220],
+  arrow: [0.22, 0, 45], arrowhit: [0.25, 0.05, 50], charged: [0.3, 0, 90], land: [0.15, 0.12, 50], roll: [0.12, 0.05, 50],
+  heart: [0.15, 0, 70], gem: [0.08, 0, 35], gembig: [0.18, 0, 70], magic: [0.1, 0, 40], fairy: [0.15, 0, 120], heal: [0.2, 0, 250],
+  splash: [0.25, 0.15, 120], fish: [0.3, 0.1, 200], gameover: [0.6, 1, 700], steal: [0.4, 0.3, 200], bounce: [0.25, 0.15, 70],
+  chain_pull: [0.25, 0.1, 80], chain_yank: [0.4, 0.3, 120], chain_bite: [0.3, 0.2, 80], plate: [0.2, 0.15, 80], switch: [0.2, 0.1, 70],
+  sword: [0.5, 0.4, 400], snort: [0.12, 0.08, 120], hoof: [0.1, 0.05, 35],
+};
 const fx = new Fx(scene, world, T);
 
 const [gltf, moveData, folkGltf, beastGltf, gharnGltf, keepGltf, ghostGltf, titleGltf, skyGltf, extrasGltf] = await Promise.all([
@@ -119,6 +133,10 @@ shadeRig.traverse((o) => { if (o.isMesh && /PS1 (Mask|Fringe)/.test(o.material.n
 const shade = new Shade(scene, fx, enemies, proj, sfx, shadeRig, gltf.animations);
 const warlord = new Warlord(scene, fx, enemies, sfx, gharnSrc2, gltf.animations, heroRest, XT);
 const steed = new Steed(scene, world, fx, sfx, gharnSrc3);
+audio.onSfx = (name, vol = 1) => {
+  const r = RUMBLE[name.startsWith('hoof') ? (steed.riding ? 'hoof' : '') : name.replace(/\d+$/, '')];
+  if (r) { const k = Math.max(0.4, Math.min(1.2, vol)); input.rumble(r[0] * k, r[1] * k, r[2]); }
+};
 { player.model.updateMatrixWorld(true); const h = player.bone('hips')?.getWorldPosition(V(0, 0, 0)); steed.setHips(h ? h.y - player.pos.y : 0.95); }
 player.setupHammer(skyTpl.Hammer);
 let dun = keep;   // the dungeon the hero is in: the keep, or the sky base
@@ -691,7 +709,8 @@ function start() {
   hud.show(true);
   sfx('enter');
   audio.music('overworld');
-  lockPointer();
+  if (input.device !== 'pad') lockPointer();   // (on a pad the mouse stays free: one click turns the sound on)
+  if (audio.locked && input.device === 'pad') setTimeout(() => { if (audio.locked) hud.toast('CLICK OR PRESS A KEY FOR SOUND'); }, 1500);
   if (qs.has('skip')) { G.state = 'play'; afterIntro(); return; }
   startStory(introBeats(ctx), afterIntro);
   G.cine.skip = () => {   // Esc / Start: wake up already
@@ -723,6 +742,7 @@ function startStory(beats, onDone, kind = 'story') {
 
 function setPause(on) {
   G.state = on ? 'pause' : 'play';
+  input.stopRumble();
   $('pause').classList.toggle('hidden', !on);
   if (on) { openMenu('main', 'pause'); document.exitPointerLock?.(); }
   else lockPointer();
@@ -780,7 +800,7 @@ function slotLabel(i) {
 
 // ---------------------------------------------------------------- settings (kept in this browser)
 const SET_KEY = 'sotl_settings';
-const SET_DEF = { master: 8, music: 7, sfx: 8, cam: 5, invert: false, shake: true, text: 1, pixels: 0, dither: true };
+const SET_DEF = { master: 8, music: 7, sfx: 8, cam: 5, invert: false, shake: true, rumble: true, text: 1, pixels: 0, dither: true };
 const SET = { ...SET_DEF };
 try { Object.assign(SET, JSON.parse(localStorage.getItem(SET_KEY) || '{}')); } catch { /* private window: defaults */ }
 const TEXT_SPEEDS = [['SLOW', 26], ['NORMAL', 46], ['FAST', 90]], PIXELS = [['CHUNKY', 240], ['SHARP', 360], ['FINE', 480]];
@@ -789,6 +809,8 @@ function applySettings(save = true) {
   box.cps = TEXT_SPEEDS[SET.text][1];
   if (pipe.lines !== PIXELS[SET.pixels][1]) { pipe.lines = PIXELS[SET.pixels][1]; resize(); }
   if (pipe.post?.material.uniforms.uDither) pipe.post.material.uniforms.uDither.value = SET.dither ? 1 : 0;
+  input.rumbleOff = !SET.rumble;
+  if (!SET.rumble) input.stopRumble();
   if (save) try { localStorage.setItem(SET_KEY, JSON.stringify(SET)); } catch { /* not kept */ }
 }
 const onOff = (v) => (v ? 'ON' : 'OFF'), bar = (v) => `${'|'.repeat(v)}${'.'.repeat(10 - v)}`;
@@ -805,6 +827,7 @@ function settingItems() {
     sl('CAMERA SPEED', 'cam', 1),
     it(`INVERT CAMERA &nbsp;${onOff(SET.invert)}`, flip('invert')),
     it(`SCREEN SHAKE &nbsp;${onOff(SET.shake)}`, flip('shake')),
+    it(`VIBRATION &nbsp;${onOff(SET.rumble)}`, (d) => { flip('rumble')(d); if (SET.rumble) input.rumble(0.5, 0.6, 220); }),
     it(`TEXT SPEED &nbsp;${TEXT_SPEEDS[SET.text][0]}`, cyc('text', 3)),
     it(`PIXELS &nbsp;${PIXELS[SET.pixels][0]}`, cyc('pixels', 3)),
     it(`DITHER &nbsp;${onOff(SET.dither)}`, flip('dither')),
@@ -885,6 +908,7 @@ function menuBack() {
   setPause(false);
 }
 function menuInput(inp) {
+  if (inp.start && G.state === 'pause' && MENU.from === 'pause') { setPause(false); return; }
   const n = menuItems().length;
   if (inp.up) { MENU.sel = (MENU.sel + n - 1) % n; sfx('tick', { rate: 1.3 }); renderMenu(); }
   if (inp.down) { MENU.sel = (MENU.sel + 1) % n; sfx('tick', { rate: 1.3 }); renderMenu(); }
@@ -926,6 +950,7 @@ function renderTitleMenu() {
 }
 function showTitleMenu() {
   G.tStage = 'menu';
+  G.askSound = false;
   $('tapkey').classList.add('hidden');
   $('logo').classList.add('on');
   renderTitleMenu();
@@ -942,6 +967,11 @@ G.tStage = qs.has('skip') || qs.has('slot') || qs.has('title') ? 'menu' : 'tap';
 if (G.tStage === 'menu') { intro.t = 99; intro.done = true; intro.pose(0); showTitleMenu(); }
 if (qs.get('title') === 'load' && anySave()) openTitleLoad();
 function titleInput(dt, inp) {
+  // playing on a pad from the start: sound waits for one key or click, so say so (until it's on)
+  if (G.tStage !== 'tap') {
+    const ask = input.device === 'pad' && audio.locked && (G.tT = (G.tT || 0) + dt) > 1.2;
+    if (ask !== !!G.askSound) { G.askSound = ask; $('tapkey').textContent = ask ? 'CLICK OR PRESS A KEY FOR SOUND' : 'PRESS ANY KEY OR BUTTON'; $('tapkey').classList.toggle('hidden', !ask); }
+  }
   if (G.tStage === 'tap') {   // the first key or click (browsers want one before any sound)
     if (inp.any && (inp.confirm || inp.use || inp.jump || inp.pause || inp.sword || inp.roll || inp.back || G.click || inp.up || inp.down)) { audio.init(); G.tStage = 'intro'; $('tapkey').classList.add('hidden'); intro.start(); }
     G.click = false;
@@ -1089,6 +1119,7 @@ function bootFromSave(d) {
 }
 // sound starts on the first key or click (browsers need a gesture)
 addEventListener('keydown', () => audio.init());
+addEventListener('pointerdown', () => audio.init());
 addEventListener('pointerdown', () => audio.init());
 
 function grab(k) {
@@ -3064,7 +3095,10 @@ function tick(now) {
   fairies.update(dt, t, player, camera);
   npcs.update(dt, t, player, G, G.talking, box.typing);
   updateFlights(dt);
+  // wherever the screen shakes, the pad in use rumbles with it (even with screen shake off)
+  if (fx.shake > (G.lastShake || 0) + 0.05) { const k = Math.min(1, fx.shake); input.rumble(0.25 + k * 0.5, k * 0.9, 90 + k * 280); }
   if (!SET.shake) fx.shake = 0;
+  G.lastShake = fx.shake;
   fx.update(gdt, camera);
   updateFairy(dt, t);
   updateAtmosphere(dt, G.state === 'title' ? V(0, 0, 0) : player.pos);

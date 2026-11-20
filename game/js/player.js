@@ -72,7 +72,35 @@ export class Input {
     addEventListener('wheel', (e) => { this.wheel += Math.sign(e.deltaY); }, { passive: true });
   }
 
-  setDevice(d) { if (this.device !== d) { this.device = d; this.onDevice?.(d); } }
+  setDevice(d) {
+    if (this.device === d) return;
+    this.device = d;
+    if (d !== 'pad') this.stopRumble();   // keyboard and mouse now: the pad goes quiet
+    this.onDevice?.(d);
+  }
+
+  // every connected pad (Windows can list a virtual one first); the one in use is the one that last moved
+  pads() { return navigator.getGamepads ? [...navigator.getGamepads()].filter((g) => g && g.connected) : []; }
+
+  // rumble on the pad in use, and only while the pad is what's being played with. Stronger effects win over weaker
+  // ones still running. weak/strong 0..1 (the light and heavy motors), ms long.
+  rumble(weak, strong = 0, ms = 100) {
+    if (this.device !== 'pad' || this.rumbleOff) return;
+    const gp = this.pads().find((g) => g.index === this.padIdx);
+    if (!gp) return;
+    const now = performance.now(), lv = weak + strong;
+    if (now < (this.rumbleUntil || 0) && lv < (this.rumbleLv || 0)) return;
+    this.rumbleUntil = now + ms; this.rumbleLv = lv;
+    const w = clamp(weak, 0, 1), s = clamp(strong, 0, 1);
+    const act = gp.vibrationActuator;
+    if (act?.playEffect) act.playEffect(act.effects?.includes?.('dual-rumble') === false ? act.effects[0] : 'dual-rumble', { startDelay: 0, duration: ms, weakMagnitude: w, strongMagnitude: s }).catch(() => {});
+    else gp.hapticActuators?.[0]?.pulse?.(Math.max(w, s), ms);   // (older Firefox)
+  }
+
+  stopRumble() {
+    this.rumbleUntil = 0; this.rumbleLv = 0;
+    for (const g of this.pads()) { try { g.vibrationActuator?.reset?.(); } catch { /* not supported */ } }
+  }
 
   poll() {
     const k = this.keys, p = this.pressed, m = this.mouse;
@@ -102,27 +130,40 @@ export class Input {
       padCamX: 0, padCamY: 0, wheel: this.wheel,
     };
     out.any = mag > 0 || k.size > 0 || m.size > 0 || p.size > 0 || this.mdx !== 0 || this.mdy !== 0;
-    const gp = navigator.getGamepads ? [...navigator.getGamepads()].find((g) => g && g.connected) : null;
+    // (a pad counts as touched on a fresh press or a stick that moved: some pads rest an axis at -1)
+    this.padAx ||= [];
+    const pads = this.pads(), live = (g) => {
+      const pb = this.padPrev[g.index] || [], pa = this.padAx[g.index];
+      return g.buttons.some((x, i) => x.pressed && !pb[i]) || (pa && g.axes.some((a, i) => Math.abs(a - (pa[i] ?? a)) > 0.3));
+    };
+    for (const g of pads) if (live(g)) this.padIdx = g.index;
+    const gp = pads.find((g) => g.index === this.padIdx) || pads.find((g) => g.mapping === 'standard') || pads[0];
     if (gp) {
+      this.padIdx = gp.index;
+      const prev = (this.padPrev[gp.index] ||= []);
       const dz = (v) => (Math.abs(v) < 0.18 ? 0 : v);
       const lx = dz(gp.axes[0] || 0), ly = dz(gp.axes[1] || 0);
       if (lx || ly) { out.ix = lx; out.iy = -ly; }
       out.padCamX = dz(gp.axes[2] || 0);
       out.padCamY = dz(gp.axes[3] || 0);
-      const b = (i) => !!gp.buttons[i]?.pressed, edge = (i) => b(i) && !this.padPrev[i];
+      const b = (i) => !!gp.buttons[i]?.pressed, edge = (i) => b(i) && !prev[i];
       // A use · B roll/sprint · X sword/bow · Y jump · LB/RB items · L3 sneak · LT lock/shield · RT kicks · Start pause
       out.use ||= edge(0); out.useHeld ||= b(0); out.roll ||= edge(1); out.rollHeld ||= b(1);
       out.sword ||= edge(2); out.swordHeld ||= b(2); out.jump ||= edge(3); out.jumpHeld ||= b(3);
       out.sneak ||= b(10); out.wheelHeld ||= b(4) || b(5); out.lockHeld ||= b(6); out.lockPressed ||= edge(6); out.tech ||= edge(7); out.techHeld ||= b(7);
-      out.left ||= edge(14) || (lx < -0.6 && !(this.padLx < -0.6)); out.right ||= edge(15) || (lx > 0.6 && !(this.padLx > 0.6));
-      this.padLx = lx;
-      out.pause ||= edge(9); out.confirm ||= edge(0) || edge(9); out.again ||= edge(3); out.back ||= edge(1);
-      out.up ||= edge(12) || (ly < -0.6 && !(this.padLy < -0.6)); out.down ||= edge(13) || (ly > 0.6 && !(this.padLy > 0.6)); out.drink ||= edge(13); out.tip ||= edge(14);
-      this.padLy = ly;
+      out.pause ||= edge(9); out.start = edge(9); out.confirm ||= edge(0) || edge(9); out.again ||= edge(3); out.back ||= edge(1);
+      out.drink ||= edge(13); out.tip ||= edge(14);
+      // d-pad or stick steps through menus: once on the push, then again and again while held
+      const now = performance.now(), held = { up: b(12) || ly < -0.6, down: b(13) || ly > 0.6, left: b(14) || lx < -0.6, right: b(15) || lx > 0.6 };
+      this.rep ||= {};
+      for (const d in held) {
+        if (!held[d]) { this.rep[d] = 0; continue; }
+        if (!this.rep[d]) { this.rep[d] = now + 380; out[d] = true; } else if (now >= this.rep[d]) { this.rep[d] = now + 110; out[d] = true; }
+      }
       out.any ||= !!(lx || ly || out.padCamX || out.padCamY || gp.buttons.some((x) => x.pressed));
       if (gp.buttons.some((x) => x.pressed) || Math.abs(lx) > 0.4 || Math.abs(ly) > 0.4 || Math.abs(out.padCamX) > 0.4 || Math.abs(out.padCamY) > 0.4) this.setDevice('pad');
-      this.padPrev = gp.buttons.map((x) => x.pressed);
     }
+    for (const g of pads) { this.padPrev[g.index] = g.buttons.map((x) => x.pressed); this.padAx[g.index] = [...g.axes]; }
     p.clear();
     this.mdx = this.mdy = this.wheel = 0;
     return out;

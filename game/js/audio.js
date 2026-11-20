@@ -51,6 +51,9 @@ export const audio = {
     }
   },
 
+  // sound is still locked (browsers unlock it on a key, click or tap; a gamepad press doesn't count)
+  get locked() { return !ctx || ctx.state !== 'running'; },
+
   // master / music / effects, each 0..1
   setVolumes(v) {
     Object.assign(vols, v);
@@ -63,6 +66,7 @@ export const audio = {
   },
 
   sfx(name, { vol = 1, rate = 1, vary = 0.07 } = {}) {
+    this.onSfx?.(name, vol);   // (the pad's rumble listens here, sound or no sound)
     if (!ctx) return;
     const [base, v0] = MAP[name] || [name, 0.6];
     let b = buffers[base];
