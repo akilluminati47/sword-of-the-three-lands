@@ -3,7 +3,7 @@
 // fairies drifting about). The rooms float far off the map at GROTTO_Y, so the outdoor physics only sees
 // their floors and walls. Also the fairies themselves (built like Pip), in the fountain or out in the lands.
 import * as THREE from 'three';
-import { ps1Mat } from './ps1.js';
+import { ps1Mat, tiledDisk } from './ps1.js';
 import { mulberry32 } from './noise.js';
 
 export const GROTTO_Y = 1300;
@@ -200,7 +200,7 @@ export class Grottos {
     const uvs = (geo, su, sv) => { const uv = geo.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * su, uv.getY(k) * sv); return geo; };
     const fountain = h.fountain, R = fountain ? 10 : 7.4;
     // floor, a rock dome, and a ring of boulders for walls (they stop the hero and the camera)
-    add(uvs(new THREE.CircleGeometry(R + 0.2, 24).rotateX(-Math.PI / 2), (R + 0.2) / 1.6, (R + 0.2) / 1.6), fountain ? M.tiles : M.rock, 0, 0, 0);
+    add(tiledDisk(R + 0.2, 1.6, 32), fountain ? M.tiles : M.rock, 0, 0, 0);
     W.addCyl(C.x, C.z, R + 0.2, Y - 1, Y);
     add(uvs(new THREE.SphereGeometry(R + 0.6, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), 8, 3), fountain ? M.pinkRock : M.roof, 0, -0.2, 0).scale.y = fountain ? 0.85 : 0.78;
     const n = Math.round((R + 0.8) * 3.4);

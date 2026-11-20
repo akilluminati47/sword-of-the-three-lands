@@ -85,6 +85,24 @@ void main() {
   gl_FragColor = vec4(c, tex.a * uOpacity);
 }`;
 
+// a flat disk in rings and wedges (small triangles, so the affine warp can't swim), UVs in metres / tile
+export function tiledDisk(R, tile = 1.6, segs = 32, rings = Math.max(2, Math.round(R / 1.4))) {
+  const g = new THREE.RingGeometry(0.001, R, segs, rings), p = g.attributes.position, uv = g.attributes.uv;
+  for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / tile, p.getY(i) / tile);
+  return g.rotateX(-Math.PI / 2);
+}
+
+// a cylinder or cone whose texture keeps its size (tiles round and up by the metre), in rows of about 2 m
+export function tiledCyl(rt, rb, h, segs, tile = 3, open = false) {
+  const hs = Math.max(1, Math.round(h / 2)), g = new THREE.CylinderGeometry(rt, rb, h, segs, hs, open), uv = g.attributes.uv;
+  const side = (segs + 1) * (hs + 1), su = (Math.PI * (rt + rb)) / tile, sv = h / tile, sc = (Math.max(rt, rb) * 2) / tile;
+  for (let i = 0; i < uv.count; i++) {
+    if (i < side) uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv);
+    else uv.setXY(i, (uv.getX(i) - 0.5) * sc, (uv.getY(i) - 0.5) * sc);   // (the caps)
+  }
+  return g;
+}
+
 export function ps1Mat(o = {}) {
   const uniforms = Object.assign({}, U, {
     tMap: { value: o.map || null },

@@ -1,7 +1,7 @@
 // SWORD OF THE THREE LANDS: find the sigil in each land, beat the Carapace Thief, draw the sword.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { U, ps1Mat, PS1Pipeline, makeSky, makeTextures } from './ps1.js';
+import { U, ps1Mat, PS1Pipeline, makeSky, makeTextures, tiledDisk, tiledCyl } from './ps1.js';
 import { World, BIOMES, HUB, HUB_H } from './world.js';
 import { Input, Player, CameraRig } from './player.js';
 import { Enemies } from './enemies.js';
@@ -17,6 +17,7 @@ import { introBeats, talkBeats, stealBeats, victoryBeats, swordBeats, beastBeats
 import { Grottos, Fairies, GROTTO_Y, FAIRY_TINTS, makeFairy } from './grotto.js';
 import { Warlord } from './warlord.js';
 import { Steed } from './ride.js';
+import { recolor } from './horse.js';
 import { Ghosts } from './ghosts.js';
 import { Throne } from './throne.js';
 import { Rider } from './goblin.js';
@@ -74,6 +75,7 @@ const RUMBLE = {
   splash: [0.25, 0.15, 120], fish: [0.3, 0.1, 200], gameover: [0.6, 1, 700], steal: [0.4, 0.3, 200], bounce: [0.25, 0.15, 70],
   chain_pull: [0.25, 0.1, 80], chain_yank: [0.4, 0.3, 120], chain_bite: [0.3, 0.2, 80], plate: [0.2, 0.15, 80], switch: [0.2, 0.1, 70],
   sword: [0.5, 0.4, 400], snort: [0.12, 0.08, 120], hoof: [0.1, 0.05, 35],
+  wingbeat: [0.4, 0.65, 260], boothum: [0.08, 0, 40], magicfill: [0.2, 0.1, 300],
 };
 const fx = new Fx(scene, world, T);
 
@@ -133,11 +135,14 @@ shadeRig.traverse((o) => { if (o.isMesh && /PS1 (Mask|Fringe)/.test(o.material.n
 const shade = new Shade(scene, fx, enemies, proj, sfx, shadeRig, gltf.animations);
 const warlord = new Warlord(scene, fx, enemies, sfx, gharnSrc2, gltf.animations, heroRest, XT);
 const steed = new Steed(scene, world, fx, sfx, gharnSrc3);
+const pegasus = new Steed(scene, world, fx, sfx, gharnSrc3, { prefix: 'Pegasus', wings: XT.Wing, trot: 8.6, gallop: 17.5, fly: true });
+for (const w of pegasus.m.wings) recolor(w.pivot, (r, g, b) => { const l = (r + g + b) / 3; return b > g * 1.5 && r > g * 1.3 ? [186, 188, 198] : l < 18 ? [246, 246, 250] : l < 24.5 ? [212, 214, 222] : [236, 237, 242]; });
+const MOUNTS = [steed, pegasus], riding = () => MOUNTS.find((m) => m.riding) || null;
 audio.onSfx = (name, vol = 1) => {
-  const r = RUMBLE[name.startsWith('hoof') ? (steed.riding ? 'hoof' : '') : name.replace(/\d+$/, '')];
+  const r = RUMBLE[name.startsWith('hoof') ? (riding() ? 'hoof' : '') : name.replace(/\d+$/, '')];
   if (r) { const k = Math.max(0.4, Math.min(1.2, vol)); input.rumble(r[0] * k, r[1] * k, r[2]); }
 };
-{ player.model.updateMatrixWorld(true); const h = player.bone('hips')?.getWorldPosition(V(0, 0, 0)); steed.setHips(h ? h.y - player.pos.y : 0.95); }
+{ player.model.updateMatrixWorld(true); const h = player.bone('hips')?.getWorldPosition(V(0, 0, 0)); for (const m of [steed, pegasus]) m.setHips(h ? h.y - player.pos.y : 0.95); }
 player.setupHammer(skyTpl.Hammer);
 let dun = keep;   // the dungeon the hero is in: the keep, or the sky base
 chain.points = () => (G.inKeep ? (G.inSky ? skyBase.grapples : [...keep.grapples, throne.grapple]) : []);
@@ -417,6 +422,7 @@ player.hooks.hit = (m, i, set) => {
     for (const p of cut) { if (p.kind === 'shroom') { shroomPop(p); plantDrop(p, 'shroom'); } else plantDrop(p, 'grass'); }
     if (!G.inKeep && !G.inGrotto) for (const c of world.hitDebris(player.pos, player.facing, (m.range || 1.9) + 0.3)) debrisHit(c);
   }
+  if (G.inKeep && !set.sw) set.sw = dun.swordHit?.(player.pos, player.facing, m.range || 1.9);
   if (!G.inKeep && !G.inGrotto) {
     const legend = player.bladeName === 'LegendSword' && !m.tech;
     for (const h of world.strike(player.pos, player.facing, (m.range || 1.9) + (legend ? 0.55 : 0), legend, set.scen ||= new Set())) sceneryHit(h);
@@ -532,8 +538,30 @@ function poundHit(h) {
   }
 }
 
-// the Float Boots: hold jump in the air; they drink magic
-player.canFloat = () => !!G.hasBoots && G.mp > 0.05;
+// the Float Boots: walk off an edge and they hold you level on a gold path; they drink magic
+player.canFloat = () => !!G.hasBoots && G.mp > 0.05 && !(G.inKeep && !G.inSky);   // (not in the keep: its halls are for swinging and hopping)
+// the boots' path: a gold tile under each step while they hold you up, fading behind you
+const goldMat = ps1Mat({ color: 0xffd060, emissive: true, transparent: true, additive: true, opacity: 0.9, side: THREE.DoubleSide, fog: false });
+const goldGeo = new THREE.CircleGeometry(0.34, 6).rotateX(-Math.PI / 2), goldSteps = [];
+function goldStep(p) {
+  const m = new THREE.Mesh(goldGeo, goldMat.clone());
+  m.position.copy(p).add(V(0, 0.02, 0));
+  m.rotation.y = Math.random() * Math.PI;
+  scene.add(m);
+  goldSteps.push({ m, t: 0 });
+  for (let i = 0; i < 3; i++) fx.sprite(p.clone().add(V(rnd(-0.2, 0.2), 0.06, rnd(-0.2, 0.2))), i ? 0xfff0b0 : 0xffc040, { v: V(rnd(-0.3, 0.3), rnd(0.4, 1.0), rnd(-0.3, 0.3)), life: 0.6, size: 0.12 });
+}
+function updateGold(dt) {
+  for (let i = goldSteps.length - 1; i >= 0; i--) {
+    const s = goldSteps[i];
+    s.t += dt;
+    const k = s.t / 1.6;
+    s.m.material.uniforms.uOpacity && (s.m.material.uniforms.uOpacity.value = 0.9 * (1 - k));
+    s.m.material.opacity = 0.9 * (1 - k);
+    s.m.scale.setScalar(1 + k * 0.35);
+    if (k >= 1) { scene.remove(s.m); s.m.material.dispose(); goldSteps.splice(i, 1); }
+  }
+}
 const legendGlow = world.glow(0xffd870, 0.9);
 legendGlow.visible = false;
 scene.add(legendGlow);
@@ -778,6 +806,7 @@ function snapshot() {
     coins: G.coins, jars: G.jars.slice(), jarsBought: G.jarsBought, stinkers: G.stinkers || 0, metOllo: !!G.metOllo,
     olloSpent: G.olloSpent || 0, fish: G.fishCaught || 0, fairies: G.fairiesJarred || 0, at: Date.now(),
     hasHorse: !!G.hasHorse, hasOcarina: !!G.hasOcarina, horse: G.hasHorse ? [steed.pos.x, steed.pos.y, steed.pos.z, steed.yaw] : null,
+    hasPegasus: !!G.hasPegasus, pegasus: G.hasPegasus ? [pegasus.pos.x, pegasus.pos.y, pegasus.pos.z, pegasus.yaw] : null,
     // (saved inside a grotto: you'll be standing beside its hole)
     ...(G.inGrotto ? { pos: grottos.exitOf(G.grottoHole).toArray() } : {}),
     ...(G.summit ? { checkpoint: null } : {}),   // (saved on the summit: back at the sky landing)
@@ -1081,6 +1110,7 @@ function bootFromSave(d) {
   G.fairiesJarred = d.fairies || 0;
   updateRiches(true);
   G.hasOcarina = !!(d.hasOcarina ?? d.hasHorse);
+  if (d.hasPegasus) { G.hasPegasus = pegasus.owned = true; const h = d.pegasus || [olloAt.x - 3, HUB_H, olloAt.z, 0]; pegasus.place(V(h[0], Math.min(h[1], HUB_H + 60), h[2]), h[3]); }
   if (d.hasHorse) { G.hasHorse = steed.owned = true; const h = d.horse || [olloAt.x + 3, HUB_H, olloAt.z, 0]; steed.place(V(h[0], Math.min(h[1], HUB_H + 60), h[2]), h[3]); }
   hud.jars(G.jars);
   hud.item(player.item);
@@ -1362,7 +1392,8 @@ const JAR_NAME = { empty: 'EMPTY JAR', potion: 'POTION', poop: 'STINKER', fish: 
 // the gear, then the jars (square slots round the same circle; pick one to drink it)
 const ITEMS = () => [{ key: 'sword', name: 'SWORD' }, { key: 'bow', name: 'BOW', locked: !G.hasBow }, { key: 'chain', name: 'CHAINSHOT', locked: !G.hasChain },
   ...(G.hasHammer || G.skyOpen ? [{ key: 'hammer', name: 'QUAKE HAMMER', locked: !G.hasHammer }] : []),
-  ...(G.hasOcarina ? [{ key: 'ocarina', name: 'OCARINA', call: true }] : []),
+  ...(G.hasOcarina ? [{ key: 'ocarina', name: 'OCARINA', call: 'horse' }] : []),
+  ...(G.hasPegasus ? [{ key: 'pegasus', name: 'WING SONG', call: 'pegasus' }] : []),
   ...G.jars.map((j, i) => ({ key: `jar${i}`, name: JAR_NAME[j], jar: j, idx: i }))];
 // a radial wheel: point the stick, WASD or the mouse at any slot, change your mind as often as you
 // like; whatever is lit when you let go is what you hold
@@ -1397,6 +1428,7 @@ function rideAttack(inp, dt) {
   G.rideCd = Math.max(0, (G.rideCd || 0) - dt);
   if (G.rideCd > 0 || !(inp.sword || inp.tech)) return;
   G.rideCd = 0.5;
+  const steed = riding() || MOUNTS[0];   // (the mount you're on)
   const F = V(Math.sin(steed.yaw), 0, Math.cos(steed.yaw)), item = player.item;
   if (item === 'bow' || (inp.tech && item !== 'hammer')) {
     player.layer('RideShoot', { fadeIn: 0.05, auto: true, keep: true, ts: 1.6 });
@@ -1431,36 +1463,35 @@ function useJar(it) {
   const fullH = player.hearts >= player.maxHearts, fullM = !G.hasMagic || G.mp >= MP_MAX;
   if (it.jar === 'potion') { if (fullH && fullM) hud.toast('ALL FULL'); else drinkPotion(); }
   else if (it.jar === 'pixie') { if (fullH) hud.toast('YOUR HEARTS ARE FULL'); else freeFairy(); }
-  else hud.toast({ empty: 'AN EMPTY JAR', poop: 'A STINKER. OLLO WANTS IT', fish: 'A FISH. OLLO PAYS 10' }[it.jar] || '');
+  else hud.toast({ empty: 'AN EMPTY JAR', poop: 'A STINKER. OLLO WANTS IT', fish: `A FISH. OLLO PAYS ${PRICE.fish}` }[it.jar] || '');
 }
 // the ocarina: its tune calls the horse. Outside, it comes at a gallop into view, rears up beside you, and you're in
 // the saddle; in a dungeon or a grotto nothing can hear it
-function playOcarina() {
-  if (G.state !== 'play' || steed.riding || player.state !== 'free') return;
+window.__game.ocarina = (w) => playOcarina(w);   // (debug)
+function playOcarina(which = 'horse') {
+  if (G.state !== 'play' || riding() || player.state !== 'free') return;
+  const wing = which === 'pegasus', steed = wing ? pegasus : MOUNTS[0], owned = wing ? G.hasPegasus : G.hasHorse, tuneT = wing ? 4.6 : 3.45;
   const inside = G.inKeep || G.inGrotto || G.summit;
   const oc = XT.Ocarina.clone();
-  oc.scale.setScalar(1.7);
+  oc.scale.setScalar(1.0);
   scene.add(oc);
-  const head = player.bone('head');
   let note = -1;
   const F0 = V(Math.sin(player.facing), 0, Math.cos(player.facing)), side = V(F0.z, 0, -F0.x);
-  const atMouth = () => {
-    player.model.updateMatrixWorld(true);
-    const h = head.getWorldPosition(V(0, 0, 0)), F = V(Math.sin(player.facing), 0, Math.cos(player.facing));
-    oc.position.copy(h).addScaledVector(F, 0.17).add(V(0, -0.1, 0));
-    oc.rotation.set(0, player.facing + Math.PI / 2, 0.3);
-  };
+  const putAway = () => { player.holdAtMouth(null); scene.remove(oc); };
   const near = (dt) => { const p = player.pos, a = player.facing + 0.75; shot(V(p.x + Math.sin(a) * 2.3, p.y + 1.35, p.z + Math.cos(a) * 2.3), p.clone().add(V(0, 1.05, 0)), dt, 4); };
   const beats = [{
-    enter: () => { player.clearLayers(0.1); player.layer('Talk', { loop: true, fadeIn: 0.15 }); sfx('horsecall', { vol: 1 }); },
-    until: (t) => t > 3.45,
+    enter: () => { player.clearLayers(0.1); if (player.armed) player.setArmed(false); player.layer('Talk', { loop: true, fadeIn: 0.15 }); player.holdAtMouth(oc); sfx(wing ? 'pegasuscall' : 'horsecall', { vol: 1 }); },
+    until: (t) => t > tuneT,
     tick: (dt, t) => {
-      atMouth(); near(dt);
+      near(dt);
+      // the fingers work the holes: each hand presses in turn, on the tune's notes
+      const ph = t * 3.1 * Math.PI * 2;
+      player.mouthTap = [Math.max(0, Math.sin(ph)) ** 2, Math.max(0, Math.sin(ph + 2.4)) ** 2];
       if (Math.floor(t * 6.2) !== note) { note = Math.floor(t * 6.2); fx.sprite(oc.position.clone().add(V(rnd(-0.08, 0.08), 0.12, rnd(-0.08, 0.08))), note % 2 ? 0x8a94ff : 0xffffff, { v: V(rnd(-0.35, 0.35), 0.9, rnd(-0.35, 0.35)), life: 1.2, size: 0.2 }); }
     },
   }];
-  if (inside || !G.hasHorse) {
-    startStory(beats, () => { scene.remove(oc); player.toFree(0.2); hud.toast(inside ? 'NO HORSE CAN HEAR YOU IN HERE' : 'A LOVELY TUNE'); });
+  if (inside || !owned) {
+    startStory(beats, () => { putAway(); player.toFree(0.2); hud.toast(inside ? 'NO HORSE CAN HEAR YOU IN HERE' : 'A LOVELY TUNE'); });
     G.cine.freeze = true;
     return;
   }
@@ -1472,16 +1503,26 @@ function playOcarina() {
   }
   if (!from) from = player.pos.clone().addScaledVector(F0, 10);
   const stop = player.pos.clone().addScaledVector(side, 2.5).addScaledVector(F0, 0.8);
-  const yaw = Math.atan2(stop.x - from.x, stop.z - from.z), dist = from.distanceTo(stop), dur = Math.max(1.8, dist / 9);
+  if (wing) from.addScaledVector(F0, 6).y = player.pos.y + 13;   // (the winged horse comes down out of the sky)
+  const yaw = Math.atan2(stop.x - from.x, stop.z - from.z), dist = from.distanceTo(stop), dur = wing ? 3.2 : Math.max(1.8, dist / 9);
   beats.push({
-    enter: () => { scene.remove(oc); player.clearLayers(0.2); steed.place(from.clone().setY(player.pos.y + 2), yaw); sfx('snort', { rate: 0.9 }); },
+    enter: () => { putAway(); player.clearLayers(0.2); steed.landedFx = false; steed.place(wing ? from.clone() : from.clone().setY(player.pos.y + 2), yaw); if (wing) steed.pos.copy(from); sfx(wing ? 'wingbeat' : 'snort', { rate: 0.9 }); },
     until: (t) => t > dur,
     tick: (dt, t) => {
       const k = Math.min(1, t / dur), e = 1 - (1 - k) ** 2, p = from.clone().lerp(stop, e);
-      p.y = world.ground(p.x, p.z, steed.pos.y + 1.5);
-      steed.pos.copy(p); steed.yaw = yaw; steed.sync();
-      steed.m.animate(dt, (2 * dist * (1 - k)) / dur, G.time, {});
-      if (Math.random() < dt * 10) fx.dust(steed.pos.clone(), 1);
+      const gy = world.ground(p.x, p.z, Math.max(steed.pos.y, p.y) + 1.5);
+      if (wing) {   // a long glide down, a flare of the wings, the legs come down for the landing
+        p.y = gy + (1 - e) * (from.y - stop.y) * (1 - k * 0.3);
+        steed.pos.copy(p); steed.yaw = yaw; steed.sync();
+        const fl = k < 0.82 ? 1 : 1 - (k - 0.82) / 0.18, beat = k > 0.7 && k < 0.88 ? ((k - 0.7) / 0.18) * 0.58 : null;
+        steed.m.animate(dt, 0, G.time, { fly: fl, beat });
+        if (k > 0.86 && !steed.landedFx) { steed.landedFx = true; sfx('wingbeat', { vol: 1.1 }); sfx('land', { rate: 0.7 }); fx.dust(stop.clone(), 16, 0xd8d8e8); fx.ring(stop.clone().add(V(0, 0.1, 0)), 0xe8ecff, 3.4, 0.5); }
+      } else {
+        p.y = gy;
+        steed.pos.copy(p); steed.yaw = yaw; steed.sync();
+        steed.m.animate(dt, (2 * dist * (1 - k)) / dur, G.time, {});
+        if (Math.random() < dt * 10) fx.dust(steed.pos.clone(), 1);
+      }
       player.faceTo(steed.pos.x, steed.pos.z, 5, dt);
       const toH = steed.pos.clone().sub(player.pos).setY(0).normalize();
       shot(player.pos.clone().addScaledVector(toH, -2.6).addScaledVector(V(toH.z, 0, -toH.x), 1.2).add(V(0, 1.6, 0)), steed.pos.clone().lerp(player.pos, 0.25).add(V(0, 0.9, 0)), dt, 3);
@@ -1496,13 +1537,13 @@ function playOcarina() {
       shot(mid.clone().addScaledVector(sd, 4.2).add(V(0, 1.3, 0)), mid.clone().add(V(0, 0.9, 0)), dt, 3);
     },
   });
-  startStory(beats, () => { scene.remove(oc); steed.mount(player); });
+  startStory(beats, () => { putAway(); steed.mount(player); });
   G.cine.freeze = true;
 }
 function closeWheel() {
   const it = ITEMS()[G.wheel.sel];
   if (it?.jar) useJar(it);
-  else if (it?.call) setTimeout(() => playOcarina(), 0);
+  else if (it?.call) setTimeout(() => playOcarina(it.call), 0);
   else if (it && !it.locked && it.key !== player.item) { player.setItem(it.key); hud.item(it.key); sfx('wheel', { rate: 1.25 }); }
   G.wheel = null;
   hud.wheel(false);
@@ -1522,7 +1563,7 @@ function showOutdoors(on) {
   sky.visible = on || G.inSky || !!G.summit;
   for (const n of npcs.list) n.root.visible = on;
   keep.group.visible = !on && !G.inSky && !G.inGrotto;
-  steed.root.visible = on && steed.owned;
+  for (const m of MOUNTS) m.root.visible = on && m.owned;
   skyBase.group.visible = !on && !!G.inSky;
   isle.place(on);
 }
@@ -1637,6 +1678,7 @@ function makeJar(kind) {
   hud.icons = { gem: fit(gem, 0.28, 0.35, 0, 64), key: fit(keep.tpl.Key, 0, 0.5, 0.75), bossKey: fit(XT.BossKey, 0.15, 0.45, 0.6) };
   { const hv = steed.root.visible; steed.root.visible = true; hud.icons.horse = fit(steed.root, 0.1, -0.9, 0, 72); steed.root.visible = hv; }
   hud.icons.ocarina = fit(XT.Ocarina, 0.55, 0.5, 0.25, 72);
+  { const hv = pegasus.root.visible; pegasus.root.visible = true; hud.icons.pegasus = fit(pegasus.root, 0.1, -0.9, 0, 72); pegasus.root.visible = hv; }
   U.uSnap.value = snap; U.uSunCol.value.copy(sun); U.uAmb.value.copy(amb);
   r.dispose(); r.forceContextLoss?.();
 }
@@ -1686,7 +1728,7 @@ function drinkPotion() {
   fx.ring(player.pos.clone().add(V(0, 0.8, 0)), 0xb040ff, 2.6, 0.5);
   fx.sparks(player.pos.clone().add(V(0, 1.1, 0)), 0xd080ff, 20, 4);
   player.hearts = player.maxHearts; hud.hearts(player.hearts, player.maxHearts);
-  if (G.hasMagic) setMP(MP_MAX);
+  if (G.hasMagic) { setMP(MP_MAX); setTimeout(() => sfx('magicfill', { vol: 0.9 }), 250); }
   hud.toast(G.hasMagic ? 'PURPLE POTION. HEARTS AND MAGIC FULL' : 'PURPLE POTION. HEARTS FULL');
   return true;
 }
@@ -1774,7 +1816,7 @@ const ollo = npcs.addMerchant(olloAt, Math.atan2(-olloAt.x, -olloAt.z));
   });
 }
 // the shop: on the pause screen's menu
-const PRICE = { jar: 30, potion: 69, stinker: 25, fish: 10, horse: 365 };
+const PRICE = { jar: 30, potion: 69, first: 99, stinker: 10, fish: 25, horse: 365, pegasus: 420 };
 // one jar for sale from the start, a second after the thief, a third after Gharn's horse fight
 const jarCap = () => 1 + (G.bossDone ? 1 : 0) + (G.hasBow ? 1 : 0);
 // Ollo gets richer with every sale: coins, a vase, more coins, a parasol, a crown (extras.glb)
@@ -1817,17 +1859,35 @@ function shopItems() {
     if (i < 0) { sfx('deny'); say(none); return; }
     G.jars[i] = 'empty'; hud.jars(G.jars); setCoins(G.coins + price); sfx('gem'); sfx('gembig', { rate: 1.2, vol: 0.6 }); say(thanks);
   };
-  const cap = jarCap();
-  return [
-    G.jarsBought < cap
-      ? { t: `EMPTY JAR &middot; ${PRICE.jar} GEMS`, a: () => { if (!pay(PRICE.jar)) return; G.jarsBought++; G.jars.push('empty'); hud.jars(G.jars); closeShop(); holdUp('empty', 'EMPTY JAR', ['An empty jar! Scoop a stinker, catch a fish or a fairy, or buy a potion.']); } }
-      : { t: `EMPTY JAR &middot; ${G.jarsBought >= 3 ? 'SOLD OUT' : 'NONE YET'}`, dim: true, a: () => { sfx('deny'); say(G.jarsBought >= 3 ? '"THAT WAS MY LAST ONE!"' : '"MORE JARS COME WHEN THE ROADS ARE SAFER."'); } },
-    { t: `PURPLE POTION &middot; ${PRICE.potion} GEMS`, dim: !G.jars.includes('empty'), a: () => { if (!G.jars.includes('empty')) { sfx('deny'); say('YOU NEED AN EMPTY JAR'); return; } if (!pay(PRICE.potion)) return; G.jars[G.jars.indexOf('empty')] = 'potion'; hud.jars(G.jars); closeShop(); holdUp('potion', 'PURPLE POTION', ['Purple potion! Hearts AND magic, all of it. Drink it with R / \u25BC.']); } },
-    ...(G.hasHorse ? [] : [{ t: `HORSE &middot; ${PRICE.horse} GEMS`, a: () => { if (!pay(PRICE.horse)) return; closeShop(); buyHorse(); } }]),
-    { t: `SELL A STINKER &middot; +${PRICE.stinker} GEMS`, dim: !G.jars.includes('poop'), a: sell('poop', PRICE.stinker, '"NO STINKERS? CUT SOME BUSHES."', '"OOH, A RIPE ONE! PLEASURE DOING BUSINESS."') },
-    { t: `SELL A FISH &middot; +${PRICE.fish} GEMS`, dim: !G.jars.includes('fish'), a: sell('fish', PRICE.fish, '"FISH LIVE IN THE GROTTOS. MIND THE HOLES!"', '"A FINE FISH! SUPPER IS SORTED."') },
-    { t: 'LEAVE', a: () => closeShop() },
-  ];
+  // only what you can buy or sell right now, so the list stays short. Ollo's first jar comes full: a purple potion
+  const cap = jarCap(), list = [];
+  if (!G.jarsBought) list.push({ t: `POTION IN A JAR &middot; ${PRICE.first} GEMS`, a: () => { if (!pay(PRICE.first)) return; G.jarsBought = 1; G.jars.push('potion'); hud.jars(G.jars); closeShop(); holdUp('potion', 'POTION IN A JAR', ['Ollo\'s first jar comes full: a purple potion!', 'Hearts AND magic, all of it. Drink it with R / \u25BC.', 'Once it\'s empty, scoop a stinker, catch a fish or a fairy.']); } });
+  else if (G.jarsBought < cap) list.push({ t: `EMPTY JAR &middot; ${PRICE.jar} GEMS`, a: () => { if (!pay(PRICE.jar)) return; G.jarsBought++; G.jars.push('empty'); hud.jars(G.jars); closeShop(); holdUp('empty', 'EMPTY JAR', ['An empty jar! Scoop a stinker, catch a fish or a fairy, or buy a potion.']); } });
+  if (G.jars.includes('empty')) list.push({ t: `PURPLE POTION &middot; ${PRICE.potion} GEMS`, a: () => { if (!pay(PRICE.potion)) return; G.jars[G.jars.indexOf('empty')] = 'potion'; hud.jars(G.jars); closeShop(); holdUp('potion', 'PURPLE POTION', ['Purple potion! Hearts AND magic, all of it. Drink it with R / \u25BC.']); } });
+  if (!G.hasHorse) list.push({ t: `HORSE &middot; ${PRICE.horse} GEMS`, a: () => { if (!pay(PRICE.horse)) return; closeShop(); buyHorse(); } });
+  if (pegasusForSale()) list.push({ t: `WINGED HORSE &middot; ${PRICE.pegasus} GEMS`, a: () => { if (!pay(PRICE.pegasus)) return; closeShop(); buyPegasus(); } });
+  if (G.jars.includes('fish')) list.push({ t: `SELL A FISH &middot; +${PRICE.fish} GEMS`, a: sell('fish', PRICE.fish, '', '"A FINE FISH! SUPPER IS SORTED."') });
+  if (G.jars.includes('poop')) list.push({ t: `SELL A STINKER &middot; +${PRICE.stinker} GEMS`, a: sell('poop', PRICE.stinker, '', '"OOH, A RIPE ONE! PLEASURE DOING BUSINESS."') });
+  list.push({ t: 'LEAVE', a: () => closeShop() });
+  return list;
+}
+// Ollo's last and best: the winged horse, once the three lands are free
+function pegasusForSale() { return !!G.won && !G.hasPegasus; }
+function buyPegasus() {
+  G.hasPegasus = true;
+  G.hasOcarina = true;
+  pegasus.owned = true;
+  const yaw = Math.atan2(-olloAt.x, -olloAt.z), sd = V(Math.cos(yaw), 0, -Math.sin(yaw));
+  const at = olloAt.clone().addScaledVector(sd, 3.4);
+  pegasus.place(at.clone().setY(HUB_H + 4), yaw - Math.PI / 2);
+  const look = (dt) => shot(pegasus.pos.clone().add(V(Math.sin(pegasus.yaw + 1.1) * 6.2, 2.6, Math.cos(pegasus.yaw + 1.1) * 6.2)), pegasus.pos.clone().add(V(0, 1.5, 0)), dt, 3);
+  startStory([
+    { enter: () => { sfx('wingbeat'); sfx('sigil', { vol: 0.7 }); hud.banner('A WINGED HORSE', 'White as the clouds, and fast'); fx.ring(pegasus.pos.clone().add(V(0, 0.1, 0)), 0xffffff, 3.6, 0.6); },
+      until: (t) => t > 2.2, tick: (dt, t) => { look(dt); pegasus.m.animate(dt, 0, G.time, { fly: t < 1.6 ? 1 : Math.max(0, 1 - (t - 1.6) / 0.6) }); pegasus.sync(); } },
+    { say: 'OLLO', text: 'My best. Saved for the one who freed the three lands.', color: '#ffb0e0', pitch: 0.8, tick: look },
+    { say: 'PIP', text: 'SPACE / Y in the saddle and it flies! Hold it to climb.', ...PIP, tick: look },
+    { say: 'OLLO', text: 'It has its own song. Play it and it comes down from the sky.', color: '#ffb0e0', pitch: 0.8, tick: look },
+  ], () => sfx('pegasuscall', { vol: 0.6 }));
 }
 // a horse of your own: Ollo whistles, it trots up beside the carpet
 function buyHorse() {
@@ -1846,7 +1906,7 @@ function buyHorse() {
     { say: 'OLLO', text: 'And take this. Play it anywhere outside, and she comes running.', color: '#ffb0e0', pitch: 0.8, tick: look },
   ], () => {
     const o = XT.Ocarina.clone();
-    o.scale.setScalar(0.9);
+    o.scale.setScalar(0.75);
     holdUp('ocarina', 'OCARINA', ['An ocarina! Pick it in the item wheel to play its tune.', 'Your horse hears it from anywhere outside the dungeons.'], undefined, o);
   });
 }
@@ -2067,7 +2127,7 @@ const skyToast = (m) => { if (G.time - (G.skyT || -9) > 4.5) { G.skyT = G.time; 
 skyBase.hooks.room = (r) => {
   G.checkpoint = skyBase.respawnPoint();
   if (r.type !== 'entry' && !r.named) { r.named = true; hud.banner(r.name, ''); if (PAN_ROOMS.has(r.type)) setTimeout(() => roomPan(r), 30); }
-  if (r.type === 'floatgap') skyToast(G.hasBoots ? 'HOLD JUMP IN THE AIR TO FLOAT' : 'TOO FAR TO JUMP...');
+  if (r.type === 'floatgap') skyToast(G.hasBoots ? 'WALK OFF THE EDGE. THE BOOTS HOLD YOU' : 'TOO FAR TO JUMP...');
   if (r.type === 'wisp' && !G.wispDone && !G.wispOn) {
     G.wispOn = true;
     wisp.setup(r, SKY_Y);
@@ -2091,9 +2151,9 @@ skyBase.hooks.boots = () => {
   G.hasBoots = true;
   player.state = 'cine';
   startStory([
-    { enter: () => { player.layer('Raise', { ts: 1, fadeIn: 0.15 }); sfx('sigil'); sfx('float'); hud.banner('FLOAT BOOTS', 'Hold jump in the air'); }, until: (t) => t > 2.2, tick: itemNear },
-    { say: 'PIP', text: 'Boots with wings! Jump, then hold jump to float.', ...PIP, tick: itemNear },
-    { say: 'PIP', text: 'Floating drinks your magic, so watch the green bar.', ...PIP, tick: itemNear },
+    { enter: () => { player.layer('Raise', { ts: 1, fadeIn: 0.15 }); sfx('sigil'); sfx('float'); hud.banner('FLOAT BOOTS', 'Walk off an edge'); }, until: (t) => t > 2.2, tick: itemNear },
+    { say: 'PIP', text: 'Float boots! Walk off an edge and they hold you up.', ...PIP, tick: itemNear },
+    { say: 'PIP', text: 'Each step drinks magic, so watch the green bar.', ...PIP, tick: itemNear },
   ], () => player.toFree(0.2));
 };
 skyBase.hooks.hammer = () => {
@@ -2145,17 +2205,22 @@ shade.hooks.parry = () => { G.hitstop = Math.max(G.hitstop, 0.05); skyToast(shad
 shade.hooks.floored = () => { G.slow = Math.max(G.slow, 0.5); hud.toast('IT\'S DOWN! STRIKE!'); };
 shade.hooks.hurt = () => { sfx('hit'); G.hitstop = Math.max(G.hitstop, 0.06); };
 shade.hooks.recover = () => hud.toast('IT\'S UP AGAIN!');
-shade.hooks.phase2 = () => { fx.shake = 1.4; hud.toast('THE FLOOR! FLOAT BETWEEN THE ISLANDS'); };
+shade.hooks.phase2 = () => { fx.shake = 1.4; hud.toast('THE FLOOR! WALK THE GOLD PATH BETWEEN ISLANDS'); };
 shade.hooks.stagger = () => { G.slow = Math.max(G.slow, 0.5); hud.toast('IT\'S REELING! GET OVER THERE!'); };
 shade.hooks.dying = () => { G.slow = 2.4; audio.music(null, 2); };
 shade.hooks.defeated = () => { hud.bossBar(false); audio.music(null, 2); startStory(summitBeats(), startDuel); };
 
-steed.hooks.hoof = (kind, sp) => sfx('hoof_' + kind, { vol: Math.min(1, 0.3 + sp / 14) });
-steed.hooks.kick = (n) => { fx.dust(steed.pos.clone(), 8); if (n === 0) hud.toast('OUT OF KICKS. THEY COME BACK'); };
-steed.hooks.noKick = () => sfx('deny', { vol: 0.5 });
-steed.hooks.bump = () => { sfx('snort', { rate: 0.9 }); fx.shake = Math.max(fx.shake, 0.3); };
+for (const m of [steed, pegasus]) {
+  m.hooks.hoof = (kind, sp) => sfx('hoof_' + kind, { vol: Math.min(1, 0.3 + sp / 14) });
+  m.hooks.kick = (n) => { fx.dust(m.pos.clone(), 8); if (n === 0) hud.toast('OUT OF KICKS. THEY COME BACK'); };
+  m.hooks.noKick = () => sfx('deny', { vol: 0.5 });
+  m.hooks.bump = () => { sfx('snort', { rate: 0.9 }); fx.shake = Math.max(fx.shake, 0.3); };
+}
 steed.hooks.mount = () => { if (!G.rideTip) { G.rideTip = true; hud.toast('SHIFT / B  KICK \u00b7 SPACE / Y  JUMP'); } };
-window.__game.steed = steed;
+pegasus.hooks.mount = () => { if (!G.flyTip) { G.flyTip = true; hud.toast('SPACE / Y  FLY \u00b7 HOLD IT TO CLIMB'); } };
+pegasus.hooks.gust = (i, p) => { sfx('wingbeat', { vol: 1.1, rate: i ? 0.92 : 1 }); fx.shake = Math.max(fx.shake, 0.2 + i * 0.08); const g = p.clone(); g.y = world.ground(p.x, p.z, p.y + 0.5); fx.dust(g, 14, 0xd8d8e8); fx.ring(g.add(V(0, 0.1, 0)), 0xe8ecff, 3 + i, 0.5); };
+pegasus.hooks.landed = () => { fx.shake = Math.max(fx.shake, 0.25); };
+window.__game.steed = steed; window.__game.pegasus = pegasus;
 // ---------------------------------------------------------------- the summit: Gharn comes back for the last duel
 // an open stone ring high over the sky base, a low wall of boulders round the edge, clouds below
 const summit = (() => {
@@ -2164,10 +2229,8 @@ const summit = (() => {
   g.visible = false;
   scene.add(g);
   const stone = ps1Mat({ map: T.tiles, color: 0xe4e6f4, affine: 0.4 }), rock = ps1Mat({ map: T.rock, color: 0xb8bccc }), gold = ps1Mat({ color: 0xe0b040 });
-  const floorGeo = new THREE.CircleGeometry(R + 0.3, 28).rotateX(-Math.PI / 2), uv = floorGeo.attributes.uv;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * R / 1.4, uv.getY(i) * R / 1.4);
-  const floor = new THREE.Mesh(floorGeo, stone); floor.position.copy(c); g.add(floor);
-  const under = new THREE.Mesh(new THREE.ConeGeometry(R + 0.3, 14, 14).rotateX(Math.PI), rock); under.position.copy(c).add(V(0, -7, 0)); g.add(under);
+  const floor = new THREE.Mesh(tiledDisk(R + 0.3, 1.4, 36), stone); floor.position.copy(c); g.add(floor);
+  const under = new THREE.Mesh(tiledCyl(R + 0.3, 0.3, 14, 16, 3.5), rock); under.position.copy(c).add(V(0, -7.02, 0)); g.add(under);
   const ring = new THREE.Mesh(new THREE.RingGeometry(3.2, 3.6, 28).rotateX(-Math.PI / 2), gold); ring.position.copy(c).add(V(0, 0.02, 0)); g.add(ring);
   world.addCyl(c.x, c.z, R + 0.3, c.y - 1, c.y);
   const n = 30;
@@ -2231,13 +2294,33 @@ warlord.hooks.slam = (p) => { fx.ring(p, 0xffd060, 4.4, 0.55); fx.dust(p, 18, 0x
 warlord.hooks.phase2 = () => { sfx('gob_grunt', { rate: 0.7 }); fx.shake = 1.2; hud.toast('HE\'S FURIOUS'); };
 warlord.hooks.dying = () => { G.slow = 2.2; sfx('gob_hurt', { rate: 0.75 }); audio.music(null, 2); hud.bossBar(false); };
 warlord.hooks.defeated = () => setTimeout(() => startStory(rescueBeats(), homecoming), 600);
+// Gharn's horse takes off: walk, gather, two wing beats that each lift it, then it climbs away flapping
+const TK = { walk: 1.3, brace: 0.35, down: 0.48, up: 0.32, gains: [1.5, 2.3], done: [] };
+TK.pumps = [0, 1].map((i) => TK.walk + TK.brace + i * (TK.down + TK.up));
+TK.fly0 = TK.walk + TK.brace + 2 * (TK.down + TK.up);
+TK.end = TK.fly0 + 3.0;
+function takeoff(t) {
+  const W0 = TK.walk, B0 = W0 + TK.brace, sWalk = 1.3 * W0;
+  if (t < W0) return { s: 1.3 * t, h: 0, sp: 1.3, fly: 0, beat: null, dip: 0 };
+  if (t < B0) { const k = (t - W0) / TK.brace; return { s: sWalk, h: 0, sp: 0, fly: k, beat: 0, dip: Math.sin(k * Math.PI * 0.5) * 0.18 }; }   // wings up, it crouches
+  if (t < TK.fly0) {
+    const tp = t - B0, i = Math.min(1, Math.floor(tp / (TK.down + TK.up))), tl = tp - i * (TK.down + TK.up);
+    const base = i ? TK.gains[0] : 0, down = tl < TK.down;
+    const e = down ? 1 - (1 - tl / TK.down) ** 2 : 1, sag = down ? 0 : Math.sin(((tl - TK.down) / TK.up) * Math.PI) * 0.15;
+    const beat = down ? (tl / TK.down) * 0.58 : 0.58 + ((tl - TK.down) / TK.up) * 0.42;
+    return { s: sWalk + 0.8 * tp, h: base + TK.gains[i] * e - sag, sp: 0, fly: 1, beat, dip: !i && tl < 0.1 ? 0.18 * (1 - tl / 0.1) : 0 };
+  }
+  const tf = t - TK.fly0, h0 = TK.gains[0] + TK.gains[1];
+  return { s: sWalk + 0.8 * 2 * (TK.down + TK.up) + 2 * tf + 3 * tf * tf, h: h0 + 1.2 * tf + 1.5 * tf * tf, sp: 0, fly: 1, beat: null, dip: 0 };
+}
 // beaten: he kneels before the sword. His horse comes for him on black wings, and carries him off
 function rescueBeats() {
   const H = warlord.horse, W = warlord, c = summit.c;
+  TK.done = [];
   const side = V(Math.cos(W.yaw), 0, -Math.sin(W.yaw));
   const land = W.pos.clone().addScaledVector(side, 2.6), far = c.clone().add(V(-38, 16, -30)), away = c.clone().add(V(60, 22, 40));
   let fly = 1;
-  const horseAt = (p, yaw, sp, fl, low = 0, dt = 0.016) => { H.root.position.copy(p); H.root.rotation.y = yaw; H.animate(dt, sp, G.time, { fly: fl, low }); };
+  const horseAt = (p, yaw, sp, fl, low = 0, dt = 0.016, beat = null) => { H.root.position.copy(p); H.root.rotation.y = yaw; H.animate(dt, sp, G.time, { fly: fl, low, beat }); };
   const wide = (dt) => shot(W.pos.clone().add(V(Math.sin(W.yaw + 0.9) * 8, 3.2, Math.cos(W.yaw + 0.9) * 8)), W.pos.clone().add(V(0, 1.4, 0)), dt, 2.5);
   const hero = (dt) => { const p = player.pos; shot(W.pos.clone().add(V(Math.sin(W.yaw) * 2.4, 1.2, Math.cos(W.yaw) * 2.4)).add(side.clone().multiplyScalar(1.6)), p.clone().add(V(0, 1.3, 0)), dt, 3); };
   return [
@@ -2263,13 +2346,21 @@ function rescueBeats() {
         sfx('gob_hurt', { rate: 0.7, vol: 0.8 });
       }, until: (t) => t > 1.6,
       tick: (dt) => { horseAt(land, W.yaw + Math.PI / 2, 0, 0, 1, dt); W.g.mixer.update(dt); W.g.acts.RideHurt && (W.g.acts.RideHurt.time = Math.min(W.g.acts.RideHurt.time, 0.5)); wide(dt); } },
-    { until: (t) => t > 5.5,
-      tick: (dt, t) => {   // a slow walk, then low and heavy into the air and away
-        const k = Math.min(1, t / 5.5), dir = away.clone().sub(land).normalize();
-        const p = land.clone().addScaledVector(dir, k * k * 70); p.y = land.y + Math.max(0, k - 0.25) ** 1.6 * 30;
-        horseAt(p, Math.atan2(dir.x, dir.z), k < 0.25 ? 1.5 : 3, k < 0.25 ? 0 : Math.min(1, (k - 0.25) * 4), 1, dt);
+    { until: (t) => t > TK.end,
+      tick: (dt, t) => {   // a slow walk, it gathers itself, two great wing beats lift it off, then it flies away
+        const dir = away.clone().sub(land).setY(0).normalize(), yaw = Math.atan2(dir.x, dir.z), k = takeoff(t);
+        const p = land.clone().addScaledVector(dir, k.s); p.y = land.y + k.h;
+        horseAt(p, yaw, k.sp, k.fly, 1, dt, k.beat);
+        if (k.dip) H.hb.body.position.y -= k.dip;
+        for (const [i, at] of TK.pumps.entries()) if (t >= at && !TK.done[i]) {   // each downstroke: a gust, the dust blown flat
+          TK.done[i] = true;
+          sfx('wingbeat', { vol: 1.1, rate: i ? 0.92 : 1 }); fx.shake = Math.max(fx.shake, 0.25 + i * 0.1);
+          const g = land.clone().addScaledVector(dir, k.s);
+          fx.dust(g, 16, 0xd8d8e8); fx.ring(g.clone().add(V(0, 0.1, 0)), 0xe8ecff, 3.2 + i, 0.5);
+        }
         W.g.mixer.update(dt);
-        shot(player.pos.clone().add(V(Math.sin(player.facing + 2.6) * 3.2, 1.9, Math.cos(player.facing + 2.6) * 3.2)), p.clone().add(V(0, 1.6, 0)), dt, 2);
+        const toH = p.clone().sub(player.pos).setY(0).normalize(), sd = V(toH.z, 0, -toH.x);
+        shot(player.pos.clone().addScaledVector(toH, -3.4).addScaledVector(sd, 1.6).add(V(0, 2.3, 0)), p.clone().add(V(0, 1.8, 0)), dt, 2.2);
       } },
     { say: 'PIP', text: 'I think he\'s gone...', ...PIP, enter: () => { H.root.visible = false; W.root.visible = false; }, tick: (dt) => hero(dt) },
     { say: 'PIP', text: 'Let\'s go back to the village.', ...PIP, tick: (dt) => hero(dt) },
@@ -2423,6 +2514,7 @@ ctx.outside = outside;
 
 function theEnd() {
   G.won = true;
+  try { const i = pickSlot(); if (writeSave(i, snapshot())) G.slot = i; } catch { /* not kept */ }
   G.state = 'ending';
   G.endT = 0;
   player.state = 'cine';
@@ -2445,9 +2537,9 @@ function miniShot(target, dur = 1.5, high = 2.4) {
 // a first look over a room you have to cross
 function roomPan(r) {
   if (G.state !== 'play') return;
-  const c = r.c.clone(), cam0 = camera.position.clone(), back = player.pos.clone().sub(c).setY(0).normalize();
-  const hi = c.clone().addScaledVector(back, 2).add(V(0, 8, 0)), mid = c.clone().addScaledVector(back, -3).add(V(0, 0, 0));
-  startStory([{ until: (t) => t > 1.7, tick: (dt, t) => { if (t < 1.25) shot(hi, mid, dt, 4); else shot(cam0, player.pos.clone().add(V(0, 1.1, 0)), dt, 9); } }]);
+  const c = r.c.clone(), cam0 = camera.position.clone(), back = player.pos.clone().sub(c).setY(0).normalize(), L = r.long ? (r.hl - 8) : 0;
+  const hi = c.clone().addScaledVector(back, 2 + L * 0.7).add(V(0, 8, 0)), mid = c.clone().addScaledVector(back, -3 - L * 0.6), T = r.long ? 2.4 : 1.7;
+  startStory([{ until: (t) => t > T, tick: (dt, t) => { if (t < T - 0.45) shot(hi, mid, dt, 4); else shot(cam0, player.pos.clone().add(V(0, 1.1, 0)), dt, 9); } }]);
   G.cine.freeze = true;
   G.cine.skip = () => {};
   hud.letterbox(false);
@@ -2482,9 +2574,9 @@ keep.hooks.bossKey = () => {
   holdUp('boss', 'BOSS KEY', [dun === skyBase ? 'The boss key! The red door to the Mirror Hall, then the top.' : 'The BOSS KEY! It opens the big red door. Gharn waits behind it.'], undefined, k);
 };
 keep.hooks.bossDoor = (dr) => { hud.keys(dun.keys, false); hud.banner('THE BOSS DOOR', ''); miniShot(dr.bars.position.clone().add(V(0, 1.6, 0)), 1.6); };
-keep.hooks.trial = () => hud.toast('THE STONES RISE! RUN!');
+keep.hooks.trial = (r, d, again) => hud.toast(again ? 'THE CLOCK STARTS AGAIN!' : 'THE STONES RISE! RUN!');
 keep.hooks.trialTick = (n) => { if (n > 0) hud.toast(`${n}`); };
-keep.hooks.trialEnd = () => hud.toast('THE STONES SINK. PULL IT AGAIN');
+keep.hooks.trialEnd = () => hud.toast('THE STONES SINK. HIT THE SWITCH AGAIN');
 keep.hooks.hang = () => { if (!G.hangTip) { G.hangTip = true; hud.toast('PUSH TO SWING. JUMP TO LET GO'); } };
 keep.hooks.leave = () => leaveKeep();
 keep.hooks.fell = (p) => {
@@ -2578,11 +2670,16 @@ function updatePlay(dt, gdt, inp) {
   }
   if (G.revive) { G.revive = false; startRevive(); return; }
   // the horse
-  if (steed.owned && !G.inKeep && !G.inGrotto && !G.summit) {
-    if (!steed.riding && steed.near(player.pos) && player.state === 'free' && player.grounded && inp.use) { inp.use = false; steed.mount(player); }
-    else if (steed.riding && inp.use) { inp.use = false; steed.dismount(player); }
-    const hp = steed.update(dt, G.time, player, steed.riding ? inp : null, rig.yaw);
-    if (steed.riding) {
+  if (MOUNTS.some((m) => m.owned) && !G.inKeep && !G.inGrotto && !G.summit) {
+    let hp = '';
+    const on = riding();
+    for (const m of MOUNTS) {
+      if (!m.owned) continue;
+      if (!on && !m.riding && m.near(player.pos) && player.state === 'free' && player.grounded && inp.use) { inp.use = false; m.mount(player); }
+      else if (m.riding && inp.use && !m.flying) { inp.use = false; m.dismount(player); }
+      hp = m.update(dt, G.time, player, m.riding ? inp : null, rig.yaw) || hp;
+    }
+    if (riding()) {
       rideAttack(inp, dt);
       inp = { ...inp, sword: false, tech: false, swordHeld: false, techHeld: false, jump: false, roll: false };
     }
@@ -2637,13 +2734,16 @@ function updatePlay(dt, gdt, inp) {
   chain.update(gdt, player, world);
   rider.update(gdt, player, G.time);
   if (G.hasMagic && G.mp < MP_COST) setMP(Math.min(MP_COST, G.mp + dt / 3));
-  if (player.floating) {   // the boots drink magic; feathers of light at the feet
+  if (player.floating) {   // the boots drink magic and hold you level; standing still, a tile keeps glowing underfoot
     setMP(G.mp - 6 * dt);
+    if (!G.wasFloat) { sfx('float', { vol: 0.7 }); goldStep(player.pos); }
     G.floatT = (G.floatT || 0) - dt;
-    if (G.floatT <= 0) { G.floatT = 0.42; sfx('float', { vol: 0.55 }); }
-    if (Math.random() < dt * 30) fx.sprite(player.pos.clone().add(V(rnd(-0.25, 0.25), 0.05, rnd(-0.25, 0.25))), Math.random() < 0.5 ? 0xbfe8ff : 0xffffff, { v: V(0, -1.2, 0), life: 0.4, size: 0.16 });
+    if (player.speed < 0.7 && G.floatT <= 0) { G.floatT = 0.45; goldStep(player.pos); sfx('boothum', { vol: 0.45, rate: 0.9 }); }
+    if (Math.random() < dt * 10) fx.sprite(player.pos.clone().add(V(rnd(-0.25, 0.25), 0.04, rnd(-0.25, 0.25))), 0xffe080, { v: V(0, -0.5, 0), life: 0.5, size: 0.1 });
     if (G.mp <= 0.06 && G.time - (G.dryT || -9) > 4) { G.dryT = G.time; hud.toast('OUT OF MAGIC'); }
   }
+  G.wasFloat = player.floating;
+  updateGold(dt);
   if (G.summit) {
     warlord.update(gdt, player, G.time);
     if (player.pos.y < summit.c.y - 6) { player.spawn(summit.spawn.clone(), towardC(summit.spawn)); rig.snap = true; }   // (never off the edge for good)
@@ -2704,7 +2804,7 @@ function updatePlay(dt, gdt, inp) {
     if (d < 7.8) {
       const k = 7.8 / Math.max(d, 1e-3);
       player.pos.x *= k; player.pos.z *= k;
-      if (steed.riding) { steed.pos.x *= k; steed.pos.z *= k; steed.speed = 0; }
+      const rm = riding(); if (rm) { rm.pos.x *= k; rm.pos.z *= k; rm.speed = 0; }
       player.pos.y = Math.max(player.pos.y, world.ground(player.pos.x, player.pos.z, player.pos.y));
       if (G.time - G.denyT > 2) { G.denyT = G.time; hud.toast('SEALED. BRING THE 3 SIGILS'); sfx('deny'); }
     }
@@ -2714,7 +2814,9 @@ function updatePlay(dt, gdt, inp) {
     startStory(stealBeats(ctx, at), () => { boss.startFight(); hud.bossBar(true, 'CARAPACE THIEF', 1); hud.toast('HIT ITS BACK. ONLY CHARGED ATTACKS BREAK ITS GUARD'); });
     return;
   }
-  if (steed.riding !== !!G.wasRiding) { G.wasRiding = steed.riding; if (steed.riding) { G.prevDist = rig.dist; rig.dist = Math.max(rig.dist, 5.6); } else rig.dist = G.prevDist ?? 4; }
+  { const rm = riding(), want = rm ? (rm.flying ? 7.4 : 5.6) : 0;   // (further back in the saddle, further still in the air)
+    if (!!rm !== !!G.wasRiding) { G.wasRiding = !!rm; if (rm) G.prevDist = rig.dist; else rig.dist = G.prevDist ?? 4; }
+    if (rm) rig.dist += (Math.max(G.prevDist ?? 4, want) - rig.dist) * (1 - Math.exp(-dt * 2)); }
   rig.update(dt, player, world);
   if (G.inKeep) twistView(dt); else if (!G.inGrotto) region(dt);
 
@@ -2726,7 +2828,10 @@ function updatePlay(dt, gdt, inp) {
   // footsteps on the gait phase
   if (player.state === 'free' && player.grounded && player.speed > 0.7) {
     const ph = player.phase % 0.5, prev = G.lastPhase % 0.5;
-    if (ph < prev) sfx('step', { vol: Math.min(1.4, player.speed / 3) });
+    if (ph < prev) {
+      if (player.floating) { sfx('boothum', { vol: Math.min(1, 0.4 + player.speed / 8), rate: 0.95 + Math.random() * 0.12 }); goldStep(player.pos); }   // the boots: a hum, a gold tile
+      else sfx('step', { vol: Math.min(1.4, player.speed / 3) });
+    }
   }
   G.lastPhase = player.phase;
   if (player.sprinting && Math.random() < dt * 9) fx.dust(player.pos.clone(), 1);
@@ -2841,24 +2946,26 @@ const kmap = $('kmap'), kctx = kmap.getContext('2d');
 function drawKeepMap() {
   kmap.classList.toggle('hidden', !G.inKeep);
   if (!G.inKeep) return;
-  const R = dun.rooms, C = 13, xs = R.map((r) => r.gx), zs = R.map((r) => r.gz);
+  const R = dun.rooms, C = 13, xs = R.flatMap((r) => (r.long ? [r.gx, r.ex] : [r.gx])), zs = R.flatMap((r) => (r.long ? [r.gz, r.ez] : [r.gz]));
   const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
   const W = (x1 - x0 + 1) * C + 8, H = (z1 - z0 + 1) * C + 8;
   if (kmap.width !== W || kmap.height !== H) { kmap.width = W; kmap.height = H; }
-  const px = (r) => 4 + (r.gx - x0) * C, pz = (r) => 4 + (z1 - r.gz) * C;
+  const gx = (r) => (r.long ? Math.min(r.gx, r.ex) : r.gx), gz = (r) => (r.long ? Math.max(r.gz, r.ez) : r.gz);
+  const cw = (r) => (r.long && r.gx !== r.ex ? 2 : 1), ch = (r) => (r.long && r.gz !== r.ez ? 2 : 1);
+  const px = (r) => 4 + (gx(r) - x0) * C, pz = (r) => 4 + (z1 - gz(r)) * C;
   kctx.clearRect(0, 0, W, H);
   const seen = (r) => r.visited || dun.hasMap;
   for (const d of dun.doors) {
     if (!seen(d.ra) || !seen(d.rb)) continue;
     kctx.fillStyle = d.opened || d.req === 'open' ? '#b8a8c8' : '#6a5a7a';
-    const ax = px(d.ra) + C / 2, az = pz(d.ra) + C / 2, bx = px(d.rb) + C / 2, bz = pz(d.rb) + C / 2;
+    const ax = px(d.ra) + (C * cw(d.ra)) / 2, az = pz(d.ra) + (C * ch(d.ra)) / 2, bx = px(d.rb) + (C * cw(d.rb)) / 2, bz = pz(d.rb) + (C * ch(d.rb)) / 2;
     kctx.fillRect(Math.min(ax, bx) - 1, Math.min(az, bz) - 1, Math.abs(bx - ax) + 2, Math.abs(bz - az) + 2);
   }
   const blink = Math.floor(G.time * 3) % 2 === 0;
   for (const r of R) {
     if (!seen(r)) continue;
     kctx.fillStyle = r === dun.cur ? (blink ? '#ffd060' : '#c89a30') : r.visited ? '#8a7aa0' : '#3a3050';
-    kctx.fillRect(px(r) + 1, pz(r) + 1, C - 2, C - 2);
+    kctx.fillRect(px(r) + 1, pz(r) + 1, C * cw(r) - 2, C * ch(r) - 2);
     if (dun.hasCompass && r.type === 'throne') { kctx.fillStyle = '#ff3a2a'; kctx.fillRect(px(r) + C / 2 - 2, pz(r) + C / 2 - 2, 4, 4); }
     if (dun.hasCompass && r.chest && !r.chest.open) { kctx.fillStyle = '#ffe070'; kctx.fillRect(px(r) + C - 5, pz(r) + 2, 3, 3); }
   }
@@ -2989,7 +3096,7 @@ function updateBits(dt) {
         const at = m.position.clone();
         fx.sparks(at, 0x6aff90, 12, 3);
         fx.motes(at, () => player.pos.clone().add(V(0, 1, 0)), 5, 0x8affb0);
-        sfx('magic', { rate: u.orb ? 1.15 + Math.random() * 0.1 : 1, vol: u.orb ? 0.6 : 0.8 });
+        sfx(u.orb ? 'magic' : 'magicfill', { rate: u.orb ? 1.1 + Math.random() * 0.12 : 1, vol: u.orb ? 0.6 : 0.85 });   // (the boots' hum, in a chord)
         u.life = 0;
         scene.remove(m); pickups.splice(i, 1);
         continue;
@@ -3086,6 +3193,10 @@ function tick(now) {
     updateEnding(dt);
     if (G.state === 'end' && inp.confirm) location.search = `?seed=${1 + Math.floor(Math.random() * 99998)}`;
     if (G.state === 'end' && inp.again) location.search = `?seed=${seed}`;
+    if (G.state === 'end' && inp.back) {   // keep playing: the lands are free, and Ollo has one more horse
+      $('end').classList.add('hidden'); hud.show(true); G.state = 'play'; player.toFree(0.2);
+      setTimeout(() => hud.toast('OLLO HAS SOMETHING NEW'), 800);
+    }
   }
   world.update(gdt, t);
   castle.update(gdt, t);

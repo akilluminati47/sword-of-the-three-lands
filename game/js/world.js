@@ -54,6 +54,13 @@ const ico = (r) => new THREE.IcosahedronGeometry(r, 0);
 const octa = (r) => new THREE.OctahedronGeometry(r, 0);
 const dodec = (r) => new THREE.DodecahedronGeometry(r, 0);
 const box = (x, y, z) => new THREE.BoxGeometry(x, y, z);
+// a cactus that comes apart: the trunk (0..2.4 m up) and two arms, each joined to the trunk at `at`
+let CACTUS = null;
+const cactusParts = () => (CACTUS ||= {
+  trunk: merged([P(cyl(0.3, 0.34, 2.4, 7), 0, { y: 1.2 })]), h: 2.4,
+  arms: [{ geo: merged([P(cyl(0.16, 0.16, 0.7, 6), 0, { x: 0.55, y: 1.1, rz: Math.PI / 2 }), P(cyl(0.15, 0.15, 0.8, 6), 0, { x: 0.85, y: 1.5 })]), at: 1.1, top: 1.9 },
+    { geo: merged([P(cyl(0.14, 0.14, 0.5, 6), 0, { x: -0.45, y: 1.5, rz: Math.PI / 2 }), P(cyl(0.13, 0.13, 0.6, 6), 0, { x: -0.7, y: 1.8 })]), at: 1.5, top: 2.1 }],
+});
 // a bark tube along a smooth curve through pts, r0 at the start tapering to r1
 function limb(pts, r0, r1, seg = 8, radial = 7) {
   const curve = new THREE.CatmullRomCurve3(pts.map(([x, y, z]) => new THREE.Vector3(x, y, z)));
@@ -992,10 +999,17 @@ export class World {
     if (so.off) return 'gone';
     const HP = { cactus: 3, rockD: 3, rockS: 3, spire: 5 }, max = HP[so.kind] || 1;
     if (so.hp === undefined) { so.hp = max; so.r0 = so.r; so.top0 = so.y1 - so.o.y; }
-    if (!so.mesh) {   // swap the instance for a mesh of its own, to shape
+    if (!so.mesh) {   // swap the instance for a mesh of its own, to shape (a cactus: a trunk and two arms)
       so.im.setMatrixAt(so.idx, new THREE.Matrix4().makeScale(0, 0, 0));
       so.im.instanceMatrix.needsUpdate = true;
-      so.mesh = new THREE.Mesh(so.im.geometry, so.im.material);
+      if (so.kind === 'cactus') {
+        const C = cactusParts();
+        so.mesh = new THREE.Group();
+        so.trunk = new THREE.Mesh(C.trunk, so.im.material);
+        so.mesh.add(so.trunk);
+        so.arms = C.arms.map((a) => { const m = new THREE.Mesh(a.geo, so.im.material); so.mesh.add(m); return { m, at: a.at, top: a.top }; });
+        so.trunkH = C.h;
+      } else so.mesh = new THREE.Mesh(so.im.geometry, so.im.material);
       so.mesh.position.set(so.o.x, so.o.y, so.o.z);
       so.mesh.rotation.y = so.o.ry;
       so.mesh.scale.setScalar(so.o.s);
@@ -1012,12 +1026,49 @@ export class World {
     }
     if (so.hp <= 0) {
       so.off = true;
+      for (const a of so.arms || []) if (a.m) this.dropArm(so, a, ax, az);
       this.group.remove(so.mesh);
       return 'gone';
     }
     if (rock) { const k = 0.45 + 0.55 * f; so.mesh.scale.setScalar(so.o.s * k); so.r = so.r0 * k; so.y1 = so.o.y + so.top0 * k; }
-    else { so.mesh.scale.set(so.o.s, so.o.s * (0.25 + 0.75 * f), so.o.s); so.y1 = so.o.y + so.top0 * (0.25 + 0.75 * f); }
+    else {   // the trunk is cut lower; an arm joined above the cut has nothing holding it and falls
+      so.trunkH = 2.4 * (f > 0.5 ? 0.73 : 0.4);
+      so.trunk.scale.y = so.trunkH / 2.4;
+      let top = so.trunkH;
+      for (const a of so.arms) {
+        if (!a.m) continue;
+        if (a.at < so.trunkH - 0.05) top = Math.max(top, a.top);
+        else this.dropArm(so, a, ax, az);
+      }
+      so.y1 = so.o.y + top * so.o.s;
+    }
     return 'piece';
+  }
+
+  // a cactus arm with nothing holding it up: it comes off whole and falls (centred on itself so it lands right)
+  dropArm(so, a, ax, az) {
+    so.mesh.updateMatrixWorld(true);
+    const geo = a.m.geometry.clone();
+    geo.computeBoundingBox();
+    const ctr = geo.boundingBox.getCenter(new THREE.Vector3());
+    geo.translate(-ctr.x, -ctr.y, -ctr.z);
+    const piece = new THREE.Mesh(geo, a.m.material);
+    a.m.matrixWorld.decompose(piece.position, piece.quaternion, piece.scale);
+    piece.position.copy(ctr.applyMatrix4(a.m.matrixWorld));
+    so.mesh.remove(a.m);
+    a.m = null;
+    this.loose(piece, 'cactus', so.o.s, new THREE.Vector3(ax * 1.2 + (Math.random() - 0.5), 1.2, az * 1.2 + (Math.random() - 0.5)));
+  }
+
+  // a piece of something that came off whole (a cactus arm): it falls, tumbles and lies like any chunk
+  loose(m, kind, size, v) {
+    this.debris ||= [];
+    m.rotation.setFromQuaternion(m.quaternion);
+    this.group.add(m);
+    const c = { m, kind, size, v: v.clone(), w: new THREE.Vector3((Math.random() - 0.5) * 3, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 3), rest: false, t: 0, whole: true };
+    this.debris.push(c);
+    if (this.debris.length > 90) { const old = this.debris.shift(); this.group.remove(old.m); }
+    return c;
   }
 
   // a chunk: kind picks its shape and material; size ~1 is a fist-to-head sized piece
@@ -1074,7 +1125,11 @@ export class World {
           c.v.y = Math.abs(c.v.y) * 0.32; c.v.x *= 0.55; c.v.z *= 0.55; c.w.multiplyScalar(0.5);
         }
         if (p.y < -20) c.t = 99;
-      } else c.t += dt;
+      } else {
+        c.t += dt;
+        // nothing under it any more (the cactus or rock it lay on was cut down or smashed): it drops again
+        if (c.t < 9 && p.y > this.ground(p.x, p.z, p.y + 0.4) + 0.12 * c.size + 0.06) { c.rest = false; c.v.set((Math.random() - 0.5) * 0.6, 0, (Math.random() - 0.5) * 0.6); }
+      }
       if (c.rest && c.t > 9) { const k = Math.max(0, 1 - (c.t - 9) / 1.5); m.scale.setScalar(c.size * k); p.y -= dt * 0.08; }   // lies a while (cut it smaller), then shrinks away
       if (c.t > 10.5) { this.group.remove(m); this.debris.splice(i, 1); }
     }

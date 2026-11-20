@@ -35,6 +35,11 @@ const wrap = (a) => (Number.isFinite(a) ? a - Math.PI * 2 * Math.round(a / (Math
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const B2T = (v) => V(v.x, v.z, -v.y);   // Blender Z-up -> glTF Y-up
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _v = new THREE.Vector3();
+// the ocarina at the lips (head-bone space, metres): forward/up/side of the lips from the head bone, the body's axis
+// (right, forward, up), the mouthpiece tip's distance from the model's centre (model units), the two grips in the
+// model's own space (near the mouth, far end), and how far the wrists sit back from and below the grips
+export const MOUTH = { fwd: 0.163, up: 0.008, side: 0.0, ax: [0.8, 0.5, -0.2], tip: 0.13,
+  near: [-0.03, 0.0, 0.035], far: [0.07, 0.0, 0.035], back: 0.035, below: 0.022, tapUp: 0.016, tapIn: 0.008, tapTilt: 0.35 };
 
 // ---------------------------------------------------------------- input
 export class Input {
@@ -695,6 +700,59 @@ export class Player {
     hb.quaternion.premultiply(local);
   }
 
+  // ---------------------------------------------------------------- held to the lips (the ocarina)
+  // The mouthpiece sits at the lips, the body runs out to the right and a touch forward, holes up; both hands cradle
+  // it from below (two-bone IK per arm, elbows down and out) and the hands turn toward what they hold.
+  holdAtMouth(obj) { this.mouthHold = obj; this.mouthTap = [0, 0]; }
+
+  poseMouthHold() {
+    const oc = this.mouthHold, hb = this.headBone;
+    if (!oc || !hb) return;
+    this.model.updateMatrixWorld(true);
+    const F = this.F, Rt = this.R, up = V(0, 1, 0), h = hb.getWorldPosition(V(0, 0, 0)), M = MOUTH;
+    const lips = h.clone().addScaledVector(F, M.fwd).addScaledVector(up, M.up).addScaledVector(Rt, M.side);
+    const ax = Rt.clone().multiplyScalar(M.ax[0]).addScaledVector(F, M.ax[1]).addScaledVector(up, M.ax[2]).normalize();
+    const yv = up.clone().addScaledVector(ax, -up.dot(ax)).normalize(), zv = new THREE.Vector3().crossVectors(ax, yv);
+    oc.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(ax, yv, zv));
+    oc.position.copy(lips).addScaledVector(ax, M.tip * oc.scale.x);
+    oc.updateMatrixWorld(true);
+    for (const s of ['L', 'R']) {
+      const ua = this.bone('upperarm' + s), fa = this.bone('forearm' + s), hd = this.bone('hand' + s);
+      if (!ua || !fa || !hd) continue;
+      const right = ua.getWorldPosition(V(0, 0, 0)).sub(this.pos).dot(Rt) > 0;   // the arm on the right holds the far end
+      const grip = oc.localToWorld(V(...(right ? M.far : M.near))), tap = this.mouthTap?.[right ? 1 : 0] || 0;   // (a finger press: the hand rises onto the holes)
+      const wrist = grip.clone().addScaledVector(zv, M.back - tap * M.tapIn).addScaledVector(up, -M.below + tap * M.tapUp);
+      const pole = up.clone().multiplyScalar(-1).addScaledVector(Rt, right ? 0.8 : -0.8).addScaledVector(F, -0.3);
+      this.reach(ua, fa, hd, wrist, pole);
+      // turn the hand from the wrist toward the grip
+      const wq = hd.getWorldQuaternion(new THREE.Quaternion()), dir = V(0, 1, 0).applyQuaternion(wq);
+      const dq = new THREE.Quaternion().setFromUnitVectors(dir, grip.clone().sub(hd.getWorldPosition(V(0, 0, 0))).normalize());
+      const pq = hd.parent.getWorldQuaternion(new THREE.Quaternion());
+      hd.quaternion.copy(pq.invert().multiply(dq.multiply(wq)));
+      if (tap) hd.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), tap * M.tapTilt));
+      hd.updateMatrixWorld(true);
+    }
+  }
+
+  // two-bone IK: the upper arm and forearm turn so the wrist reaches T, the elbow bending toward `pole`
+  reach(ua, fa, hd, T, pole) {
+    const rot = (b, from, to) => {
+      const wq = b.getWorldQuaternion(new THREE.Quaternion());
+      const dq = new THREE.Quaternion().setFromUnitVectors(from.normalize(), to.normalize());
+      const pq = b.parent.getWorldQuaternion(new THREE.Quaternion());
+      b.quaternion.copy(pq.invert().multiply(dq.multiply(wq)));
+      b.updateMatrixWorld(true);
+    };
+    const S = ua.getWorldPosition(V(0, 0, 0)), E = fa.getWorldPosition(V(0, 0, 0)), W = hd.getWorldPosition(V(0, 0, 0));
+    const a = S.distanceTo(E), b = E.distanceTo(W), toT = T.clone().sub(S), d = clamp(toT.length(), Math.abs(a - b) + 1e-3, a + b - 1e-3);
+    const dir = toT.normalize(), cosA = clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1), sinA = Math.sqrt(1 - cosA * cosA);
+    const u = pole.clone().addScaledVector(dir, -pole.dot(dir)).normalize();
+    const E2 = S.clone().addScaledVector(dir, a * cosA).addScaledVector(u, a * sinA);
+    rot(ua, E.clone().sub(S), E2.clone().sub(S));
+    const E3 = fa.getWorldPosition(V(0, 0, 0)), W3 = hd.getWorldPosition(V(0, 0, 0));
+    rot(fa, W3.sub(E3), S.clone().addScaledVector(dir, d).sub(E3));
+  }
+
   // ---------------------------------------------------------------- per frame
   update(dt, inp, camYaw, world, enemies) {
     this.t += dt;
@@ -775,6 +833,7 @@ export class Player {
     this.applyWeights();
     this.sync(world);
     this.updateLook(dt);
+    this.poseMouthHold();
     if (this.item !== 'sword' && this.armed) this.setArmed(false);   // never the sword and the bow at once
     this.poseBow();
     if (this.handBone && this.hooks.blade) {
@@ -1226,9 +1285,17 @@ export class Player {
     else { this.hv.x *= 0.2; this.hv.z *= 0.2; }
     world.resolve(this.pos, RADIUS, this.pos.y, 1.2);
     const y0 = this.pos.y;
-    this.floating = !!this.canFloat?.() && this.state === 'free' && !this.grounded && this.jumpHeld && this.vy < 0.6;
-    if (this.floating) this.vy += (-0.35 - this.vy) * (1 - Math.exp(-dt * 9));
-    else this.vy -= GRAV * this.gravScale * dt;
+    // Float Boots: walk off a real drop (never from a jump) and they hold you level, on the walk, while magic lasts.
+    // A jump, ground underfoot again, or no magic left ends it.
+    const under = world.groundSolid(this.pos.x, this.pos.z, this.pos.y + 0.1).g;
+    if (this.hover && (!this.canFloat?.() || this.state !== 'free' || this.vy > 0.1 || under >= this.hover.y - 0.4)) {
+      this.hover = null;
+      if (under < this.pos.y - 0.4) this.grounded = false;
+    }
+    if (!this.hover && this.grounded && this.vy <= 0 && this.state === 'free' && this.canFloat?.() && under < this.pos.y - 2.5) this.hover = { y: this.pos.y };
+    this.floating = !!this.hover;
+    if (this.hover) { this.pos.y = this.hover.y; this.vy = 0; this.grounded = true; this.groundS = null; return; }
+    this.vy -= GRAV * this.gravScale * dt;
     this.pos.y += this.vy * dt;
     const gs = world.groundSolid(this.pos.x, this.pos.z, Math.max(y0, this.pos.y));
     const g = gs.g;

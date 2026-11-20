@@ -14,9 +14,9 @@
 // No soft locks: magic always creeps back to one fire arrow's worth, every pit puts you back at the door,
 // a bridge rises to the wisp's platform once it falls, and the shade's islands are a short float apart.
 import * as THREE from 'three';
-import { ps1Mat } from './ps1.js';
+import { ps1Mat, tiledCyl } from './ps1.js';
 import { mulberry32 } from './noise.js';
-import { Keep, DIRS, HALF, LEDGE, KINDS, P } from './dungeon.js';
+import { Keep, DIRS, HALF, LEDGE, KINDS, P, SEAM } from './dungeon.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -159,7 +159,7 @@ export class SkyBase extends Keep {
   room_wisp(r) {
     const M = this.M, c = r.c, Y = this.Y;
     // the middle platform: raised, ringed by a pit too wide to jump
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 1.8, 14, 10), M.wall);
+    const col = new THREE.Mesh(tiledCyl(2.3, 1.8, 14, 10), M.wall);
     col.position.set(c.x, Y + 0.9 - 7, c.z);
     this.group.add(col);
     const cap = new THREE.Mesh(new THREE.CylinderGeometry(2.45, 2.35, 0.3, 10), M.trim);
@@ -174,8 +174,8 @@ export class SkyBase extends Keep {
     this.box(2.6, 1, 14, M.floor, c.x - 8.3, Y - 0.5, c.z);
     for (const d of Object.keys(r.doorSides || {})) {   // footbridges from the doors to the ring
       const [dx, dz] = DIRS[d];
-      if (dx === 0) this.box(3.6, 1, 2.2, M.floor, c.x, Y - 0.5, c.z + dz * 10.4);
-      else this.box(2.2, 1, 3.6, M.floor, c.x + dx * 10.4, Y - 0.5, c.z);
+      const fb = dx === 0 ? this.box(3.6, 1, 2.2, M.floor, c.x, Y - 0.5, c.z + dz * 10.4) : this.box(2.2, 1, 3.6, M.floor, c.x + dx * 10.4, Y - 0.5, c.z);
+      fb.m.position.y -= SEAM * 2;   // (under the ring's edge and the passage's end)
     }
     // the steps that rise to the platform once the wisp falls (out-door side)
     const [ox, oz] = DIRS[r.dout];
@@ -227,7 +227,7 @@ export class SkyBase extends Keep {
     this.bx(r, HALF * 2 + 2, 1, 3.5, M.floor, 0, 7.25, -0.5);
     // the island
     const ic = this.L(r, 0, 1);
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 1.4, 12, 9), M.wall);
+    const col = new THREE.Mesh(tiledCyl(2.1, 1.4, 12, 9), M.wall);
     col.position.set(ic.x, this.Y - 6, ic.z);
     this.group.add(col);
     this.world.addCyl(ic.x, ic.z, 2.1, this.Y - 30, this.Y);

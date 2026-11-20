@@ -72,7 +72,7 @@ export class HorseModel {
   }
 
   // sp: ground speed (m/s); fly: 0..1 (wings beat, legs tuck); low: 0..1 (head hung low); rear: 0..1 (up on the hind legs)
-  animate(dt, sp, t, { fly = 0, low = 0, flap = 1, rear = 0 } = {}) {
+  animate(dt, sp, t, { fly = 0, low = 0, flap = 1, rear = 0, beat = null } = {}) {   // beat: the wings' phase by hand (0 top .. dn bottom .. 1)
     const hb = this.hb;
     this.phase = (this.phase + dt * Math.max(sp, 0.001) / 3.0) % 1;
     const amp = Math.min(1, sp / 6) * (1 - fly), off = [0, 0.12, 0.55, 0.68];
@@ -100,7 +100,7 @@ export class HorseModel {
     if (!this.wings.length) return;
     // in the air: a long driving downstroke (the leading edge tips down, the hand trails up), then a quick upstroke
     // with the wrist folded back so the hand slips up through the air. On the ground: folded along the flanks.
-    const C = WING, u = (t * C.rate * flap) % 1, dn = u < C.dn;
+    const C = WING, u = beat ?? (t * C.rate * flap) % 1, dn = u < C.dn;
     const k = dn ? u / C.dn : (u - C.dn) / (1 - C.dn), e = 0.5 - 0.5 * Math.cos(Math.PI * k), sk = Math.sin(Math.PI * k);
     const A = dn ? C.up + (C.down - C.up) * e : C.down + (C.up - C.down) * e;
     const wristFly = dn ? 0.08 * (1 - e) : sk * 0.8, droop = dn ? 0.22 * sk : -0.32 * sk, twist = dn ? 0.14 * sk : -0.08 * sk;

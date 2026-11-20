@@ -12,7 +12,7 @@ import { SHOTS, HARNESS } from './shots.mjs';
 const require = createRequire(import.meta.url);
 const puppeteer = require('C:/Users/Mini PC/AppData/Local/npm-cache/_npx/702923228c2ce1e6/node_modules/puppeteer-core');
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const BASE = process.env.GAME || 'http://localhost:8362';
+const BASE = process.env.GAME || 'http://localhost:8361';
 const W = 1920, H = 1080, FPS = 30;
 const only = process.argv.slice(2);
 

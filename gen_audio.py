@@ -600,6 +600,70 @@ def grotto_bank():
         save(f"hit{i}", verb(thump * 1.0 + snap + body * 0.8, 0.12), 0.95)
 
 
+def hum(f, d, a=0.03, rel=0.25):
+    """a warm sung hum ('mm'): a soft buzz through two low formants, a touch of vibrato, root + fifth + octave"""
+    t = tt(d)
+    vib = 1 + 0.006 * np.sin(2 * np.pi * 5.2 * t)
+    out = np.zeros(len(t))
+    for mul, g in ((1.0, 1.0), (1.5, 0.45), (2.0, 0.35)):
+        ph = 2 * np.pi * np.cumsum(f * mul * vib) / SR
+        buzz = sum(np.sin(k * ph) / k for k in range(1, 9))
+        out += buzz * g
+    out = bp(out, 320, 160) * 1.0 + bp(out, 900, 300) * 0.35
+    e = np.clip(t / a, 0, 1) * np.exp(-np.maximum(0, t - a) / rel)
+    return out * e
+
+
+def magic_bank():
+    # the Float Boots and magic share one voice: a warm hum with a gold shimmer on top
+    for i, m in enumerate([62, 66, 69], 1):                                         # each step on the gold path: a short hum
+        d = 0.5
+        x = hum(midi(m - 12), d, 0.025, 0.14) * 0.5
+        at(x, bell(midi(m + 24), 0.35, 0.18) * 0.05, 0.02)
+        save(f"boothum{i}", verb(x, 0.3), 0.5)
+    d = 0.75                                                                         # a magic orb: a hum swells, a sparkle
+    x = hum(midi(57), d, 0.08, 0.22) * 0.45
+    for k, m in enumerate([81, 86, 93]):
+        at(x, bell(midi(m), 0.4, 0.25) * 0.08, 0.12 + k * 0.05)
+    save("magic", verb(x, 0.35), 0.58)
+    d = 1.8                                                                          # the bar fills (flask, potion): a chord, gold rising
+    x = np.zeros(n_(d))
+    for k, m in enumerate([50, 57, 62, 66]):
+        at(x, hum(midi(m), 1.5 - k * 0.1, 0.12, 0.6) * (0.32 - k * 0.04), k * 0.07)
+    for k, m in enumerate([74, 78, 81, 86, 90, 93]):
+        at(x, bell(midi(m), 0.6, 0.35) * 0.08, 0.25 + k * 0.08)
+    save("magicfill", verb(x, 0.4), 0.7)
+    d = 0.9                                                                          # a beat of big wings: a push of air, a soft thump
+    t = tt(d)
+    swell = np.sin(np.pi * np.minimum(1, t / 0.55)) ** 1.5 * (t < 0.55)
+    air = lp(noise(d), 700) * swell * 0.9 + bp(noise(d), 1400, 700) * swell * 0.25
+    thump = np.sin(2 * np.pi * np.cumsum(70 * (1 + 0.5 * np.exp(-np.maximum(0, t - 0.3) / 0.05))) / SR) * np.exp(-np.maximum(0, t - 0.3) / 0.12) * (t > 0.3) * 0.5
+    save("wingbeat", verb(air + thump, 0.2), 0.8)
+    # the winged horse's call: the horse call's riff as a lead solo, up an octave, sliding into notes, a run to a
+    # held top note with vibrato (an original melody: the game's own riff)
+    def lead(m, d, slide=0.0, vib_amt=0.012):
+        t = tt(d)
+        f = midi(m) * (1 - slide * np.exp(-t / 0.05))
+        vib = 1 + vib_amt * np.sin(2 * np.pi * 6.0 * t) * np.clip((t - 0.12) / 0.15, 0, 1)
+        ph = 2 * np.pi * np.cumsum(f * vib) / SR
+        saw = sum(np.sin(k * ph) / k for k in range(1, 14))
+        tone = lp(np.tanh(saw * 1.6), 3200) * 0.55
+        e = np.clip(t / 0.012, 0, 1) * np.clip((d - t) / 0.04, 0, 1)
+        return tone * e
+    step = 60 / 132 / 4
+    riff = [(81, 1, 0.06), (81, 1, 0), (None, 1, 0), (79, 1, 0), (81, 2, 0.04), (None, 1, 0), (84, 1, 0.05), (86, 2, 0), (84, 1, 0), (81, 1, 0),
+            (88, 2, 0.06), (86, 1, 0), (84, 1, 0), (81, 2, 0), (79, 1, 0), (81, 2, 0.05), (84, 1, 0), (86, 1, 0), (88, 1, 0), (93, 6, 0.08)]
+    call = np.zeros(n_(sum(n for _, n, _ in riff) * step + 1.2))
+    tcur = 0.0
+    for m, nst, sl in riff:
+        if m is not None:
+            at(call, lead(m, nst * step * 0.95, sl, 0.02 if nst >= 6 else 0.01), tcur)
+        tcur += nst * step
+    for k, m in enumerate([45, 45, 52, 57]):                                         # a bass under it
+        at(call, bass(m, step * 4) * 0.5, k * step * 8)
+    save("pegasuscall", verb(call, 0.32), 0.78)
+
+
 def sky_theme():
     """The sky base: A lydian, airy; harp running up, a soft pad of fifths, high bells like wind chimes."""
     def pads(buf, b):
@@ -868,6 +932,9 @@ if __name__ == "__main__":
     if "grotto" in sys.argv:
         grotto_bank()
         raise SystemExit
+    if "magic" in sys.argv:
+        magic_bank()
+        raise SystemExit
     if "sky" in sys.argv:
         sky_bank()
         save("music_sky", sky_theme(), 0.8)
@@ -879,6 +946,7 @@ if __name__ == "__main__":
     sky_bank()
     shop_bank()
     grotto_bank()
+    magic_bank()
     for name, fn in (("music_overworld", overworld), ("music_boss", boss_theme), ("music_storm", storm_theme), ("music_keep", keep_theme), ("music_sky", sky_theme)):
         save(name, fn(), 0.8)
     print("audio:", sorted(f for f in os.listdir(OUT) if f.endswith(".ogg")))

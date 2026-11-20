@@ -8,7 +8,8 @@ const NAMES = ['arrow', 'arrowhit', 'blip', 'block', 'bonk', 'bounce', 'bowdraw'
   'roll', 'sheathe', 'shield', 'sigil', 'slam', 'snort', 'splat', 'steal', 'step1', 'step2', 'step3', 'surprise',
   'swing1', 'swing2', 'swing3', 'switch', 'sword', 'target', 'thunder1', 'thunder2', 'tick', 'torch', 'unlock',
   'wheel', 'whoosh', 'wind', 'pound', 'peg', 'plate', 'float', 'beam', 'build', 'gust', 'shell_flip', 'shade_laugh', 'crumble', 'music_sky', 'coin', 'scoop', 'drink', 'leaves', 'chip',
-  'gem', 'gembig', 'magic', 'fairy', 'heal', 'splash', 'fish', 'gameover', 'thunk', 'pluck', 'crystal', 'horsecall'];
+  'gem', 'gembig', 'magic', 'fairy', 'heal', 'splash', 'fish', 'gameover', 'thunk', 'pluck', 'crystal', 'horsecall',
+  'magicfill', 'boothum1', 'boothum2', 'boothum3', 'pegasuscall', 'wingbeat'];
 // game event -> sample (and default volume)
 const MAP = {
   swing: ['swing', 0.55], whoosh: ['whoosh', 0.55], hit: ['hit', 0.8], kill: ['kill', 0.85], pop: ['splat', 0.5],

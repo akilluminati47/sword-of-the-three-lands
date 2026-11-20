@@ -6,12 +6,16 @@
 //   fight    - the sword slashes to the side you face; the bow shoots ahead (aim helps); the hammer pounds beside
 //              you and its weight turns the horse a little
 // Hit while riding and you're knocked off. The horse waits where you leave it; the item wheel can call it.
+// The winged horse (opts.fly): faster, and Space / Y on the ground takes off on two great wing beats; in the air
+// hold Space / Y to climb, let go to glide down; it lands where the ground comes up to meet it.
 import * as THREE from 'three';
 import { HorseModel } from './horse.js';
+import { HALF } from './world.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const wrap = (a) => (Number.isFinite(a) ? a - Math.PI * 2 * Math.round(a / (Math.PI * 2)) : 0);
 const SCALE = 0.52, TROT = 6.8, GALLOP = 13.5, KICKS = 3;   // (sized to the hero: Gharn's horse is built for Gharn)
+const LIFT = { down: 0.42, up: 0.3, gains: [4.2, 5.6] };   // a takeoff: two downstrokes, each a push up (m/s)
 
 // value noise for the white patches
 const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -22,12 +26,15 @@ function noise(x, y) {
 }
 
 export class Steed {
-  constructor(scene, world, fx, sfx, src) {
+  // opts: prefix (the model in gharn.glb), wings (extras.glb's wing), trot / gallop speeds, fly
+  constructor(scene, world, fx, sfx, src, opts = {}) {
     Object.assign(this, { scene, world, fx, sfx });
-    // the riding horse built for the hero (build_gharn.py steed(): bay, a black muzzle, white mane and socks)
-    const hr = src.getObjectByName('Steed_root');
+    this.o = { prefix: 'Steed', trot: TROT, gallop: GALLOP, fly: false, ...opts };
+    // the riding horse built for the hero (build_gharn.py steed(): bay, a black muzzle, white mane and socks), or the
+    // winged one (steed(..., 'Pegasus', bulk=True): the warhorse's muscle in white)
+    const hr = src.getObjectByName(`${this.o.prefix}_root`);
     hr.removeFromParent();
-    this.m = new HorseModel(hr, { fx, prefix: 'Steed' });
+    this.m = new HorseModel(hr, { fx, prefix: this.o.prefix, wings: this.o.wings || null });
     this.m.root.scale.setScalar(SCALE);
     this.root = this.m.root;
     this.root.visible = false;
@@ -96,7 +103,11 @@ export class Steed {
         if (this.kicks > 0) { this.kicks--; this.kickT = 0; this.burst = 2.4; this.sfx('snort', { rate: 1.3 }); this.sfx('whoosh', { rate: 0.7, vol: 0.6 }); this.hooks.kick?.(this.kicks); }
         else this.hooks.noKick?.();
       }
-      if (inp.jump && this.grounded) { this.vy = 6.2; this.grounded = false; this.sfx('jump', { rate: 0.7 }); }
+      if (inp.jump && this.grounded) {
+        if (this.o.fly) { this.flying = true; this.liftT = 0; this.lifted = []; this.grounded = false; this.vy = 1.5; this.sfx('snort', { rate: 1.15 }); }
+        else { this.vy = 6.2; this.grounded = false; this.sfx('jump', { rate: 0.7 }); }
+      }
+      this.climb = !!inp.jumpHeld;
     }
     this.burst = Math.max(0, this.burst - dt);
     // steering: turn toward the stick, tighter when slow; pull back against the way it faces to rein in
@@ -105,8 +116,9 @@ export class Steed {
       const tgt = Math.atan2(mx, mz), diff = wrap(tgt - this.yaw);
       const rate = this.speed > 9 ? 1.9 : this.speed > 4 ? 2.6 : 3.4;
       if (Math.abs(diff) > 2.4 && this.speed > 2) want = 0;   // reining in
-      else { this.yaw += Math.sign(diff) * Math.min(Math.abs(diff), rate * dt); want = (this.burst > 0 ? GALLOP : TROT) * mag * (Math.abs(diff) > 1.2 ? 0.5 : 1); }
-    } else if (this.burst > 0 && this.riding) want = GALLOP;
+      else { this.yaw += Math.sign(diff) * Math.min(Math.abs(diff), rate * dt); want = (this.burst > 0 || this.flying ? this.o.gallop : this.o.trot) * mag * (Math.abs(diff) > 1.2 ? 0.5 : 1); }
+    } else if (this.burst > 0 && this.riding) want = this.o.gallop;
+    if (this.flying) want = Math.max(want, 5);   // (wings keep it moving)
     if (!this.riding) want = 0;
     const acc = want > this.speed ? (this.burst > 0 ? 9 : 5) : 7;
     this.speed += (want - this.speed) * (1 - Math.exp(-dt * acc * 0.5));
@@ -114,16 +126,38 @@ export class Steed {
     const F = V(Math.sin(this.yaw), 0, Math.cos(this.yaw));
     const step = F.clone().multiplyScalar(this.speed * dt), nx = this.pos.x + step.x, nz = this.pos.z + step.z;
     const g0 = W.ground(this.pos.x, this.pos.z, this.pos.y + 1.2), g1 = W.ground(nx, nz, this.pos.y + 1.2), t1 = W.terrain(nx, nz);
-    const blocked = (g1 - this.pos.y > 0.75 && this.grounded) || t1 < 0.2;
+    const edge = HALF - 8, out = Math.abs(nx) > edge || Math.abs(nz) > edge;
+    const blocked = out || (this.flying ? g1 - this.pos.y > 0.2 : (g1 - this.pos.y > 0.75 && this.grounded) || t1 < 0.2);
     if (!blocked) { this.pos.x = nx; this.pos.z = nz; } else { this.speed *= 0.3; if (this.speed > 3) this.hooks.bump?.(); }
     W.resolve(this.pos, 0.8, this.pos.y, 1.6);
-    const g = W.ground(this.pos.x, this.pos.z, this.pos.y + 1.2);
-    this.vy -= 22 * dt;
+    let g = W.ground(this.pos.x, this.pos.z, this.pos.y + 1.2);
+    let beat = null;
+    if (this.flying) {
+      // the takeoff: two downstrokes, a push up on each; then climb while jump is held, glide down when it isn't
+      this.liftT += dt;
+      const P = LIFT.down + LIFT.up;
+      if (this.liftT < P * 2) {
+        const i = Math.floor(this.liftT / P), tl = this.liftT - i * P;
+        beat = tl < LIFT.down ? (tl / LIFT.down) * 0.58 : 0.58 + ((tl - LIFT.down) / LIFT.up) * 0.42;
+        if (!this.lifted[i]) { this.lifted[i] = true; this.vy = Math.max(this.vy, 0) + LIFT.gains[i]; this.hooks.gust?.(i, this.pos.clone()); }
+        this.vy -= (tl < LIFT.down ? 4 : 14) * dt;
+      } else {
+        const want = this.climb ? 4.6 : -1.7;
+        this.vy += (want - this.vy) * (1 - Math.exp(-dt * 2.5));
+      }
+      const top = Math.max(W.terrain(this.pos.x, this.pos.z), 0) + 46;   // (a ceiling: it won't climb out of the world)
+      if (this.pos.y > top && this.vy > 0) this.vy *= 0.8;
+      if (t1 < 0.2 || W.terrain(this.pos.x, this.pos.z) < 0.2) g = Math.max(g, 1.6);   // never down into the water
+    } else this.vy -= 22 * dt;
     this.pos.y += this.vy * dt;
-    if (this.pos.y <= g) { if (!this.grounded && this.vy < -4) { this.sfx('land', { rate: 0.7 }); this.fx.dust(this.pos.clone(), 6); } this.pos.y = g; this.vy = 0; this.grounded = true; } else if (this.pos.y > g + 0.05) this.grounded = false;
+    if (this.pos.y <= g) {
+      if (this.flying && this.liftT > 0.6) { this.flying = false; this.sfx('land', { rate: 0.6, vol: 1.2 }); this.fx.dust(this.pos.clone(), 12); this.hooks.landed?.(); }
+      else if (!this.grounded && this.vy < -4) { this.sfx('land', { rate: 0.7 }); this.fx.dust(this.pos.clone(), 6); }
+      if (!this.flying) { this.pos.y = g; this.vy = 0; this.grounded = true; } else { this.pos.y = g; this.vy = Math.max(this.vy, 0); }
+    } else if (this.pos.y > g + 0.05) this.grounded = false;
     void g0;
     this.sync();
-    this.m.animate(dt, this.speed, t, { fly: 0 });
+    this.m.animate(dt, this.flying ? 0 : this.speed, t, { fly: this.flying ? 1 : 0, beat, flap: this.flying && this.climb ? 1.25 : 1 });
     if (this.speed > 9 && Math.random() < dt * 14) this.fx.dust(this.pos.clone().addScaledVector(F, -0.8), 1);
     // the hero in the saddle
     if (this.riding) {
@@ -133,7 +167,8 @@ export class Steed {
       else player.pos.copy(seat);
       player.facing = this.yaw + (this.lean || 0);
       this.lean = (this.lean || 0) * Math.exp(-dt * 4);
-      return this.speed < 1.5 ? 'E / A  GET OFF · SHIFT / B  KICK' : '';
+      if (this.flying) return '';
+      return this.speed < 1.5 ? (this.o.fly ? 'E / A  GET OFF · SPACE / Y  FLY' : 'E / A  GET OFF · SHIFT / B  KICK') : '';
     }
     return this.near(player.pos) && player.state === 'free' ? 'E / A  RIDE' : '';
   }

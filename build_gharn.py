@@ -48,7 +48,7 @@ def coll_get(name):
             bpy.data.objects.remove(o, do_unlink=True)
         for block in (bpy.data.meshes, bpy.data.armatures):
             for d in list(block):
-                if d.users == 0 and d.name.startswith(("Folk_gharn", "Rig_gharn", "Horse_", "Steed_", "Prop_")):
+                if d.users == 0 and d.name.startswith(("Folk_gharn", "Rig_gharn", "Horse_", "Steed_", "Pegasus_", "Prop_")):
                     block.remove(d)
     else:
         coll = bpy.data.collections.new(name)
@@ -309,35 +309,41 @@ def fuse(ob, voxel, faces, smooth=3, uv=True):
     return ob
 
 
-def steed(coll):
+def steed(coll, prefix="Steed", bulk=False, pal=None):
     """A riding horse: the warhorse's own build (deep chest, shoulders, withers, croup, rounded quarters, muscled legs,
     a crested neck), slimmer but still strong, each part's shapes fused into one skin so nothing creases. Bay: a brown coat, a
     black muzzle, a white mane and forelock that fall naturally, white fur over the hooves, a tail black at the root
     and white below. Same pivots and seat as the warhorse (Steed_Body, _Neck, _Head, _Tail, _Leg0-3, _Shin0-3, _Seat),
-    so the game's horse code drives it the same way."""
+    so the game's horse code drives it the same way.
+    bulk: the warhorse's full muscle (the winged horse Ollo sells last); pal: its colours (coat, muzzle, mane, tail
+    root, eye, hoof, hoof fur, leather, cloth, trim)."""
+    P = pal or {}
     def tex(c, amt):
         yy, xx = np.mgrid[0:32, 0:32]
         a = base(32, 32, c)
         f = 0.9 + amt * nz(32, 32) + 0.05 * np.sin(yy * 0.6 + xx * 0.15)
-        return save_tex("steed_" + "_".join(str(int(v * 100)) for v in c), mulf(a, f))
-    M = {"coat": pmat("Steed Coat", (0.52, 0.31, 0.16), tex((0.52, 0.31, 0.16), 0.12)), "muzzle": pmat("Steed Muzzle", (0.06, 0.05, 0.05)),
-         "mane": pmat("Steed Mane", (0.95, 0.94, 0.9), tex((0.95, 0.94, 0.9), 0.1)), "tailroot": pmat("Steed Tail", (0.07, 0.06, 0.06)),
-         "eye": pmat("Steed Eye", (0.12, 0.07, 0.04)), "hoof": pmat("Steed Hoof", (0.1, 0.08, 0.07)),
-         "leather": pmat("Steed Leather", (0.35, 0.2, 0.1), plain("steed_leather", (0.35, 0.2, 0.1), 0.2)),
-         "cloth": pmat("Steed Cloth", (0.15, 0.32, 0.55), cloth("steed_cloth", (0.15, 0.32, 0.55), (0.9, 0.78, 0.4)))}
-    k = Parts(coll, "Steed")
-    root = bpy.data.objects.new("Steed_root", None)
+        return save_tex(prefix.lower() + "_" + "_".join(str(int(v * 100)) for v in c), mulf(a, f))
+    C = {"coat": (0.52, 0.31, 0.16), "muzzle": (0.06, 0.05, 0.05), "mane": (0.95, 0.94, 0.9), "tailroot": (0.07, 0.06, 0.06), "eye": (0.12, 0.07, 0.04),
+         "hoof": (0.1, 0.08, 0.07), "fur": (0.95, 0.94, 0.9), "leather": (0.35, 0.2, 0.1), "cloth": (0.15, 0.32, 0.55), "trim": (0.9, 0.78, 0.4), **P}
+    M = {"coat": pmat(f"{prefix} Coat", C["coat"], tex(C["coat"], 0.12)), "muzzle": pmat(f"{prefix} Muzzle", C["muzzle"]),
+         "mane": pmat(f"{prefix} Mane", C["mane"], tex(C["mane"], 0.1)), "tailroot": pmat(f"{prefix} Tail", C["tailroot"]),
+         "eye": pmat(f"{prefix} Eye", C["eye"]), "hoof": pmat(f"{prefix} Hoof", C["hoof"]), "fur": pmat(f"{prefix} Fur", C["fur"]),
+         "leather": pmat(f"{prefix} Leather", C["leather"], plain(prefix.lower() + "_leather", C["leather"], 0.2)),
+         "cloth": pmat(f"{prefix} Cloth", C["cloth"], cloth(prefix.lower() + "_cloth", C["cloth"], C["trim"]))}
+    k = Parts(coll, prefix)
+    root = bpy.data.objects.new(f"{prefix}_root", None)
     coll.objects.link(root)
     body = k.empty("Body", parent=root)
     L = 0.16
     # the body: the warhorse's shapes, about 15% narrower, fused into one skin
-    rib = barrel([(0.0, 1.0), (0.4, 0.95), (0.6, 0.7), (0.63, 0.3), (0.56, -0.1), (0.45, -0.5), (0.42, -0.78), (0.0, -0.84)], 14, sx=0.64, sy=1.0, at=(0, 0, 1.62 + L))
-    breast = sphere((0, -0.98, 1.4 + L), 0.39, sides=12, rings=8, zs=1.15, sx=0.86, sy=0.75)
-    shoulders = [sphere((s * 0.24, -0.72, 1.64 + L), 0.31, sides=10, rings=8, zs=1.45, sx=0.56, sy=0.95) for s in (1, -1)]
-    withers = sphere((0, -0.5, 2.15 + L), 0.2, sides=10, rings=6, zs=0.7, sx=0.85, sy=1.6)
-    rump = [sphere((s * 0.2, 0.86, 1.8 + L), 0.46, sides=12, rings=8, zs=1.0, sx=0.66, sy=0.9) for s in (1, -1)]
-    croup = sphere((0, 0.72, 1.98 + L), 0.4, sides=12, rings=6, zs=0.6, sx=0.98, sy=1.3)
-    stifles = [sphere((s * 0.28, 0.62, 1.44 + L), 0.27, sides=10, rings=8, zs=1.6, sx=0.55, sy=1.0) for s in (1, -1)]
+    B = bulk   # (the warhorse's numbers when bulk)
+    rib = barrel([(0.0, 1.0), (0.4, 0.95), (0.6, 0.7), (0.63, 0.3), (0.56, -0.1), (0.45, -0.5), (0.42, -0.78), (0.0, -0.84)], 14, sx=0.74 if B else 0.64, sy=1.02 if B else 1.0, at=(0, 0, 1.62 + L))
+    breast = sphere((0, -0.98, 1.38 + L if B else 1.4 + L), 0.42 if B else 0.39, sides=12, rings=8, zs=1.15, sx=1.0 if B else 0.86, sy=0.75)
+    shoulders = [sphere((s * (0.29 if B else 0.24), -0.72, 1.62 + L if B else 1.64 + L), 0.34 if B else 0.31, sides=10, rings=8, zs=1.45, sx=0.62 if B else 0.56, sy=0.95) for s in (1, -1)]
+    withers = sphere((0, -0.5, 2.18 + L if B else 2.15 + L), 0.22 if B else 0.2, sides=10, rings=6, zs=0.7, sx=1.0 if B else 0.85, sy=1.6)
+    rump = [sphere((s * (0.24 if B else 0.2), 0.86, 1.8 + L), 0.5 if B else 0.46, sides=12, rings=8, zs=1.0, sx=0.74 if B else 0.66, sy=0.9) for s in (1, -1)]
+    croup = sphere((0, 0.72, 2.0 + L if B else 1.98 + L), 0.42 if B else 0.4, sides=12, rings=6, zs=0.6, sx=1.15 if B else 0.98, sy=1.3)
+    stifles = [sphere((s * (0.34 if B else 0.28), 0.62, 1.42 + L if B else 1.44 + L), 0.3 if B else 0.27, sides=10, rings=8, zs=1.6, sx=0.62 if B else 0.55, sy=1.0) for s in (1, -1)]
     fuse(k.part("Barrel", combine(rib, breast, withers, croup, *shoulders, *rump, *stifles), [M["coat"]], body), 0.035, 1500)
     k.part("Saddle", combine(withmat(mv(lathe([(0.44, 0.0), (0.42, 0.13)], 12, sx=0.92, sy=1.2, arc=(math.radians(-12), math.radians(192)), caps=(False, False)), (0, -0.08, 2.08 + L)), 0),
                              withmat(prism([(-0.56, -0.4), (0.56, -0.4), (0.62, 0.0), (0.56, 0.4), (-0.56, 0.4)], 0.04, frame((0, -0.08, 2.19 + L), (0, -1, 0), (1, 0, 0), (0, 0, 1))), 1),
@@ -349,8 +355,8 @@ def steed(coll):
     neck = k.empty("Neck", at=nb, parent=body)
     # the warhorse's arched neck and crest, a little slimmer, fused
     crest_line = [nb + Vector((0, 0.28, 0.3)), nb + Vector((0, -0.05, 0.72)), nb + Vector((0, -0.38, 1.08))]
-    crest_r = [0.135, 0.125, 0.085]
-    fuse(k.part("NeckMesh", combine(tube([nb + Vector((0, 0.2, -0.1)), nb + Vector((0, -0.25, 0.42)), nb + Vector((0, -0.45, 0.82)), nb + Vector((0, -0.52, 1.02))], [0.38, 0.29, 0.22, 0.18], 10, ref=(1, 0, 0)),
+    crest_r = [0.16, 0.15, 0.1] if bulk else [0.135, 0.125, 0.085]
+    fuse(k.part("NeckMesh", combine(tube([nb + Vector((0, 0.2, -0.1)), nb + Vector((0, -0.25, 0.42)), nb + Vector((0, -0.45, 0.82)), nb + Vector((0, -0.52, 1.02))], [0.44, 0.34, 0.26, 0.21] if bulk else [0.38, 0.29, 0.22, 0.18], 10, ref=(1, 0, 0)),
                                     tube(crest_line, crest_r, 8, ref=(1, 0, 0))),
                 [M["coat"]], neck, pivot=nb), 0.03, 600)
     # the mane: a rolled crest, locks that fall down one side in a loose wave (longer mid-neck, a few over the other side)
@@ -402,12 +408,13 @@ def steed(coll):
     # legs: lean, one taper each (no muscle blobs), white fur over the hooves
     for i, (s, y) in enumerate(((1, -0.78), (-1, -0.78), (1, 0.7), (-1, 0.7))):
         front = i < 2
-        top = Vector((s * (0.25 if front else 0.27), y, 1.36 + L))
+        top = Vector((s * ((0.28 if front else 0.31) if bulk else (0.25 if front else 0.27)), y, 1.36 + L))
         knee = top + Vector((0, 0.04 if front else 0.16, -0.7))
         leg = k.empty(f"Leg{i}", at=top, parent=body)
-        upper = tube([top + Vector((0, 0, 0.18)), top + (knee - top) * 0.45, knee], [0.175 if front else 0.2, 0.13 if front else 0.15, 0.08], 8)
-        bulge = sphere(tuple(top + (knee - top) * 0.25 + Vector((0, -0.03 if front else 0.04, 0))), 0.15 if front else 0.175, sides=8, rings=6, zs=1.7, sx=0.85, sy=1.0)
-        joint = sphere(tuple(knee + Vector((0, 0.0 if front else 0.05, 0))), 0.095 if front else 0.105, sides=8, rings=5)
+        mu = 1.13 if bulk else 1.0   # (the warhorse's thighs)
+        upper = tube([top + Vector((0, 0, 0.18)), top + (knee - top) * 0.45, knee], [(0.175 if front else 0.2) * mu, (0.13 if front else 0.15) * mu, 0.08 * mu], 8)
+        bulge = sphere(tuple(top + (knee - top) * 0.25 + Vector((0, -0.03 if front else 0.04, 0))), (0.15 if front else 0.175) * mu, sides=8, rings=6, zs=1.7, sx=0.85, sy=1.0)
+        joint = sphere(tuple(knee + Vector((0, 0.0 if front else 0.05, 0))), (0.095 if front else 0.105) * mu, sides=8, rings=5)
         fuse(k.part(f"Thigh{i}", combine(upper, bulge, joint), [M["coat"]], leg, pivot=top), 0.014, 300)
         shin = k.empty(f"Shin{i}", at=knee, parent=leg)
         fet = knee + Vector((0, 0.0 if front else -0.04, -0.58))
@@ -416,7 +423,7 @@ def steed(coll):
                     [M["coat"]], shin, pivot=knee), 0.01, 200)
         k.part(f"Hoof{i}", combine(withmat(lathe([(0.11, 0.0), (0.095, 0.13)], 8, center=(foot.x, foot.y - 0.02)), 0),
                                    withmat(lathe([(0.12, 0.11), (0.11, 0.2), (0.068, 0.33)], 8, center=(foot.x, foot.y), caps=(False, False)), 1)),
-               [M["hoof"], M["mane"]], shin, pivot=knee)
+               [M["hoof"], M["fur"]], shin, pivot=knee)
     return root
 
 
@@ -452,6 +459,12 @@ def make_all():
     h.location.x = -2.6
     st = steed(coll)
     st.location.x = -6.0
+    # the winged horse: the warhorse's full muscle in white, light grey at the muzzle, hooves, tail root and fetlocks,
+    # a silver-white mane that falls naturally; its wings come from extras.glb (the game whitens them)
+    pg = steed(coll, "Pegasus", bulk=True, pal={"coat": (0.9, 0.9, 0.93), "muzzle": (0.55, 0.56, 0.6), "mane": (0.97, 0.97, 0.99), "tailroot": (0.72, 0.73, 0.77),
+                                               "eye": (0.08, 0.1, 0.18), "hoof": (0.42, 0.43, 0.47), "fur": (0.78, 0.79, 0.83), "leather": (0.62, 0.6, 0.58),
+                                               "cloth": (0.32, 0.55, 0.85), "trim": (0.92, 0.93, 0.97)})
+    pg.location.x = -9.4
     props(coll)
     return coll
 

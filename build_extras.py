@@ -239,19 +239,63 @@ def make_all():
            [steel, M["gold"], dark, M["ruby"]], r)
     x += 2
     # ---- the ocarina Ollo gives with the horse: a sweet-potato ocarina in Discord blurple (#5865F2; linear values below),
-    # a mouthpiece at one end, white-rimmed finger holes on top, two thumb holes under it. Its tune calls the horse
+    # a mouthpiece at one end, finger holes cut into the shell on top and two thumb holes under it (recessed, dark
+    # inside: the shell is boolean-cut, nothing sticks out). Its tune calls the horse
     r = k.root("Extra_Ocarina", x)
     blurple = pmat("Extra Ocarina", (0.098, 0.131, 0.888))
-    holes = pmat("Extra Ocarina Holes", (0.02, 0.02, 0.06))
-    rim = pmat("Extra Ocarina Rim", (0.85, 0.87, 0.95))
-    body = sphere((0, 0, 0), 0.06, sides=12, rings=8, zs=0.62, sx=1.55, sy=1.0)
-    mouth = tube([(-0.075, 0, 0.005), (-0.13, 0, 0.012)], [0.024, 0.017], 7)
+    holes = pmat("Extra Ocarina Holes", (0.01, 0.01, 0.03))
+    A, B, C = 0.06 * 1.55, 0.06, 0.06 * 0.62   # the shell's half-sizes
+    shell = k.part("X_Ocarina", withmat(sphere((0, 0, 0), 0.06, sides=20, rings=12, zs=0.62, sx=1.55, sy=1.0), 0), [blurple, holes], r)
+    bpy.ops.object.select_all(action='DESELECT')
+    bpy.context.view_layer.objects.active = shell
+    shell.select_set(True)
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.mesh.remove_doubles(threshold=1e-5)   # (closed at the poles, so the cut is clean)
+    bpy.ops.mesh.normals_make_consistent(inside=False)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    if len(shell.data.materials) < 2:
+        shell.data.materials.append(holes)
+
+    def hole(hx, hy, hr_, up=True):
+        """a blind cylinder down the shell's normal at (hx, hy): 4 mm deep"""
+        z = C * math.sqrt(max(0.0, 1 - (hx / A) ** 2 - (hy / B) ** 2)) * (1 if up else -1)
+        n = Vector((hx / A ** 2, hy / B ** 2, z / C ** 2)).normalized()
+        pt = Vector((hx, hy, z))
+        return withmat(tube([tuple(pt + n * 0.012), tuple(pt - n * 0.004)], [hr_, hr_], 10), 0)
+    top = [((-0.03, -0.02), 0.0085), ((0.0, -0.025), 0.0085), ((0.03, -0.02), 0.0085), ((-0.03, 0.02), 0.0085), ((0.0, 0.025), 0.0085), ((0.03, 0.02), 0.0085), ((0.055, 0.0), 0.0065)]
+    cuts = [hole(hx, hy, hr_) for (hx, hy), hr_ in top] + [hole(hx, 0.0, 0.0075, up=False) for hx in (-0.02, 0.02)]
+    cutter = mk("X_OcarinaCut", combine(*cuts), [holes], coll, smooth=False, snap=False)
+    cutter.location = shell.matrix_world.translation.copy()
+    bpy.context.view_layer.update()
+    bm_ = shell.modifiers.new("holes", 'BOOLEAN')
+    bm_.operation = 'DIFFERENCE'
+    bm_.object = cutter
+    bm_.solver = 'EXACT'
+    try:
+        bm_.material_mode = 'TRANSFER'
+    except Exception:
+        pass
+    dg = bpy.context.evaluated_depsgraph_get()
+    me = bpy.data.meshes.new_from_object(shell.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg)
+    shell.modifiers.clear()
+    old = shell.data
+    shell.data = me
+    if not me.materials:
+        me.materials.append(blurple)
+        me.materials.append(holes)
+    bpy.data.meshes.remove(old)
+    bpy.data.objects.remove(cutter, do_unlink=True)
+    # the hole walls and floors (the cut faces, under the shell's surface) go dark
+    for poly in shell.data.polygons:
+        q = poly.center
+        if (q.x / A) ** 2 + (q.y / B) ** 2 + (q.z / C) ** 2 < 0.93:
+            poly.material_index = 1
+    for poly in shell.data.polygons:
+        poly.use_smooth = True
+    mouth = tube([(-0.075, 0, 0.005), (-0.13, 0, 0.012)], [0.024, 0.017], 8)
     tip = sphere((0.088, 0, 0.0), 0.022, sides=8, rings=5, zs=0.8)
-    top = [((-0.03, -0.02), 0.009), ((0.0, -0.025), 0.009), ((0.03, -0.02), 0.009), ((-0.03, 0.02), 0.009), ((0.0, 0.025), 0.009), ((0.03, 0.02), 0.009), ((0.055, 0.0), 0.007)]
-    hs = [withmat(sphere((hx, hy, 0.036), hr_, sides=6, rings=3, zs=0.5), 1) for (hx, hy), hr_ in top]
-    rims = [withmat(lathe([(hr_ + 0.004, 0.032), (hr_ + 0.004, 0.036)], 8, center=(hx, hy), caps=(False, False)), 2) for (hx, hy), hr_ in top]
-    under = [withmat(sphere((hx, 0, -0.036), 0.008, sides=6, rings=3, zs=0.5), 1) for hx in (-0.02, 0.02)]
-    k.part("X_Ocarina", combine(withmat(body, 0), withmat(mouth, 0), withmat(tip, 0), *hs, *rims, *under), [blurple, holes, rim], r)
+    k.part("X_OcarinaEnds", combine(withmat(mouth, 0), withmat(tip, 0), withmat(tube([(-0.1285, 0, 0.012), (-0.1306, 0, 0.012)], [0.009, 0.009], 8), 1)), [blurple, holes], r)
     return coll
 
 

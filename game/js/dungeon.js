@@ -25,7 +25,7 @@
 // No soft locks: puzzle elements are always on the reachable side, arrows never run out,
 // doors stay open once solved, the crystal can be struck again, pits put you back at the door.
 import * as THREE from 'three';
-import { ps1Mat } from './ps1.js';
+import { ps1Mat, tiledCyl } from './ps1.js';
 import { ps1ify } from './puppet.js';
 import { mulberry32 } from './noise.js';
 import { BIOME_MIX } from './enemies.js';
@@ -39,13 +39,16 @@ const NAMES = { entry: 'GATE HALL', eye: 'HALL OF EYES', kill: 'GUARD ROOM', lev
   key: 'STORE ROOM', wind: 'WIND HALL', twist: 'TWISTING HALL', dining: 'DINING HALL', throne: 'THRONE ROOM', vault: 'CHAIN VAULT', chasm: 'THE CHASM',
   swing: 'LANTERN HALL', trial: 'RISING HALL' };
 const STRAIGHT = new Set(['lever', 'wind', 'twist', 'vault', 'chasm', 'swing', 'trial']);
-const TRIAL_T = 8;   // seconds the rising hall's stones stay up
+const TRIAL_T = 8;   // seconds the rising hall's stones stay up (the long hall: more, by the number of stones)
+// the lantern hall and the rising hall run two grid cells long: a long drop to cross, a few swings or many stones
+const LONG = new Set(['swing', 'trial']);
 export const LEDGE = 3.4;
 export const KINDS = BIOME_MIX.flat().filter((k) => !['spitter'].includes(k));
 
 // keep slabs: cut into ~2 m pieces (big PS1 polygons swim under the affine warp) and tiled by
 // world size, so floors and walls keep the same texel size however big they are (no stretching)
 const TILE = 3;
+export const SEAM = 0.004;   // floors that overlap another floor's edge sit this much lower (no z-fighting)
 function slab(w, h, d, x, y, z, yaw) {
   const seg = (n) => Math.max(1, Math.min(10, Math.round(n / 2)));
   const g = new THREE.BoxGeometry(w, h, d, seg(w), seg(h), seg(d));
@@ -103,16 +106,18 @@ export class Keep {
       const used = new Map([['0,0', 0]]);
       let ok = true, dir = 0;
       for (let i = 1; i < order.length && ok; i++) {
-        const prev = rooms[i - 1];
+        const prev = rooms[i - 1], long = LONG.has(order[i]);
         const opts = STRAIGHT.has(prev.type) || prev.type === 'entry' ? [dir] : shuffle([dir, (dir + 1) % 4, (dir + 3) % 4], R);
         ok = false;
         for (const d of opts) {
           if (d === 2) continue;   // keep heading away from the gate
-          const gx = prev.gx + DIRS[d][0], gz = prev.gz + DIRS[d][1];
-          if (used.has(`${gx},${gz}`)) continue;
+          const bx = prev.long ? prev.ex : prev.gx, bz = prev.long ? prev.ez : prev.gz;
+          const gx = bx + DIRS[d][0], gz = bz + DIRS[d][1], ex = gx + DIRS[d][0], ez = gz + DIRS[d][1];
+          if (used.has(`${gx},${gz}`) || (long && used.has(`${ex},${ez}`))) continue;
           prev.dout = d;
-          rooms.push({ type: order[i], gx, gz, din: d });
+          rooms.push(long ? { type: order[i], gx, gz, din: d, long, ex, ez } : { type: order[i], gx, gz, din: d });
           used.set(`${gx},${gz}`, i);
+          if (long) used.set(`${ex},${ez}`, i);
           dir = d;
           ok = true;
           break;
@@ -182,7 +187,9 @@ export class Keep {
   }
 
   // ---------------------------------------------------------------- geometry
-  center(r) { return V(r.gx * P, this.Y, r.gz * P); }
+  center(r) { return r.long ? V(((r.gx + r.ex) / 2) * P, this.Y, ((r.gz + r.ez) / 2) * P) : V(r.gx * P, this.Y, r.gz * P); }
+  // half the room's size toward direction d: the long rooms run long along the way through them
+  ext(r, d) { return (d % 4) % 2 === r.din % 2 ? (r.hl ?? r.h) : r.h; }
 
   // room-local (u right, w forward along the way in) -> world
   L(r, u, w, y = 0) {
@@ -213,7 +220,7 @@ export class Keep {
 
   build() {
     const M = this.M;
-    this.rooms.forEach((r, i) => { r.i = i; r.c = this.center(r); r.h = this.roomH?.[r.type] || ROOM_H[r.type] || HALF; r.name = this.names[r.type]; r.solved = false; r.visited = false; });
+    this.rooms.forEach((r, i) => { r.i = i; r.c = this.center(r); r.h = this.roomH?.[r.type] || ROOM_H[r.type] || HALF; r.hl = r.long ? P / 2 + r.h : r.h; r.name = this.names[r.type]; r.solved = false; r.visited = false; });
     // which sides of each room have doors
     for (const dr of this.doors) {
       const a = this.rooms[dr.a], b = this.rooms[dr.b];
@@ -228,20 +235,20 @@ export class Keep {
   }
 
   buildShell(r) {
-    const M = this.M, c = r.c, H = r.h, pits = this.PITS.has(r.type);
-    if (!pits) this.box(H * 2 + 2, 1, H * 2 + 2, M.floor, c.x, this.Y - 0.5, c.z);
+    const M = this.M, c = r.c, H = r.h, pits = this.PITS.has(r.type), EX = this.ext(r, 1), EZ = this.ext(r, 0);
+    if (!pits) this.box(EX * 2 + 2, 1, EZ * 2 + 2, M.floor, c.x, this.Y - 0.5, c.z);
     for (let d = 0; d < 4; d++) {
-      const [dx, dz] = DIRS[d], door = r.doorSides?.[d];
-      const wx = c.x + dx * (H + 0.5), wz = c.z + dz * (H + 0.5);
+      const [dx, dz] = DIRS[d], door = r.doorSides?.[d], E = this.ext(r, d), S = this.ext(r, d + 1);   // out to this wall; half its length
+      const wx = c.x + dx * (E + 0.5), wz = c.z + dz * (E + 0.5);
       const along = dx === 0;   // wall runs along x
       const seg = (from, to) => {
         const mid = (from + to) / 2, len = to - from;
         if (along) this.box(len, WALL, 1, M.wall, c.x + mid, this.Y + WALL / 2, wz);
         else this.box(1, WALL, len, M.wall, wx, this.Y + WALL / 2, c.z + mid);
       };
-      if (!door) seg(-H - 1, H + 1);
+      if (!door) seg(-S - 1, S + 1);
       else {
-        seg(-H - 1, -DOOR); seg(DOOR, H + 1);
+        seg(-S - 1, -DOOR); seg(DOOR, S + 1);
         if (along) this.box(DOOR * 2, WALL - 4, 1, M.wall, c.x, this.Y + 4 + (WALL - 4) / 2, wz);
         else this.box(1, WALL - 4, DOOR * 2, M.wall, wx, this.Y + 4 + (WALL - 4) / 2, c.z);
         // trim round the door
@@ -264,25 +271,26 @@ export class Keep {
       f.m.position.copy(this.L(r, u + (u < 0 ? 0.4 : -0.4), w, 4.15));
       glow(f.m.position);
     }
-    for (let k = -1; k <= 1; k++) this.box(H * 2 + 2, 0.5, 0.6, this.M.dark, c.x, this.Y + WALL + 0.25, c.z + k * 6, false);
+    for (let k = -3; k <= 3; k++) if (Math.abs(k * 6) < EZ - 1) this.box(EX * 2 + 2, 0.5, 0.6, this.M.dark, c.x, this.Y + WALL + 0.25, c.z + k * 6, false);
   }
 
   buildDoor(dr) {
     const a = dr.ra, b = dr.rb, c = a.c, [dx, dz] = DIRS[dr.d];
     // short passage between the two rooms (from a's wall to b's)
-    const s0 = a.h, s1 = P - b.h, mid = (s0 + s1) / 2, len = s1 - s0;
+    const D = Math.abs((b.c.x - a.c.x) * dx + (b.c.z - a.c.z) * dz);   // (centre to centre along the way)
+    const s0 = this.ext(a, dr.d), s1 = D - this.ext(b, dr.d), mid = (s0 + s1) / 2, len = s1 - s0;
     const mx = c.x + dx * mid, mz = c.z + dz * mid, along = dx === 0;
     if (along) {
-      this.box(DOOR * 2 + 0.4, 1, len, this.M.floor, mx, this.Y - 0.5, mz);
+      this.box(DOOR * 2 + 0.4, 1, len, this.M.floor, mx, this.Y - 0.5, mz).m.position.y -= SEAM;
       for (const s of [-1, 1]) this.box(1, WALL, len - 2, this.M.wall, mx + s * (DOOR + 0.5), this.Y + WALL / 2, mz);
     } else {
-      this.box(len, 1, DOOR * 2 + 0.4, this.M.floor, mx, this.Y - 0.5, mz);
+      this.box(len, 1, DOOR * 2 + 0.4, this.M.floor, mx, this.Y - 0.5, mz).m.position.y -= SEAM;
       for (const s of [-1, 1]) this.box(len - 2, WALL, 1, this.M.wall, mx, this.Y + WALL / 2, mz + s * (DOOR + 0.5));
     }
     if (dr.req === 'open') return;
     // bars across the doorway on room a's side
     const yaw = Math.atan2(dx, dz);
-    const p = V(c.x + dx * (a.h + 0.5), this.Y, c.z + dz * (a.h + 0.5));
+    const p = V(c.x + dx * (s0 + 0.5), this.Y, c.z + dz * (s0 + 0.5));
     dr.bars = this.prop('Bars', p, yaw, 1.05);
     dr.solid = this.world.addBox(p.x, p.z, along ? DOOR : 0.3, along ? 0.3 : DOOR, 0, this.Y - 1, this.Y + 4.2);
     dr.lift = 0;
@@ -418,7 +426,7 @@ export class Keep {
     bx(HALF * 2 + 2, 1, HALF + 1 - 5.5, M.floor, 0, (5.5 + HALF + 1) / 2, -0.5);
     // a lone pillar in the middle, its top well above the floor
     const PH = 2.2, pc = this.L(r, 0, 0);
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.1, 16, 8), M.wall);
+    const col = new THREE.Mesh(tiledCyl(1.5, 1.1, 16, 8), M.wall);
     col.position.set(pc.x, this.Y + PH - 8, pc.z);
     this.group.add(col);
     const cap = new THREE.Mesh(new THREE.CylinderGeometry(1.65, 1.55, 0.3, 8), M.trim);
@@ -499,8 +507,7 @@ export class Keep {
   room_wind(r) {
     const M = this.M, along = DIRS[r.din][0] === 0;
     const walk = this.L(r, 0, 0);
-    if (along) this.box(3.6, 1, HALF * 2 + 2, M.floor, walk.x, this.Y - 0.5, walk.z);
-    else this.box(HALF * 2 + 2, 1, 3.6, M.floor, walk.x, this.Y - 0.5, walk.z);
+    (along ? this.box(3.6, 1, HALF * 2 + 2, M.floor, walk.x, this.Y - 0.5, walk.z) : this.box(HALF * 2 + 2, 1, 3.6, M.floor, walk.x, this.Y - 0.5, walk.z)).m.position.y -= SEAM * 2;   // (under the landings and the passages)
     for (const w of [-7.5, 7.5]) {   // landings at both doors
       const p = this.L(r, 0, w);
       if (along) this.box(HALF * 2 + 2, 1, 2, M.floor, p.x, this.Y - 0.5, p.z); else this.box(2, 1, HALF * 2 + 2, M.floor, p.x, this.Y - 0.5, p.z);
@@ -566,14 +573,22 @@ export class Keep {
   // a room with a pit you can climb out of: the near floor up to w = nearTo, the far floor from w = farFrom, the pit
   // floor LEDGE below with a ladder back up the near side, lamps along the walls
   pitRoom(r, nearTo, farFrom) {
-    const M = this.M, H = HALF;
+    const M = this.M, H = HALF, HL = r.hl ?? r.h;
     const blk = (w0, w1) => this.bx2(r, H * 2 + 2, LEDGE + 1, w1 - w0, M.floor, 0, (w0 + w1) / 2, -(LEDGE + 1) / 2);
-    blk(-H - 1, nearTo); blk(farFrom, H + 1);
-    this.bx2(r, H * 2 + 2, 1, H * 2 + 2, M.floor, 0, 0, -LEDGE - 0.5);
+    blk(-HL - 1, nearTo); blk(farFrom, HL + 1);
+    this.bx2(r, H * 2 + 2, 1, HL * 2 + 2, M.floor, 0, 0, -LEDGE - 0.5);
+    // the walls go on down to the pit floor (from up top you'd see out under them)
+    const dh = LEDGE + 1, dy = -dh / 2 - 0.01;   // (tops a hair under the floors they meet)
+    for (const s of [-1, 1]) {
+      this.bx2(r, 1, dh, HL * 2 + 2, M.wall, s * (H + 0.5), 0, dy, false);
+      this.bx2(r, H * 2 + 2, dh, 1, M.wall, 0, s * (HL + 0.5), dy, false);
+    }
     const f = DIRS[r.din], lp = this.L(r, 6.2, nearTo + 0.15, -LEDGE);
     const o = this.prop('Ladder', lp, Math.atan2(-f[0], -f[1]), 1);
     r.ladder = { o, y0: lp.y, up: 0, y: 0, base: this.L(r, 6.2, nearTo + 0.65, -LEDGE), top: this.L(r, 6.2, nearTo - 0.9, 0), fell: true };
-    for (const [u, w] of [[-H + 0.3, -1], [H - 0.3, 1.5], [-H + 0.3, 4], [H - 0.3, -3.5]]) this.wallLamp(r, u, w, 2.2);
+    const lamps = HL > H ? Array.from({ length: Math.floor((HL * 2 - 6) / 3.2) }, (_, i) => [i % 2 ? H - 0.3 : -H + 0.3, -HL + 3 + i * 3.2])
+      : [[-H + 0.3, -1], [H - 0.3, 1.5], [-H + 0.3, 4], [H - 0.3, -3.5]];
+    for (const [u, w] of lamps) this.wallLamp(r, u, w, 2.2);
   }
 
   // room-local slab (u across, w along the way in)
@@ -591,6 +606,14 @@ export class Keep {
   }
 
   room_swing(r) {
+    if (r.long) {
+      this.pitRoom(r, -13.8, 12.6);
+      const W = [-10.7, -5.7, -0.7, 4.3, 9.3], U = [0.0, -0.25, 0.2, -0.2, 0.25], PH = [0, 1.6, 0.6, 2.3, 1.1];
+      W.forEach((w, i) => this.chainLantern(r, U[i], w, 5.9, PH[i], i === 2 ? this.L(r, -5.8, w + 0.2, 4.0) : null));
+      this.balcony(r, -6.4, -0.5, 4.0);
+      this.chestAt(r, -6.6, 1.1, this.balconyChest || 'gems', false, 4.0, this.yawIn(r) + Math.PI / 2);
+      return;
+    }
     this.pitRoom(r, -4.6, 5);
     // two lanterns on chains across the pit; the second climbs to a balcony with a chest
     this.chainLantern(r, -1.2, -1.5, 5.9, 0);
@@ -609,15 +632,19 @@ export class Keep {
   }
 
   room_trial(r) {
-    this.pitRoom(r, -4.6, 3.8);
-    const lp = this.L(r, 5.4, -6.2);
+    const long = !!r.long;
+    this.pitRoom(r, long ? -13.8 : -4.6, long ? 11.7 : 3.8);
+    const lp = long ? this.L(r, 5.4, -16.2) : this.L(r, 5.4, -6.2);
     r.trial = { lever: lp, o: this.prop('Lever', lp, this.yawIn(r) - Math.PI / 2, 1.2), t: 0, plats: [] };
     r.trial.handle = r.trial.o.getObjectByName('Keep_LeverHandle');
     if (r.trial.handle) r.trial.handle.rotation.x = 0.7;
     this.world.addBox(lp.x, lp.z, 0.45, 0.45, 0, this.Y - 1, this.Y + 0.85);
-    for (const [u, w] of [[0, -3.3], [1.7, -0.6], [-1.1, 2.0]]) {
+    r.trial.hitP = lp.clone().add(V(0, 1.0, 0));
+    const stones = long ? [[0, -11.75], [0.7, -8.65], [-0.6, -5.55], [0.6, -2.45], [-0.7, 0.65], [0.5, 3.75], [-0.5, 6.85], [0.4, 9.95]] : [[0, -3.3], [1.7, -0.6], [-1.1, 2.0]];
+    r.trial.T = long ? 10 + stones.length * 1.5 : TRIAL_T;   // (careful hops, with time to spare)
+    for (const [u, w] of stones) {
       const p = this.L(r, u, w), m = new THREE.Mesh(slab(1.9, LEDGE, 1.9, p.x, 0, p.z, 0), this.M.trim);
-      m.position.set(p.x, this.Y - LEDGE * 1.5, p.z);
+      m.position.set(p.x, this.Y - LEDGE * 1.5 - 0.02, p.z);
       this.group.add(m);
       const s = this.world.addBox(p.x, p.z, 0.95, 0.95, 0, this.Y - LEDGE * 2, this.Y - LEDGE);
       r.trial.plats.push({ m, s, k: 0 });
@@ -775,14 +802,9 @@ export class Keep {
   updateTrial(r, dt, player, inp) {
     const T = r.trial;
     let prompt = '';
-    if (T.t <= 0 && player.state === 'free' && player.grounded && player.pos.distanceTo(T.lever) < 1.9) {
-      prompt = 'E / A  PULL THE LEVER';
-      if (inp?.use) {
-        T.t = TRIAL_T; T.last = Math.ceil(TRIAL_T);
-        player.faceTo(T.lever.x, T.lever.z, 99, 0);
-        this.sfx('lever'); this.sfx('quake', { vol: 0.5, rate: 1.3 });
-        this.hooks.trial?.(r, TRIAL_T);
-      }
+    if (player.state === 'free' && player.grounded && player.pos.distanceTo(T.lever) < 1.9) {
+      prompt = T.t > 0 ? 'E / A  START THE CLOCK AGAIN' : 'E / A  PULL THE LEVER';
+      if (inp?.use) { player.faceTo(T.lever.x, T.lever.z, 99, 0); this.pullTrial(r); }
     }
     if (T.t > 0) {
       T.t -= dt;
@@ -792,7 +814,7 @@ export class Keep {
     }
     if (T.handle) T.handle.rotation.x += ((T.t > 0 ? -0.7 : 0.7) - T.handle.rotation.x) * (1 - Math.exp(-dt * 8));
     T.plats.forEach((pl, i) => {
-      const want = T.t > 0 && TRIAL_T - T.t > i * 0.22 ? 1 : 0;
+      const want = T.t > 0 && (T.T || TRIAL_T) - T.t > i * 0.22 ? 1 : 0;
       pl.k += (want - pl.k) * (1 - Math.exp(-dt * (want ? 5 : 2.2)));
       const top = this.Y - LEDGE + LEDGE * pl.k - (1 - pl.k) * 0.02;
       pl.m.position.y = top - LEDGE / 2;
@@ -800,6 +822,27 @@ export class Keep {
       if (want && pl.k < 0.98 && Math.random() < dt * 20) this.fx.dust(V(pl.m.position.x, top, pl.m.position.z), 1, 0x8a7a8a);
     });
     return prompt;
+  }
+
+  // the rising hall's switch: pulled, struck with the sword or shot, the stones rise and the clock starts (again)
+  pullTrial(r) {
+    const T = r.trial, again = T.t > 0, D = T.T || TRIAL_T;
+    T.t = D; T.last = Math.ceil(D);
+    T.handle && (T.handle.rotation.x = 0.7);   // (it snaps back and goes over again)
+    this.sfx('lever'); this.sfx('quake', { vol: 0.5, rate: 1.3 });
+    if (again) this.sfx('switch', { rate: 1.2 });
+    this.hooks.trial?.(r, D, again);
+  }
+
+  // a sword blow near the rising hall's switch throws it
+  swordHit(pos, facing, reach) {
+    const r = this.cur, T = r?.trial;
+    if (!T) return false;
+    const dx = T.hitP.x - pos.x, dz = T.hitP.z - pos.z, d = Math.hypot(dx, dz);
+    if (d > reach + 0.4 || Math.abs(T.hitP.y - pos.y - 1) > 1.4 || (d > 0.4 && (dx * Math.sin(facing) + dz * Math.cos(facing)) / d < 0.2)) return false;
+    this.fx.sparks(T.hitP.clone(), 0xffd070, 10, 4);
+    this.pullTrial(r);
+    return true;
   }
 
   // ---------------------------------------------------------------- bits
@@ -852,7 +895,7 @@ export class Keep {
   get entry() { return this.L(this.rooms[0], 0, -HALF + 2); }
 
   roomAt(p) {
-    for (const r of this.rooms) if (Math.abs(p.x - r.c.x) < r.h + 1 && Math.abs(p.z - r.c.z) < r.h + 1) return r;
+    for (const r of this.rooms) if (Math.abs(p.x - r.c.x) < this.ext(r, 1) + 1 && Math.abs(p.z - r.c.z) < this.ext(r, 0) + 1) return r;
     return null;
   }
 
@@ -900,6 +943,7 @@ export class Keep {
       return true;
     }
     if (r.crystal && p.pos.distanceTo(r.crystal.hitP) < 0.8) { this.strikeCrystal(r); return true; }
+    if (r.trial && p.pos.distanceTo(r.trial.hitP) < 0.8) { this.fx.sparks(r.trial.hitP.clone(), 0xffd070, 10, 4); this.pullTrial(r); return true; }
     if (r.brazier && !p.fire && p.pos.distanceTo(r.flame.p) < 0.9) {
       p.fire = true;
       p.color = 0xff8020;
@@ -951,8 +995,6 @@ export class Keep {
     this.hooks.crystal?.(r);
   }
 
-  // the sword reaches a crystal only if it's low enough (it never is: arrows)
-  swordHit() {}
 
   respawnPoint() { return (this.cur?.entryPos || this.entry).clone(); }
 
