@@ -235,6 +235,13 @@
   #purse i.gem { width: calc(var(--u) * 20); height: calc(var(--u) * 20); background: none; clip-path: none; animation: none; filter: none; }
   #purse i.gem img { width: 100%; height: 100%; filter: drop-shadow(0 0 4px rgba(120, 255, 150, .6)) drop-shadow(0 2px 2px rgba(0, 0, 0, .7)); }
   #menutitle .gemcount img.gemimg { width: 26px; height: 26px; }
+  /* narrow screens: the compass and the sigils drop below the hearts and the purse */
+  @media (max-width: 640px) {
+    #hearts { max-width: 52vw; }
+    #compass { top: calc(var(--u) * 74); width: 78vw; }
+    #quest { top: calc(var(--u) * 96); }
+    #combo { top: 36%; }
+  }
   /* menus taller than the screen scroll instead of losing their title */
   #pause, #gameover { overflow-y: auto; justify-content: safe center; }
   @media (max-height: 720px) { #menu { gap: 6px; } .mi { padding: 8px 14px; } #pause { gap: 12px; } }
