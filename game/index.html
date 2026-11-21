@@ -14,7 +14,7 @@
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1l6 7-6 7-6-7z' fill='%23ffd060' stroke='%23000'/%3E%3C/svg%3E">
+<link rel="icon" type="image/png" href="favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
@@ -149,6 +149,7 @@
   #tmenu.on { opacity: 1; }
   #tapkey { position: absolute !important; bottom: 18vh; left: 0; right: 0; text-align: center; max-width: none !important; }
   #title #seed { position: absolute !important; bottom: 14px; left: 0; right: 0; text-align: center; opacity: .6; max-width: none !important; }
+  #title #akco { position: absolute !important; bottom: 14px; right: 18px; left: auto; text-align: right; opacity: .6; max-width: none !important; margin: 0; }
   /* controls: grouped, keyboard and pad side by side */
   #ctl { z-index: 30; background: rgba(6, 8, 24, .94); justify-content: flex-start; padding-top: 4vh; overflow-y: auto; }
   #ctlgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 18px; width: min(980px, 94vw); margin: 18px 0; }
@@ -329,6 +330,7 @@
   <p id="tapkey" class="blink">PRESS ANY KEY OR BUTTON</p>
   <p id="loadhint" class="hidden"></p>
   <p id="seed"></p>
+  <p id="akco">AK &amp; Co.</p>
 </div>
 <div id="ctl" class="screen hidden">
   <h1 id="ctltitle">CONTROLS</h1>

@@ -48,7 +48,7 @@ def coll_get(name):
             bpy.data.objects.remove(o, do_unlink=True)
         for block in (bpy.data.meshes, bpy.data.armatures):
             for d in list(block):
-                if d.users == 0 and d.name.startswith(("Folk_gharn", "Rig_gharn", "Horse_", "Steed_", "Pegasus_", "Prop_")):
+                if d.users == 0 and d.name.startswith(("Folk_gharn", "Rig_gharn", "Folk_grunt", "Rig_grunt", "Horse_", "Steed_", "Pegasus_", "Prop_")):
                     block.remove(d)
     else:
         coll = bpy.data.collections.new(name)
@@ -129,6 +129,68 @@ def gharn(coll):
     grip = withmat(xf(tube([(0, -0.08, 0), (0, 0.06, 0)], [0.025, 0.025], 5), G), 1)
     p.add("Cleaver", combine(withmat(blade, 0), grip), [M["blade"], M["belt"]], "hand.L")
     arm, body = p.build(coll, 0.0)
+    arm["mouth"] = [46, 21, 50, 22, 64, 32]
+    return arm, body
+
+
+# ---------------------------------------------------------------- a goblin grunt (the keep's club goblins)
+def ribs_tex():
+    """bare goblin skin over a lean chest: rib arcs down the sides, a breastbone, a pot of a belly, a navel"""
+    yy, xx = np.mgrid[0:64, 0:64]
+    a = base(64, 64, (0.42, 0.56, 0.24))
+    f = 0.92 + 0.12 * nz(64, 64)
+    u = (xx / 64.0) % 1.0
+    front = np.abs(u - 0.75) < 0.22                      # (the lathe's front, where the ribs show)
+    for k in range(5):                                   # five rib arcs on each side of the breastbone, upper torso
+        yc = 40 + k * 4.2
+        arc = np.abs(yy - (yc - 6 * np.abs(u - 0.75) * 4)) < 0.9
+        f = np.where(front & arc & (np.abs(u - 0.75) > 0.025) & (yy > 34), f * 0.68, f)
+    f = np.where(front & (np.abs(u - 0.75) < 0.012) & (yy > 36) & (yy < 60), f * 0.75, f)   # breastbone
+    f = np.where(front & (np.abs(u - 0.75) < 0.02) & (np.abs(yy - 20) < 1.2), f * 0.55, f)  # navel
+    back = np.abs(u - 0.25) < 0.03                       # the spine's groove down the back
+    f = np.where(back & (yy > 12), f * 0.78, f)
+    return save_tex("gob_ribs", mulf(a, f))
+
+
+def grunt(coll):
+    """Gharn's build, shrunk by the game: bare to the waist (a ribby chest, spine bumps down the back), trousers from
+    the waist down, a rope belt; no crown, armour, cape or blade (the club is the game's)"""
+    p = Person("grunt", dict(leg=0.95, torso=0.66, R=0.21, armU=0.45, armF=0.41, sh=0.25, girth=1.25, belly=1.08, hipw=1.35, flare=1.0))
+    skin = (0.42, 0.56, 0.24)
+    M = {
+        "skin": pmat("Grunt Skin", skin),
+        "face": pmat("Grunt Face", skin, face("grunt", dict(skin=skin, hair=(0.12, 0.1, 0.08), hairline=0, backdown=7, backw=10,
+                                                           iris=(1.0, 0.45, 0.1), bushy=True, brow=(0.1, 0.08, 0.06), lip=(0.2, 0.05, 0.05)))),
+        "shirt": pmat("Grunt Ribs", skin, ribs_tex()),
+        "pants": pmat("Grunt Pants", (0.3, 0.2, 0.12), cloth("grunt_pants", (0.3, 0.2, 0.12))),
+        "hair": pmat("Grunt Hair", (0.12, 0.1, 0.08)),
+        "boots": pmat("Grunt Wraps", (0.4, 0.32, 0.22), plain("grunt_wraps", (0.4, 0.32, 0.22), 0.25)),
+        "cuffs": pmat("Grunt Fur", (0.35, 0.28, 0.2), fur("grunt_fur", (0.35, 0.28, 0.2))),
+        "belt": pmat("Grunt Rope", (0.55, 0.45, 0.28), plain("grunt_rope", (0.55, 0.45, 0.28), 0.25)),
+        "tusk": pmat("Grunt Tusk", (0.95, 0.9, 0.75)),
+    }
+    p.body(M, dict(belt=True, longSleeve=False, ear=2.3, earUp=-0.3, foot=1.1))
+    R, HC, S, L = p.R, p.HC, p.S, p.L
+    T = S - L
+    zz = lambda z: L + (z - 0.47) * (T / 0.28)
+    g = 1.25
+    # trousers from the waist down: the lower trunk wrapped in the trouser cloth (the bare skin stops at the belt)
+    bz = zz(0.53)
+    p.add("Trunks", lathe([(0.222 * g, zz(0.39)), (0.2 * g * 1.08, zz(0.46)), (0.17 * g * 1.08, bz + 0.012)], 10, sy=0.82, caps=(False, False), u_rep=3), [M["pants"]], "torso")
+    # bumps of the spine down the bare back
+    bumps = [sphere((0, 0.155 * g * 0.82 + 0.004, z), 0.028, sides=5, rings=3) for z in [bz + 0.06 + i * (S - bz - 0.1) / 6 for i in range(7)]]
+    p.add("Spine", combine(*bumps), [M["skin"]], "torso")
+    # a few ribs standing out on the sides
+    ribs = []
+    for k in range(3):
+        z = S - 0.12 - k * 0.07
+        for sd in (1, -1):
+            pts = [(sd * 0.13 * g * 0.95 * math.cos(math.radians(a_)), -0.13 * g * 0.82 * math.sin(math.radians(a_)), z - 0.02 * (a_ / 70)) for a_ in (10, 35, 60, 80)]
+            ribs.append(tube(pts, [0.012] * 4, 4))
+    p.add("Ribs", combine(*ribs), [M["skin"]], "torso")
+    p.add("Nose", tube([(0, -R * 0.9, HC - R * 0.05), (0, -R * 1.32, HC - R * 0.2), (0, -R * 1.45, HC - R * 0.45)], [0.07, 0.045, 0.0], 6, ref=(1, 0, 0)), [M["skin"]], "head")
+    p.add("Tusks", combine(*[cone_at((s_ * R * 0.32, -R * 0.82, HC - R * 0.62), (s_ * R * 0.4, -R * 0.95, HC - R * 0.2), 0.03) for s_ in (1, -1)]), [M["tusk"]], "head")
+    arm, body = p.build(coll, 2.6)
     arm["mouth"] = [46, 21, 50, 22, 64, 32]
     return arm, body
 
@@ -455,6 +517,7 @@ def props(coll):
 def make_all():
     coll = coll_get("Gharn")
     rig, body = gharn(coll)
+    grunt(coll)
     h = horse(coll)
     h.location.x = -2.6
     st = steed(coll)

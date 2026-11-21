@@ -38,7 +38,7 @@ export class Grunts {
 
   // kind: 'goblin' | 'skeleton'; pos on a floor; o.respawn: stand again after a while (skeletons); o.room: tag
   spawn(kind, pos, o = {}) {
-    const K = KIND[kind], src = this.rigs[kind === 'archer' ? 'goblin' : kind];
+    const K = KIND[kind], src = this.rigs[kind];
     if (!src) return null;
     const rig = SkeletonUtils.clone(src);
     rig.position.set(0, 0, 0);
@@ -55,13 +55,7 @@ export class Grunts {
       if (!m.isMesh) return;
       m.frustumCulled = false;
       const list = (Array.isArray(m.material) ? m.material : [m.material]).map((x) => { const y = x.clone(); y.name = x.name; if (tint && y.uniforms?.uColor) y.uniforms.uColor.value.multiply(new THREE.Color(...tint)); mats.push(y); return y; });
-      if (kind !== 'skeleton') {   // a grunt, not the lord: bare-chested (his plate becomes skin), no cape, crown, gems or blade
-        const skin = skinMat;
-        list.forEach((x, i) => {
-          if (/Gob Plate/.test(x.name) && skin) list[i] = skin;
-          else if (/Gob (Cape|Gold|Gem|Blade|Iron)/.test(x.name)) x.visible = false;
-        });
-      }
+      if (kind === 'archer') list.forEach((x) => { if (/Gob (Cape|Gold|Gem|Blade)/.test(x.name)) x.visible = false; });   // the minion armour: no cape, gold, gem or blade
       m.material = list.length === 1 ? list[0] : list;
     });
     // the weapon in the striking hand

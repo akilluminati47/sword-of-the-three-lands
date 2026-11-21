@@ -112,7 +112,9 @@ const npcs = new NPCs(scene, world, folkGltf, gltf.animations, heroRest);
 const beasts = [0, 1, 2].map((k) => new Beast(k, scene, world, fx, enemies, proj, sfx, beastGltf));
 const gharnSrc2 = SkeletonUtils.clone(gharnGltf.scene);   // (a second Gharn and horse for the summit, before the first takes his)
 const gharnSrc3 = SkeletonUtils.clone(gharnGltf.scene);   // (and a horse for the hero, from Ollo)
-const gobSrc = SkeletonUtils.clone(gharnGltf.scene).getObjectByName('Rig_gharn');   // (the keep's goblin grunts wear his body)
+const gobScene = SkeletonUtils.clone(gharnGltf.scene);
+const gobSrc = gobScene.getObjectByName('Rig_grunt') || gobScene.getObjectByName('Rig_gharn');   // the club goblins: bare-chested grunts
+const archSrc = SkeletonUtils.clone(gharnGltf.scene).getObjectByName('Rig_gharn');                // the archers: the minion armour (his body)
 const rider = new Rider(scene, world, fx, enemies, proj, sfx, gharnGltf, gltf.animations, heroRest, castle);
 proj.arrowModel = rider.arrowModel;
 player.setupBow(scene, rider.bow.clone(), rider.arrowModel.clone());
@@ -701,7 +703,7 @@ const oska = npcs.list.find((n) => n.f.key === 'oska'), bram = npcs.list.find((n
   strap();
 }
 // ---------------------------------------------------------------- goblins in the keep, skeletons in the sky base (grunts.js)
-const grunts = new Grunts(scene, world, fx, enemies, sfx, { goblin: gobSrc, skeleton: npcs.pristine.skel }, gltf.animations, heroRest, XT);
+const grunts = new Grunts(scene, world, fx, enemies, sfx, { goblin: gobSrc, archer: archSrc, skeleton: npcs.pristine.skel }, gltf.animations, heroRest, XT);
 window.__game.grunts = grunts;
 grunts.hooks.dead = (c) => {
   const p = c.e.pos.clone().add(V(0, 0.4, 0));
@@ -935,6 +937,12 @@ function setPause(on) {
 
 // ---------------------------------------------------------------- saves: three slots in this browser
 const SAVE_KEY = (i) => `sotl_save_${i}`;
+// load a save: the page reloads into it. A pass is left for that one reload only, so a refresh (or a shared link)
+// later lands on the title, where you pick the file again
+function bootSlot(sd, i) {
+  try { sessionStorage.setItem('bootSlot', String(i)); } catch { /* no session storage: it just boots */ }
+  location.search = `?seed=${sd}&slot=${i}`;
+}
 function readSave(i) { try { return JSON.parse(localStorage.getItem(SAVE_KEY(i)) || 'null'); } catch { return null; } }
 function writeSave(i, d) { try { localStorage.setItem(SAVE_KEY(i), JSON.stringify(d)); return true; } catch { return false; } }
 const anySave = () => [0, 1, 2].some((i) => readSave(i));
@@ -1085,7 +1093,7 @@ function menuItems() {
   if (MENU.page === 'shop') return shopItems();
   const slots = [0, 1, 2].map((i) => (MENU.page === 'save'
     ? { t: slotLabel(i), a: () => { if (writeSave(i, snapshot())) { G.slot = i; MENU.msg = `SAVED TO SLOT ${i + 1}`; sfx('sigil', { vol: 0.6 }); } else MENU.msg = 'COULD NOT SAVE'; renderMenu(); } }
-    : { t: slotLabel(i), dim: !readSave(i), a: () => { const d = readSave(i); if (!d) { sfx('deny'); return; } sfx('enter'); location.search = `?seed=${d.seed}&slot=${i}`; } }));
+    : { t: slotLabel(i), dim: !readSave(i), a: () => { const d = readSave(i); if (!d) { sfx('deny'); return; } sfx('enter'); bootSlot(d.seed, i); } }));
   return [...slots, { t: 'BACK', a: () => menuBack() }];
 }
 function openMenu(page, from) {
@@ -3727,7 +3735,7 @@ function saveContinue() {
   const slot = pickSlot();
   writeSave(slot, d);
   sfx('sigil', { vol: 0.6 });
-  location.search = `?seed=${seed}&slot=${slot}`;
+  bootSlot(seed, slot);
 }
 function updateGameOver(dt, inp) {
   G.goT += dt;
@@ -4076,7 +4084,10 @@ function tick(now) {
   pipe.render(scene, camera);
 }
 {   // ?slot=N: continue a saved game
-  const sq = qs.get('slot'), d = sq !== null ? readSave(+sq) : null;
+  let sq = qs.get('slot'), pass = null;
+  try { pass = sessionStorage.getItem('bootSlot'); sessionStorage.removeItem('bootSlot'); } catch { pass = sq; }
+  if (sq !== null && pass !== sq) { history.replaceState(null, '', `?seed=${seed}`); sq = null; }   // (a refresh: the title, not a quick resume)
+  const d = sq !== null ? readSave(+sq) : null;
   if (d && d.seed === seed) {
     G.slot = +sq;
     try { bootFromSave(sanitizeSave(d)); }
