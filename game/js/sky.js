@@ -107,6 +107,22 @@ export class SkyBase extends Keep {
     return o;
   }
 
+  // goblin archers among the skeletons: up on a balcony on a side wall with no door (base: where its pillars stand,
+  // 0 on the room's floor, -LEDGE down in a pit), or standing on a floor or a ledge
+  freeSide(r, prefer = 1) {
+    const f = DIRS[r.din], at = (sg) => DIRS.findIndex((d) => d[0] === sg * f[1] && d[1] === -sg * f[0]);
+    for (const sg of [prefer, -prefer]) if (!r.doorSides?.[at(sg)]) return sg;
+    return 0;
+  }
+  archerUp(r, w, base = 0, prefer = 1) {
+    const s = this.freeSide(r, prefer);
+    if (!s) return 0;
+    this.balcony(r, s * 6.4, w, 4.0, base, s * 5.2);
+    (r.archers ||= []).push(this.L(r, s * 6.7, w, 4.0));
+    return s;
+  }
+  archerAt(r, u, w, y = 0) { (r.archers ||= []).push(this.L(r, u, w, y)); }
+
   // ---------------------------------------------------------------- rooms
   room_entry(r) {
     for (const [u, w] of [[-5, -2], [5, -2], [-5, 4], [5, 4]]) { this.prop('Pillar', this.L(r, u, w), 0, 1.2); this.cyl(this.L(r, u, w), 0.85, 6); }
@@ -141,6 +157,7 @@ export class SkyBase extends Keep {
     o.position.y = lp.y + r.ladder.y;
     r.eyes = [this.eye({ p: this.L(r, 4.5, -HALF + 0.05, 4.3), yaw: this.yawIn(r) }, false)];
     r.spawn = [[3, -3], [4, 3]];
+    this.archerAt(r, -7.2, 6.9, LEDGE);   // an archer up on the ledge, by the boots
   }
 
   // the chain hall: lanterns on chains over the drop, a ladder back up from the catwalk below, the boss chest
@@ -149,6 +166,7 @@ export class SkyBase extends Keep {
     this.balconyChest = 'boss';
     this.room_swing(r);
     this.balconyChest = null;
+    if (!r.long && this.freeSide(r, 1) === 1) this.archerUp(r, -1.5, -LEDGE, 1);   // an archer across the pit from the chest
   }
 
   room_floatgap(r) {
@@ -156,6 +174,7 @@ export class SkyBase extends Keep {
     this.bx(r, HALF * 2 + 2, 1, 5, M.floor, 0, -6.5, -0.5);
     this.bx(r, HALF * 2 + 2, 1, 6, M.floor, 0, 6, -0.5);
     this.bx(r, 2.6, 0.04, 6, carpetMat(), 0, 6, 0.02, false);
+    this.archerUp(r, 5.6, 0);   // an archer on a balcony over the far side, loosing at you as you float over
     // a few stones hanging in the gap (no footing, just a sense of the drop)
     for (const [u, w, y] of [[-4, 0, -2.5], [3.5, 1.5, -3.5], [0.5, -1, -6]]) {
       const m = new THREE.Mesh(new THREE.DodecahedronGeometry(0.9, 0), M.wall);
@@ -216,6 +235,7 @@ export class SkyBase extends Keep {
     }
     for (const [u, w] of [[-5, 5], [5, 5]]) this.prop('Brazier', this.L(r, u, w), 0, 1);
     r.crabs = [[-3, 2], [3, 2], [0, -2]];
+    this.archerAt(r, -6.2, 2.5);
   }
 
   room_heavy(r) {
@@ -223,6 +243,7 @@ export class SkyBase extends Keep {
     this.plate(r, p);
     r.spawn = [[-4, -3], [4, -3]];
     for (const [u, w] of [[-5, 5], [5, 5]]) { this.prop('Pillar', this.L(r, u, w), 0, 1.0); this.cyl(this.L(r, u, w), 0.75, 6); }
+    this.archerUp(r, -2, 0);
   }
 
   plate(r, p) {
@@ -243,6 +264,7 @@ export class SkyBase extends Keep {
     this.group.add(col);
     this.world.addCyl(ic.x, ic.z, 2.1, this.Y - 30, this.Y);
     this.plate(r, ic);
+    this.archerAt(r, -5, 7);   // an archer on the far side of the gap
   }
 
   room_shell(r) {

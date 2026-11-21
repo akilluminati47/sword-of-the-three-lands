@@ -168,6 +168,9 @@ def grunt(coll):
         "cuffs": pmat("Grunt Fur", (0.35, 0.28, 0.2), fur("grunt_fur", (0.35, 0.28, 0.2))),
         "belt": pmat("Grunt Rope", (0.55, 0.45, 0.28), plain("grunt_rope", (0.55, 0.45, 0.28), 0.25)),
         "tusk": pmat("Grunt Tusk", (0.95, 0.9, 0.75)),
+        # the bone-club goblins' shoulder pads (the game hides them on the wooden-club ones): their own materials
+        "pad": pmat("Grunt Pad", (0.42, 0.42, 0.46), plain("grunt_pad", (0.42, 0.42, 0.46), 0.15)),
+        "spike": pmat("Grunt Spike", (0.92, 0.88, 0.74)),
     }
     p.body(M, dict(belt=True, longSleeve=False, ear=2.3, earUp=-0.3, foot=1.1))
     R, HC, S, L = p.R, p.HC, p.S, p.L
@@ -188,6 +191,12 @@ def grunt(coll):
             pts = [(sd * 0.13 * g * 0.95 * math.cos(math.radians(a_)), -0.13 * g * 0.82 * math.sin(math.radians(a_)), z - 0.02 * (a_ / 70)) for a_ in (10, 35, 60, 80)]
             ribs.append(tube(pts, [0.012] * 4, 4))
     p.add("Ribs", combine(*ribs), [M["skin"]], "torso")
+    # iron shoulder pads with two bone spikes each, Gharn's minion armour cut down to just the pads
+    for s in (1, -1):
+        c = Vector((s * (p.sh + 0.02), 0, S + 0.02))
+        pad = sphere(tuple(c), 0.15, sides=8, rings=4, zs=0.7, sx=1.15, sy=1.1)
+        spikes = [cone_at(c + Vector((s * 0.08, dy, 0.07)), c + Vector((s * 0.19, dy * 1.4, 0.26)), 0.038, 4) for dy in (-0.07, 0.07)]
+        p.add("Pauldron", combine(withmat(pad, 0), withmat(combine(*spikes), 1)), [M["pad"], M["spike"]], "torso")
     p.add("Nose", tube([(0, -R * 0.9, HC - R * 0.05), (0, -R * 1.32, HC - R * 0.2), (0, -R * 1.45, HC - R * 0.45)], [0.07, 0.045, 0.0], 6, ref=(1, 0, 0)), [M["skin"]], "head")
     p.add("Tusks", combine(*[cone_at((s_ * R * 0.32, -R * 0.82, HC - R * 0.62), (s_ * R * 0.4, -R * 0.95, HC - R * 0.2), 0.03) for s_ in (1, -1)]), [M["tusk"]], "head")
     arm, body = p.build(coll, 2.6)

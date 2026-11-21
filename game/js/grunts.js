@@ -62,14 +62,16 @@ export class Grunts {
     this.scene.add(root);
     const mats = [];
     const tint = kind !== 'skeleton' ? GOB_TINT[this.list.length % 3] : null;
+    const bone = kind === 'goblin' && (o.bone ?? Math.random() < 0.45);   // a goblin's club: a big bone (shoulder pads, backflips) or knotted wood
     let skinMat = null;   // (each material is its own mesh: find the skin first, for the bare chest)
     rig.traverse((m) => { if (m.isMesh && !skinMat) for (const x of (Array.isArray(m.material) ? m.material : [m.material])) if (/Gob Skin/.test(x.name)) { skinMat = x.clone(); skinMat.name = x.name; if (tint && skinMat.uniforms?.uColor) skinMat.uniforms.uColor.value.multiply(new THREE.Color(...tint)); mats.push(skinMat); } });
     rig.traverse((m) => {
       if (!m.isMesh) return;
       m.frustumCulled = false;
-      const list = (Array.isArray(m.material) ? m.material : [m.material]).map((x) => { const y = x.clone(); y.name = x.name; if (tint && y.uniforms?.uColor) y.uniforms.uColor.value.multiply(new THREE.Color(...tint)); mats.push(y); return y; });
+      const list = (Array.isArray(m.material) ? m.material : [m.material]).map((x) => { const y = x.clone(); y.name = x.name; if (tint && y.uniforms?.uColor && !/Grunt (Pad|Spike)/.test(x.name)) y.uniforms.uColor.value.multiply(new THREE.Color(...tint)); mats.push(y); return y; });   // (the iron pads keep their own colour)
       if (kind === 'archer') list.forEach((x) => { if (/Gob (Cape|Gold|Gem|Blade)/.test(x.name)) x.visible = false; });   // the minion armour: no cape, gold, gem or blade
       if (kind === 'archer' && list.some((x) => /Gob Iron/.test(x.name))) noCrown(m);   // nor Gharn's crown (iron like the pauldrons, so cut by bone)
+      if (kind === 'goblin' && !bone) list.forEach((x) => { if (/Grunt (Pad|Spike)/.test(x.name)) x.visible = false; });   // the pads are the bone-club goblins' alone
       m.material = list.length === 1 ? list[0] : list;
     });
     // the weapon in the striking hand
@@ -88,7 +90,7 @@ export class Grunts {
         this.grip(weapon, ws);
       } else {
         // one club each: knotted wood, or a big bone (the bone-club ones are the nimble kind: they backflip away)
-        const bone = Math.random() < 0.45, mat = ps1Mat({ color: bone ? 0xe6dcc0 : 0x6a4a2a });
+        const mat = ps1Mat({ color: bone ? 0xe6dcc0 : 0x6a4a2a });
         o.flip = bone;
         weapon = new THREE.Group();
         const shaft = new THREE.Mesh(new THREE.CylinderGeometry(bone ? 0.045 : 0.035, bone ? 0.045 : 0.075, 0.9, 6), mat);

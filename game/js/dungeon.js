@@ -727,12 +727,13 @@ export class Keep {
     this.chestAt(r, -6.6, 4.2, this.balconyChest || 'gems', false, 4.0, this.yawIn(r) + Math.PI / 2);
   }
 
-  // a stone balcony up on the side wall, on two pillars down to the pit floor
-  balcony(r, u, w, y) {
+  // a stone balcony up on the side wall, on two pillars down to the pit floor (base: where the pillars stand, 0 for a
+  // room's own floor; pu: the pillars' row across the room)
+  balcony(r, u, w, y, base = -LEDGE, pu = u + 1.2) {
     this.bx2(r, 3.4, 0.5, 4.6, this.M.floor, u, w, y - 0.25);
     this.bx2(r, 3.6, 0.2, 4.8, this.M.trim, u, w, y + 0.1, false);
-    const hgt = y - 0.5 + LEDGE;
-    for (const dw of [-1.8, 1.8]) this.bx2(r, 0.7, hgt, 0.7, this.M.trim, u + 1.2, w + dw, -LEDGE + hgt / 2);
+    const hgt = y - 0.5 - base;
+    for (const dw of [-1.8, 1.8]) this.bx2(r, 0.7, hgt, 0.7, this.M.trim, pu, w + dw, base + hgt / 2);
   }
 
   room_trial(r) {
