@@ -1137,9 +1137,11 @@ $('menu').addEventListener('click', (ev) => {
 });
 $('menu').addEventListener('mouseover', (ev) => {
   const el = ev.target.closest('.mi');
-  if (!el || G.state !== 'pause' || el.classList.contains('slider')) return;
+  if (!el || G.state !== 'pause') return;
   const k = +el.dataset.k;
-  if (k !== MENU.sel) { MENU.sel = k; renderMenu(); }
+  if (k === MENU.sel) return;
+  MENU.sel = k;
+  document.querySelectorAll('#menu .mi').forEach((m, i) => m.classList.toggle('sel', i === k));
 });
 function openTitleLoad() {
   if (!anySave()) return;
@@ -1184,7 +1186,9 @@ $('tmenu').addEventListener('mouseover', (ev) => {
   const el = ev.target.closest('.mi');
   if (!el || G.state !== 'title' || G.tStage !== 'menu') return;
   const k = +el.dataset.k;
-  if (k !== TMENU.sel) { TMENU.sel = k; renderTitleMenu(); }
+  if (k === TMENU.sel) return;
+  TMENU.sel = k;
+  document.querySelectorAll('#tmenu .mi').forEach((m, i) => m.classList.toggle('sel', i === k));
 });
 G.tStage = qs.has('skip') || qs.has('slot') || qs.has('title') ? 'menu' : 'tap';
 if (G.tStage === 'menu') { intro.t = 99; intro.done = true; intro.pose(0); showTitleMenu(); }
