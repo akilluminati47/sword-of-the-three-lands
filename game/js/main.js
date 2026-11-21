@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { U, ps1Mat, PS1Pipeline, makeSky, makeTextures, tiledDisk, tiledCyl } from './ps1.js';
-import { World, BIOMES, HUB, HUB_H } from './world.js';
+import { World, BIOMES, HUB, HUB_H, ISLAND_R } from './world.js';
+import { WorldMap } from './map.js';
 import { Input, Player, CameraRig } from './player.js';
 import { Enemies } from './enemies.js';
 import { Projectiles } from './projectiles.js';
@@ -911,7 +912,7 @@ function snapshot() {
     pos: player.pos.toArray(), facing: player.facing, checkpoint: G.checkpoint ? G.checkpoint.toArray() : null, keep: keep.snapshot(),
     throneDone: !!G.throneDone, huntOn: !!G.huntOn, skyOpen: !!G.skyOpen, inSky: !!G.inSky, hasBoots: !!G.hasBoots, hasHammer: !!G.hasHammer,
     wispDone: !!G.wispDone, shellDone: !!G.shellDone, sky: skyBase.snapshot(),
-    coins: G.coins, jars: G.jars.slice(), jarsBought: G.jarsBought, oskaIntro: !!G.oskaIntro, freeJar: !!G.freeJar, freeJarGot: !!G.freeJarGot, hasMap: !!G.hasMap, mapPaid: !!G.mapPaid, tildaAsk: !!G.tildaAsk, tildaGiven: G.tildaGiven || 0, stinkers: G.stinkers || 0, metOllo: !!G.metOllo, bootsOn: G.bootsOn !== false,
+    coins: G.coins, jars: G.jars.slice(), jarsBought: G.jarsBought, oskaIntro: !!G.oskaIntro, freeJar: !!G.freeJar, freeJarGot: !!G.freeJarGot, hasMap: !!G.hasMap, mapPaid: !!G.mapPaid, mapSeen: wmap.save(), holesFound: grottos.holes.map((h, i) => (h.found ? i : -1)).filter((i) => i >= 0), tildaAsk: !!G.tildaAsk, tildaGiven: G.tildaGiven || 0, stinkers: G.stinkers || 0, metOllo: !!G.metOllo, bootsOn: G.bootsOn !== false,
     olloSpent: G.olloSpent || 0, fish: G.fishCaught || 0, fairies: G.fairiesJarred || 0, at: Date.now(),
     hasHorse: !!G.hasHorse, hasOcarina: !!G.hasOcarina, horse: G.hasHorse ? [steed.pos.x, steed.pos.y, steed.pos.z, steed.yaw] : null,
     hasPegasus: !!G.hasPegasus, pegasus: G.hasPegasus ? [pegasus.pos.x, pegasus.pos.y, pegasus.pos.z, pegasus.yaw] : null,
@@ -1039,9 +1040,11 @@ function openMenu(page, from) {
 function renderMenu() {
   const items = menuItems();
   $('menutitle').innerHTML = (hud.plate(MENU.title) || t3d(MENU.title)) + (MENU.page === 'shop' ? `<small class="gemcount">${t3d(`${G.coins}`)}${hud.icons?.gem ? `<img class="gemimg" src="${hud.icons.gem}" alt="">` : ''}</small>` : '');
+  $('menu').classList.toggle('striped', MENU.page === 'settings');
   $('menu').innerHTML = items.map((it, k) => (it.slider
     ? `<div class="mi slider${k === MENU.sel ? ' sel' : ''}" data-k="${k}"><span class="lbl">${t3d(it.t)}</span><span class="bar" data-key="${it.slider.k}" data-lo="${it.slider.lo}"><i style="width:${SET[it.slider.k] * 10}%"></i></span><b class="val">${SET[it.slider.k]}</b></div>`
-    : `<div class="mi${k === MENU.sel ? ' sel' : ''}${it.dim ? ' dim' : ''}" data-k="${k}">${t3d(devText(it.t))}</div>`)).join('')
+    : it.t.includes(' &nbsp;') ? `<div class="mi pair${k === MENU.sel ? ' sel' : ''}${it.dim ? ' dim' : ''}" data-k="${k}"><span class="lbl">${t3d(devText(it.t.split(' &nbsp;')[0]))}</span><b class="val">${t3d(devText(it.t.split(' &nbsp;')[1]))}</b></div>`
+      : `<div class="mi${k === MENU.sel ? ' sel' : ''}${it.dim ? ' dim' : ''}" data-k="${k}">${t3d(devText(it.t))}</div>`)).join('')
     + (MENU.msg ? `<p class="msg">${t3d(devText(MENU.msg))}</p>` : '');
 }
 // a slider follows the pointer: click anywhere on the bar, or drag it, and it changes live
@@ -1248,7 +1251,7 @@ function bootFromSave(d) {
   G.stinkers = d.stinkers || 0;
   G.bootsOn = d.bootsOn !== false;
   G.oskaIntro = !!d.oskaIntro; G.freeJar = !!d.freeJar; G.freeJarGot = !!d.freeJarGot;
-  G.hasMap = !!d.hasMap; G.mapPaid = !!d.mapPaid; G.tildaAsk = !!d.tildaAsk; G.tildaGiven = d.tildaGiven || 0; villageFairies();
+  G.hasMap = !!d.hasMap; G.mapPaid = !!d.mapPaid; wmap.load(d.mapSeen); G.mapPct = wmap.pct; for (const i of d.holesFound || []) if (grottos.holes[i]) grottos.holes[i].found = true; G.tildaAsk = !!d.tildaAsk; G.tildaGiven = d.tildaGiven || 0; villageFairies();
   G.metOllo = !!d.metOllo;
   G.olloSpent = d.olloSpent || 0;
   G.fishCaught = d.fish || 0;
@@ -2220,6 +2223,72 @@ function closeShop() { $('pause').classList.add('hidden'); G.state = 'play'; loc
 
 // ---------------------------------------------------------------- holes, grottos and the fairy fountain (grotto.js)
 const grottos = new Grottos(scene, world, fx, T, XT, seed, [{ x: castle.c.x, z: castle.c.z, r: 50 }, { x: world.treehouse.x, z: world.treehouse.z, r: 14 }, { x: olloAt.x, z: olloAt.z, r: 8 }]);
+// ---------------------------------------------------------------- Wren's map (map.js): what you've walked is drawn in
+const wmap = new WorldMap(world, ISLAND_R, [{ map: 0x4f8f3c }, { map: 0xd9b46e }, { map: 0xdfe9f2 }]);
+const mmapC = $('mmap'), bigC = $('bigc');
+function exploreTick(dt) {
+  if (G.inKeep || G.inGrotto || G.summit) return;
+  G.exploreT = (G.exploreT || 0) - dt;
+  if (G.exploreT > 0) return;
+  G.exploreT = 0.25;
+  wmap.reveal(player.pos.x, player.pos.z, 30);
+  G.mapPct = wmap.pct;
+  for (const h of grottos.holes) if (!h.found && Math.hypot(h.p.x - player.pos.x, h.p.z - player.pos.z) < 16) h.found = true;
+}
+// where the story wants you next (the compass's fourth mark, the map's star)
+function objectivePoint() {
+  const bram = npcs.list.find((n) => n.f.key === 'bram');
+  return !G.swordDrawn ? (world.unlocked ? [0, 0] : null)
+    : G.beastsDone && !G.throneDone ? [castle.c.x, castle.c.z]
+      : G.throneDone && !G.huntOn && bram ? [bram.pos.x, bram.pos.z] : G.skyOpen && !G.skyDone ? [castle.c.x, castle.c.z] : null;
+}
+const BIOME_HEX = ['#6ad04a', '#ffb040', '#9fe8ff'];
+function mapMarks() {
+  const out = [];
+  if (G.huntOn && G.swordDrawn) beasts.forEach((b, k) => { if (!G.beasts[k]) out.push({ x: b.home.x, z: b.home.z, kind: 'hunt', r: 34 }); });
+  for (const s of world.shrines) out.push({ x: s.x, z: s.z, kind: 'shrine', color: BIOME_HEX[s.k], done: s.collected && (!G.huntOn || G.beasts[s.k]) });
+  for (const h of grottos.holes) if (h.found) out.push({ x: h.p.x, z: h.p.z, kind: 'hole', color: h.fountain ? '#ff9ad8' : '#bfefff' });
+  out.push({ x: world.treehouse.x, z: world.treehouse.z, kind: 'home', color: '#e8c070' });
+  out.push({ x: olloAt.x, z: olloAt.z, kind: 'shop', color: '#ff9ad8' });
+  beasts.forEach((b, k) => { if (G.beasts[k]) { const s = world.shrines[k]; out.push({ x: s.x + 9, z: s.z + 9, kind: 'home', color: '#c8a070' }); } });
+  if (G.bossDone && !G.skyDone && castle.progress > 0) out.push({ x: castle.c.x, z: castle.c.z, kind: 'shrine', color: '#4a2a6a' });
+  const o = objectivePoint();
+  if (o) out.push({ x: o[0], z: o[1], kind: 'goal', color: '#ffe040' });
+  return out;
+}
+// the corner map: the island with the map; a dungeon's rooms only with that dungeon's map
+function drawMinimap() {
+  const out = !G.inKeep && !G.inGrotto && !G.summit;
+  mmapC.classList.toggle('hidden', !(out && G.hasMap && G.state === 'play' && !G.mapOpen));
+  if (out && G.hasMap && !G.mapOpen) wmap.drawMini(mmapC, player.pos, player.facing, mapMarks(), G.time);
+}
+// SELECT / M: the big map. Outside: the island (pan with the stick or WASD, J / X zooms). In a dungeon: its rooms
+function openMap() {
+  if (!G.inKeep && !G.hasMap) { hud.toast('NO MAP YET. WREN IN THE VILLAGE DRAWS THEM'); return; }
+  if (G.inGrotto) return;
+  G.mapOpen = { x: player.pos.x, z: player.pos.z, zoom: 2 };
+  mmapC.classList.add('hidden'); kmap.classList.add('hidden');
+  $('bigmap').classList.remove('hidden');
+  $('bmtitle').innerHTML = t3d(G.inKeep ? (G.inSky ? 'THE SKY BASE' : 'THE HIVE KEEP') : 'THE THREE LANDS');
+  sfx('wheel', { rate: 0.8 });
+}
+function closeMap() { G.mapOpen = null; $('bigmap').classList.add('hidden'); sfx('wheel', { rate: 1.2 }); }
+function updateBigMap(inp, dt) {
+  const M = G.mapOpen;
+  if (inp.map || inp.back || inp.pause || inp.roll) { closeMap(); return; }
+  if (G.inKeep) {
+    drawKeepMap(bigC, 26, true);
+    $('bmhint').innerHTML = t3d(devText(dun.hasMap ? 'ESC  CLOSE' : 'ROOMS YOU HAVE SEEN \u00b7 ESC  CLOSE'));
+    return;
+  }
+  if (inp.sword || inp.confirm) M.zoom = M.zoom >= 4 ? 1 : M.zoom * 2;
+  const sp = 160 / M.zoom;
+  M.x = Math.max(-ISLAND_R, Math.min(ISLAND_R, M.x + (inp.ix || 0) * sp * dt));
+  M.z = Math.max(-ISLAND_R, Math.min(ISLAND_R, M.z - (inp.iy || 0) * sp * dt));
+  if (M.zoom === 1) { M.x = 0; M.z = 0; }
+  wmap.drawBig(bigC, M.x, M.z, M.zoom, player.pos, player.facing, mapMarks(), G.time);
+  $('bmhint').innerHTML = t3d(devText(`MAPPED ${Math.floor(wmap.pct * 100)}%  \u00b7  MOVE  PAN  \u00b7  J / X  ZOOM  \u00b7  ESC  CLOSE`));
+}
 const fairies = new Fairies(scene, T, fx);
 Object.assign(window.__game, { grottos, fairies, spawnGem, spawnMagic, spawnWildFairy: (p) => spawnWildFairy(p || player.pos.clone().addScaledVector(player.F, 1.5)) });
 const fadeEl = $('fade'), fade = (k) => { fadeEl.style.opacity = Math.max(0, Math.min(1, k)); };
@@ -2960,6 +3029,8 @@ function region(dt) {
 }
 
 function updatePlay(dt, gdt, inp) {
+  if (G.mapOpen) { updateBigMap(inp, dt); return; }
+  if (inp.map && ['free', 'ride'].includes(player.state)) { openMap(); return; }
   if (inp.wheelHeld && !['cine', 'zip', 'climb'].includes(player.state) && !chain.busy) { updateWheel(inp); return; }
   G.time += dt;
   const nearSword = G.bossDone && !G.swordDrawn && Math.hypot(player.pos.x, player.pos.z) < 2.6 && player.pos.y > HUB_H + 1.2;
@@ -3125,6 +3196,8 @@ function updatePlay(dt, gdt, inp) {
   G.wasFloat = player.floating;
   updateGold(dt);
   updateFace(dt);
+  exploreTick(dt);
+  drawMinimap();
   updateVillFairies(G.time);
   world.updatePots(dt, player.pos);
   if (G.summit) {
@@ -3138,7 +3211,9 @@ function updatePlay(dt, gdt, inp) {
     const kp = skyBase.update(dt, G.time, player, inp);
     if (kp) hud.prompt(kp);
     drawKeepMap();
-    hud.compass([{ on: false }, { on: false }, { on: false }, { on: false }]);
+    { const fwd = Math.atan2(-Math.sin(rig.yaw), -Math.cos(rig.yaw)), br = skyBase.rooms.find((x) => ['wisp', 'shell', 'shade'].includes(x.type) && !x.solved) || skyBase.rooms.find((x) => x.type === 'shade');
+      const a = br ? wrapA(Math.atan2(br.c.x - player.pos.x, br.c.z - player.pos.z) - fwd) : 0;
+      hud.compass([{ on: false }, { on: false }, { on: false }, { rel: a, on: !!br && skyBase.hasCompass && skyBase.cur !== br }]); }
     wisp.update(gdt, player, G.time);
     shell.update(gdt, player, G.time);
     shade.update(gdt, player, G.time);
@@ -3227,10 +3302,8 @@ function updatePlay(dt, gdt, inp) {
   const fwd = Math.atan2(-Math.sin(rig.yaw), -Math.cos(rig.yaw));
   const rel = (x, z) => { const a = Math.atan2(x - player.pos.x, z - player.pos.z) - fwd; return Number.isFinite(a) ? a - 2 * Math.PI * Math.round(a / (2 * Math.PI)) : 0; };
   // the compass: sigils, then the sword; Bram once Gharn is down; the beasts on the hunt; the beam at the end
-  const bram = npcs.list.find((n) => n.f.key === 'bram');
-  const aim4 = !G.swordDrawn ? (world.unlocked ? [0, 0] : null)
-    : G.beastsDone && !G.throneDone ? [castle.c.x, castle.c.z]
-      : G.throneDone && !G.huntOn && bram ? [bram.pos.x, bram.pos.z] : G.skyOpen && !G.skyDone ? [castle.c.x, castle.c.z] : null;
+  const aim4 = objectivePoint();
+  $('compass').classList.toggle('hidden', !!(G.inGrotto || (G.inKeep && !dun.hasCompass)));   // (a strict boolean: undefined would flip it every frame)
   const shrineOn = (s) => (G.swordDrawn && G.huntOn ? !G.beasts[s.k] : !world.unlocked && !s.collected);
   if (!G.inKeep && !G.inGrotto) hud.compass([...world.shrines.map((s) => ({ rel: rel(s.x, s.z), on: shrineOn(s) })), { rel: aim4 ? rel(aim4[0], aim4[1]) : 0, on: !!aim4 }]);
   else if (G.inGrotto) hud.compass([{ on: false }, { on: false }, { on: false }, { on: false }]);
@@ -3263,8 +3336,14 @@ $('golist').addEventListener('click', (ev) => { const el = ev.target.closest('.m
 $('gameover').addEventListener('click', () => { if (G.state === 'gameover' && G.goStage === 'plate' && G.goT > 0.6) G.goT = 99; });
 function saveContinue() {
   const d = snapshot(), was = [G.inKeep, G.inSky, G.inGrotto];
+  // in a dungeon: back out at its door (the keep's gate, the sky beam, the grotto's hole); outside: by the sword
+  let at = world.start.clone(), face = Math.PI;
+  if (G.inSky && isle.pad) { const p = isle.pad.position; at = V(p.x + 4, 0, p.z + 4); face = Math.atan2(p.x - at.x, p.z - at.z); }
+  else if (G.inKeep) { at = castle.at(0, 20).addScaledVector(castle.fwd, 7); face = Math.atan2(castle.c.x - at.x, castle.c.z - at.z); }
+  else if (G.inGrotto) { const h = grottos.holes[grottos.rooms.indexOf(G.inGrotto)]; if (h) at = V(h.p.x + 2.5, 0, h.p.z + 2.5); }
+  at.y = world.ground(at.x, at.z, world.terrain(at.x, at.z) + 3);
   G.inKeep = G.inSky = false; G.inGrotto = null;
-  Object.assign(d, { pos: world.start.toArray(), facing: Math.PI, inKeep: false, inSky: false, hearts: player.maxHearts, checkpoint: null, stage: stageLabel() });
+  Object.assign(d, { pos: at.toArray(), facing: face, inKeep: false, inSky: false, hearts: player.maxHearts, checkpoint: null, stage: stageLabel() });
   [G.inKeep, G.inSky, G.inGrotto] = was;
   const slot = pickSlot();
   writeSave(slot, d);
@@ -3335,17 +3414,19 @@ const PIP_COL = U.uPtCol.value.clone(), NIGHT_COL = new THREE.Color(0.85, 0.88, 
 
 // the keep map (rooms you've seen; all of them with the map; the throne and chests with the compass)
 const kmap = $('kmap'), kctx = kmap.getContext('2d');
-function drawKeepMap() {
-  kmap.classList.toggle('hidden', !G.inKeep);
-  if (!G.inKeep) return;
-  const R = dun.rooms, C = 13, xs = R.flatMap((r) => (r.long ? [r.gx, r.ex] : [r.gx])), zs = R.flatMap((r) => (r.long ? [r.gz, r.ez] : [r.gz]));
+function drawKeepMap(cv = kmap, C = 13, big = false) {
+  if (!big) kmap.classList.toggle('hidden', !G.inKeep || !dun.hasMap || !!G.mapOpen);
+  if (!G.inKeep || (!big && !dun.hasMap)) return;
+  const kctx = cv.getContext('2d'), kmap0 = cv;
+  const R = dun.rooms, xs = R.flatMap((r) => (r.long ? [r.gx, r.ex] : [r.gx])), zs = R.flatMap((r) => (r.long ? [r.gz, r.ez] : [r.gz]));
   const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
   const W = (x1 - x0 + 1) * C + 8, H = (z1 - z0 + 1) * C + 8;
-  if (kmap.width !== W || kmap.height !== H) { kmap.width = W; kmap.height = H; }
+  if (!big && (kmap0.width !== W || kmap0.height !== H)) { kmap0.width = W; kmap0.height = H; }
+  if (big) { kctx.fillStyle = '#100c20'; kctx.fillRect(0, 0, cv.width, cv.height); kctx.save(); const k = Math.min(cv.width / W, cv.height / H); kctx.translate((cv.width - W * k) / 2, (cv.height - H * k) / 2); kctx.scale(k, k); }
   const gx = (r) => (r.long ? Math.min(r.gx, r.ex) : r.gx), gz = (r) => (r.long ? Math.max(r.gz, r.ez) : r.gz);
   const cw = (r) => (r.long && r.gx !== r.ex ? 2 : 1), ch = (r) => (r.long && r.gz !== r.ez ? 2 : 1);
   const px = (r) => 4 + (gx(r) - x0) * C, pz = (r) => 4 + (z1 - gz(r)) * C;
-  kctx.clearRect(0, 0, W, H);
+  if (!big) kctx.clearRect(0, 0, W, H);
   const seen = (r) => r.visited || dun.hasMap;
   for (const d of dun.doors) {
     if (!seen(d.ra) || !seen(d.rb)) continue;
@@ -3361,6 +3442,7 @@ function drawKeepMap() {
     if (dun.hasCompass && r.type === 'throne') { kctx.fillStyle = '#ff3a2a'; kctx.fillRect(px(r) + C / 2 - 2, pz(r) + C / 2 - 2, 4, 4); }
     if (dun.hasCompass && r.chest && !r.chest.open) { kctx.fillStyle = '#ffe070'; kctx.fillRect(px(r) + C - 5, pz(r) + 2, 3, 3); }
   }
+  if (big) kctx.restore();
 }
 
 // the twisting hall: the view rolls and breathes
@@ -3591,6 +3673,7 @@ function tick(now) {
     }
   }
   world.update(gdt, t);
+  if (G.state !== 'play' || G.mapOpen) mmapC.classList.add('hidden');
   updateBeam(dt);
   allyFight(gdt);
   castle.update(gdt, t);

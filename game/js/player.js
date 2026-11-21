@@ -132,7 +132,7 @@ export class Input {
       use: p.has('KeyE') || p.has('KeyF'), useHeld: k.has('KeyE') || k.has('KeyF'), pause: p.has('Escape') || p.has('KeyP'), wheelHeld: k.has('Tab'),
       left: p.has('KeyA') || p.has('ArrowLeft'), right: p.has('KeyD') || p.has('ArrowRight'),
       confirm: p.has('Enter') || p.has('NumpadEnter'), again: p.has('KeyR'), load: p.has('KeyL'), drink: p.has('KeyR'), tip: p.has('KeyT'),
-      boots: p.has('KeyB'), light: p.has('KeyN'), ocarina: p.has('KeyO'),
+      boots: p.has('KeyB'), light: p.has('KeyN'), ocarina: p.has('KeyO'), map: p.has('KeyM'),
       up: p.has('ArrowUp') || p.has('KeyW'), down: p.has('ArrowDown') || p.has('KeyS'), back: p.has('Escape') || p.has('Backspace'),
       camX: this.mdx * 0.0028, camY: this.mdy * 0.0022,
       camKeys: (k.has('ArrowRight') ? 1 : 0) - (k.has('ArrowLeft') ? 1 : 0),
@@ -163,7 +163,7 @@ export class Input {
       out.sword ||= edge(2); out.swordHeld ||= b(2); out.jump ||= edge(3); out.jumpHeld ||= b(3);
       out.sneak ||= b(10); out.wheelHeld ||= b(4) || b(5); out.lockHeld ||= b(6); out.lockPressed ||= edge(6); out.tech ||= edge(7); out.techHeld ||= b(7);
       out.pause ||= edge(9); out.start = edge(9); out.confirm ||= edge(0) || edge(9); out.again ||= edge(3); out.back ||= edge(1);
-      out.boots ||= edge(13); out.tip ||= edge(14); out.light ||= edge(12); out.ocarina ||= edge(15);
+      out.boots ||= edge(13); out.tip ||= edge(14); out.light ||= edge(12); out.ocarina ||= edge(15); out.map ||= edge(8);
       // d-pad or stick steps through menus: once on the push, then again and again while held
       const now = performance.now(), held = { up: b(12) || ly < -0.6, down: b(13) || ly > 0.6, left: b(14) || lx < -0.6, right: b(15) || lx > 0.6 };
       this.rep ||= {};

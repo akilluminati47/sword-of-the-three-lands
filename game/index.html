@@ -147,6 +147,18 @@
   #ctl td:first-child { color: #e8dcc0; text-align: left; }
   #ctl h2 { text-align: left; }
   #ctl td:nth-child(2), #ctl td:nth-child(3) { color: #9fd0ff; text-align: right; white-space: nowrap; padding-left: 10px; }
+  #ctl td { padding: 3px 10px; }
+  #ctl tr:nth-child(even) td { background: rgba(232, 220, 192, .08); }
+  /* settings: name left, value right, alternate rows lit */
+  .mi.pair { display: flex; justify-content: space-between; align-items: center; gap: 18px; }
+  .mi.pair .val { color: #9fd0ff; font-weight: normal; }
+  #menu.striped .mi:nth-child(even):not(.sel) { background: rgba(40, 46, 92, .9); }
+  /* Wren's map: a corner minimap, and the big parchment view */
+  #mmap { position: fixed; right: 16px; top: 64px; width: calc(var(--u) * 92); height: calc(var(--u) * 92); image-rendering: pixelated; border: 3px solid #e8dcc0;
+    border-radius: 6px; box-shadow: 0 0 0 2px #000, 0 4px 10px rgba(0, 0, 0, .6); z-index: 5; pointer-events: none; }
+  #bigmap { position: fixed; inset: 0; z-index: 25; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: rgba(6, 8, 24, .82); }
+  #bigc { width: min(80vh, 92vw); height: min(80vh, 92vw); image-rendering: pixelated; border: 6px solid #d8c090; box-shadow: 0 0 0 3px #000, 0 0 30px rgba(0, 0, 0, .8); background: #e2cf9e; }
+  #bmhint { font-size: clamp(8px, 1.2vw, 11px); color: #e8dcc0; margin: 0; }
   @keyframes blink { 50% { opacity: 0; } }
   .hidden { display: none !important; }
   #menu { display: flex; flex-direction: column; gap: 10px; min-width: min(560px, calc(100vw - 32px)); }
@@ -271,7 +283,8 @@
   <div id="quest"><div id="sigils"></div></div>
   <div id="keys"></div>
   <div id="combo"></div>
-  <div id="compass"></div><canvas id="kmap" class="hidden" width="40" height="40"></canvas>
+  <div id="compass"></div><canvas id="kmap" class="hidden" width="40" height="40"></canvas><canvas id="mmap" class="hidden" width="120" height="120"></canvas>
+  <div id="bigmap" class="hidden"><div id="bmtitle"></div><canvas id="bigc" width="480" height="480"></canvas><p id="bmhint"></p></div>
   <div id="time" class="hidden">0:00</div>
   <div id="banner"></div>
   <div id="toast"></div>
