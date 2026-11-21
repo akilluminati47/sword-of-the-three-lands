@@ -64,6 +64,11 @@ the keep sinks, dawn, THE END with stats).
 - [ ] nice-to-have: Bram's staff leans with his stoop; the boar's stumps are code lathes (bark texture from beasts.glb)
 
 ## Log
+- 2026-11-21 (asked, from a reference video): the hero's horse restyled (build_gharn.py steed()): a deep red-brown coat,
+  dark lower legs (`points`), a thick cream roll of mane on the crest with short locks both ways, a fuller three-lock
+  forelock, a long all-cream three-strand tail, heavy white feathering (a flared skirt + tufts) over the hooves. The winged
+  horse keeps white legs (pal points). horse.js: the tail lifts out behind with speed and streams at a gallop (the lift had
+  the wrong sign: tails tucked under at speed on every horse).
 - 2026-11-21 (asked): **co-op, part 3: one boss for everyone.** In a boss's fight states (`FIGHT` in coop.js) one game runs it
   and the others copy it. The first game into the fight with no `bst` stream heard for 1.2 s runs it (two at once: the
   lower slot keeps it; a copy that stops hearing it takes over with the copied fields). The runner's brain goes after the

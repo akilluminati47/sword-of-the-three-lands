@@ -394,9 +394,12 @@ def steed(coll, prefix="Steed", bulk=False, pal=None):
         a = base(32, 32, c)
         f = 0.9 + amt * nz(32, 32) + 0.05 * np.sin(yy * 0.6 + xx * 0.15)
         return save_tex(prefix.lower() + "_" + "_".join(str(int(v * 100)) for v in c), mulf(a, f))
-    C = {"coat": (0.52, 0.31, 0.16), "muzzle": (0.06, 0.05, 0.05), "mane": (0.95, 0.94, 0.9), "tailroot": (0.07, 0.06, 0.06), "eye": (0.12, 0.07, 0.04),
-         "hoof": (0.1, 0.08, 0.07), "fur": (0.95, 0.94, 0.9), "leather": (0.35, 0.2, 0.1), "cloth": (0.15, 0.32, 0.55), "trim": (0.9, 0.78, 0.4), **P}
+    # (2026-11-21, from the user's reference: a deep red-brown coat, dark lower legs, a thick cream mane on the crest, a
+    # long all-cream tail, heavy white feathering over the hooves)
+    C = {"coat": (0.44, 0.2, 0.1), "muzzle": (0.06, 0.05, 0.05), "mane": (0.96, 0.92, 0.82), "tailroot": (0.96, 0.92, 0.82), "eye": (0.12, 0.07, 0.04),
+         "hoof": (0.1, 0.08, 0.07), "fur": (0.97, 0.95, 0.9), "points": (0.16, 0.09, 0.06), "leather": (0.35, 0.2, 0.1), "cloth": (0.15, 0.32, 0.55), "trim": (0.9, 0.78, 0.4), **P}
     M = {"coat": pmat(f"{prefix} Coat", C["coat"], tex(C["coat"], 0.12)), "muzzle": pmat(f"{prefix} Muzzle", C["muzzle"]),
+         "points": pmat(f"{prefix} Points", C["points"], tex(C["points"], 0.1)),
          "mane": pmat(f"{prefix} Mane", C["mane"], tex(C["mane"], 0.1)), "tailroot": pmat(f"{prefix} Tail", C["tailroot"]),
          "eye": pmat(f"{prefix} Eye", C["eye"]), "hoof": pmat(f"{prefix} Hoof", C["hoof"]), "fur": pmat(f"{prefix} Fur", C["fur"]),
          "leather": pmat(f"{prefix} Leather", C["leather"], plain(prefix.lower() + "_leather", C["leather"], 0.2)),
@@ -436,17 +439,18 @@ def steed(coll, prefix="Steed", bulk=False, pal=None):
         i = min(int(f), len(crest_line) - 2)
         u = f - i
         return crest_line[i].lerp(crest_line[i + 1], u) + Vector((0, 0, (crest_r[i] * (1 - u) + crest_r[i + 1] * u) * 0.95))
-    hair = [withmat(tube([crest(t) for t in np.linspace(0, 1, 8)], [0.05, 0.055, 0.055, 0.05, 0.047, 0.042, 0.038, 0.034], 5), 0)]
-    n = 21
+    # a thick, fluffy roll along the crest (the reference's mane stands full on top), then short locks spilling both ways
+    hair = [withmat(tube([crest(t) + Vector((0, 0, 0.03)) for t in np.linspace(0, 1, 9)], [0.075, 0.09, 0.095, 0.095, 0.09, 0.085, 0.078, 0.07, 0.06], 7), 0)]
+    n = 29
     for i in range(n):
         t = i / (n - 1)
-        sd = -1 if i % 4 == 1 else 1
-        Ln = 0.28 + 0.16 * math.sin(math.pi * t) + 0.04 * ((i * 7) % 3)
-        b = crest(t)
+        sd = -1 if i % 3 == 1 else 1
+        Ln = 0.2 + 0.13 * math.sin(math.pi * t) + 0.05 * ((i * 7) % 3)
+        b = crest(t) + Vector((0, 0, 0.05))
         wv = 0.03 * math.sin(i * 1.7)
-        pts = [b + Vector((sd * 0.02, 0, 0.02)), b + Vector((sd * 0.09, 0.02, -0.05)), b + Vector((sd * 0.15, 0.04 - wv, -0.16)),
-               b + Vector((sd * 0.18, 0.06 + wv, -Ln * 0.72)), b + Vector((sd * 0.17, 0.09 - wv * 0.5, -Ln))]
-        hair.append(withmat(tube(pts, [0.058, 0.055, 0.044, 0.026, 0.008], 5), 0))
+        pts = [b + Vector((sd * 0.01, 0, 0.04)), b + Vector((sd * 0.08, 0.02, 0.01)), b + Vector((sd * 0.14, 0.04 - wv, -0.08)),
+               b + Vector((sd * 0.17, 0.06 + wv, -Ln * 0.7)), b + Vector((sd * 0.16, 0.08 - wv * 0.5, -Ln))]
+        hair.append(withmat(tube(pts, [0.07, 0.068, 0.056, 0.034, 0.01], 5), 0))
     k.part("Mane", combine(*hair), [M["mane"]], neck, pivot=nb)
     # the head: a lean taper from the jowl to the muzzle; the muzzle black; the forelock over the brow
     hb = nb + Vector((0, -0.58, 1.08))
@@ -462,20 +466,23 @@ def steed(coll, prefix="Steed", bulk=False, pal=None):
         if poly.center.y < -0.47:
             poly.material_index = 1
     fl = hb + Vector((0, 0.06, 0.2))
-    k.part("Forelock", withmat(tube([fl, fl + Vector((0.02, -0.1, 0.0)), fl + Vector((0.03, -0.18, -0.12)), fl + Vector((0.02, -0.21, -0.25))], [0.05, 0.045, 0.03, 0.006], 4), 0),
+    k.part("Forelock", combine(*[withmat(tube([fl + Vector((dx, 0, 0)), fl + Vector((dx * 1.4 + 0.02, -0.1, 0.02)), fl + Vector((dx * 1.8 + 0.03, -0.19, -0.1)), fl + Vector((dx * 1.6 + 0.02, -0.23, -0.26))],
+                                              [0.06, 0.055, 0.036, 0.008], 5), 0) for dx in (-0.04, 0.0, 0.04)]),
            [M["mane"]], head, pivot=hb)
     ears = [prism([(0, 0), (0.05, 0.17), (-0.04, 0.11)], 0.03, frame(hb + Vector((s * 0.1, 0.08, 0.15)), (1, 0, 0), (s * 0.25, 0.2, 1), (0, -1, 0))) for s in (1, -1)]
     k.part("Ears", withmat(combine(*ears), 0), [M["coat"]], head, pivot=hb)
     k.part("Eyes", combine(*[sphere(tuple(hb + Vector((s * 0.15, -0.2, 0.03))), 0.04, sides=6, rings=4) for s in (1, -1)]), [M["eye"]], head, pivot=hb)
     k.part("Reins", combine(*[tube([hb + Vector((s * 0.1, -0.56, -0.34)), hb + Vector((s * 0.2, 0.4, -0.45)), Vector((s * 0.14, -0.55, 2.22 + L))], [0.012, 0.012, 0.012], 3) for s in (1, -1)]),
            [M["leather"]], head, pivot=hb)
-    # the tail: black where it leaves the body, white below, hanging in a soft curve
+    # the tail: long and full (three strands round a dock), in a soft curve; it streams out behind at a gallop (horse.js)
     tb = Vector((0, 1.2, 2.0 + L))
     tail = k.empty("Tail", at=tb, parent=body)
-    mid = tb + Vector((0, 0.32, -0.34))
-    k.part("TailMesh", combine(withmat(tube([tb, tb + Vector((0, 0.2, -0.05)), mid], [0.07, 0.09, 0.1], 6), 0),
-                               withmat(tube([mid, tb + Vector((0, 0.42, -0.72)), tb + Vector((0, 0.4, -1.12))], [0.1, 0.1, 0.025], 6), 1)),
-           [M["tailroot"], M["mane"]], tail, pivot=tb)
+    mid = tb + Vector((0, 0.34, -0.3))
+    strands = [withmat(tube([tb, tb + Vector((0, 0.2, -0.04)), mid], [0.075, 0.1, 0.12], 6), 0)]
+    for dx, dl, dy in ((0.0, 0.0, 0.0), (0.07, -0.12, 0.05), (-0.07, -0.08, -0.04)):
+        strands.append(withmat(tube([mid + Vector((dx * 0.4, 0, 0)), tb + Vector((dx, 0.48 + dy, -0.7)), tb + Vector((dx * 1.3, 0.5 + dy, -1.12 - dl)), tb + Vector((dx * 1.1, 0.44 + dy, -1.42 - dl))],
+                                    [0.11, 0.105, 0.075, 0.02], 6), 1))
+    k.part("TailMesh", combine(*strands), [M["tailroot"], M["mane"]], tail, pivot=tb)
     # legs: lean, one taper each (no muscle blobs), white fur over the hooves
     for i, (s, y) in enumerate(((1, -0.78), (-1, -0.78), (1, 0.7), (-1, 0.7))):
         front = i < 2
@@ -491,9 +498,13 @@ def steed(coll, prefix="Steed", bulk=False, pal=None):
         fet = knee + Vector((0, 0.0 if front else -0.04, -0.58))
         foot = Vector((fet.x, fet.y - 0.06, 0.0))
         fuse(k.part(f"ShinMesh{i}", combine(tube([knee, fet], [0.072, 0.06], 7), sphere(tuple(fet), 0.08, sides=8, rings=5), tube([fet, foot + Vector((0, 0, 0.12))], [0.066, 0.07], 7)),
-                    [M["coat"]], shin, pivot=knee), 0.01, 200)
+                    [M["points"]], shin, pivot=knee), 0.01, 200)
+        # heavy feathering: a flared skirt of white hair over the hoof, tufts round its hem, up past the fetlock
+        tufts = [tube([Vector((foot.x + math.cos(a) * 0.1, foot.y + math.sin(a) * 0.1, 0.3)), Vector((foot.x + math.cos(a) * 0.15, foot.y + math.sin(a) * 0.15, 0.12)),
+                       Vector((foot.x + math.cos(a) * 0.17, foot.y + math.sin(a) * 0.17, 0.03))], [0.045, 0.04, 0.012], 4) for a in np.linspace(0, 2 * math.pi, 7, endpoint=False) + i]
         k.part(f"Hoof{i}", combine(withmat(lathe([(0.11, 0.0), (0.095, 0.13)], 8, center=(foot.x, foot.y - 0.02)), 0),
-                                   withmat(lathe([(0.12, 0.11), (0.11, 0.2), (0.068, 0.33)], 8, center=(foot.x, foot.y), caps=(False, False)), 1)),
+                                   withmat(lathe([(0.15, 0.06), (0.135, 0.17), (0.105, 0.3), (0.07, 0.46)], 9, center=(foot.x, foot.y), caps=(False, False)), 1),
+                                   withmat(combine(*tufts), 1)),
                [M["hoof"], M["fur"]], shin, pivot=knee)
     return root
 
@@ -533,7 +544,7 @@ def make_all():
     st.location.x = -6.0
     # the winged horse: the warhorse's full muscle in white, light grey at the muzzle, hooves, tail root and fetlocks,
     # a silver-white mane that falls naturally; its wings come from extras.glb (the game whitens them)
-    pg = steed(coll, "Pegasus", bulk=True, pal={"coat": (0.9, 0.9, 0.93), "muzzle": (0.55, 0.56, 0.6), "mane": (0.97, 0.97, 0.99), "tailroot": (0.72, 0.73, 0.77),
+    pg = steed(coll, "Pegasus", bulk=True, pal={"coat": (0.9, 0.9, 0.93), "points": (0.84, 0.84, 0.88), "muzzle": (0.55, 0.56, 0.6), "mane": (0.97, 0.97, 0.99), "tailroot": (0.72, 0.73, 0.77),
                                                "eye": (0.08, 0.1, 0.18), "hoof": (0.42, 0.43, 0.47), "fur": (0.78, 0.79, 0.83), "leather": (0.62, 0.6, 0.58),
                                                "cloth": (0.32, 0.55, 0.85), "trim": (0.92, 0.93, 0.97)})
     pg.location.x = -9.4

@@ -87,7 +87,11 @@ export class HorseModel {
     if (hb.body) { this.bodyZ0 ??= hb.body.position.z; hb.body.position.y = Math.abs(Math.sin(this.phase * TAU)) * 0.12 * amp; hb.body.position.z = this.bodyZ0; hb.body.rotation.x = Math.sin(this.phase * TAU) * 0.05 * amp; }   // (z set, not nudged: rearing used to walk the body away)
     if (hb.neck) hb.neck.rotation.x = Math.sin(this.phase * TAU + 0.6) * 0.12 * amp + Math.sin(t * 1.3) * 0.03 + low * 0.55;
     if (hb.head) hb.head.rotation.x = Math.sin(t * 2.1) * 0.05 + low * 0.35;
-    if (hb.tail) { hb.tail.rotation.x = -0.5 * amp + Math.sin(t * 3) * 0.08 + low * 0.3; hb.tail.rotation.z = Math.sin(t * 2.3) * 0.15; }
+    if (hb.tail) {   // it lifts with speed and streams out behind at a gallop, rippling
+      const gal = Math.min(1, Math.max(0, (sp - 6) / 6)) * (1 - fly);
+      hb.tail.rotation.x = 0.35 * amp + 0.75 * gal + Math.sin(t * (3 + gal * 9)) * (0.08 + gal * 0.06) - low * 0.2;   // (+x lifts it out behind)
+      hb.tail.rotation.z = Math.sin(t * (2.3 + gal * 6)) * (0.15 - gal * 0.05);
+    }
     if (rear > 0.01 && hb.body) {   // up on the hind legs, forelegs pawing the air
       hb.body.position.y += rear * 0.7; hb.body.position.z -= rear * 0.35; hb.body.rotation.x -= rear * 0.55;
       if (rear > 0.2) {
