@@ -1389,9 +1389,11 @@ function updateCine(dt, gdt, adv, fast, held) {
   c.t += dt;
   const t = c.t;
   player.update(gdt, null, 0, world, enemies);
-  boss.update(gdt, player, U.uTime.value);
-  for (const b of beasts) b.update(gdt, player, U.uTime.value);
-  rider.update(gdt, player, U.uTime.value);
+  if (!c.freeze) {   // (a frozen scene, like the fairy's, holds the bosses still too)
+    boss.update(gdt, player, U.uTime.value);
+    for (const b of beasts) b.update(gdt, player, U.uTime.value);
+    rider.update(gdt, player, U.uTime.value);
+  }
   if (G.inKeep && !G.cine?.story?.beat?.tick) throne.update(gdt, player, U.uTime.value);
   if (G.summit && warlord.state === 'intro') { warlord.g.mixer.update(gdt); warlord.sync(); }
   if (G.summit && warlord.state === 'beaten' && !warlord.landed) warlord.update(gdt, player, U.uTime.value);
@@ -1731,6 +1733,7 @@ function updateHandJar() {
     hud.item('jar:' + k);
   }
   const h = player.bone('handL');
+  handJar.visible = true;
   player.model.updateMatrixWorld(true);
   h.getWorldPosition(handJar.position);
   h.getWorldQuaternion(handJar.quaternion);
@@ -2073,9 +2076,7 @@ function freeFairy(i = G.jars.indexOf('pixie')) {
   if (i < 0 || G.jars[i] !== 'pixie') return false;
   G.jars[i] = 'empty';
   hud.jars(G.jars);
-  const f = fairies.add(player.pos.clone().add(V(0, 1.4, 0)), { tint: FAIRY_TINTS[0] });
-  sfx('fairy');
-  fairies.fly(f, () => healAll());
+  setTimeout(() => fairyScene(false), 0);   // (after this frame's input is done with)
   return true;
 }
 function healAll() {
@@ -2094,23 +2095,92 @@ player.hooks.lastChance = () => {
   return true;
 };
 // a fairy brings you back: she flies out of the jar, circles you, the hearts fill
-function startRevive() {
+function startRevive() { fairyScene(true); }
+// a fairy from a jar: the world stops; everything round the hero blurs and sinks to black while the camera circles
+// him; he kneels, pops the cork, and she spirals up round him and heals him; then the world comes back
+function fairyScene(revive) {
+  const jar = makeJar('pixie');
+  jar.scale.setScalar(1.7);
+  scene.add(jar);
+  if (handJar) handJar.visible = false;
+  const inner = jar.userData.fairy, cork = jar.children[jar.children.length - 1];   // (makeJar adds the cork last)
   const f = makeFairy(T, FAIRY_TINTS[0]);
+  f.visible = false;
   scene.add(f);
-  let healed = false;
+  const hand = player.bone('handL');
+  const a0 = player.facing + 0.8;   // (from in front, a little to his right: the pop is seen face on, then round he goes)
+  let popped = false, healed = false, corkV = null;
+  const from = player.hearts <= 0 || revive ? 0.5 : player.hearts;
+  const orbit = (dt, t) => {
+    const a = a0 + t * 0.6, r = 2.9 - Math.min(t, 3.5) * 0.18, p = player.pos;
+    shot(V(p.x + Math.sin(a) * r, p.y + 1.15, p.z + Math.cos(a) * r), p.clone().add(V(0, 0.7, 0)), dt, 4);
+  };
+  const flap = (o, t) => o.userData.wings?.forEach((w, i) => { w.rotation.y = (i ? -1 : 1) * (0.3 + Math.sin(t * 40) * 0.6); });
   startStory([
-    { enter: () => { sfx('fairy'); hud.flash('flash', 0.5); hud.banner('FAIRY', 'She brought you back'); }, until: (t) => t > 2.4,
+    {
+      enter: () => {
+        player.state = 'cine'; player.hv.set(0, 0, 0); player.vy = 0;
+        player.iframes = 0; player.model.visible = true;   // (no hurt flicker in the shot)
+        player.clearLayers(0.2);
+        player.layer('Kneel', { ts: 1.5, fadeIn: 0.25, keep: true });
+        $('focus').classList.add('on');
+        sfx('fairy', { rate: 0.75, vol: 0.45 });
+      },
+      until: (t) => t > 4.0,
       tick: (dt, t) => {
-        const P = player.pos, a = t * 6, r = Math.max(0.35, 1 - t * 0.28);
-        f.position.set(P.x + Math.cos(a) * r, P.y + 0.3 + t * 0.55, P.z + Math.sin(a) * r);
-        f.userData.wings.forEach((w, i) => { w.rotation.y = (i ? -1 : 1) * (0.3 + Math.sin(t * 40) * 0.6); });
-        f.lookAt(camera.position);
-        if (Math.random() < 0.8) fx.sprite(f.position.clone(), Math.random() < 0.5 ? 0xff9ad8 : 0xffffff, { v: V(0, -0.4, 0), life: 0.6, size: 0.14 });
-        hud.hearts(Math.max(0.5, Math.round(player.maxHearts * Math.min(1, t / 1.9) * 2) / 2), player.maxHearts);
-        if (t > 1.9 && !healed) { healed = true; healAll(); }
-        itemNear(dt);
-      } },
-  ], () => { scene.remove(f); hud.hearts(player.hearts, player.maxHearts); player.iframes = 2.5; player.toFree(0.2); });
+        orbit(dt, t);
+        if (!popped) {   // the jar in his hand, the fairy glowing in it
+          player.model.updateMatrixWorld(true);
+          hand.getWorldPosition(jar.position); jar.position.y += 0.06;
+          jar.rotation.y += dt * 0.6;
+          if (inner) flap(inner, t);
+        }
+        if (t > 1.2 && !popped) {   // pop!
+          popped = true;
+          corkV = V(rnd(-0.6, 0.6), 3.4, rnd(-0.6, 0.6));
+          if (inner) inner.visible = false;
+          f.visible = true; f.position.copy(jar.position).add(V(0, 0.45, 0));
+          sfx('pluck', { rate: 1.7, vol: 0.9 }); sfx('fairy');
+          fx.sparks(jar.position.clone().add(V(0, 0.45, 0)), 0xff9ad8, 18, 3);
+          fx.sparks(jar.position.clone().add(V(0, 0.45, 0)), 0xffffff, 8, 2);
+        }
+        if (popped) {
+          const u = t - 1.2;
+          if (cork && corkV) { cork.position.addScaledVector(corkV, dt / 1.7); corkV.y -= 9 * dt; cork.rotation.x += dt * 12; }
+          if (u > 0.9) jar.scale.setScalar(Math.max(0.01, 1.7 * (1 - (u - 0.9) * 2)));
+          // she spirals up round him, tighter and higher, leaving a trail of light
+          const A = u * 7.5, R = Math.max(0.4, 1.05 - u * 0.15), P = player.pos;
+          f.position.set(P.x + Math.cos(A) * R, P.y + 0.35 + Math.min(u, 2.5) * 0.62, P.z + Math.sin(A) * R);
+          flap(f, t);
+          f.lookAt(camera.position);
+          if (Math.random() < 0.9) fx.sprite(f.position.clone(), Math.random() < 0.5 ? 0xff9ad8 : 0xffffff, { v: V(0, -0.35, 0), life: 0.7, size: 0.14 });
+          hud.hearts(Math.max(from, Math.round(player.maxHearts * Math.min(1, u / 2.3) * 2) / 2), player.maxHearts);
+          if (u > 2.3 && !healed) { healed = true; healAll(); }
+        }
+      },
+    },
+    {   // the world comes back; he stands; she flies off
+      enter: () => {
+        $('focus').classList.remove('on');
+        hud.banner('FAIRY', revive ? 'She brought you back' : 'Hearts full');
+        player.clearLayers(0.3);
+      },
+      until: (t) => t > 1.0,
+      tick: (dt, t) => {
+        orbit(dt, 4.0 + t);
+        f.position.y += dt * 2.2; f.position.x += dt * 0.8;
+        flap(f, t);
+        for (const m of f.children) if (m.material?.uniforms?.uOpacity) m.material.uniforms.uOpacity.value = Math.max(0, 1 - t);
+      },
+    },
+  ], () => {
+    scene.remove(f); scene.remove(jar);
+    if (handJar) handJar.visible = true;
+    $('focus').classList.remove('on');
+    hud.hearts(player.hearts, player.maxHearts);
+    player.iframes = 2.5; player.dead = false;
+    player.toFree(0.2);
+  });
   G.cine.freeze = true;
 }
 // Ollo's carpet: a spot on the edge of the square, clear of paths, houses, the treehouse and folk

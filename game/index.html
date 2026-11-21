@@ -24,6 +24,13 @@
     font-family: 'Press Start 2P', ui-monospace, monospace; -webkit-user-select: none; user-select: none; }
   canvas { display: block; width: 100vw; height: 100vh; }
   #hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 2px 2px 0 #000; }
+  /* a cinematic focus: everything round the middle of the screen blurs and sinks to black (the fairy scene) */
+  #focus { position: fixed; inset: 0; pointer-events: none; z-index: 0; opacity: 0; transition: opacity .8s ease;
+    -webkit-backdrop-filter: blur(5px) brightness(.4) saturate(.6); backdrop-filter: blur(5px) brightness(.4) saturate(.6);
+    background: radial-gradient(ellipse 34% 46% at 50% 52%, transparent 35%, rgba(0, 0, 0, .55) 70%, #000 100%);
+    -webkit-mask-image: radial-gradient(ellipse 20% 32% at 50% 52%, transparent 30%, #000 85%);
+    mask-image: radial-gradient(ellipse 20% 32% at 50% 52%, transparent 30%, #000 85%); }
+  #focus.on { opacity: 1; }
   /* the HUD: sized to the screen (--u), every number extruded like the logo (gold face, brown body, black edge) */
   :root { --u: clamp(1px, 0.13vmin + 0.55px, 2.4px);
     --x3d: 0 1px 0 #c88a20, 0 2px 0 #9a6210, 0 3px 0 #6a3e08, 0 4px 0 #3a2004, 1px 5px 0 #000, 0 6px 8px rgba(0, 0, 0, .7); }
@@ -274,6 +281,7 @@
 </head>
 <body>
 <canvas id="c"></canvas>
+<div id="focus"></div>
 <div id="hud" class="hidden">
   <div id="tl">
     <div id="hearts"></div>
