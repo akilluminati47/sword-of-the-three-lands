@@ -125,6 +125,8 @@ export class WorldMap {
     } else if (m.kind === 'hole') {
       ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(0, 0, r * 0.8, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = m.color || '#bfefff'; ctx.stroke();
+    } else if (m.kind === 'hero') {   // another hero in a lobby: a dot in their colour
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.75, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     } else if (m.kind === 'home' || m.kind === 'shop') {
       ctx.fillRect(-r * 0.7, -r * 0.2, r * 1.4, r); ctx.strokeRect(-r * 0.7, -r * 0.2, r * 1.4, r);
       ctx.beginPath(); ctx.moveTo(-r, -r * 0.1); ctx.lineTo(0, -r); ctx.lineTo(r, -r * 0.1); ctx.closePath(); ctx.fill(); ctx.stroke();

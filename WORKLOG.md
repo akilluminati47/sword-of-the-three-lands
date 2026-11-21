@@ -64,6 +64,18 @@ the keep sinks, dawn, THE END with stats).
 - [ ] nice-to-have: Bram's staff leans with his stoop; the boar's stumps are code lathes (bark texture from beasts.glb)
 
 ## Log
+- 2026-11-21 (asked): **co-op**, up to three heroes. The treehouse lamp (E / A): Pip's remark on your progress, then the
+  CO-OP menu (host PUBLIC / PRIVATE with name + password, PROGRESSION HOST or SHARED, MASTER QUEST; or join from the public
+  list / by name + password). Server: `lobby-worker/` (Cloudflare Worker `three-lands-lobby`, Durable Objects: Directory
+  + a Lobby per room relaying JSON; `npx wrangler deploy` there). Client: `game/js/coop.js`. HERO 1 hosts (green), HERO 2
+  red, HERO 3 blue (tunic and cap hue-shifted), names over heads, dots on the map. Others are the hero's model posed bone
+  by bone (~10 sends a second). A guest reloads into the host's snapshot (`?coop=1` + sessionStorage, one reload only),
+  standing behind HERO 1, and again when the host's story moves past it. Shared: gem purse (host's count settles drift),
+  items (bow as an item only: `G.coopBow`), keep / sky chests and doors, hits on the island's foes (by list index; drops
+  only for the killer). HOST progression: only HERO 1 takes sigils, heart containers, chests. Foes chase the nearest hero.
+  0 hearts with no fairy: kneel until someone holds E / A by you; all down: game over (TRY AGAIN keeps the lobby). Master
+  quest: blows x(1 + 0.35 per extra hero), foes take 1 / (1 + 0.5 per extra hero), come back sooner. Not synced yet: boss
+  HP (each fights their own copy), keep grunts' targets, grotto rooms. Tested with 2 and 3 headless pages on the live Worker.
 - 2026-11-21 (asked): a theme for every fight and seamless loops. 11 boss themes (thief, boar, maw, yak, rider, ghosts,
   throne, wisp, shell, shade, summit) and the storm remixed per land (storm_forest/dunes/snow); audio.music picks
   storm_<land>. Loops: each track renders one period with wrapping reverb, opens on its own last bars, and

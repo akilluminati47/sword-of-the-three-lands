@@ -167,6 +167,9 @@
   /* settings: name left, value right, alternate rows lit */
   .mi.pair { display: flex; justify-content: space-between; align-items: center; gap: 18px; }
   .mi.pair .val { color: #9fd0ff; font-weight: normal; }
+  .mi.field .fld { flex: 0 1 min(280px, 48vw); min-width: 0; font: inherit; color: var(--gold); background: rgba(0, 0, 0, .6); border: 3px solid #e8dcc0;
+    box-shadow: 0 0 0 2px #000; padding: 6px 8px; outline: none; text-transform: uppercase; -webkit-user-select: text; user-select: text; }
+  .mi.field .fld:focus { border-color: var(--gold); box-shadow: 0 0 0 2px #000, 0 0 10px rgba(255, 208, 96, .5); }
   #menu.striped .mi:nth-child(even):not(.sel) { background: rgba(40, 46, 92, .9); }
   /* Wren's map: a corner minimap, and the big parchment view */
   #mmap { position: fixed; right: 16px; top: 64px; width: calc(var(--u) * 92); height: calc(var(--u) * 92); image-rendering: pixelated; border: 3px solid #e8dcc0;

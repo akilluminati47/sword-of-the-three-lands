@@ -31,6 +31,7 @@ import { Intro } from './intro.js';
 import { SkyBase, Wisp, IronShell, Shade, SKY_Y } from './sky.js';
 import { ps1ify } from './puppet.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { Coop } from './coop.js';
 
 const $ = (id) => document.getElementById(id);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -652,7 +653,7 @@ player.hooks.hurt = (dmg, heavy, dead) => {
   sfx(dead ? 'faint' : 'hurt');
   if (dead) { hud.bossBar(false); audio.music(null, 1.2); }
 };
-player.hooks.dead = () => gameOver();
+player.hooks.dead = () => { if (!coop.onDead()) gameOver(); };   // (in a lobby with others standing: kneel for a hand up)
 enemies.onKill = () => { G.slow = Math.max(G.slow, 0.22); G.kills++; sfx('kill'); };
 enemies.onExplode = (e, c) => {
   sfx('pop');
@@ -1096,6 +1097,7 @@ function menuNav(inp, list, get, set, render, dirs = NAV) {
 // the pause / load menu
 const MENU = { page: 'main', sel: 0, from: 'pause', msg: '' };
 function menuItems() {
+  if (MENU.page.startsWith('coop')) return coop.items(MENU.page);   // the lamp's lobby menu (coop.js)
   if (MENU.page === 'main') return [
     { t: 'RESUME', a: () => setPause(false) },
     { t: 'SAVE GAME', a: () => openMenu('save') },
@@ -1114,18 +1116,23 @@ function menuItems() {
 function openMenu(page, from) {
   MENU.page = page; MENU.sel = 0; MENU.msg = '';
   if (from) MENU.from = from;
-  MENU.title = page === 'save' ? 'SAVE GAME' : page === 'load' ? 'LOAD GAME' : page === 'settings' ? 'SETTINGS' : page === 'shop' ? 'OLLO\'S CARPET' : 'PAUSED';
+  MENU.title = page.startsWith('coop') ? 'CO-OP' : page === 'save' ? 'SAVE GAME' : page === 'load' ? 'LOAD GAME' : page === 'settings' ? 'SETTINGS' : page === 'shop' ? 'OLLO\'S CARPET' : 'PAUSED';
   renderMenu();
 }
 function renderMenu() {
   const items = menuItems();
   $('menutitle').innerHTML = (hud.plate(MENU.title) || t3d(MENU.title)) + (MENU.page === 'shop' ? `<small class="gemcount">${t3d(`${G.coins}`)}${hud.icons?.gem ? `<img class="gemimg" src="${hud.icons.gem}" alt="">` : ''}</small>` : '');
   $('menu').classList.toggle('striped', MENU.page === 'settings');
-  $('menu').innerHTML = items.map((it, k) => (it.slider
+  $('menu').innerHTML = items.map((it, k) => (it.field ? fieldRow(it, k) : it.slider
     ? `<div class="mi slider${k === MENU.sel ? ' sel' : ''}" data-k="${k}"><span class="lbl">${t3d(it.t)}</span><span class="bar" data-key="${it.slider.k}" data-lo="${it.slider.lo}"><i style="width:${SET[it.slider.k] * 10}%"></i></span><b class="val">${SET[it.slider.k]}</b></div>`
     : it.t.includes(' &nbsp;') ? `<div class="mi pair${k === MENU.sel ? ' sel' : ''}${it.dim ? ' dim' : ''}" data-k="${k}"><span class="lbl">${t3d(devText(it.t.split(' &nbsp;')[0]))}</span><b class="val">${t3d(devText(it.t.split(' &nbsp;')[1]))}</b></div>`
       : `<div class="mi${k === MENU.sel ? ' sel' : ''}${it.dim ? ' dim' : ''}" data-k="${k}">${t3d(devText(it.t))}</div>`)).join('')
     + (MENU.msg ? `<p class="msg">${t3d(devText(MENU.msg))}</p>` : '');
+}
+// a text box row (the lobby's name and password): typing goes to the box, not the game (coop.js)
+function fieldRow(it, k) {
+  const f = it.field, v = String(f.v ?? '').replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+  return `<div class="mi pair field${k === MENU.sel ? ' sel' : ''}" data-k="${k}"><span class="lbl">${t3d(it.t)}</span><input class="fld" data-fk="${f.k}" type="${f.pw ? 'password' : 'text'}" maxlength="${f.pw ? 32 : 20}" value="${v}" spellcheck="false" autocomplete="off"></div>`;
 }
 // a slider follows the pointer: click anywhere on the bar, or drag it, and it changes live
 function slideTo(bar, ev) {
@@ -1154,12 +1161,14 @@ const endDrag = () => { MENU.drag = null; };
 $('menu').addEventListener('pointerup', endDrag);
 $('menu').addEventListener('pointercancel', endDrag);
 function menuBack() {
+  if (MENU.from === 'coop') { coop.back(); return; }
   if (MENU.from === 'shop') { closeShop(); return; }
   if (MENU.page !== 'main' && MENU.from === 'pause') { openMenu('main'); return; }
   if (MENU.from === 'title') { G.state = 'title'; $('pause').classList.add('hidden'); $('title').classList.remove('hidden'); return; }
   setPause(false);
 }
 function menuInput(inp) {
+  if (coop.typing()) return;   // (a lobby name or password box has the keys)
   if (inp.start && G.state === 'pause' && MENU.from === 'pause') { setPause(false); return; }
   const s0 = MENU.sel, adj0 = !!menuItems()[s0]?.adj;
   // up / down (and left / right where the items sit side by side) move; on a slider or a setting, left / right change it
@@ -1178,7 +1187,7 @@ $('menu').addEventListener('click', (ev) => {
 });
 $('menu').addEventListener('mouseover', (ev) => {
   const el = ev.target.closest('.mi');
-  if (!el || (G.state !== 'pause' && G.state !== 'titlemenu')) return;
+  if (!el || (G.state !== 'pause' && G.state !== 'titlemenu' && G.state !== 'lobby')) return;
   const k = +el.dataset.k;
   if (k === MENU.sel) return;
   MENU.sel = k;
@@ -1416,7 +1425,8 @@ addEventListener('pointerdown', () => audio.init());
 addEventListener('pointerdown', () => audio.init());
 
 function grab(k) {
-  if (G.got[k]) return;
+  if (G.got[k] || coop.gate('sigil')) return;   // (a guest in a HOST lobby leaves sigils to HERO 1)
+  coop.did('sigil', k);
   G.got[k] = true;
   world.collect(k);
   hud.setSigil(k, true);
@@ -1687,7 +1697,7 @@ function updateAim() {
 // hold RB / LB / Tab: the game freezes, pick the sword or the bow, let go to switch
 const JAR_NAME = { empty: 'EMPTY JAR', potion: 'POTION', poop: 'STINKER', fish: 'FISH', pixie: 'FAIRY' };
 // the gear, then the jars (square slots round the same circle; pick one to drink it)
-const ITEMS = () => [{ key: 'sword', name: 'SWORD' }, { key: 'bow', name: 'BOW', locked: !G.hasBow }, { key: 'chain', name: 'CHAINSHOT', locked: !G.hasChain },
+const ITEMS = () => [{ key: 'sword', name: 'SWORD' }, { key: 'bow', name: 'BOW', locked: !G.hasBow && !G.coopBow },{ key: 'chain', name: 'CHAINSHOT', locked: !G.hasChain },
   ...(G.hasHammer || G.skyOpen ? [{ key: 'hammer', name: 'HAMMER', locked: !G.hasHammer }] : []),
   ...G.jars.map((j, i) => ({ key: `jar${i}`, name: JAR_NAME[j], jar: j, idx: i }))];
 // a radial wheel: point the stick, WASD or the mouse at any slot, change your mind as often as you
@@ -2548,6 +2558,7 @@ function mapMarks() {
   for (const h of grottos.holes) if (h.found) out.push({ x: h.p.x, z: h.p.z, kind: 'hole', color: h.fountain ? '#ff9ad8' : '#bfefff' });
   out.push({ x: world.treehouse.x, z: world.treehouse.z, kind: 'home', color: '#e8c070' });
   out.push({ x: olloAt.x, z: olloAt.z, kind: 'shop', color: '#ff9ad8' });
+  out.push(...coop.marks());   // the other heroes in a lobby
   beasts.forEach((b, k) => { if (G.beasts[k]) { const s = world.shrines[k]; out.push({ x: s.x + 9, z: s.z + 9, kind: 'home', color: '#c8a070' }); } });
   if (G.bossDone && !G.skyDone && castle.progress > 0) out.push({ x: castle.c.x, z: castle.c.z, kind: 'shrine', color: '#4a2a6a' });
   const o = objectivePoint();
@@ -3386,6 +3397,8 @@ function updatePlay(dt, gdt, inp) {
     hud.prompt(has ? 'E / A  SCOOP THE STINKER' : G.jars.length ? 'A STINKER! EMPTY A JAR FIRST' : 'A STINKER! OLLO SELLS JARS');
     if (inp.use && has) { scoop(pp); return; }
   }
+  // the treehouse lamp (co-op lobbies), or a fallen hero to pick up
+  if (coop.play(dt, inp, calm && !folk && !nearSword && !pp) === 'stop') return;
   if (G.revive) { G.revive = false; startRevive(); return; }
   // the horse
   if (MOUNTS.some((m) => m.owned) && !G.inKeep && !G.inGrotto && !G.summit) {
@@ -3725,7 +3738,7 @@ function gameOver() {
   $('goplate').classList.remove('hidden');
   document.exitPointerLock?.();
 }
-const goItems = () => [
+const goItems = () => coop.goItems() || [
   { t: 'SAVE & CONTINUE', a: () => saveContinue() },
   { t: 'QUIT', a: () => { sfx('enter'); location.search = `?seed=${seed}&title=load`; } },
 ];
@@ -3955,7 +3968,7 @@ function updateBits(dt) {
     if (u.mp && Math.random() < dt * 5) fx.sprite(m.position.clone().add(V(rnd(-0.12, 0.12), 0, rnd(-0.12, 0.12))), 0x6aff90, { v: V(0, 0.6, 0), life: 0.6, size: 0.12 });
     const c = player.pos.clone().add(V(0, 0.6, 0)), d = m.position.distanceTo(c);
     if (d < (u.still ? 1.2 : 2.6)) m.position.lerp(c, 1 - Math.exp(-dt * 8));
-    if (d < 0.6 && !player.dead) {
+    if (d < 0.6 && !player.dead && !(u.container && coop.gate('heart'))) {
       if (u.coin) {
         setCoins(G.coins + u.coin);
         const col = GEM[u.coin][1], at = m.position.clone();
@@ -3980,6 +3993,7 @@ function updateBits(dt) {
       if (u.container) {
         player.maxHearts = Math.min(12, player.maxHearts + 1);
         player.hearts = player.maxHearts;
+        coop.did('heart', player.maxHearts);
         hud.banner('HEART CONTAINER', 'One more heart');
         fx.sparks(m.position.clone(), 0xffd060, 20, 5);
         fx.ring(player.pos.clone(), 0xff6070, 3, 0.5);
@@ -4010,6 +4024,11 @@ function updateSnow(dt) {
   a.needsUpdate = true;
   snow.position.set(Math.floor(c.x / 40) * 40, c.y, Math.floor(c.z / 40) * 40);
 }
+
+// ---------------------------------------------------------------- co-op: the treehouse lamp's lobbies (coop.js, lobby-worker/)
+const coop = new Coop({ scene, world, player, gltf, G, hud, sfx, fx, enemies, keep, skyBase, seed, audio, MENU, MP_MAX, PIP,
+  snapshot, setCoins, setMP, startStory, shot, gameOver, lockPointer, openMenu, renderMenu, grab });
+window.__game.coop = coop;
 
 // ---------------------------------------------------------------- loop
 let last = performance.now();
@@ -4047,7 +4066,7 @@ function tick(now) {
   } else if (G.state === 'controls') {
     if (inp.back || inp.pause || inp.confirm || inp.use) closeControls();
     if (G.ctlPrev === 'title') { const a = t * 0.08; camera.position.set(Math.sin(a) * 20, HUB_H + 7, Math.cos(a) * 20); camera.lookAt(0, HUB_H + 2, 0); }
-  } else if (G.state === 'pause' || G.state === 'titlemenu' || G.state === 'shop') {
+  } else if (G.state === 'pause' || G.state === 'titlemenu' || G.state === 'shop' || G.state === 'lobby') {
     menuInput(inp);
     if (G.state === 'titlemenu') { const a = t * 0.08; camera.position.set(Math.sin(a) * 20, HUB_H + 7, Math.cos(a) * 20); camera.lookAt(0, HUB_H + 2, 0); }
   } else if (G.state === 'gameover') {
@@ -4085,6 +4104,7 @@ function tick(now) {
   fairies.update(dt, t, player, camera);
   npcs.update(dt, t, player, G, G.talking, box.typing);
   updateFlights(dt);
+  coop.update(dt, camera);   // the other heroes, and what this one sends them
   // wherever the screen shakes, the pad in use rumbles with it (even with screen shake off)
   if (fx.shake > (G.lastShake || 0) + 0.05) { const k = Math.min(1, fx.shake); input.rumble(0.25 + k * 0.5, k * 0.9, 90 + k * 280); }
   if (!SET.shake) fx.shake = 0;
@@ -4097,6 +4117,13 @@ function tick(now) {
   updateSnow(dt);
   sky.position.copy(camera.position);
   pipe.render(scene, camera);
+}
+{   // ?coop=1: a guest on its way into HERO 1's world (coop.js left it for this one reload)
+  const b = Coop.take(qs, seed);
+  if (b) {
+    try { bootFromSave(sanitizeSave(b.snap)); coop.resume(b); }
+    catch (err) { console.warn('[coop] could not boot into the lobby', err); }
+  }
 }
 {   // ?slot=N: continue a saved game
   let sq = qs.get('slot'), pass = null;
