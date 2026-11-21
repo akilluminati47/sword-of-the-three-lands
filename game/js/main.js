@@ -1981,7 +1981,7 @@ function climbOut() {
   ], () => fade(0));
   G.cine.freeze = true;
 }
-const FISH_LINES = [['A fish! Ollo pays 10 gems for one.'], ['Slippery! Into the jar.'], ['Got it! Ollo will want this one.']];
+const FISH_LINES = [[`A fish! Ollo pays ${PRICE.fish} gems for one.`], ['Slippery! Into the jar.'], ['Got it! Ollo will want this one.']];
 function grottoUpdate(r, inp, dt) {
   const P = player.pos, free = player.state === 'free' && player.grounded;
   if (free && Math.hypot(P.x - r.entry.x, P.z - r.entry.z) < 1.4) { if (inp.use) { climbOut(); return true; } return 'E / A  CLIMB OUT'; }

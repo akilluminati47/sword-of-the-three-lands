@@ -156,7 +156,7 @@ LABELS = ([("HOLLOWMERE", "hub"), ("MOSSGROVE", "moss"), ("SUNSCAR DUNES", "sand
            ("THE HIVE KEEP", "keep"), ("THE SKY BASE", "sky"), ("GROTTO", "grotto"), ("FAIRY FOUNTAIN", "fountain"),
            ("CARAPACE THIEF", "thief"), ("BARKBACK", "boar"), ("DUNEMAW", "maw"), ("FROSTHORN", "yak"), ("LORD GHARN", "gharn"),
            ("WICK", "wick"), ("TALLOW", "tallow"), ("EMBER", "ember"), ("STORM WISP", "wisp"), ("IRON SHELL", "shell"),
-           ("SHADE", "shade"), ("GAME OVER", "over")]
+           ("SHADE", "shade"), ("GAME OVER", "over"), ("WINGED HORSE", "sky")]
           + [(n, "logo") for n in ["PAUSED", "SAVE GAME", "LOAD GAME", "SETTINGS", "CONTROLS", "OLLO'S CARPET", "CONTINUE?"]]
           + [(n, "combo") for n in list("0123456789") + ["HITS"]]
           + [(n, "keep") for n in KEEP_ROOMS] + [(n, "sky") for n in SKY_ROOMS])

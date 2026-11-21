@@ -84,7 +84,7 @@ export class HorseModel {
       if (down && !this['f' + i] && sp > 2 && !fly) this.onHoof?.(sp);
       this['f' + i] = down;
     });
-    if (hb.body) { hb.body.position.y = Math.abs(Math.sin(this.phase * TAU)) * 0.12 * amp; hb.body.rotation.x = Math.sin(this.phase * TAU) * 0.05 * amp; }
+    if (hb.body) { this.bodyZ0 ??= hb.body.position.z; hb.body.position.y = Math.abs(Math.sin(this.phase * TAU)) * 0.12 * amp; hb.body.position.z = this.bodyZ0; hb.body.rotation.x = Math.sin(this.phase * TAU) * 0.05 * amp; }   // (z set, not nudged: rearing used to walk the body away)
     if (hb.neck) hb.neck.rotation.x = Math.sin(this.phase * TAU + 0.6) * 0.12 * amp + Math.sin(t * 1.3) * 0.03 + low * 0.55;
     if (hb.head) hb.head.rotation.x = Math.sin(t * 2.1) * 0.05 + low * 0.35;
     if (hb.tail) { hb.tail.rotation.x = -0.5 * amp + Math.sin(t * 3) * 0.08 + low * 0.3; hb.tail.rotation.z = Math.sin(t * 2.3) * 0.15; }
