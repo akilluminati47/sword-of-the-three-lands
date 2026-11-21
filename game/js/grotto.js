@@ -217,11 +217,18 @@ export class Grottos {
       add(tiledDisk(R + 0.2, 1.6, 32), M.tiles, 0, 0, 0);
       W.addCyl(C.x, C.z, R + 0.2, Y - 1, Y);
     } else {   // the floor: a stadium of rock
-      const sh = new THREE.Shape();
-      sh.moveTo(-SL, -R - 0.2); sh.lineTo(SL, -R - 0.2); sh.absarc(SL, 0, R + 0.2, -Math.PI / 2, Math.PI / 2, false);
-      sh.lineTo(-SL, R + 0.2); sh.absarc(-SL, 0, R + 0.2, Math.PI / 2, Math.PI * 1.5, false);
-      const fg = new THREE.ShapeGeometry(sh, 10).rotateX(-Math.PI / 2), uv = fg.attributes.uv, ps = fg.attributes.position;
-      for (let k = 0; k < uv.count; k++) uv.setXY(k, ps.getX(k) / 2.4, ps.getZ(k) / 2.4);
+      // a grid of ~1.2 m cells pulled in to the pill's outline: small triangles, so the PS1 affine warp can't stretch the
+      // dirt (one big shape's long slivers smeared it right across the room)
+      const R2 = R + 0.2, nx = Math.ceil((SL + R2) * 2 / 1.2), nz = Math.ceil(R2 * 2 / 1.2);
+      const fg = new THREE.PlaneGeometry((SL + R2) * 2, R2 * 2, nx, nz).rotateX(-Math.PI / 2), uv = fg.attributes.uv, ps = fg.attributes.position;
+      for (let k = 0; k < ps.count; k++) {
+        let x = ps.getX(k), z = ps.getZ(k);
+        if (Math.abs(x) <= SL) z = Math.max(-R2, Math.min(R2, z));
+        else { const dx = Math.abs(x) - SL, d = Math.hypot(dx, z); if (d > R2) { x = Math.sign(x) * (SL + dx * R2 / d); z *= R2 / d; } }
+        ps.setXYZ(k, x, 0, z);
+        uv.setXY(k, x / 2.4, z / 2.4);
+      }
+      fg.computeVertexNormals();
       add(fg, M.dirt, 0, 0, 0);
       W.addBox(C.x, C.z, SL, R + 0.2, 0, Y - 1, Y);
       for (const s of [-1, 1]) W.addCyl(C.x + s * SL, C.z, R + 0.2, Y - 1, Y);
@@ -273,7 +280,7 @@ export class Grottos {
       const PR = 4.3;
       room.puddle = C.clone();
       room.pondR = PR;
-      add(new THREE.CircleGeometry(PR, 24).rotateX(-Math.PI / 2), M.water, 0, 0.2, 0);
+      add(tiledDisk(PR, PR * 2, 24), M.water, 0, 0.2, 0);   // (small triangles: the water doesn't swim either)
       const rim = this.tpl.Hole.clone();
       rim.scale.setScalar(PR);
       rim.position.set(C.x, Y + 0.01, C.z);

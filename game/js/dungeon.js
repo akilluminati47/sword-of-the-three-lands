@@ -811,12 +811,12 @@ export class Keep {
     const H = this.hang;
     for (const ch of this.chains || []) {
       const on = H?.ch === ch, L = on ? H.s + 0.9 : ch.len * 0.75;
-      let acc = -(16 / L) * Math.sin(ch.theta) - (on ? 0.1 : 0.7) * ch.omega;
-      let acc2 = -(16 / L) * Math.sin(ch.theta2) - (on ? 0.12 : 0.9) * ch.omega2;
+      let acc = -(16 / L) * Math.sin(ch.theta) - (on ? 0.18 : 0.7) * ch.omega;
+      let acc2 = -(16 / L) * Math.sin(ch.theta2) - (on ? 0.2 : 0.9) * ch.omega2;
       if (on) { acc += H.pump; acc2 += H.pump2; }
       else acc += Math.sin(t * 1.3 + ch.phase) * 0.22;   // a draught keeps the idle ones moving
-      ch.omega = Math.max(-2, Math.min(2, ch.omega + acc * dt));   // (a cap on how wild it gets)
-      ch.omega2 = Math.max(-2, Math.min(2, ch.omega2 + acc2 * dt));
+      ch.omega = Math.max(-1.7, Math.min(1.7, ch.omega + acc * dt));   // (a cap on how wild it gets)
+      ch.omega2 = Math.max(-1.7, Math.min(1.7, ch.omega2 + acc2 * dt));
       ch.theta += ch.omega * dt;
       ch.theta2 += ch.omega2 * dt;
       const reach = Math.hypot(ch.theta, ch.theta2);   // swinging round in a ring: never past 1.15 rad from straight down
@@ -879,12 +879,12 @@ export class Keep {
     const fwdIn = (player.inDir.mx * Math.sin(H.aim) + player.inDir.mz * Math.cos(H.aim)) * player.inDir.mag;
     const sideIn = (player.inDir.mx * Math.cos(H.aim) - player.inDir.mz * Math.sin(H.aim)) * player.inDir.mag;
     if (Math.abs(sideIn) > 0.3) {   // edging round the chain to aim the swing: the swing stills while you do
-      H.aim -= sideIn * 2.4 * dt;
+      H.aim += sideIn * 2.4 * dt;   // (left turns left)
       ch.omega *= Math.exp(-dt * 3.5); ch.omega2 *= Math.exp(-dt * 3.5);
     }
     const a1 = Math.sin(H.aim) * ch.axis.x + Math.cos(H.aim) * ch.axis.z, a2 = Math.sin(H.aim) * ch.side.x + Math.cos(H.aim) * ch.side.z;
     const wAim = ch.omega * a1 + ch.omega2 * a2, push = Math.abs(fwdIn) > 0.25 ? fwdIn : 0;
-    const p0 = Math.abs(wAim) > 0.25 ? Math.sign(wAim) * Math.abs(push) * 1.3 : push * 1.3;
+    const p0 = (Math.abs(wAim) > 0.25 ? Math.sign(wAim) * Math.abs(push) : push) * 0.55;   // (a slow build: several pumps to full swing)
     H.pump = p0 * a1; H.pump2 = p0 * a2;
     if (!push && Math.abs(sideIn) <= 0.3) { ch.omega *= Math.exp(-dt * 0.7); ch.omega2 *= Math.exp(-dt * 0.7); }   // (let go: it dies down)
     const up = !!inp?.useHeld, down = !!inp?.rollHeld;
@@ -950,13 +950,14 @@ export class Keep {
     const push = player.inDir.mag > 0.25 ? (player.inDir.mx * Math.sin(fwd) + player.inDir.mz * Math.cos(fwd)) * player.inDir.mag : 0;
     const sp = push > 0.2 ? 1.7 : push < -0.2 ? -2.0 : 0;
     C.h = Math.max(0, C.h + sp * dt);
-    if (C.L?.a) C.L.a.timeScale = sp === 0 ? 0 : sp > 0 ? 1.15 : -1.2;   // (hands and feet go round with the climb, and stop with it)
+    if (C.L) C.L.ts = sp === 0 ? 0 : sp > 0 ? 1.15 : -1.2;   // (hands and feet go round with the climb, and stop with it: the layer's own clock)
     player.facing = fwd;
     player.pos.set(b.x + Math.sin(fwd) * 0.3, b.y + C.h, b.z + Math.cos(fwd) * 0.3);   // (up against the rungs)
-    if (sp === 0 && C.L?.a) {   // stopped: settle on the nearest grip (a hand high, a foot on a rung), not mid-step
-      const dur = C.L.a.getClip().duration, q = dur / 2, tgt = Math.round((C.L.a.time - dur * 0.25) / q) * q + dur * 0.25;
-      C.L.a.time += (tgt - C.L.a.time) * Math.min(1, dt * 10);
+    if (sp === 0 && C.L) {   // stopped: settle on the nearest grip (a hand high, a foot on a rung), not mid-step
+      const dur = C.L.dur, q = dur / 2, tgt = Math.round((C.L.t - dur * 0.25) / q) * q + dur * 0.25;
+      C.L.t += (tgt - C.L.t) * Math.min(1, dt * 10);
     }
+    if (C.L && C.L.t < 0) C.L.t += C.L.dur;   // (climbing down runs the loop backwards)
     C.step += Math.abs(sp) * dt;
     if (C.step > 0.32) { C.step = 0; this.sfx('step', { rate: 1.25 + Math.random() * 0.15, vol: 0.6 }); }
     if (C.h >= top - 0.25 && sp > 0) { C.off = { t: 0 }; player.clearLayers(0.1); player.layer('Land', { ts: 1.2, fadeIn: 0.08 }); this.sfx('step', { rate: 1.1 }); return ''; }

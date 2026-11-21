@@ -284,13 +284,14 @@ export class Grunts {
           if (c.t > 0.7 && e.vy === 0) { this.go(c, 'chase'); c.cool = Math.max(c.cool, 0.5); c.g.play('Run', 0.2); }
           break;
         case 'dying':
-          if (c.t > 1.3) {
-            const s = Math.max(0.01, 1 - (c.t - 1.3) * 2.5);
-            c.root.scale.setScalar(K.scale * s);
-            if (s <= 0.02) {
-              c.state = 'gone'; e.dead = true; c.root.visible = false;
+          if (c.t > 1.3) {   // down for good: it sinks into the floor, flashing, and is gone
+            c.sink = (c.t - 1.3) * 0.85;
+            e.flash = Math.floor(c.t * 14) % 2 ? 0.05 : 0;
+            if (Math.random() < dt * 10) this.fx.dust(e.pos.clone(), 2, c.kind === 'skeleton' ? 0xc8c0a8 : 0x8a7a5a);
+            if (c.sink >= 1.0) {
+              c.state = 'gone'; e.dead = true; c.root.visible = false; c.sink = 0; e.flash = 0;
               this.enemies.list = this.enemies.list.filter((x) => x !== e);
-              this.fx.shatter(e.center, c.kind === 'skeleton' ? [0xe8e0c8, 0xc8c0a8] : [0x6a8a3a, 0x8ad050], 14, 3);
+              this.fx.dust(e.pos.clone(), 10, c.kind === 'skeleton' ? 0xc8c0a8 : 0x8a7a5a);
               this.hooks.dead?.(c);
               c.back = 22;
             }
@@ -311,6 +312,7 @@ export class Grunts {
       if (e.pos.y < c.home.y - 8 && c.state !== 'dying') { e.hp = 0; this.go(c, 'dying'); c.t = 1.3; }   // (off into a pit)
       e.yaw = c.yaw;
       c.root.position.copy(e.pos);
+      if (c.sink) c.root.position.y -= c.sink;
       c.root.rotation.y = c.yaw;
       for (const m of c.mats) if (m.uniforms?.uFlash) m.uniforms.uFlash.value = e.flash > 0 ? 1 : 0;
       c.g.mixer.update(dt);
@@ -320,7 +322,7 @@ export class Grunts {
   revive(c) {
     const e = c.e, K = c.K;
     e.dead = false; e.hp = K.hp; e.pos.copy(c.home); e.vel.set(0, 0, 0); e.vy = 0;
-    c.root.visible = true; c.root.scale.setScalar(K.scale);
+    c.root.visible = true; c.root.scale.setScalar(K.scale); c.sink = 0; e.flash = 0;
     this.go(c, 'idle');
     c.g.play('IdleRelaxed', 0.01);
     if (!this.enemies.list.includes(e)) this.enemies.list.push(e);

@@ -2153,10 +2153,13 @@ function newsOf(n) {
   if (k === 'tilda') {
     if (G.jars.length && !G.tildaFish) return 'fish?';
     if (G.tildaFish === 1) return G.jars.includes('fish') ? 'fish!' : '';
-    if (G.tildaFish === 2 && G.jars.length && !G.tildaAsk) return 'fairies?';
+  }
+  if (k === 'wren') {   // the map and the fairies run side by side: either can be turned in first
+    if (!G.hasMap) return 'map';
+    if (!G.mapPaid && (G.mapPct || 0) >= 0.97) return 'mapped';
+    if (G.jars.length && !G.tildaAsk) return 'fairies?';
     if (G.tildaAsk && G.jars.includes('pixie')) return 'pixie';
   }
-  if (k === 'wren') { if (!G.hasMap) return 'map'; if (!G.mapPaid && (G.mapPct || 0) >= 0.97) return 'mapped'; }
   if (k === 'bram') { if (G.toBram) return 'gharn'; if (G.swordDrawn && G.huntOn && !G.beastsDone && !G.bramHunt) return 'hunt'; }
   if (n.f.lines || k === 'ollo' || G.won) return '';
   return 'st:' + st + (st === 'hunt' && G.beastsDone ? '+' : '');   // (their chapter's lines)
@@ -2173,7 +2176,7 @@ function updateBangs(dt) {
   }
 }
 // Tilda's fairies: one floats round each villager she has given one to (Kip first, round to her)
-const FAIRY_ROUND = ['kip', 'bram', 'wren', 'oska', 'ollo', 'tilda'];
+const FAIRY_ROUND = ['kip', 'bram', 'tilda', 'oska', 'ollo', 'wren'];   // (Wren's fairy quest; saved under the old tildaAsk / tildaGiven keys)
 const villFairies = [];
 function villageFairies() {
   for (let i = villFairies.length; i < Math.min(G.tildaGiven || 0, FAIRY_ROUND.length); i++) {
@@ -2616,7 +2619,7 @@ function updateBigMap(inp, dt) {
   $('bmhint').innerHTML = t3d(devText(`MAPPED ${Math.floor(wmap.pct * 100)}%  \u00b7  DRAG / WASD / L-STICK  PAN  \u00b7  WHEEL / R-STICK  ZOOM  \u00b7  MIDDLE / X  YOU  \u00b7  ESC  CLOSE`));
 }
 const fairies = new Fairies(scene, T, fx);
-Object.assign(window.__game, { grottos, fairies, spawnGem, spawnMagic, spawnWildFairy: (p) => spawnWildFairy(p || player.pos.clone().addScaledVector(player.F, 1.5)) });
+Object.assign(window.__game, { grottos, fairies, spawnGem, spawnMagic, newsOf,spawnWildFairy: (p) => spawnWildFairy(p || player.pos.clone().addScaledVector(player.F, 1.5)) });
 const fadeEl = $('fade'), fade = (k) => { fadeEl.style.opacity = Math.max(0, Math.min(1, k)); };
 function spawnWildFairy(p) {
   const g = V(p.x, world.ground(p.x, p.z, p.y + 1), p.z);
@@ -3512,13 +3515,14 @@ function updatePlay(dt, gdt, inp) {
     } else startStory(talkBeats(ctx, folk, [`${n > 1 ? `${n} fish` : 'A fish'}! Lovely. ${3 - G.tildaFishN} more, please.`]), () => sfx('fish'));
     return;
   }
-  // Tilda, after the fish: scoop fairies for the villagers (Kip first, round to her), or keep one to save yourself
-  if (folk && (inp.roll || inp.use) && folk.f.key === 'tilda' && G.tildaFish === 2 && G.jars.length && !G.tildaAsk) {
+  // Wren, once you have a jar (beside the map, either way round): scoop fairies for the villagers (Kip first, round to
+  // her), or keep one to save yourself
+  if (folk && (inp.roll || inp.use) && folk.f.key === 'wren' && G.hasMap && G.jars.length && !G.tildaAsk) {
     G.tildaAsk = true;
-    startStory(talkBeats(ctx, folk, ['A jar! Fairies love a jar.', 'Scoop one up (J / X by a fairy) and bring her to me. Every villager should have a fairy.', 'Or keep her for yourself: faint with a fairy in a jar and she brings you back!']));
+    startStory(talkBeats(ctx, folk, ['A jar! Fairies love a jar.', 'Scoop one up (J / X by a fairy) and bring her to me. I\'ll pass them round: every villager should have a fairy.', 'Or keep her for yourself: faint with a fairy in a jar and she brings you back!']));
     return;
   }
-  if (folk && (inp.roll || inp.use) && folk.f.key === 'tilda' && G.tildaAsk && G.jars.includes('pixie')) {
+  if (folk && (inp.roll || inp.use) && folk.f.key === 'wren' && G.tildaAsk && G.jars.includes('pixie')) {
     G.jars[G.jars.indexOf('pixie')] = 'empty'; hud.jars(G.jars);
     const n = G.tildaGiven || 0;
     if (n < FAIRY_ROUND.length) {
