@@ -872,6 +872,38 @@ function camInput(inp) {
 
 applySettings(false);
 
+// menu navigation that follows the layout on screen (pad, arrows, WASD): left / right move along a row, up / down
+// move to the next row (the nearest item in it); every edge wraps round. One row: up / down step along it too.
+// One column: left / right stay put (they adjust sliders). Returns the new index.
+function navMenu(els, sel, dir) {
+  const n = els.length;
+  if (!n) return sel;
+  const R = els.map((e) => e.getBoundingClientRect());
+  const step = (d) => (sel + d + n) % n;
+  if (R.every((r) => !r.width)) return dir === 'up' || dir === 'left' ? step(-1) : step(1);   // (not laid out yet)
+  const cx = (i) => R[i].left + R[i].width / 2, cy = (i) => R[i].top + R[i].height / 2, rows = [];
+  [...R.keys()].sort((a, b) => cy(a) - cy(b) || cx(a) - cx(b)).forEach((i) => {
+    const row = rows.find((rw) => Math.abs(cy(rw[0]) - cy(i)) < R[i].height * 0.5);
+    if (row) row.push(i); else rows.push([i]);
+  });
+  rows.forEach((rw) => rw.sort((a, b) => cx(a) - cx(b)));
+  const ri = Math.max(0, rows.findIndex((rw) => rw.includes(sel))), row = rows[ri], ci = Math.max(0, row.indexOf(sel));
+  if (dir === 'left' || dir === 'right') return row.length < 2 ? sel : row[(ci + (dir === 'right' ? 1 : -1) + row.length) % row.length];
+  if (rows.length < 2) return row[(ci + (dir === 'down' ? 1 : -1) + row.length) % row.length];
+  const to = rows[(ri + (dir === 'down' ? 1 : -1) + rows.length) % rows.length];
+  return to.reduce((b, i) => (Math.abs(cx(i) - cx(sel)) < Math.abs(cx(b) - cx(sel)) ? i : b), to[0]);
+}
+const NAV = ['up', 'down', 'left', 'right'];
+// the pad's directions on a menu: returns true if the selection moved (dirs: which directions may move it)
+function menuNav(inp, list, get, set, render, dirs = NAV) {
+  for (const d of dirs) {
+    if (!inp[d]) continue;
+    const els = [...list.querySelectorAll(':scope > .mi')], k = navMenu(els, get(), d);
+    if (k !== get()) { set(k); sfx('tick', { rate: 1.3 }); render(); return true; }
+  }
+  return false;
+}
+
 // the pause / load menu
 const MENU = { page: 'main', sel: 0, from: 'pause', msg: '' };
 function menuItems() {
@@ -938,11 +970,11 @@ function menuBack() {
 }
 function menuInput(inp) {
   if (inp.start && G.state === 'pause' && MENU.from === 'pause') { setPause(false); return; }
-  const n = menuItems().length;
-  if (inp.up) { MENU.sel = (MENU.sel + n - 1) % n; sfx('tick', { rate: 1.3 }); renderMenu(); }
-  if (inp.down) { MENU.sel = (MENU.sel + 1) % n; sfx('tick', { rate: 1.3 }); renderMenu(); }
+  const s0 = MENU.sel, adj0 = !!menuItems()[s0]?.adj;
+  // up / down (and left / right where the items sit side by side) move; on a slider or a setting, left / right change it
+  menuNav(inp, $('menu'), () => MENU.sel, (k) => { MENU.sel = k; }, renderMenu, adj0 ? ['up', 'down'] : NAV);
   const cur = menuItems()[MENU.sel];
-  if ((inp.left || inp.right) && cur?.adj) { cur.adj(inp.right ? 1 : -1); renderMenu(); }
+  if ((inp.left || inp.right) && cur?.adj && MENU.sel === s0) { cur.adj(inp.right ? 1 : -1); renderMenu(); }
   else if (inp.confirm || inp.use) { cur?.a(); if (MENU.page === 'settings') renderMenu(); }
   else if (inp.back || inp.pause) menuBack();
 }
@@ -1013,9 +1045,8 @@ function titleInput(dt, inp) {
     G.click = false;
     return;
   }
-  const n = titleItems().length;
-  if (inp.up) { TMENU.sel = (TMENU.sel + n - 1) % n; sfx('tick', { rate: 1.3 }); renderTitleMenu(); }
-  if (inp.down) { TMENU.sel = (TMENU.sel + 1) % n; sfx('tick', { rate: 1.3 }); renderTitleMenu(); }
+  // the title's buttons sit in a row (two rows on a narrow screen): left / right along it, up / down too
+  menuNav(inp, $('tmenu'), () => TMENU.sel, (k) => { TMENU.sel = k; }, renderTitleMenu);
   if (inp.load) openTitleLoad();
   else if (inp.confirm || inp.use) titleItems()[TMENU.sel]?.a();
 }
@@ -1413,6 +1444,7 @@ function updateWheel(inp) {
   const m = Math.hypot(W.cx, W.cy);
   if (m > 1) { W.cx /= m; W.cy /= m; }
   if (want < 0 && m > 0.35) want = pick(Math.atan2(W.cy, W.cx));
+  if (want < 0 && (inp.up || inp.down)) want = pick(inp.up ? Math.PI / 2 : -Math.PI / 2);   // d-pad up / down: the slot that way
   if (want < 0 && (inp.left || inp.right)) {   // arrow keys / d-pad still step along
     const dx = inp.right ? 1 : -1;
     let i = W.sel;
@@ -2896,8 +2928,7 @@ function updateGameOver(dt, inp) {
     }
     return;
   }
-  const n = goItems().length;
-  if (inp.up || inp.down) { G.goSel = (G.goSel + (inp.up ? n - 1 : 1)) % n; sfx('tick', { rate: 1.3 }); renderGO(); }
+  menuNav(inp, $('golist'), () => G.goSel, (k) => { G.goSel = k; }, renderGO);
   if (inp.confirm || inp.use) goItems()[G.goSel].a();
 }
 
