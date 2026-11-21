@@ -28,8 +28,13 @@ for (const shot of SHOTS) {
   const t0 = Date.now();
   const page = await browser.newPage();
   page.on('pageerror', (e) => console.log(`  [${shot.name}] page error: ${e.message}`));
-  await page.goto(`${BASE}/${shot.query || '?seed=4242&skip'}`, { waitUntil: 'load' });
-  await page.waitForFunction(() => window.__game && document.getElementById('loading').classList.contains('hidden'), { timeout: 60000 });
+  for (let tries = 0; ; tries++) {   // (a load can stall now and then: try again)
+    try {
+      await page.goto(`${BASE}/${shot.query || '?seed=4242&skip'}`, { waitUntil: 'load' });
+      await page.waitForFunction(() => window.__game && document.getElementById('loading').classList.contains('hidden'), { timeout: 60000 });
+      break;
+    } catch (e) { if (tries >= 2) throw e; console.log(`  [${shot.name}] load stalled, again`); }
+  }
   await page.evaluate(HARNESS);
   if (shot.setup) await page.evaluate(shot.setup);
   const dir = path.join(ROOT, 'footage', shot.name);
