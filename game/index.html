@@ -147,14 +147,16 @@
   #title #seed { position: absolute !important; bottom: 14px; left: 0; right: 0; text-align: center; opacity: .6; max-width: none !important; }
   /* controls: grouped, keyboard and pad side by side */
   #ctl { z-index: 30; background: rgba(6, 8, 24, .94); justify-content: flex-start; padding-top: 4vh; overflow-y: auto; }
-  #ctlgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 92vw), 1fr)); gap: 18px 28px; width: min(980px, 94vw); margin: 18px 0; }
-  #ctl section { border: 3px solid #e8dcc0; box-shadow: 0 0 0 3px #000; background: rgba(10, 14, 40, .85); padding: 10px 14px 12px; }
-  #ctl h2 { font-size: 11px; color: var(--gold); margin: 0 0 8px; font-weight: normal; }
-  #ctl table { width: 100%; border-collapse: collapse; font-size: clamp(7px, 1.05vw, 10px); line-height: 1.9; }
+  #ctlgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 18px; width: min(980px, 94vw); margin: 18px 0; }
+  @media (max-width: 760px) { #ctlgrid { grid-template-columns: 1fr; } }
+  #ctl section { border: 3px solid #e8dcc0; box-shadow: 0 0 0 3px #000; background: rgba(10, 14, 40, .85); padding: 10px 14px 12px; display: flex; flex-direction: column; }
+  #ctl h2 { font-size: 11px; color: var(--gold); margin: 0 0 8px; font-weight: normal; text-align: left; }
+  #ctl table { width: 100%; flex: 1; table-layout: fixed; border-collapse: collapse; font-size: clamp(7px, 1.05vw, 10px); line-height: 1.6; }
+  #ctl col:first-child { width: 40%; } #ctl col { width: 30%; }
+  #ctl td { padding: 3px 6px; vertical-align: middle; }
+  #ctl tr { height: 38px; }
   #ctl td:first-child { color: #e8dcc0; text-align: left; }
-  #ctl h2 { text-align: left; }
-  #ctl td:nth-child(2), #ctl td:nth-child(3) { color: #9fd0ff; text-align: right; white-space: nowrap; padding-left: 10px; }
-  #ctl td { padding: 3px 10px; }
+  #ctl td:nth-child(2), #ctl td:nth-child(3) { color: #9fd0ff; text-align: right; white-space: nowrap; }
   #ctl tr:nth-child(even) td { background: rgba(232, 220, 192, .08); }
   /* settings: name left, value right, alternate rows lit */
   .mi.pair { display: flex; justify-content: space-between; align-items: center; gap: 18px; }
@@ -318,40 +320,40 @@
 <div id="ctl" class="screen hidden">
   <h1 id="ctltitle">CONTROLS</h1>
   <div id="ctlgrid">
-    <section><h2>MOVE</h2><table>
+    <section><h2>MOVE</h2><table><colgroup><col><col><col></colgroup>
       <tr><td>Move</td><td>WASD</td><td>Left stick</td></tr>
-      <tr><td>Camera</td><td>Mouse / arrows</td><td>Right stick</td></tr>
+      <tr><td>Camera</td><td>Mouse</td><td>Right stick</td></tr>
       <tr><td>Jump</td><td>Space</td><td>Y</td></tr>
       <tr><td>Roll, hold to sprint</td><td>Shift</td><td>B</td></tr>
       <tr><td>Sneak</td><td>C</td><td>L3</td></tr>
+      <tr><td>Use, open, climb</td><td>E</td><td>A</td></tr>
+      <tr><td>Talk, next line</td><td>Shift</td><td>B</td></tr>
     </table></section>
-    <section><h2>FIGHT</h2><table>
-      <tr><td>Sword (hold: charge)</td><td>J / click</td><td>X</td></tr>
-      <tr><td>Kicks (sword out)</td><td>K / right</td><td>RT</td></tr>
-      <tr><td>Shield bash (sword away, moving)</td><td>K / right</td><td>RT</td></tr>
-      <tr><td>Run behind / duck under the shield</td><td>Hold K</td><td>Hold RT</td></tr>
+    <section><h2>FIGHT</h2><table><colgroup><col><col><col></colgroup>
+      <tr><td>Sword, hold to charge</td><td>J / click</td><td>X</td></tr>
+      <tr><td>Kick (sword out)</td><td>K / right</td><td>RT</td></tr>
+      <tr><td>Shield bash (sword away)</td><td>K / right</td><td>RT</td></tr>
+      <tr><td>Run behind, duck under</td><td>Hold K</td><td>Hold RT</td></tr>
       <tr><td>Lock on</td><td>Q / right</td><td>LT</td></tr>
       <tr><td>Shield (sword away)</td><td>Hold Q</td><td>Hold LT</td></tr>
       <tr><td>Put sword away</td><td>E</td><td>A</td></tr>
     </table></section>
-    <section><h2>ITEMS</h2><table>
-      <tr><td>Item wheel</td><td>Hold Tab</td><td>Hold LB / RB</td></tr>
-      <tr><td>Bow: draw, loose</td><td>Hold K, let go</td><td>Hold RT, let go</td></tr>
-      <tr><td>Fire arrow (magic)</td><td>Keep holding K</td><td>Keep holding RT</td></tr>
+    <section><h2>ITEMS</h2><table><colgroup><col><col><col></colgroup>
+      <tr><td>Item wheel</td><td>Hold Tab</td><td>Hold LB</td></tr>
+      <tr><td>Bow: draw, loose</td><td>Hold K</td><td>Hold RT</td></tr>
+      <tr><td>Fire arrow (magic)</td><td>Hold on</td><td>Hold on</td></tr>
       <tr><td>Chainshot: aim, fire</td><td>Hold K</td><td>Hold RT</td></tr>
-      <tr><td>Punch (bow, chain, empty jar)</td><td>J / click</td><td>X</td></tr>
-      <tr><td>Drink / let out (jar in hand)</td><td>J / click</td><td>X</td></tr>
       <tr><td>Hammer: pound</td><td>J / click</td><td>X</td></tr>
-      <tr><td>Float boots / plain boots</td><td>B</td><td>D-pad down</td></tr>
-      <tr><td>Pip's night light</td><td>N</td><td>D-pad up</td></tr>
-      <tr><td>Ocarina: call your horse</td><td>O</td><td>D-pad right</td></tr>
-      <tr><td>Ask Pip (lock on for foe tips)</td><td>T</td><td>D-pad left</td></tr>
-      <tr><td>Jar a fairy</td><td>J / R</td><td>X</td></tr>
+      <tr><td>Punch (no blade)</td><td>J / click</td><td>X</td></tr>
+      <tr><td>Jar: drink, catch a fairy</td><td>J / click</td><td>X</td></tr>
     </table></section>
-    <section><h2>TALK &amp; MENUS</h2><table>
-      <tr><td>Talk, next line</td><td>Shift</td><td>B</td></tr>
-      <tr><td>Skip line (hold: rush)</td><td>E</td><td>A</td></tr>
-      <tr><td>Use, open, climb</td><td>E</td><td>A</td></tr>
+    <section><h2>QUICK &amp; MENUS</h2><table><colgroup><col><col><col></colgroup>
+      <tr><td>Float boots</td><td>B</td><td>D-pad down</td></tr>
+      <tr><td>Night light</td><td>N</td><td>D-pad up</td></tr>
+      <tr><td>Ocarina: call horse</td><td>O</td><td>D-pad right</td></tr>
+      <tr><td>Ask Pip</td><td>T</td><td>D-pad left</td></tr>
+      <tr><td>Wren's map</td><td>M</td><td>Back</td></tr>
+      <tr><td>Skip line, hold to rush</td><td>E</td><td>A</td></tr>
       <tr><td>Pause, save, load</td><td>Esc</td><td>Start</td></tr>
     </table></section>
   </div>

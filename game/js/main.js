@@ -871,7 +871,7 @@ function updateLock(inp) {
 
 // ---------------------------------------------------------------- flow
 function lockPointer() { canvas.requestPointerLock?.()?.catch?.(() => {}); }
-canvas.addEventListener('click', () => { audio.init(); if (G.state === 'play') lockPointer(); else if (G.state === 'pause') setPause(false); else if (G.state === 'cine') G.click = true; });
+canvas.addEventListener('click', () => { audio.init(); if (G.state === 'play') lockPointer(); else if (G.state === 'pause') setPause(false); else if (G.state === 'cine') G.click = true; else if (G.state === 'title') G.click = true; });
 npcs.onHail = (n) => { hud.toast(`${n.f.name}: "IT'S THE HERO!"`); sfx('blip', { rate: n.f.voice }); };
 document.addEventListener('pointerlockchange', () => {
   if (G.state === 'play' && document.pointerLockElement !== canvas && G.hadLock) setPause(true);
@@ -1135,6 +1135,12 @@ $('menu').addEventListener('click', (ev) => {
   menuItems()[MENU.sel]?.a();
   if (MENU.page === 'settings') renderMenu();
 });
+$('menu').addEventListener('mouseover', (ev) => {
+  const el = ev.target.closest('.mi');
+  if (!el || G.state !== 'pause' || el.classList.contains('slider')) return;
+  const k = +el.dataset.k;
+  if (k !== MENU.sel) { MENU.sel = k; renderMenu(); }
+});
 function openTitleLoad() {
   if (!anySave()) return;
   G.state = 'titlemenu';
@@ -1173,6 +1179,12 @@ $('tmenu').addEventListener('click', (ev) => {
   TMENU.sel = +el.dataset.k;
   audio.init();
   titleItems()[TMENU.sel]?.a();
+});
+$('tmenu').addEventListener('mouseover', (ev) => {
+  const el = ev.target.closest('.mi');
+  if (!el || G.state !== 'title' || G.tStage !== 'menu') return;
+  const k = +el.dataset.k;
+  if (k !== TMENU.sel) { TMENU.sel = k; renderTitleMenu(); }
 });
 G.tStage = qs.has('skip') || qs.has('slot') || qs.has('title') ? 'menu' : 'tap';
 if (G.tStage === 'menu') { intro.t = 99; intro.done = true; intro.pose(0); showTitleMenu(); }
@@ -3482,6 +3494,7 @@ function renderGO() {
   $('gotip').textContent = devText('PIP: Save often! ESC / START, then SAVE GAME.');
 }
 $('golist').addEventListener('click', (ev) => { const el = ev.target.closest('.mi'); if (!el || G.goStage !== 'menu') return; G.goSel = +el.dataset.k; goItems()[G.goSel].a(); });
+$('golist').addEventListener('mouseover', (ev) => { const el = ev.target.closest('.mi'); if (!el || G.goStage !== 'menu') return; const k = +el.dataset.k; if (k !== G.goSel) { G.goSel = k; document.querySelectorAll('#golist .mi').forEach((m, i) => m.classList.toggle('sel', i === k)); } });
 $('gameover').addEventListener('click', () => { if (G.state === 'gameover' && G.goStage === 'plate' && G.goT > 0.6) G.goT = 99; });
 function saveContinue() {
   const d = snapshot(), was = [G.inKeep, G.inSky, G.inGrotto];
