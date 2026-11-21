@@ -27,6 +27,12 @@ export const STRINGS = {
 const FIST = new Set(['Jab', 'Cross', 'Hook']);
 const TECH = new Set([...STRINGS.tech, ...FIST, 'ShieldBash', 'Earthbreaker', 'FlipKick', 'SlideKick', 'DiveKick', 'HurricaneKick', 'CannonRoll']);
 const BLADE = new Set(['Crescent', 'Uppercut']);   // technique moves that still swing the blade (they cut like it)
+// the hammer's X string: 1, the overhead smash (lands when the haft points straight out, 0.25 s in); 2, pressed again
+// as it lands, the leaping slam (the Finisher's leap, landing on its frame ~10.4 of 22): further, wider, heavier
+const POUND = {
+  1: { clip: 'Overhead', ts: 0.78, hitAt: 0.25, reach: 1.0, k: 1 },
+  2: { clip: 'Finisher', ts: 0.9, hitFrac: 9.4 / 21, reach: 1.25, k: 1.35, lunge: 3.2 },
+};
 // hold the button, release in context
 const CHARGED = {
   sword: { ground: 'Whirlwind', ground2: 'Tempest', run: 'DashCyclone', air: 'SkyCyclone', lock: 'PiercingStar', sneak: 'Ambush', roll: 'RollRiser' },
@@ -298,28 +304,45 @@ export class Player {
     this.attach('Hammer', 'hammerHand');
   }
 
-  // hammer: attack swings it overhead; the head lands in front with a quake
+  // hammer: X swings it overhead and the head lands in front with a quake; X again while it lands (press fast) leaps
+  // into a second, heavier slam
   hammerInput(inp) {
     if (!inp.sword) return;
+    if (this.state === 'pound') { if (this.poundStep === 1 && this.stateT > 0.06) this.poundNext = true; return; }
     if (!['free', 'land'].includes(this.state) || !this.grounded || this.live(this.sheathL)) return;
+    this.startPound(1);
+  }
+
+  startPound(step) {
     this.state = 'pound';
     this.stateT = 0;
     this.pounded = false;
+    this.poundStep = step;
+    this.poundNext = false;
     this.endFidget();
-    this.hv.multiplyScalar(0.3);
-    this.clearLayers(0.05);
-    this.poundL = this.layer('Overhead', { ts: 0.78, fadeIn: 0.06 });
-    this.sfx('whoosh', { rate: 0.55, vol: 1.1 });
+    this.clearLayers(step === 1 ? 0.05 : 0.08);
+    const P = POUND[step];
+    this.poundL = this.layer(P.clip, { ts: P.ts, fadeIn: step === 1 ? 0.06 : 0.08 });
+    // aim like a sword swing: the lock target, else the nearest foe roughly where you push
+    const li = this.inDir, want = li.mag > 0.2 ? Math.atan2(li.mx, li.mz) : this.facing;
+    const aim = this.target || this.enemies?.nearest(this.pos, 4.6, (e) => Math.abs(wrap(Math.atan2(e.pos.x - this.pos.x, e.pos.z - this.pos.z) - want)) < 1.9);
+    if (aim) this.faceTo(aim.pos.x, aim.pos.z, 99, 0);
+    else if (li.mag > 0.2) this.facing = want;
+    if (step === 1) this.hv.multiplyScalar(0.3);
+    else this.hv.copy(this.F).multiplyScalar(P.lunge);   // (the leap carries you on into the second slam)
+    this.sfx('whoosh', { rate: step === 1 ? 0.55 : 0.45, vol: step === 1 ? 1.1 : 1.25 });
   }
 
   updPound(dt) {
-    this.decel(dt, 10);
-    const L = this.poundL, hitAt = 0.25;   // the haft points straight out in front here
+    const P = POUND[this.poundStep || 1], L = this.poundL;
+    const hitAt = P.hitAt ?? ((L?.dur || 0.9) * P.hitFrac) / P.ts;
+    this.decel(dt, this.poundStep === 2 && !this.pounded ? 2.5 : 10);
     if (!this.pounded && this.stateT >= hitAt) {
       this.pounded = true;
-      this.hooks.pound?.(this.pos.clone().addScaledVector(this.F, 1.0));
+      this.hooks.pound?.(this.pos.clone().addScaledVector(this.F, P.reach), P.k);
     }
-    if (this.stateT >= (L?.dur || 1) / 0.78 - 0.1 || (this.pounded && this.stateT > hitAt + 0.35 && (this.inDir.mag > 0.4 || this.jbuf > 0 || this.rbuf > 0))) this.toFree(0.15);
+    if (this.poundNext && this.pounded && this.stateT > hitAt + 0.12) { this.startPound(2); return; }
+    if (this.stateT >= (L?.dur || 1) / P.ts - 0.1 || (this.pounded && !this.poundNext && this.stateT > hitAt + 0.35 && (this.inDir.mag > 0.4 || this.jbuf > 0 || this.rbuf > 0))) this.toFree(0.15);
   }
 
   // hauled along the chain to `hang` (the Chainshot moves us; no gravity on the line)

@@ -24,6 +24,9 @@ const wrap = (a) => (Number.isFinite(a) ? a - Math.PI * 2 * Math.round(a / (Math
 export const SKY_Y = 800;
 let CARPET = null;
 const carpetMat = () => (CARPET ||= ps1Mat({ color: 0x8a1a2a }));   // (a red runner: solid ground the way in)
+// how far a heavy switch's plate sinks (model units): its face comes to rest 0.04 above the stone ring's inner floor
+// (z 0.04), never on it, so the two never fight; the plate's face is at 0.2 raised, the ring's rim at 0.18
+const PLATE_SINK = 0.12;
 const NAMES = { entry: 'SKY LANDING', bootvault: 'BOOT VAULT', floatgap: 'THE DRIFT', wisp: 'STORM HALL', pegs: 'PEG HALL',
   heavy: 'WEIGHT ROOM', chains: 'CHAIN HALL', combo: 'THE ANVIL', shell: 'IRON NEST', shade: 'MIRROR HALL' };
 const ORDER = ['entry', 'bootvault', 'floatgap', 'wisp', 'pegs', 'heavy', 'chains', 'combo', 'shell', 'shade'];
@@ -314,7 +317,7 @@ export class SkyBase extends Keep {
     const prompt = super.update(dt, t, player, inp);
     if (!this.active) return prompt;
     for (const g of this.pegs) if (g.down && g.sink < 1) { g.sink = Math.min(1, g.sink + dt * 4); g.o.position.y = g.p.y - g.sink * 1.05; }
-    for (const pl of this.plates) if (pl.down && pl.sink < 1) { pl.sink = Math.min(1, pl.sink + dt * 1.2); if (pl.top) pl.top.position.y = -pl.sink * 0.16; }
+    for (const pl of this.plates) if (pl.down && pl.sink < 1) { pl.sink = Math.min(1, pl.sink + dt * 1.2); if (pl.top) pl.top.position.y = -pl.sink * PLATE_SINK; }
     for (const s of this.steps) if (s.show > 0 && s.show < 2) {
       s.show += dt;
       if (s.show > 1 && !s.m.visible) {
@@ -365,7 +368,7 @@ export class SkyBase extends Keep {
   restore(s) {
     if (!super.restore(s)) return false;
     (s.pegs || []).forEach((v, i) => { const g = this.pegs[i]; if (g && v) { g.down = true; g.solid.off = true; g.sink = 1; g.o.position.y = g.p.y - 1.05; } });
-    (s.plates || []).forEach((v, i) => { const p = this.plates[i]; if (p && v) { p.down = true; p.sink = 1; if (p.top) p.top.position.y = -0.16; } });
+    (s.plates || []).forEach((v, i) => { const p = this.plates[i]; if (p && v) { p.down = true; p.sink = 1; if (p.top) p.top.position.y = -PLATE_SINK; } });
     if (s.steps) for (const st of this.steps) { st.show = 2; st.m.visible = true; st.s.off = false; st.m.position.y = st.y; }
     for (const r of this.rooms) if (r.chest && (r.type === 'wisp') && r.solved) { r.chest.hidden = false; r.chest.o.visible = true; r.chest.solid.off = false; }
     return true;

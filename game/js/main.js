@@ -456,6 +456,7 @@ player.hooks.ring = (m) => {
   fx.dust(p, 8);
   fx.shake = Math.max(fx.shake, m.shake || 0.6);
   sfx('slam', { vol: 0.7 });
+  if (player.item === 'hammer') { fx.ring(p.clone().add(V(0, 0.1, 0)), 0xffa040, 3.4, 0.5); sfx('pound', { vol: 0.7 }); quake(p, 1, false); }   // the hammer's weight in the stomp too
 };
 player.hooks.plunge = (pm) => {
   const r = pm?.slam ?? 3.4;
@@ -467,6 +468,7 @@ player.hooks.plunge = (pm) => {
   fx.shake = 1.1;
   G.hitstop = Math.max(G.hitstop, 0.07);
   sfx('slam');
+  if (player.item === 'hammer') { fx.ring(player.pos.clone().add(V(0, 0.1, 0)), 0xffa040, 3.4, 0.5); sfx('pound', { vol: 0.7 }); quake(player.pos.clone(), 1, false); }   // a plunge with the hammer out lands like a pound
 };
 // a swing meets the scenery: bushes burst (mostly gems), a cactus loses a piece at a time (the pieces lie about
 // and can be cut smaller); trees shed leaves and bark with a dull thunk; rocks and ice ring and shed chips; the
@@ -504,36 +506,48 @@ function sceneryHit(h) {
   }
 }
 
-// the Quake Hammer: a pound in front shakes the floor: stuns small foes, flips guarded ones, drives pegs,
-// presses heavy switches, flips the Iron Shell, floors Shade
-player.hooks.pound = (p) => {
+// the Quake Hammer: a pound in front shakes the floor (k: how heavy; the X string's second, leaping slam is 1.35)
+player.hooks.pound = (p, k = 1) => {
   p.y = player.pos.y;
-  sfx('pound');
-  fx.ring(p.clone().add(V(0, 0.1, 0)), 0xffa040, 3.4, 0.5);
-  fx.ring(p.clone().add(V(0, 0.1, 0)), 0xfff0c0, 2.2, 0.35);
-  fx.dust(p.clone(), 16, 0x8a7a6a);
-  fx.shake = Math.max(fx.shake, 1.2);
-  G.hitstop = Math.max(G.hitstop, 0.08);
+  sfx('pound', k > 1 ? { rate: 0.85, vol: 1.2 } : undefined);
+  fx.ring(p.clone().add(V(0, 0.1, 0)), 0xffa040, 3.4 * k, 0.5);
+  fx.ring(p.clone().add(V(0, 0.1, 0)), 0xfff0c0, 2.2 * k, 0.35);
+  fx.dust(p.clone(), Math.round(16 * k), 0x8a7a6a);
+  fx.shake = Math.max(fx.shake, 1.2 * k);
+  G.hitstop = Math.max(G.hitstop, 0.08 * k);
+  quake(p, k, true);
+};
+// the hammer's weight where it lands: the X pound, and RT's ground blows with the hammer out (the charged stomp, the
+// plunge, the dive kick) the same way. Plants burst, the scenery breaks, pegs drive in, heavy switches press, the Iron
+// Shell flips, Shade falls; small foes are stunned and guarded ones flipped; goblins and skeletons are knocked about
+// (a skeleton's buckler can't turn it). hurt: the pound's own blow (RT's moves deal theirs)
+function quake(p, k = 1, hurt = true) {
   for (const t of world.cutTufts(p, player.facing)) { burst(t); if (t.kind === 'shroom') { shroomPop(t); plantDrop(t, 'shroom'); } }
   if (!G.inKeep && !G.inGrotto) {
-    for (const h of world.pound(p, 2.6)) poundHit(h);
-    for (const c of world.hitDebris(p, null, 3.2, 2)) debrisHit(c);
+    for (const h of world.pound(p, 2.6 * k)) poundHit(h);
+    for (const c of world.hitDebris(p, null, 3.2 * k, 2)) debrisHit(c);
   }
   if (G.inSky) {
     skyBase.pound(p);
     if (shell.onPound(p) || shade.onPound(p)) return;
   }
-  const m = { range: 3.2, arc: 360, dmg: 2, kb: 7, up: 6, tech: true };
+  const r = 3.4 * k, m = { range: 3.2 * k, arc: 360, dmg: k > 1 ? 3 : 2, kb: 7 * k, up: 6, tech: true };
   for (const e of enemies.alive()) {
-    if (e.isBoss || Math.hypot(e.pos.x - p.x, e.pos.z - p.z) > 3.4 || Math.abs(e.pos.y - p.y) > 2) continue;
+    if (Math.hypot(e.pos.x - p.x, e.pos.z - p.z) > r || Math.abs(e.pos.y - p.y) > 2) continue;
+    if (e.isBoss) {   // of the boss-style records only the grunts feel it: a long stagger (the bosses have their own answers)
+      if (!grunts.list.some((c) => c.e === e)) continue;
+      enemies.hit(e, { pos: p.clone(), facing: 0 }, hurt ? { ...m, bash: true } : { ...m, dmg: 0, bash: true }, 0);
+      if (hurt) onPlayerHit(e, m);
+      continue;
+    }
     const flip = e.guarding || e.T.guard;
     e.guarding = false;
-    enemies.hit(e, { pos: p.clone(), facing: 0 }, m, 0);
+    if (hurt) enemies.hit(e, { pos: p.clone(), facing: 0 }, m, 0);
     e.stun = Math.max(e.stun || 0, flip ? 3.5 : 2);
     if (flip) fx.sparks(e.center, 0xffffff, 10, 5);
-    onPlayerHit(e, m);
+    if (hurt) onPlayerHit(e, m);
   }
-};
+}
 // the hammer meets the scenery: trees go over, crystals shatter (a fairy inside, often), rocks crack smaller
 // with each pound, bushes and cacti come apart
 function poundHit(h) {
