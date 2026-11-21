@@ -1137,7 +1137,7 @@ $('menu').addEventListener('click', (ev) => {
 });
 $('menu').addEventListener('mouseover', (ev) => {
   const el = ev.target.closest('.mi');
-  if (!el || G.state !== 'pause') return;
+  if (!el || (G.state !== 'pause' && G.state !== 'titlemenu')) return;
   const k = +el.dataset.k;
   if (k === MENU.sel) return;
   MENU.sel = k;
