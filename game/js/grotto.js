@@ -108,7 +108,8 @@ export class Grottos {
       beam: ps1Mat({ color: 0xd8f0ff, emissive: true, transparent: true, additive: true, opacity: 0.22, side: THREE.DoubleSide, fog: false }),
       cap: ps1Mat({ color: 0x5affd8, emissive: true }), stem: ps1Mat({ color: 0xd8e8e0 }), crys: ps1Mat({ color: 0x8ae8ff, emissive: true }),
       tiles: ps1Mat({ map: T.tiles, color: 0xf2dce4, affine: 0.4 }),
-      pool: ps1Mat({ map: T.water, color: 0xffd8f0, transparent: true, opacity: 0.42, scroll: new THREE.Vector2(0.02, 0.015), emissive: true }), pinkRock: ps1Mat({ map: T.rock, color: 0x8a6a80, side: THREE.BackSide }),
+      pool: ps1Mat({ map: T.water, color: 0xffd8f0, transparent: true, opacity: 0.42, scroll: new THREE.Vector2(0.02, 0.015), emissive: true }),
+      dirt: ps1Mat({ map: T.path, color: 0x9a8064 }), pinkRock: ps1Mat({ map: T.rock, color: 0x8a6a80, side: THREE.BackSide }),
     };
     for (const h of this.holes) this.dressHole(h);
     this.rooms = this.holes.map((h, i) => this.build(i, h));
@@ -135,8 +136,9 @@ export class Grottos {
         if (ok(x, z, k)) { out.push({ p: V(x, W.terrain(x, z), z), k, fountain }); return; }
       }
     };
-    for (let k = 0; k < 3; k++) { find(k, false); find(k, false); }
-    find(Math.floor(R() * 3), true);
+    // each land its kind: Mossgrove a grotto and a fountain, Sunscar fountains only, Frostreach grottos only
+    const KINDS = [[false, true], [true, true], [false, false]];
+    for (let k = 0; k < 3; k++) for (const f of KINDS[k]) find(k, f);
     return out;
   }
 
@@ -154,11 +156,19 @@ export class Grottos {
 
   dressHole(h) {
     const W = this.world, p = h.p;
-    let top = W.terrain(p.x, p.z);
-    for (let j = 0; j < 8; j++) { const a = j * Math.PI / 4; top = Math.max(top, W.terrain(p.x + Math.cos(a) * 0.95, p.z + Math.sin(a) * 0.95)); }
+    // sit it on the slope: the average height round it, tilted to the ground, a skirt of dirt down into the earth so
+    // no edge hangs in the air on the low side
+    let sum = 0;
+    for (let j = 0; j < 8; j++) { const a = j * Math.PI / 4; sum += W.terrain(p.x + Math.cos(a) * 1.2, p.z + Math.sin(a) * 1.2); }
+    const top = sum / 8;
+    const gx = (W.terrain(p.x + 1.2, p.z) - W.terrain(p.x - 1.2, p.z)) / 2.4, gz = (W.terrain(p.x, p.z + 1.2) - W.terrain(p.x, p.z - 1.2)) / 2.4;
     const g = new THREE.Group();
     g.position.set(p.x, top + 0.02, p.z);
+    g.quaternion.setFromUnitVectors(V(0, 1, 0), V(-gx, 1, -gz).normalize());
     g.add(this.tpl.Hole.clone());
+    const skirt = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.7, 2.2, 12, 1, true), this.M.dirt);
+    skirt.position.y = -1.1;
+    g.add(skirt);
     const pit = new THREE.Mesh(new THREE.CircleGeometry(0.92, 14).rotateX(-Math.PI / 2), this.M.black);
     pit.position.y = 0.015;
     g.add(pit);
@@ -211,13 +221,13 @@ export class Grottos {
       sh.moveTo(-SL, -R - 0.2); sh.lineTo(SL, -R - 0.2); sh.absarc(SL, 0, R + 0.2, -Math.PI / 2, Math.PI / 2, false);
       sh.lineTo(-SL, R + 0.2); sh.absarc(-SL, 0, R + 0.2, Math.PI / 2, Math.PI * 1.5, false);
       const fg = new THREE.ShapeGeometry(sh, 10).rotateX(-Math.PI / 2), uv = fg.attributes.uv, ps = fg.attributes.position;
-      for (let k = 0; k < uv.count; k++) uv.setXY(k, ps.getX(k) / 1.6, ps.getZ(k) / 1.6);
-      add(fg, M.rock, 0, 0, 0);
+      for (let k = 0; k < uv.count; k++) uv.setXY(k, ps.getX(k) / 2.4, ps.getZ(k) / 2.4);
+      add(fg, M.dirt, 0, 0, 0);
       W.addBox(C.x, C.z, SL, R + 0.2, 0, Y - 1, Y);
       for (const s of [-1, 1]) W.addCyl(C.x + s * SL, C.z, R + 0.2, Y - 1, Y);
     }
     // the dome (stretched over the pill), and boulders round the edge for walls (they stop the hero and the camera)
-    const dome = uvs(new THREE.SphereGeometry(R + 0.6, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2), 8, 3);
+    const dome = uvs(new THREE.SphereGeometry(R + 0.6, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2), 8 * (R + SL + 0.6) / (R + 0.6), 3);
     const dm = add(dome, fountain ? M.pinkRock : M.roof, 0, -0.2, 0);
     dm.scale.set((R + SL + 0.6) / (R + 0.6), fountain ? 0.85 : 0.78, 1);
     // light off the water rippling over the walls and the roof: two scrolling layers over the dome
@@ -263,12 +273,11 @@ export class Grottos {
       const PR = 4.3;
       room.puddle = C.clone();
       room.pondR = PR;
-      add(new THREE.CircleGeometry(PR, 24).rotateX(-Math.PI / 2), M.water, 0, 0.05, 0);
+      add(new THREE.CircleGeometry(PR, 24).rotateX(-Math.PI / 2), M.water, 0, 0.2, 0);
       const rim = this.tpl.Hole.clone();
       rim.scale.setScalar(PR);
       rim.position.set(C.x, Y + 0.01, C.z);
       g.add(rim);
-      W.addCyl(C.x, C.z, PR - 0.6, Y - 1, Y + 1.3, { noCam: true });   // (the water: walk round it, not through it)
       for (let k = 0; k < 5; k++) {
         const f = this.tpl.Fish.clone();
         f.scale.setScalar(1.8);
@@ -293,7 +302,12 @@ export class Grottos {
       // twelve columns round the fountain, an arch between each pair, all standing in a shallow pool
       const CR = 6.2, NC = 12;
       const cols = [];
-      add(new THREE.CircleGeometry(CR + 1.4, 32).rotateX(-Math.PI / 2), M.pool, 0, 0.035, 0);
+      add(new THREE.CircleGeometry(CR + 1.4, 32).rotateX(-Math.PI / 2), M.pool, 0, 0.15, 0);
+      const rimG = new THREE.TorusGeometry(CR + 1.45, 0.16, 4, 40);
+      rimG.rotateX(Math.PI / 2);
+      add(rimG, M.tiles, 0, 0.12, 0);
+      for (let k = 0; k < 28; k++) { const a = (k / 28) * Math.PI * 2; W.addCyl(C.x + Math.cos(a) * (CR + 1.45), C.z + Math.sin(a) * (CR + 1.45), 0.3, Y - 1, Y + 0.24, { noCam: true }); }
+      room.poolR = CR + 1.4;
       for (let k = 0; k < NC; k++) {
         const a = (k / NC) * Math.PI * 2 + Math.PI / NC, x = Math.cos(a) * CR, z = Math.sin(a) * CR;
         const c = this.tpl.Column.clone();
@@ -313,7 +327,11 @@ export class Grottos {
       const fo = this.tpl.Fountain.clone();
       fo.position.copy(C);
       g.add(fo);
-      W.addCyl(C.x, C.z, 2.0, Y - 1, Y + 0.8);
+      W.addCyl(C.x, C.z, 1.8, Y - 1, Y + 0.24, { noCam: true });                       // the basin floor (its water at 0.48)
+      for (let k = 0; k < 18; k++) { const a = (k / 18) * Math.PI * 2; W.addCyl(C.x + Math.cos(a) * 1.92, C.z + Math.sin(a) * 1.92, 0.22, Y - 1, Y + 0.52, { noCam: true }); }
+      W.addCyl(C.x, C.z, 0.32, Y - 1, Y + 1.3, { noCam: true });                        // the column up the middle
+      W.addCyl(C.x, C.z, 0.82, Y + 1.15, Y + 1.38, { noCam: true });                   // the top bowl (water at 1.63)
+      for (let k = 0; k < 10; k++) { const a = (k / 10) * Math.PI * 2; W.addCyl(C.x + Math.cos(a) * 0.9, C.z + Math.sin(a) * 0.9, 0.12, Y + 1.15, Y + 1.6, { noCam: true }); }
       room.basin = C.clone();
       add(new THREE.CircleGeometry(1.85, 18).rotateX(-Math.PI / 2), M.water, 0, 0.48, 0);
       add(new THREE.CircleGeometry(0.8, 14).rotateX(-Math.PI / 2), M.water, 0, 1.63, 0);
@@ -351,6 +369,7 @@ export class Grottos {
     const r = this.rooms[i];
     for (const x of this.rooms) x.g.visible = x === r;
     for (const f of r.fish) f.caught = false, f.m.visible = true;
+    for (const pr of r.props || []) if (!pr.alive) { pr.alive = true; for (const m of pr.meshes) m.visible = true; }
     this.cur = r;
     return r;
   }
@@ -379,7 +398,7 @@ export class Grottos {
       if (f.caught) continue;
       f.a += f.sp * dt;
       const x = r.puddle.x + Math.cos(f.a) * f.r, z = r.puddle.z + Math.sin(f.a) * f.r;
-      f.m.position.set(x, GROTTO_Y + 0.06 + Math.sin(t * 3 + f.a) * 0.015, z);
+      f.m.position.set(x, GROTTO_Y + 0.1 + Math.sin(t * 3 + f.a) * 0.015, z);
       f.m.rotation.y = Math.atan2(-Math.sin(f.a) * Math.sign(f.sp), Math.cos(f.a) * Math.sign(f.sp));
       if (f.tail) f.tail.rotation.y = Math.sin(t * 9 + f.a * 3) * 0.55;
     }

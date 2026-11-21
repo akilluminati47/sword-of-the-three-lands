@@ -433,6 +433,7 @@ player.hooks.hit = (m, i, set) => {
   if (!G.inKeep && !G.inGrotto) {
     const legend = player.bladeName === 'LegendSword' && (!m.tech || m.blade);
     const hits = world.strike(player.pos, player.facing, (m.range || 1.9) + (legend ? 0.55 : 0), legend, set.scen ||= new Set());
+    if (!set.fish) { set.fish = true; for (const p of riverFishStruck(player.pos, player.facing, m.range || 1.9)) grottoHit({ kind: 'fish', p }); }
     for (const h of hits) sceneryHit(h);
     if (m.jar && hits.some((h) => ROCK[h.kind])) breakJar();
   }
@@ -2059,6 +2060,49 @@ const bootParts = [];
   }
 }
 function updateBootsLook() { const on = !!G.hasBoots && G.bootsOn !== false && !player.dead; for (const g of bootParts) g.visible = on; }
+// in water underfoot? (the grotto ponds, the fountain's pool and basin, the river, the lake, the shallows)
+function inWater() {
+  const p = player.pos, r = G.inGrotto;
+  if (r) {
+    if (r.puddle) return Math.hypot(p.x - r.puddle.x, p.z - r.puddle.z) < r.pondR - 0.2;
+    if (r.fountain) { const d = Math.hypot(p.x - r.C.x, p.z - r.C.z); return d < (r.poolR || 0) - 0.1 || (d < 1.85 && p.y < r.C.y + 0.4) || (d < 0.85 && p.y > r.C.y + 1.3); }
+    return false;
+  }
+  return !G.inKeep && world.terrain(p.x, p.z) < -0.05 && p.y < 0.6;
+}
+// ---------------------------------------------------------------- fish in Mossgrove's river: they mill about the
+// current; a blade or an arrow takes one (a heart), an empty jar catches one
+const riverFish = [];
+if (world.river) {
+  for (let k = 0; k < 9; k++) {
+    const i = 8 + Math.floor((k / 9) * 30), [x, z] = world.river[i], [x2, z2] = world.river[i + 1];
+    const f = XT.Fish.clone(); f.scale.setScalar(1.8); f.visible = false; scene.add(f);
+    let tail = null; f.traverse((o) => { if (o.name === 'Extra_FishTail') tail = o; });
+    riverFish.push({ m: f, tail, home: V(x, 0, z), dir: V(x2 - x, 0, z2 - z).normalize(), ph: k * 1.7, caught: false });
+  }
+}
+function updateRiverFish(dt, t) {
+  for (const f of riverFish) {
+    const near = !G.inKeep && !G.inGrotto && f.home.distanceTo(player.pos) < 70 && !f.caught;
+    f.m.visible = near;
+    if (!near) continue;
+    const s = Math.sin(t * 0.5 + f.ph), side = V(-f.dir.z, 0, f.dir.x);
+    f.m.position.copy(f.home).addScaledVector(f.dir, s * 3).addScaledVector(side, Math.sin(t * 0.9 + f.ph) * 0.8);
+    f.m.position.y = Math.min(-0.25, world.terrain(f.m.position.x, f.m.position.z) + 0.25);
+    const v = f.dir.clone().multiplyScalar(Math.cos(t * 0.5 + f.ph)).addScaledVector(side, Math.cos(t * 0.9 + f.ph) * 0.4);
+    f.m.rotation.y = Math.atan2(v.x, v.z) - Math.PI / 2;
+    if (f.tail) f.tail.rotation.y = Math.sin(t * 9 + f.ph) * 0.55;
+  }
+}
+function riverFishStruck(pos, facing, reach) {
+  const out = [];
+  for (const f of riverFish) {
+    if (f.caught || !f.m.visible) continue;
+    const dx = f.m.position.x - pos.x, dz = f.m.position.z - pos.z, d = Math.hypot(dx, dz);
+    if (d < reach + 0.6 && (d < 0.4 || (dx * Math.sin(facing) + dz * Math.cos(facing)) / d > 0.1)) { f.caught = true; f.m.visible = false; f.back = 60; out.push(f.m.position.clone().add(V(0, 0.6, 0))); }
+  }
+  return out;
+}
 // ---------------------------------------------------------------- the "!": a gold mark over whoever has news for you.
 // Gone once you've heard it; back when there's more (a new chapter, a quest step, what they asked for in your jars)
 G.heard = {};
@@ -2491,6 +2535,7 @@ function openMap() {
   if (!G.inKeep && !G.hasMap) { hud.toast('NO MAP YET. WREN IN THE VILLAGE DRAWS THEM'); return; }
   if (G.inGrotto) return;
   G.mapOpen = { x: player.pos.x, z: player.pos.z, zoom: 2 };
+  try { document.exitPointerLock?.(); } catch { /* fine */ }
   mmapC.classList.add('hidden'); kmap.classList.add('hidden');
   $('bigmap').classList.remove('hidden');
   $('bmtitle').innerHTML = t3d(G.inKeep ? (G.inSky ? 'THE SKY BASE' : 'THE HIVE KEEP') : 'THE THREE LANDS');
@@ -2505,7 +2550,11 @@ bigC.addEventListener('pointermove', (ev) => {
   M.drag = { x: ev.clientX, y: ev.clientY };
 });
 bigC.addEventListener('pointerup', () => { if (G.mapOpen) G.mapOpen.drag = null; });
-function closeMap() { G.mapOpen = null; $('bigmap').classList.add('hidden'); sfx('wheel', { rate: 1.2 }); }
+function closeMap() { G.mapOpen = null; $('bigmap').classList.add('hidden'); sfx('wheel', { rate: 1.2 }); lockPointer(); }
+bigC.addEventListener('wheel', (ev) => { if (!G.mapOpen) return; ev.preventDefault(); G.mapOpen.wheelZoom = (G.mapOpen.wheelZoom || 0) + ev.deltaY; }, { passive: false });
+$('bigmap').addEventListener('pointerdown', (ev) => { if (G.mapOpen && ev.target !== bigC) closeMap(); });
+bigC.addEventListener('auxclick', (ev) => { if (G.mapOpen && ev.button === 1) { ev.preventDefault(); G.mapOpen.center = true; } });
+bigC.addEventListener('mousedown', (ev) => { if (G.mapOpen && ev.button === 1) { ev.preventDefault(); G.mapOpen.center = true; } });
 function updateBigMap(inp, dt) {
   const M = G.mapOpen;
   if (inp.map || inp.back || inp.pause || inp.roll) { closeMap(); return; }
@@ -2514,14 +2563,16 @@ function updateBigMap(inp, dt) {
     $('bmhint').innerHTML = t3d(devText(dun.hasMap ? 'ESC  CLOSE' : 'ROOMS YOU HAVE SEEN \u00b7 ESC  CLOSE'));
     return;
   }
-  M.zoom = Math.max(1, Math.min(6, M.zoom * Math.exp(-(inp.padCamY || 0) * 2.2 * dt) * Math.exp(-(inp.wheel || 0) * 0.0015) * (inp.sword ? 1.5 : 1)));
+  M.zoom = Math.max(1, Math.min(6, M.zoom * Math.exp(-(inp.padCamY || 0) * 2.2 * dt) * Math.exp(-(M.wheelZoom || 0) * 0.0015)));
+  M.wheelZoom = 0;
+  if (inp.sword || M.center) { M.x = player.pos.x; M.z = player.pos.z; M.center = false; }   // (pad X / middle click: back to you)
   const sp = 160 / M.zoom;
-  M.x += (inp.ix || 0) * sp * dt - (M.dragX || 0); M.z += -(inp.iy || 0) * sp * dt - (M.dragZ || 0);
+  M.x += ((inp.ix || 0) + (inp.camKeys || 0)) * sp * dt - (M.dragX || 0); M.z += (-(inp.iy || 0) + (inp.camKeysY || 0)) * sp * dt - (M.dragZ || 0);
   M.dragX = M.dragZ = 0;
   const lim = ISLAND_R * (1 - 1 / M.zoom);
   M.x = Math.max(-lim, Math.min(lim, M.x)); M.z = Math.max(-lim, Math.min(lim, M.z));
   wmap.drawBig(bigC, M.x, M.z, M.zoom, player.pos, player.facing, mapMarks(), G.time);
-  $('bmhint').innerHTML = t3d(devText(`MAPPED ${Math.floor(wmap.pct * 100)}%  \u00b7  DRAG / L-STICK  PAN  \u00b7  WHEEL / R-STICK  ZOOM  \u00b7  ESC  CLOSE`));
+  $('bmhint').innerHTML = t3d(devText(`MAPPED ${Math.floor(wmap.pct * 100)}%  \u00b7  DRAG / WASD / L-STICK  PAN  \u00b7  WHEEL / R-STICK  ZOOM  \u00b7  MIDDLE / X  YOU  \u00b7  ESC  CLOSE`));
 }
 const fairies = new Fairies(scene, T, fx);
 Object.assign(window.__game, { grottos, fairies, spawnGem, spawnMagic, spawnWildFairy: (p) => spawnWildFairy(p || player.pos.clone().addScaledVector(player.F, 1.5)) });
@@ -2598,7 +2649,8 @@ function grottoUpdate(r, inp, dt) {
   // walk into the light at the far end and you're out (no button)
   if (free && G.grottoT > 1.2 && Math.hypot(P.x - r.exitP.x, P.z - r.exitP.z) < 1.3) { climbOut(); return true; }
   if (r.puddle && free && Math.hypot(P.x - r.puddle.x, P.z - r.puddle.z) < (r.pondR || 1.5) + 1.2) {
-    const fish = r.fish.find((f) => !f.caught);
+    const fish = r.fish.filter((f) => !f.caught).sort((a, b) => a.m.position.distanceTo(P) - b.m.position.distanceTo(P))[0];
+    if (fish && fish.m.position.distanceTo(P) > 1.8) return '';
     if (fish) {
       if (!G.jars.includes('empty')) return G.jars.length ? 'FISH! EMPTY A JAR FIRST' : 'FISH! OLLO SELLS JARS';
       if (inp.use) {
@@ -3503,6 +3555,17 @@ function updatePlay(dt, gdt, inp) {
   exploreTick(dt);
   drawMinimap();
   updateVillFairies(G.time);
+  updateRiverFish(dt, G.time);
+  for (const f of riverFish) if (f.caught && (f.back -= dt) <= 0 && f.home.distanceTo(player.pos) > 40) f.caught = false;
+  // a river fish close by: an empty jar catches it
+  if (!G.inKeep && !G.inGrotto && player.state === 'free' && player.grounded) {
+    const rf = riverFish.find((f) => !f.caught && f.m.visible && f.m.position.distanceTo(player.pos) < 1.8);
+    if (rf) {
+      const jar = G.jars.includes('empty');
+      hud.prompt(jar ? 'E / A  CATCH A FISH' : G.jars.length ? 'FISH! EMPTY A JAR FIRST' : 'FISH! OLLO SELLS JARS');
+      if (jar && inp.use) { inp.use = false; rf.caught = true; rf.back = 60; rf.m.visible = false; G.jars[G.jars.indexOf('empty')] = 'fish'; hud.jars(G.jars); G.fishCaught = (G.fishCaught || 0) + 1; sfx('splash'); holdUp('fish', 'FISH', FISH_LINES[G.fishCaught === 1 ? 0 : 1 + Math.floor(Math.random() * 2)]); return; }
+    }
+  }
   world.updatePots(dt, player.pos);
   if (G.summit) {
     warlord.update(gdt, player, G.time);
@@ -3596,6 +3659,7 @@ function updatePlay(dt, gdt, inp) {
     const ph = player.phase % 0.5, prev = G.lastPhase % 0.5;
     if (ph < prev) {
       if (player.floating) { sfx('boothum', { vol: Math.min(1, 0.4 + player.speed / 8), rate: 0.95 + Math.random() * 0.12 }); goldStep(player.pos); }   // the boots: a hum, a gold tile
+      else if (inWater()) { sfx('splash', { rate: 1.5 + Math.random() * 0.4, vol: 0.32 }); if (Math.random() < 0.7) fx.sprite(player.pos.clone().add(V(rnd(-0.2, 0.2), 0.15, rnd(-0.2, 0.2))), 0xd8f0ff, { v: V(0, 1.2, 0), life: 0.35, size: 0.1 }); }
       else sfx('step', { vol: Math.min(1.4, player.speed / 3) });
     }
   }

@@ -537,7 +537,7 @@ export class Enemies {
         break;
       case 'dying':
         e.vel.multiplyScalar(0.85);
-        if (e.t > 0.14) this.explode(e, player);
+        if (e.t > 0.4) this.explode(e, player);
         return;
     }
     if (e.state !== 'air' && e.state !== 'hit') e.yaw += wrap(dirYaw - e.yaw) * (1 - Math.exp(-dt * turn));
@@ -603,10 +603,11 @@ export class Enemies {
     e.body.rotation.x = air ? e.body.rotation.x + e.spin * dt : (e.state === 'windup' ? -0.35 : 0) + (e.state === 'attack' ? 0.25 : 0);
     e.body.rotation.z = air ? e.body.rotation.z + e.spin * 0.6 * dt : Math.sin(e.gait) * 0.04;
     // squash/stretch on hit and swell before death
-    const f = e.flash;
-    const sw = e.state === 'dying' ? 1 + e.t * 3 : 1;
-    e.body.scale.set(sw * (1 + f * 1.2), sw * (1 - f * 1.4), sw * (1 + f * 1.2));
-    for (const mat of e.mats) mat.uniforms.uFlash.value = Math.min(1, f * 8);
+    const dying = e.state === 'dying', f = dying ? 0 : e.flash;   // (no squash while dying: it used to flatten them out of sight)
+    const sw = dying ? 1 + e.t * 0.9 : 1;
+    e.body.scale.set(sw * (1 + f * 1.2), sw * Math.max(0.3, 1 - f * 1.4), sw * (1 + f * 1.2));
+    const pulse = dying ? (Math.floor(e.t * 14) % 2 ? 1 : 0.15) : Math.min(1, f * 8);   // white pulses before the pop
+    for (const mat of e.mats) mat.uniforms.uFlash.value = pulse;
     // telegraph: eyes blaze red during wind-up
     if (e.eyeMat) e.eyeMat.uniforms.uColor.value.set(e.state === 'windup' ? 0xff2020 : T.eye);
     e.legs.forEach((l, i) => {
