@@ -268,7 +268,10 @@ class Person:
             boots.append(withmat(prism([(0.05 * fs, 0.0), (-0.12 * fs, 0.0), (-0.155 * fs, 0.03), (-0.13 * fs, 0.075), (-0.04 * fs, 0.10), (0.05 * fs, 0.09)],
                                        0.105 * fs, frame((cx, 0, 0), (0, 1, 0), (0, 0, 1), (1, 0, 0))), 0))
             if o.get("cuff", True):
-                boots.append(withmat(lathe([(0.072 * fs, bootH - 0.03 * b), (0.082 * fs, bootH + 0.01), (0.075 * fs, bootH + 0.04 * b), (0.06 * fs, bootH + 0.047 * b)], 8,
+                # (never wider than the gap to the middle: a ring crossing it gets weighted to the other leg and the
+                # two cuffs stretch into one band when the legs move)
+                cf = min(fs, abs(cx) * 0.92 / 0.082)
+                boots.append(withmat(lathe([(0.072 * cf, bootH - 0.03 * b), (0.082 * cf, bootH + 0.01), (0.075 * cf, bootH + 0.04 * b), (0.06 * cf, bootH + 0.047 * b)], 8,
                                            center=(cx, 0.0), caps=(False, False)), 1))
             sh = Vector((s * self.sh, 0, S))
             el, wr = self.side(self.elbow, s), self.side(self.wrist, s)
@@ -423,7 +426,7 @@ def make_all():
     # OSKA: Ollo's old travelling partner, a sellsword: the same turban and jewel, a short black beard, broad shoulders
     # and a thick neck, a sleeveless vest over bare arms, a red sash, puffy pants into the boots (no pack: his big sword
     # is strapped on in the game)
-    p = Person("oska", dict(leg=0.74, torso=0.5, R=0.148, armU=0.27, armF=0.24, sh=0.205, girth=1.38, belly=1.0, flare=0.82))
+    p = Person("oska", dict(leg=0.74, torso=0.5, R=0.148, armU=0.27, armF=0.24, sh=0.205, girth=1.38, belly=1.0, flare=0.82, hipw=1.32))
     M = mats("oska", (0.55, 0.36, 0.24), ((0.34, 0.22, 0.14),), (0.62, 0.46, 0.26), (0.08, 0.06, 0.05),
              dict(bushy=True, brow=(0.06, 0.04, 0.03), hairline=9))
     M["turban"], M["jewel"] = turban_m, jewel_m
@@ -476,9 +479,55 @@ def make_all():
           [M["capk"]], "head")
     people.append(p)
 
+    # SKELETON: the sky base's bone soldiers. Not a villager: an enemy on the same skeleton, so it plays the hero's
+    # swings and taunts. Skull with dark sockets and a cold glow in them, a rusty half-helm, ribs, spine and pelvis,
+    # thin limb bones, a rusty pauldron and a rag of a sash (the sword is fitted in the game)
+    p = Person("skel", dict(leg=0.7, torso=0.44, R=0.13, armU=0.26, armF=0.23, sh=0.17, girth=0.7, belly=0.7))
+    bone_m = pmat("Folk Bone", (0.9, 0.86, 0.76), plain("bone", (0.9, 0.86, 0.76), 0.16))
+    sock_m = pmat("Folk Socket", (0.05, 0.03, 0.05))
+    glow_m = pmat("Folk Skel Eye", (0.55, 1.0, 0.85), emit=2.5)
+    rust_m = pmat("Folk Rust", (0.45, 0.26, 0.15), plain("rust", (0.45, 0.26, 0.15), 0.28))
+    rag_m = pmat("Folk Rag", (0.38, 0.08, 0.1), cloth("rag", (0.38, 0.08, 0.1)))
+    R, HC, L, S = p.R, p.HC, p.L, p.S
+    T = S - L
+    skull = sphere((0, 0.01, HC + R * 0.12), R, sides=8, rings=6, zs=1.08)
+    jaw = box((0, -R * 0.3, HC - R * 0.78), (R * 1.15, R * 0.95, R * 0.34))
+    teeth = box((0, -R * 0.77, HC - R * 0.52), (R * 0.8, R * 0.06, R * 0.16))
+    sockets = [sphere((sd * R * 0.4, -R * 0.8, HC + R * 0.12), R * 0.27, sides=6, rings=4) for sd in (1, -1)]
+    eyes = [sphere((sd * R * 0.4, -R * 0.93, HC + R * 0.1), R * 0.1, sides=4, rings=3) for sd in (1, -1)]
+    p.add("Skull", combine(withmat(skull, 0), withmat(jaw, 0), withmat(teeth, 0), withmat(combine(*sockets), 1), withmat(combine(*eyes), 2)),
+          [bone_m, sock_m, glow_m], "head")
+    p.dome("Helm", dict(rust=rust_m), "rust", [(1.12, 0.3), (1.16, 0.55), (1.02, 0.86), (0.6, 1.1), (0.1, 1.18)])
+    p.add("NeckBones", tube([(0, 0.01, S + 0.02), (0, 0.01, p.HB + 0.03)], [0.03, 0.028], 5), [bone_m], "neck")
+    p.add("Spine", tube([(0, 0.05, L + 0.02), (0, 0.06, L + T * 0.5), (0, 0.04, S + 0.04)], [0.035, 0.035, 0.033], 5), [bone_m], "torso")
+    ribs = []
+    for i in range(5):
+        z = L + T * (0.46 + i * 0.11)
+        rx, ry = 0.15 * (1 - abs(i - 2.5) * 0.09), 0.11 * (1 - abs(i - 2.5) * 0.08)
+        pts = [(rx * math.cos(math.radians(a_)), 0.03 + ry * math.sin(math.radians(a_)), z - 0.02 * math.sin(math.radians(a_ + 90))) for a_ in range(-70, 251, 40)]
+        ribs.append(tube(pts, [0.016] * len(pts), 4))
+    p.add("Ribs", combine(*ribs, box((0, -0.105, L + T * 0.72), (0.035, 0.03, T * 0.36))), [bone_m], "torso")
+    p.add("Pelvis", combine(box((0, 0.02, L + 0.03), (0.27, 0.12, 0.1)), box((0, 0.03, L - 0.02), (0.12, 0.08, 0.08))), [bone_m], "hips")
+    p.add("Clavicle", tube([(-p.sh, 0.0, S - 0.01), (0, -0.04, S - 0.03), (p.sh, 0.0, S - 0.01)], [0.024, 0.024, 0.024], 4), [bone_m], "chest")
+    p.add("Pauldron", sphere((-p.sh - 0.01, 0.0, S + 0.01), 0.085, sides=6, rings=4, zs=0.7), [rust_m], "chest")
+    p.add("Sash", combine(lathe([(0.15, L + 0.06), (0.152, L + 0.11)], 8, sy=0.85, caps=(False, False)),
+                          tube([(0.06, -0.12, L + 0.07), (0.08, -0.13, L - 0.12), (0.06, -0.12, L - 0.26)], [0.04, 0.035, 0.02], 4)), [rag_m], "hips")
+    arms, legs, feet = [], [], []
+    for sd in (1, -1):
+        sh_ = Vector((sd * p.sh, 0, S)); el = p.side(p.elbow, sd); wr = p.side(p.wrist, sd); hd = p.side(p.hand, sd)
+        arms += [tube([sh_, el], [0.028, 0.024], 5), tube([el, wr], [0.022, 0.019], 5), sphere(tuple(el), 0.032, sides=5, rings=3),
+                 box(tuple(hd + Vector((0, 0, 0.01))), (0.05, 0.035, 0.08))]
+        hip = Vector((sd * p.hipx, 0, L)); kn = p.side(p.knee, sd); an = p.side(p.ankle, sd) + Vector((0, 0, 0.05))
+        legs += [tube([hip, kn], [0.034, 0.03], 5), tube([kn, an], [0.028, 0.024], 5), sphere(tuple(kn), 0.04, sides=5, rings=3)]
+        feet.append(box((sd * (p.hipx + 0.004), -0.05, 0.025), (0.075, 0.17, 0.05)))
+    p.add("ArmBones", combine(*arms), [bone_m], "arm")
+    p.add("LegBones", combine(*legs), [bone_m], "legs")
+    p.add("FootBones", combine(*feet), [bone_m], "boots")
+    people.append(p)
+
     out = []
     for i, p in enumerate(people):
-        out.append(p.build(coll, (i - 2.5) * 1.2))
+        out.append(p.build(coll, (i - 3) * 1.2))
     return out
 
 

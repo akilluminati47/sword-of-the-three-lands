@@ -13,7 +13,7 @@ const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
 const FOLK = [
   { key: 'bram', name: 'ELDER BRAM', h: 1.45, voice: 0.78, color: '#c9a8ff', idle: 'OldIdle' },
   { key: 'wren', name: 'WREN', h: 1.48, voice: 1.12, color: '#9cff7a', idle: 'IdleRelaxed' },
-  { key: 'oska', name: 'OSKA', h: 1.68, voice: 0.86, color: '#ffb84a', idle: 'ArmsCrossed' },
+  { key: 'oska', name: 'OSKA', h: 1.68, voice: 0.86, color: '#ffb84a', idle: 'ArmsCrossed', talk: ['ArmsFolded'] },
   { key: 'tilda', name: 'TILDA', h: 1.42, voice: 1.2, color: '#9feaff', idle: 'IdleRelaxed' },
   { key: 'kip', name: 'KIP', h: 1.02, voice: 1.5, color: '#ff8a7a', idle: 'IdleRelaxed', kid: true },
 ];
@@ -27,7 +27,7 @@ const SETTLERS = [
     { key: 'tor', base: 'oska', body: 'ollo', name: 'TOR', voice: 0.85, color: '#9fd0ff', lines: ['I carved a horn into a bench. Sit anytime.', 'Up there in the sky... is that a castle?'] }],
 ];
 const CLIPS = ['IdleRelaxed', 'OldIdle', 'Talk', 'Talk2', 'Wave', 'Cheer', 'Nod', 'Surprised', 'ArmsCrossed', 'Cower', 'Kneel', 'Whirlwind',
-  'Sprint', 'Run', 'Point', 'Hurt', 'Raise'];
+  'Sprint', 'Run', 'Point', 'Hurt', 'Raise', 'ArmsFolded'];
 // Oska, asked again: his sword is not for sale
 const OSKA_SWORD = ['This blade? Not for sale. Not to you, not to Ollo, not to anyone.', 'Eyeing the sword again? It stays on my back.',
   'Forged in the dunes, carried twenty years. Not for sale.', 'Every trader in three lands has asked. Same answer: no.'];
@@ -196,7 +196,7 @@ export class NPCs {
   // Ollo the trader, on his carpet in the square (his own body: the pack, the moustache; Oska shares his turban)
   addMerchant(pos, yaw) {
     const base = FOLK.find((x) => x.key === 'oska');
-    const f = { ...base, key: 'ollo', name: 'OLLO', voice: 0.8, color: '#ffb0e0', shop: true, idle: 'OldIdle', h: 1.62 };
+    const f = { ...base, key: 'ollo', name: 'OLLO', voice: 0.8, color: '#ffb0e0', shop: true, idle: 'OldIdle', talk: undefined, h: 1.62 };
     const n = this.build(f, pos.clone(), SkeletonUtils.clone(this.pristine.ollo || this.pristine.oska));
     if (!n) return null;
     n.yaw = n.homeYaw = yaw;
@@ -212,7 +212,8 @@ export class NPCs {
     if (this.villages[k]) return;
     this.villages[k] = SETTLERS[k].map((d, i) => {
       const base = FOLK.find((x) => x.key === d.base), p = spots[i].clone();
-      const f = { ...base, ...d, idle: base.idle, h: base.h };
+      // (settlers borrow a village body; Oska's and Bram's builds are their own, so his are Ollo's traveller's body)
+      const f = { ...base, ...d, idle: d.idle || (d.base === 'oska' ? 'IdleRelaxed' : base.idle), talk: d.talk, h: d.body === 'ollo' ? 1.62 : base.h };
       const n = this.build(f, p, SkeletonUtils.clone(this.pristine[d.body || d.base] || this.pristine[d.base]));
       if (!n) return null;
       n.yaw = n.homeYaw = Math.atan2(this.world.shrines[k].x - p.x, this.world.shrines[k].z - p.z);
@@ -271,9 +272,11 @@ export class NPCs {
       if (G.swordDrawn && !n.hailed && d < 8) { n.hailed = true; this.once(n, n.f.kid ? 'Cheer' : 'Wave'); this.onHail?.(n); }
       // talking loop while the line types; back to idle after
       const tk = n === talking && typing;
-      if (n.onceT > 0) { n.onceT -= dt; if (n.onceT <= 0) this.play(n, tk ? 'Talk' : (n.backTo === n.acts.Talk ? n.f.idle : n.backTo?.getClip().name) || n.f.idle, 0.3); }
-      else if (tk && n.cur !== n.acts.Talk && n.cur !== n.acts.Talk2) this.play(n, Math.random() < 0.5 ? 'Talk' : 'Talk2', 0.2);
-      else if (!tk && (n.cur === n.acts.Talk || n.cur === n.acts.Talk2)) this.play(n, n.f.idle, 0.35);
+      // (some talk their own way: Oska folds his arms in tight while he speaks)
+      const talks = (n.f.talk || ['Talk', 'Talk2']).map((k) => n.acts[k]).filter(Boolean), inTalk = talks.includes(n.cur);
+      if (n.onceT > 0) { n.onceT -= dt; if (n.onceT <= 0) this.play(n, tk ? talks[0]?.getClip().name || 'Talk' : (talks.includes(n.backTo) ? n.f.idle : n.backTo?.getClip().name) || n.f.idle, 0.3); }
+      else if (tk && !inTalk && talks.length) this.play(n, talks[Math.floor(Math.random() * talks.length)].getClip().name, 0.25);
+      else if (!tk && inTalk) this.play(n, n.f.idle, 0.4);
       if (n.headMix) n.head.quaternion.copy(n.headMix);   // (see Player.applyWeights: the mixer skips unchanged bones)
       n.mixer.update(dt);
       if (n.head) (n.headMix ||= n.head.quaternion.clone()).copy(n.head.quaternion);

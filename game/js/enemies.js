@@ -308,8 +308,9 @@ export class Enemies {
     e.cool = 1.2 + Math.random();
     if (o.y !== undefined) { e.pos.y = o.y; e.home.y = o.y; }
     const gy = e.pos.y;
-    e.pos.y -= 1.2;
-    e.vy = 7;
+    // out in the open it claws up out of the ground; on a floor (the keep, the sky base) it lands on it with a hop:
+    // starting under a floor, the ground test misses the floor and it drops through to the island far below
+    if (o.y === undefined) { e.pos.y -= 1.2; e.vy = 7; } else { e.pos.y += 0.05; e.vy = 3.5; }
     if (o.dark) this.darken(e);
     this.scene.add(e.root);
     this.list.push(e);
@@ -451,7 +452,7 @@ export class Enemies {
         e.respawn -= dt;
         if (e.respawn <= 0 && Math.hypot(e.home.x - pp.x, e.home.z - pp.z) > 45) {
           if (this.darkWorld && Math.random() < 0.5) this.darken(e);
-          e.dead = false; e.hp = e.T.hp; e.state = 'idle'; e.pos.copy(e.home); e.pos.y = this.world.terrain(e.home.x, e.home.z);
+          e.dead = false; e.hp = e.T.hp; e.state = 'idle'; e.pos.copy(e.home); e.pos.y = e.home.y > 100 ? this.world.ground(e.home.x, e.home.z, e.home.y + 1) : this.world.terrain(e.home.x, e.home.z);
           e.root.visible = true; e.flash = 0; e.vel.set(0, 0, 0); e.vy = 0;
         }
         continue;

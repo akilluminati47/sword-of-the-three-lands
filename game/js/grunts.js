@@ -1,0 +1,214 @@
+// Foot soldiers on the hero's own clips (puppet.js retargets them):
+//   GOBLINS in the keep: Gharn's body, small, in three tints, with a club or a spear. Left alone, two of them now and
+//     then squabble (shoves and swings, never a scratch on each other) until they see you.
+//   SKELETONS in the sky base: bone-white with a rusty sword. They see you, taunt or point and rattle, then come;
+//     they sometimes turn a light blow with the blade. Struck down, they drop a heart or magic, and stand again
+//     later in rooms you come back to.
+// Each hits for half a heart. They're boss-style records in the enemy list (isBoss: their own onHit), so the sword,
+// arrows, kicks, lock-on and the sight all work on them.
+import * as THREE from 'three';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { puppet } from './puppet.js';
+import { ps1Mat } from './ps1.js';
+
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const rnd = (a, b) => a + Math.random() * (b - a);
+const wrap = (a) => (Number.isFinite(a) ? a - Math.PI * 2 * Math.round(a / (Math.PI * 2)) : 0);
+const CLIPS = ['IdleRelaxed', 'LockIdle', 'Run', 'Walk', 'Slash', 'Overhead', 'Backhand', 'Hurt', 'Knockdown', 'Taunt', 'Point', 'Cheer', 'Faint'];
+const ONCE = ['Slash', 'Overhead', 'Backhand', 'Hurt', 'Knockdown', 'Taunt', 'Point', 'Cheer', 'Faint'];
+const KIND = {
+  goblin: { name: 'GOBLIN', hp: 4, speed: 3.1, scale: 0.6, r: 0.42, h: 1.5, goo: 0x8ad050, reach: 1.9, hand: 'handR' },
+  skeleton: { name: 'SKELETON', hp: 5, speed: 2.7, scale: 1.0, r: 0.4, h: 1.75, goo: 0xe8e0c8, reach: 2.0, hand: 'handL' },
+};
+const GOB_TINT = [[0.85, 1.05, 0.8], [1.0, 0.95, 0.7], [1.1, 0.8, 0.7]];
+
+export class Grunts {
+  constructor(scene, world, fx, enemies, sfx, rigs, clips, heroRest, xt) {
+    Object.assign(this, { scene, world, fx, enemies, sfx, rigs, clips, heroRest, xt });
+    this.list = [];
+    this.hooks = {};
+  }
+
+  clear() {
+    for (const c of this.list) { this.scene.remove(c.root); this.enemies.list = this.enemies.list.filter((e) => e !== c.e); }
+    this.list = [];
+  }
+
+  // kind: 'goblin' | 'skeleton'; pos on a floor; o.respawn: stand again after a while (skeletons); o.room: tag
+  spawn(kind, pos, o = {}) {
+    const K = KIND[kind], src = this.rigs[kind];
+    if (!src) return null;
+    const rig = SkeletonUtils.clone(src);
+    rig.position.set(0, 0, 0);
+    const g = puppet(rig, this.clips, this.heroRest, CLIPS, ONCE);
+    const root = new THREE.Group();
+    root.add(rig);
+    root.scale.setScalar(K.scale);
+    this.scene.add(root);
+    const mats = [];
+    const tint = kind === 'goblin' ? GOB_TINT[this.list.length % 3] : null;
+    rig.traverse((m) => {
+      if (!m.isMesh) return;
+      m.frustumCulled = false;
+      m.material = (Array.isArray(m.material) ? m.material : [m.material]).map((x) => { const y = x.clone(); if (tint && y.uniforms?.uColor) y.uniforms.uColor.value.multiply(new THREE.Color(...tint)); mats.push(y); return y; });
+      if (m.material.length === 1) m.material = m.material[0];
+    });
+    // the weapon in the striking hand
+    const hand = g.bones[K.hand];
+    let weapon = null;
+    if (hand) {
+      const ws = hand.getWorldScale(V(0, 0, 0)).x || 1;
+      if (kind === 'skeleton' && this.xt.Longsword) {
+        weapon = this.xt.Longsword.clone();
+        weapon.traverse((m) => { if (m.isMesh) { m.material = m.material.clone(); m.material.uniforms?.uColor?.value.multiply(new THREE.Color(0.75, 0.6, 0.5)); } });
+        weapon.scale.setScalar(0.72 / ws); weapon.position.set(0, 0.06 / ws, 0); weapon.rotation.set(Math.PI / 2, 0, 0);
+      } else {
+        const spear = Math.random() < 0.4, wood = ps1Mat({ color: 0x6a4a2a }), iron = ps1Mat({ color: 0x9a9aa8 });
+        weapon = new THREE.Group();
+        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.035, spear ? 0.03 : 0.07, spear ? 2.2 : 0.95, 5), wood);
+        shaft.position.y = spear ? 0.6 : 0.4; weapon.add(shaft);
+        const head = spear ? new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.3, 4), iron) : new THREE.Mesh(new THREE.IcosahedronGeometry(0.12, 0), wood);
+        head.position.y = spear ? 1.85 : 0.88; weapon.add(head);
+        weapon.scale.setScalar(0.8 / ws); weapon.rotation.set(Math.PI / 2, 0, 0);   // (shrinks with the goblin)
+      }
+      hand.add(weapon);
+    }
+    const c = { kind, K, g, root, rig, mats, weapon, state: 'idle', t: rnd(0, 2), cool: 1, stun: 0, yaw: o.yaw ?? rnd(0, 6.28), home: pos.clone(), room: o.room, respawn: !!o.respawn, mate: null, block: 0 };
+    const e = {
+      isBoss: true, boss: { onHit: (...a) => this.onHit(c, ...a) }, kind, T: { r: K.r, scale: 1, h: K.h, biome: 0, goo: K.goo, heavy: false, name: K.name },
+      pos: pos.clone(), vel: V(0, 0, 0), vy: 0, yaw: c.yaw, hp: K.hp, state: 'idle', dead: false, flash: 0, guarding: false, mats, root,
+    };
+    Object.defineProperty(e, 'center', { get: () => e.pos.clone().add(V(0, K.h * 0.55, 0)) });
+    c.e = e;
+    this.enemies.list.push(e);
+    this.list.push(c);
+    g.play('IdleRelaxed', 0.01);
+    return c;
+  }
+
+  go(c, s) { c.state = s; c.t = 0; c.done = false; c.e.state = s === 'dying' ? 'dying' : s; }
+
+  onHit(c, move, front, breaker, at, nx, nz) {
+    const e = c.e;
+    if (['dying', 'gone'].includes(c.state)) return;
+    // a skeleton sometimes turns a light blow with its blade
+    if (c.kind === 'skeleton' && front && !breaker && c.state !== 'hurt' && Math.random() < 0.3) {
+      this.fx.sparks(at, 0xffffff, 8, 4); this.sfx('clank', { rate: 1.3 }); e.vel.set(-nx, 0, -nz).multiplyScalar(-1.5);
+      c.g.play('Backhand', 0.06); c.cool = Math.min(c.cool, 0.25);
+      return;
+    }
+    e.hp -= move.dmg;
+    e.flash = 0.13;
+    this.fx.sparks(at, c.kind === 'skeleton' ? 0xe8e0c8 : 0x8ad050, 10, 5);
+    this.sfx(c.kind === 'skeleton' ? 'clank' : 'gob_hurt', { rate: c.kind === 'skeleton' ? 0.7 : 1.5, vol: 0.6 });
+    e.vel.set(nx, 0, nz).multiplyScalar((move.kb || 4) * 0.7);
+    if (move.up) e.vy = Math.min(6, move.up * 0.6);
+    if (c.mate) this.endSquabble(c);
+    if (e.hp <= 0) { this.go(c, 'dying'); c.g.play(c.kind === 'skeleton' ? 'Knockdown' : 'Faint', 0.06); this.sfx(c.kind === 'skeleton' ? 'crumble' : 'gob_hurt', { rate: c.kind === 'skeleton' ? 1.3 : 1.2 }); return; }
+    this.go(c, 'hurt');
+    c.stun = move.bash ? 1.4 : 0.45;
+    c.g.play('Hurt', 0.05);
+  }
+
+  endSquabble(c) { const m = c.mate; c.mate = null; if (m) { m.mate = null; if (m.state === 'squabble') this.go(m, 'idle'); } if (c.state === 'squabble') this.go(c, 'idle'); }
+
+  update(dt, player, t, canSee = () => true) {
+    for (const c of this.list) {
+      const e = c.e, K = c.K;
+      c.t += dt; c.cool -= dt;
+      e.flash = Math.max(0, e.flash - dt);
+      if (c.state === 'gone') {   // a skeleton stands again a while later, when you're not right there
+        c.back = (c.back || 0) - dt;
+        if (c.respawn && c.back <= 0 && player.pos.distanceTo(c.home) > 10) this.revive(c);
+        continue;
+      }
+      const dx = player.pos.x - e.pos.x, dz = player.pos.z - e.pos.z, d = Math.hypot(dx, dz), toP = Math.atan2(dx, dz);
+      const sees = canSee(c) && d < 11 && Math.abs(player.pos.y - e.pos.y) < 3 && !player.dead;
+      let want = 0, face = null;
+      switch (c.state) {
+        case 'idle':
+          if (c.g.cur !== c.g.acts.IdleRelaxed) c.g.play('IdleRelaxed', 0.3);
+          if (sees) { this.go(c, 'emote'); c.g.play(c.kind === 'skeleton' ? (Math.random() < 0.5 ? 'Taunt' : 'Point') : 'Taunt', 0.15); this.sfx(c.kind === 'skeleton' ? 'ghost_laugh' : 'gob_grunt', { rate: c.kind === 'skeleton' ? 1.6 : 1.5, vol: 0.55 }); }
+          else if (c.kind === 'goblin' && !c.mate && Math.random() < dt * 0.06) {   // a squabble with a neighbour
+            const m = this.list.find((o) => o !== c && o.kind === 'goblin' && o.state === 'idle' && !o.mate && o.e.pos.distanceTo(e.pos) < 4);
+            if (m) { c.mate = m; m.mate = c; this.go(c, 'squabble'); this.go(m, 'squabble'); }
+          }
+          break;
+        case 'emote':
+          face = toP;
+          if (c.t > 1.3) { this.go(c, 'chase'); c.g.play('Run', 0.2); }
+          break;
+        case 'squabble': {   // swings and shoves at each other, no harm done; seeing you ends it
+          const m = c.mate;
+          if (!m || sees) { this.endSquabble(c); if (sees) { this.go(c, 'emote'); c.g.play('Taunt', 0.15); } break; }
+          face = Math.atan2(m.e.pos.x - e.pos.x, m.e.pos.z - e.pos.z);
+          const md = m.e.pos.distanceTo(e.pos);
+          if (md > 1.6) want = K.speed * 0.5;
+          if (c.cool <= 0) { c.cool = rnd(0.6, 1.0); c.g.play(Math.random() < 0.5 ? 'Slash' : 'Backhand', 0.08); if (Math.random() < 0.5) this.sfx('gob_grunt', { rate: rnd(1.4, 1.8), vol: 0.4 }); m.e.vel.add(V(Math.sin(face), 0, Math.cos(face)).multiplyScalar(2.2)); }
+          if (c.t > 3.2) this.endSquabble(c);
+          break;
+        }
+        case 'chase':
+          face = toP;
+          if (!sees && d > 16) { this.go(c, 'idle'); break; }
+          if (d > K.reach - 0.3) { want = K.speed; if (c.g.cur !== c.g.acts.Run) c.g.play('Run', 0.2); }
+          else if (c.g.cur === c.g.acts.Run) c.g.play('LockIdle', 0.2);
+          if (d < K.reach && c.cool <= 0) { this.go(c, 'wind'); c.g.play(Math.random() < 0.6 ? 'Slash' : 'Overhead', 0.08, 0.9); }
+          break;
+        case 'wind':
+          if (c.t < 0.3) face = toP;
+          if (!c.done && c.t > 0.42) {
+            c.done = true;
+            this.sfx('swing', { rate: c.kind === 'goblin' ? 1.2 : 0.8, vol: 0.7 });
+            const ang = Math.abs(wrap(toP - c.yaw));
+            if (d < K.reach + 0.2 && ang < 1.1 && Math.abs(player.pos.y - e.pos.y) < 1.4) player.hurt(1, e.pos.clone(), false);   // (half a heart)
+          }
+          if (c.t > 0.95) { this.go(c, 'chase'); c.cool = rnd(0.9, 1.6); c.g.play('Run', 0.2); }
+          break;
+        case 'hurt':
+          if (c.t > c.stun) { this.go(c, 'chase'); c.cool = Math.max(c.cool, 0.4); c.g.play('Run', 0.2); }
+          break;
+        case 'dying':
+          if (c.t > 1.3) {
+            const s = Math.max(0.01, 1 - (c.t - 1.3) * 2.5);
+            c.root.scale.setScalar(K.scale * s);
+            if (s <= 0.02) {
+              c.state = 'gone'; e.dead = true; c.root.visible = false;
+              this.enemies.list = this.enemies.list.filter((x) => x !== e);
+              this.fx.shatter(e.center, c.kind === 'skeleton' ? [0xe8e0c8, 0xc8c0a8] : [0x6a8a3a, 0x8ad050], 14, 3);
+              this.hooks.dead?.(c);
+              c.back = 22;
+            }
+          }
+          break;
+      }
+      // moving: steer, slide, stand on whatever floor is under them, kept out of walls
+      if (face !== null) c.yaw += wrap(face - c.yaw) * (1 - Math.exp(-dt * 9));
+      const k = 1 - Math.exp(-dt * 7);
+      if (want) { e.vel.x += (Math.sin(c.yaw) * want - e.vel.x) * k; e.vel.z += (Math.cos(c.yaw) * want - e.vel.z) * k; }
+      else e.vel.multiplyScalar(Math.exp(-dt * 6));
+      e.pos.x += e.vel.x * dt; e.pos.z += e.vel.z * dt;
+      this.world.resolve(e.pos, 0.36, e.pos.y, 1.5);
+      const gnd = this.world.ground(e.pos.x, e.pos.z, e.pos.y + 0.55);
+      e.vy -= 22 * dt;
+      e.pos.y += e.vy * dt;
+      if (e.pos.y <= gnd) { e.pos.y = gnd; e.vy = 0; }
+      if (e.pos.y < c.home.y - 8 && c.state !== 'dying') { e.hp = 0; this.go(c, 'dying'); c.t = 1.3; }   // (off into a pit)
+      e.yaw = c.yaw;
+      c.root.position.copy(e.pos);
+      c.root.rotation.y = c.yaw;
+      for (const m of c.mats) if (m.uniforms?.uFlash) m.uniforms.uFlash.value = e.flash > 0 ? 1 : 0;
+      c.g.mixer.update(dt);
+    }
+  }
+
+  revive(c) {
+    const e = c.e, K = c.K;
+    e.dead = false; e.hp = K.hp; e.pos.copy(c.home); e.vel.set(0, 0, 0); e.vy = 0;
+    c.root.visible = true; c.root.scale.setScalar(K.scale);
+    this.go(c, 'idle');
+    c.g.play('IdleRelaxed', 0.01);
+    if (!this.enemies.list.includes(e)) this.enemies.list.push(e);
+    this.fx.dust(c.home.clone(), 8, 0xc8c0a8);
+  }
+}

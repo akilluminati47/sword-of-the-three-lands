@@ -971,6 +971,11 @@
    "kind": "motion",
    "loop": true
   },
+  "ArmsFolded": {
+   "frames": 41,
+   "kind": "motion",
+   "loop": true
+  },
   "Cower": {
    "frames": 25,
    "kind": "motion",

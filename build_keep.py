@@ -32,6 +32,55 @@ def rot(g, axis, deg):
     return xf(g, Matrix.Rotation(math.radians(deg), 4, axis))
 
 
+def drum_lid(R, x0, x1, t, zc, segs=8):
+    """A chest lid that is a real solid: a half drum over the top (hinge axis along X) with a wall thickness t, closed
+    ends, and a hollow underside, so the inside shows when it swings open. Returns (verts, faces, uvs, matidx)."""
+    V, F, U = [], [], []
+
+    def ring(x, r):
+        i0 = len(V)
+        for i in range(segs + 1):
+            a = math.pi * i / segs
+            V.append((x, r * math.cos(a), zc + r * math.sin(a)))
+        return list(range(i0, i0 + segs + 1))
+
+    def face(idx, out, uv):
+        # wind it so its normal points along `out` (a direction, or a function of the face centre)
+        a, b, c = (Vector(V[k]) for k in idx[:3])
+        n = (b - a).cross(c - a)
+        cen = sum((Vector(V[k]) for k in idx), Vector()) / len(idx)
+        o = out(cen) if callable(out) else Vector(out)
+        if n.dot(o) < 0:
+            idx, uv = list(reversed(idx)), list(reversed(uv))
+        F.append(tuple(idx)); U.append(uv)
+
+    ri = R - t
+    O0, O1, I0, I1 = ring(x0, R), ring(x1, R), ring(x0 + t, ri), ring(x1 - t, ri)
+    away = lambda c: Vector((0, c.y, c.z - zc))
+    toward = lambda c: -Vector((0, c.y, c.z - zc))
+    for i in range(segs):
+        u0, u1 = i / segs, (i + 1) / segs
+        face([O0[i], O1[i], O1[i + 1], O0[i + 1]], away, [(0, u0), (1, u0), (1, u1), (0, u1)])
+        face([I0[i], I1[i], I1[i + 1], I0[i + 1]], toward, [(0, u0), (1, u0), (1, u1), (0, u1)])
+    disc = lambda ids: [(0.5 + V[k][1] / (2 * R), (V[k][2] - zc) / R) for k in ids]
+    face(O0, (-1, 0, 0), disc(O0)); face(O1, (1, 0, 0), disc(O1))
+    face(I0, (1, 0, 0), disc(I0)); face(I1, (-1, 0, 0), disc(I1))
+    # the rim underneath: a frame between the outer edge and the hollow
+    c = len(V)
+    for (x, y) in ((x0, -R), (x1, -R), (x1, R), (x0, R), (x0 + t, -ri), (x1 - t, -ri), (x1 - t, ri), (x0 + t, ri)):
+        V.append((x, y, zc))
+    q = lambda a, b, c_, d: face([c + a, c + b, c + c_, c + d], (0, 0, -1), [(0, 0), (1, 0), (1, 1), (0, 1)])
+    q(0, 1, 5, 4); q(1, 2, 6, 5); q(2, 3, 7, 6); q(3, 0, 4, 7)
+    return V, F, U, [0] * len(F)
+
+
+def hollow_box(W, D, H, t, z0=0.0):
+    """An open-topped box (a chest's body): floor and four walls, the inside sunk in."""
+    return combine(box((0, 0, z0 + t / 2), (W, D, t)),
+                   box((0, -D / 2 + t / 2, z0 + H / 2), (W, t, H)), box((0, D / 2 - t / 2, z0 + H / 2), (W, t, H)),
+                   box((-W / 2 + t / 2, 0, z0 + H / 2), (t, D - 2 * t, H)), box((W / 2 - t / 2, 0, z0 + H / 2), (t, D - 2 * t, H)))
+
+
 def stone_tex():
     yy, xx = np.mgrid[0:32, 0:32]
     a = base(32, 32, (0.42, 0.38, 0.46))
@@ -127,15 +176,17 @@ def make_all():
     x += 2
     # chest: wooden box with iron bands; Lid hinges at the back (pivot about X)
     r = k.root("Keep_Chest", x)
-    k.part("K_ChestBase", combine(withmat(box((0, 0, 0.3), (1.1, 0.7, 0.6)), 0), *[withmat(box((dx, 0, 0.3), (0.08, 0.72, 0.62)), 1) for dx in (-0.4, 0.4)]),
+    k.part("K_ChestBase", combine(withmat(hollow_box(1.1, 0.7, 0.6, 0.07), 0),
+                                  *[withmat(box((dx, sy * 0.36, 0.3), (0.08, 0.02, 0.62)), 1) for dx in (-0.4, 0.4) for sy in (-1, 1)]),
            [M["wood"], M["iron"]], r)
     lid = k.empty("Keep_ChestLid", (0, 0.35, 0.6), r)
-    k.part("K_ChestLid", combine(withmat(mv(xf(lathe([(0.35, -0.55), (0.35, 0.55)], 8, arc=(math.pi / 2, 1.5 * math.pi), caps=(False, False)), Matrix.Rotation(math.pi / 2, 4, 'Y')), (0, 0, 0.6)), 0),
+    k.part("K_ChestLid", combine(withmat(drum_lid(0.35, -0.55, 0.55, 0.05, 0.6), 0),
                                  withmat(box((0, -0.36, 0.7), (0.16, 0.04, 0.18)), 2)), [M["wood"], M["iron"], M["gold"]], lid, pivot=(0, 0.35, 0.6))
     x += 2
     # small key (floats over the opened chest)
     r = k.root("Keep_Key", x)
-    k.part("K_Key", combine(lathe([(0.1, 0.4), (0.12, 0.45), (0.1, 0.5)], 8, center=(0, 0), caps=(False, False)), tube([(0, 0, 0.4), (0, 0, 0.0)], [0.025, 0.025], 5),
+    kbow = [(math.cos(t_) * 0.085, 0, 0.47 + math.sin(t_) * 0.085) for t_ in np.linspace(0, 2 * math.pi, 13)]
+    k.part("K_Key", combine(tube(kbow, [0.026] * len(kbow), 6, ref=(0, 1, 0), caps=(False, False)), tube([(0, 0, 0.39), (0, 0, 0.0)], [0.025, 0.025], 6),
                             box((0.05, 0, 0.05), (0.1, 0.03, 0.04)), box((0.05, 0, 0.13), (0.08, 0.03, 0.04))), [M["gold"]], r)
     x += 2
     # barred door panel 3 x 4 m (slides up into the wall) and a lock plate
@@ -176,14 +227,14 @@ def make_all():
     # big chest: long and iron-bound, gold corners and lock (Lid hinges at the back, like the small one)
     r = k.root("Keep_BigChest", x)
     W, D, Hc = 1.7, 1.05, 0.8
-    k.part("K_BigChestBase", combine(withmat(box((0, 0, Hc / 2), (W, D, Hc)), 0),
-                                     *[withmat(box((dx, 0, Hc / 2), (0.1, D + 0.03, Hc + 0.02)), 1) for dx in (-0.55, 0.55)],
+    k.part("K_BigChestBase", combine(withmat(hollow_box(W, D, Hc, 0.08), 0),
+                                     *[withmat(box((dx, sy * (D / 2 + 0.01), Hc / 2), (0.1, 0.02, Hc + 0.02)), 1) for dx in (-0.55, 0.55) for sy in (-1, 1)],
                                      *[withmat(box((sx * (W / 2 - 0.05), sy * (D / 2 - 0.05), Hc / 2), (0.13, 0.13, Hc + 0.03)), 2) for sx in (-1, 1) for sy in (-1, 1)],
                                      withmat(box((0, -D / 2 - 0.02, Hc - 0.14), (0.28, 0.05, 0.32)), 2)),
            [M["wood"], M["iron"], M["gold"]], r)
     lid = k.empty("Keep_BigChestLid", (0, D / 2, Hc), r)
     shell = lambda rr, a, b, caps: mv(xf(lathe([(rr, a), (rr, b)], 10, arc=(math.pi / 2, 1.5 * math.pi), caps=caps), Matrix.Rotation(math.pi / 2, 4, 'Y')), (0, 0, Hc))
-    k.part("K_BigChestLid", combine(withmat(shell(D / 2, -W / 2, W / 2, (False, False)), 0), *[withmat(shell(D / 2 + 0.025, dx - 0.05, dx + 0.05, (False, False)), 2) for dx in (-0.55, 0.55)],
+    k.part("K_BigChestLid", combine(withmat(drum_lid(D / 2, -W / 2, W / 2, 0.06, Hc, 10), 0), *[withmat(shell(D / 2 + 0.025, dx - 0.05, dx + 0.05, (False, False)), 2) for dx in (-0.55, 0.55)],
                                     withmat(box((0, -D / 2 - 0.01, Hc + 0.1), (0.22, 0.05, 0.22)), 2)), [M["wood"], M["iron"], M["gold"]], lid, pivot=(0, D / 2, Hc))
     x += 3
     # the Chainshot: wooden grip, iron barrel (three.js +Z = Blender -Y), chain drum, the claw on the muzzle

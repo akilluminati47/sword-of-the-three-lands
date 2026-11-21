@@ -22,6 +22,7 @@ pmat, cloth, plain = (NSK[k] for k in ("pmat", "cloth", "plain"))
 lathe, sphere, tube, prism, box, combine, withmat, beam, xf, mk = (NSK[k] for k in ("lathe", "sphere", "tube", "prism", "box", "combine", "withmat", "beam", "xf", "mk"))
 save_tex, base, mulf, nz = (NSK[k] for k in ("save_tex", "base", "mulf", "nz"))
 mv, rot, Kit = NSK["mv"], NSK["rot"], NSK["Kit"]
+drum_lid, hollow_box = NSK["drum_lid"], NSK["hollow_box"]
 GLB = os.path.join(ROOT, "game", "assets", "extras.glb")
 rng = np.random.default_rng(11)
 
@@ -171,15 +172,17 @@ def make_all():
     red = pmat("Extra Boss Red", (0.55, 0.06, 0.1), plain("extra_bossred", (0.55, 0.06, 0.1), 0.18))
     W, D, Hc = 1.5, 1.0, 0.75
     crown = [(-0.16, 0.0), (0.16, 0.0), (0.16, 0.12), (0.1, 0.06), (0.05, 0.16), (0.0, 0.08), (-0.05, 0.16), (-0.1, 0.06), (-0.16, 0.12)]
-    k.part("X_BossChestBase", combine(withmat(box((0, 0, Hc / 2), (W, D, Hc)), 0),
-                                      withmat(box((0, 0, 0.05), (W + 0.06, D + 0.06, 0.1)), 1), withmat(box((0, 0, Hc - 0.04), (W + 0.04, D + 0.04, 0.08)), 1),
+    rim = combine(*[box((0, sy * (D / 2 + 0.01), Hc - 0.04), (W + 0.04, 0.06, 0.08)) for sy in (-1, 1)],
+                  *[box((sx * (W / 2 + 0.01), 0, Hc - 0.04), (0.06, D + 0.04, 0.08)) for sx in (-1, 1)])
+    k.part("X_BossChestBase", combine(withmat(hollow_box(W, D, Hc, 0.08), 0),
+                                      withmat(box((0, 0, 0.05), (W + 0.06, D + 0.06, 0.1)), 1), withmat(rim, 1),
                                       *[withmat(box((sx * (W / 2 - 0.04), sy * (D / 2 - 0.04), Hc / 2), (0.12, 0.12, Hc + 0.04)), 1) for sx in (-1, 1) for sy in (-1, 1)],
                                       withmat(prism(crown, 0.04, Matrix.Translation((0, -D / 2 - 0.03, Hc - 0.42)) @ Matrix.Rotation(math.pi / 2, 4, 'X')), 1),
                                       withmat(sphere((0, -D / 2 - 0.07, Hc - 0.3), 0.06, sides=6, rings=4), 2)),
            [red, M["gold"], M["ruby"]], r)
     lid = k.empty("Extra_BossChestLid", (0, D / 2, Hc), r)
     shell = lambda rr, a, b: mv(xf(lathe([(rr, a), (rr, b)], 10, arc=(math.pi / 2, 1.5 * math.pi), caps=(False, False)), Matrix.Rotation(math.pi / 2, 4, 'Y')), (0, 0, Hc))
-    k.part("X_BossChestLid", combine(withmat(shell(D / 2, -W / 2, W / 2), 0), *[withmat(shell(D / 2 + 0.03, dx - 0.06, dx + 0.06), 1) for dx in (-0.5, 0, 0.5)],
+    k.part("X_BossChestLid", combine(withmat(drum_lid(D / 2, -W / 2, W / 2, 0.06, Hc, 10), 0), *[withmat(shell(D / 2 + 0.03, dx - 0.06, dx + 0.06), 1) for dx in (-0.5, 0, 0.5)],
                                      withmat(box((0, -D / 2 - 0.01, Hc + 0.12), (0.26, 0.06, 0.24)), 1)), [red, M["gold"]], lid, pivot=(0, D / 2, Hc))
     x += 3
     # ---- the boss key: big and gold, a ring bow with a red gem, a long shaft, a toothed bit
@@ -187,7 +190,7 @@ def make_all():
     bow = [(math.cos(t) * 0.11, 0, 0.42 + math.sin(t) * 0.11) for t in np.linspace(0, 2 * math.pi, 13)]
     k.part("X_BossKey", combine(withmat(tube(bow, [0.03] * len(bow), 5, ref=(0, 1, 0), caps=(False, False)), 0),
                                 withmat(sphere((0, 0, 0.42), 0.055, sides=6, rings=4), 1),
-                                withmat(tube([(0, 0, 0.3), (0, 0, -0.3)], [0.032, 0.03], 6), 0),
+                                withmat(tube([(0, 0, 0.3), (0, 0, -0.3)], [0.032, 0.03], 6, caps=(True, True)), 0),
                                 withmat(box((0.07, 0, -0.24), (0.12, 0.04, 0.06)), 0), withmat(box((0.06, 0, -0.12), (0.09, 0.04, 0.05)), 0),
                                 withmat(lathe([(0.05, 0.27), (0.05, 0.31)], 8), 0)), [M["gold"], M["ruby"]], r)
     x += 1

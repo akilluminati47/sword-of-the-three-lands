@@ -343,6 +343,7 @@ export class Player {
   }
 
   setItem(it) {
+    if (it !== 'sword') this.stowed = null;
     if (it === this.item) return;
     this.item = it;
     this.aiming = false;
@@ -817,7 +818,20 @@ export class Player {
       const len = Math.hypot(mx, mz);
       if (len > 0) { mx /= len; mz /= len; }
       this.inDir = { mx, mz, mag: Math.min(1, len) };
-      if (inp.use && this.state === 'free' && this.grounded && !this.blocking && !this.live(this.sheathL) && this.item === 'sword') this.toggleSheathe();
+      if (inp.use && this.state === 'free' && this.grounded && !this.blocking && !this.live(this.sheathL)) {
+        // E / A: the sword in and out; the bow, the Chainshot or the hammer put away (hands free for the shield), and
+        // brought back out with the same press
+        if (['bow', 'chain', 'hammer'].includes(this.item)) {
+          this.stowed = this.item;
+          this.item = 'sword'; this.aiming = false;
+          if (this.armed) this.setArmed(false);
+          this.sfx('sheathe');
+          this.hooks.item?.('sword');
+        } else if (this.item === 'sword' && !this.armed && this.stowed) {
+          const it = this.stowed; this.stowed = null;
+          this.setItem(it); this.hooks.item?.(it);
+        } else if (this.item === 'sword') this.toggleSheathe();
+      }
     } else { this.inDir = { mx: 0, mz: 0, mag: 0 }; this.noInputT += dt; this.hold.sword = this.hold.tech = 0; this.jumpHeld = false; }
     if (this.target && (this.target.dead || this.target.state === 'dying')) this.target = null;
 
@@ -1376,6 +1390,8 @@ export class Player {
 
   sync(world) {
     this.root.position.copy(this.pos);
+    if (this.hangTilt && this.state === 'hang') this.root.quaternion.copy(this.hangTilt);   // (hanging along a swinging chain)
+    else if (this.root.quaternion.w < 0.99999) this.root.quaternion.identity();
     this.model.rotation.y = this.facing;
     if (world) {
       // shadow lies on whatever is under the hero (terrain slope, box top or roof)
@@ -1434,13 +1450,16 @@ export class CameraRig {
     const dir = V(Math.sin(this.yaw) * cp, sp, Math.cos(this.yaw) * cp);
     // pull in when a wall, rock or roof gets between camera and hero; ease back out
     const f = world.rayBlock(this.target, this.target.clone().addScaledVector(dir, this.curDist));
-    const want = f < 1 ? Math.max(1.0, this.curDist * f - 0.25) : this.curDist;
+    const want = f < 1 ? Math.max(0.6, this.curDist * f - 0.25) : this.curDist;
     this.occ = this.occ ?? want;
     this.occ += (want - this.occ) * (1 - Math.exp(-dt * (want < this.occ ? 22 : 3)));
-    const d = Math.min(this.curDist, this.occ);
+    let d = Math.min(this.curDist, this.occ);
     const p = this.target.clone().addScaledVector(dir, d);
-    const g = world.terrain(p.x, p.z) + 0.45;
-    if (p.y < g) p.y = g;
+    // never inside a table, a chair, a wall: pull in until clear
+    for (let k = 0; k < 8 && d > 0.5 && world.pointSolid(p); k++) { d -= 0.3; p.copy(this.target).addScaledVector(dir, d); }
+    // never under the floor: whatever stands under the camera (the keep's floors, a table top, the terrain), plus a margin
+    const g = Math.max(world.terrain(p.x, p.z), world.ground(p.x, p.z, Math.max(p.y, this.target.y) + 0.2)) + 0.4;
+    if (p.y < g) p.y = Math.min(g, this.target.y + 2.5);
     this.cam.position.copy(p);
     this.cam.lookAt(this.target);
   }

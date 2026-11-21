@@ -18,6 +18,7 @@ import { introBeats, talkBeats, stealBeats, victoryBeats, beastDreadBeats, sword
 import { Grottos, Fairies, GROTTO_Y, FAIRY_TINTS, makeFairy } from './grotto.js';
 import { Warlord } from './warlord.js';
 import { Steed } from './ride.js';
+import { Grunts } from './grunts.js';
 import { recolor } from './horse.js';
 import { Ghosts } from './ghosts.js';
 import { Throne } from './throne.js';
@@ -111,6 +112,7 @@ const npcs = new NPCs(scene, world, folkGltf, gltf.animations, heroRest);
 const beasts = [0, 1, 2].map((k) => new Beast(k, scene, world, fx, enemies, proj, sfx, beastGltf));
 const gharnSrc2 = SkeletonUtils.clone(gharnGltf.scene);   // (a second Gharn and horse for the summit, before the first takes his)
 const gharnSrc3 = SkeletonUtils.clone(gharnGltf.scene);   // (and a horse for the hero, from Ollo)
+const gobSrc = SkeletonUtils.clone(gharnGltf.scene).getObjectByName('Rig_gharn');   // (the keep's goblin grunts wear his body)
 const rider = new Rider(scene, world, fx, enemies, proj, sfx, gharnGltf, gltf.animations, heroRest, castle);
 proj.arrowModel = rider.arrowModel;
 player.setupBow(scene, rider.bow.clone(), rider.arrowModel.clone());
@@ -542,7 +544,7 @@ function poundHit(h) {
     fx.dust(h.p.clone().setY(h.p.y - 0.5), 10, ROCK[h.kind] || 0x9a9aa8);
     fx.sparks(h.p, ROCK[h.kind] || 0xffffff, 10, 5);
     sfx('crumble', { vol: h.res === 'gone' ? 0.9 : 0.6, rate: h.res === 'gone' ? 0.9 : 1.2 });
-    if (h.res === 'gone' && Math.random() < 0.35) dropGems(h.p.clone(), Math.random() < 0.25 ? 5 : 1);
+    if (h.res === 'gone') spawnGem(h.p.clone().add(V(0, 0.3, 0)), Math.random() < 0.75 ? 5 : 1);   // a broken rock always holds a gem: blue 5 (3 in 4) or green 1
   }
 }
 
@@ -604,6 +606,7 @@ player.hooks.dodge = () => fx.dust(player.pos.clone(), 4);
 player.hooks.roll = () => { fx.dust(player.pos.clone(), 5); sfx('roll'); };
 player.hooks.bounce = () => { fx.dust(player.pos.clone(), 6, 0xffd0d8); sfx('bounce'); };
 player.hooks.draw = () => sfx('draw');
+player.hooks.item = (k) => hud.item(k);
 player.hooks.sheathe = () => sfx('sheathe');
 player.hooks.block = (heavy) => {
   const p = player.pos.clone().addScaledVector(player.F, 0.4).add(V(0, 0.65, 0));
@@ -686,6 +689,32 @@ const oska = npcs.list.find((n) => n.f.key === 'oska'), bram = npcs.list.find((n
   oska.strap = strap; oska.grip = grip;
   strap();
 }
+// ---------------------------------------------------------------- goblins in the keep, skeletons in the sky base (grunts.js)
+const grunts = new Grunts(scene, world, fx, enemies, sfx, { goblin: gobSrc, skeleton: npcs.pristine.skel }, gltf.animations, heroRest, XT);
+window.__game.grunts = grunts;
+grunts.hooks.dead = (c) => {
+  const p = c.e.pos.clone().add(V(0, 0.4, 0));
+  if (c.kind === 'skeleton') {   // a heart, or magic when the bar is low (the sky base runs on magic)
+    if (G.hasMagic && G.mp < MP_MAX * 0.6 && (Math.random() < 0.6 || player.hearts >= player.maxHearts)) spawnMagic(p, 'flask');
+    else spawnHeart(p);
+  } else if (Math.random() < 0.35) spawnHeart(p); else dropGems(p, 1 + Math.floor(Math.random() * 3));
+  G.kills = (G.kills || 0) + 1;
+};
+// rooms that get grunts on the first visit: goblins in the keep's halls; skeletons in the sky base's (they come back)
+const GOB_ROOMS = new Set(['eye', 'torch', 'crystal', 'key', 'lever', 'twist', 'wind', 'chasm']);
+const SKEL_ROOMS = new Set(['bootvault', 'floatgap', 'pegs', 'heavy', 'chains', 'combo']);
+function gruntsFor(d, r, kind) {
+  if (r.grunts) return;
+  r.grunts = true;
+  const spots = kind === 'skeleton' ? [[-3, 2], [3, 3.5]] : [[-3.5, 1], [3, 2.5], [0, 5]].slice(0, 2 + Math.floor(Math.random() * 2));
+  for (const [u, w] of spots) {
+    const p = d.L(r, u, w);
+    p.y = world.ground(p.x, p.z, d.Y + 1);
+    if (p.y < d.Y - 1) continue;   // (no floor there: a pit room's gap)
+    grunts.spawn(kind, p, { room: r, respawn: kind === 'skeleton', yaw: Math.atan2(r.c.x - p.x, r.c.z - p.z) });
+  }
+}
+const gruntSees = (c) => !c.room || dun.cur === c.room;
 const ALLY = { on: false };
 const FIGHTING = ['chase', 'swipe', 'slam', 'charge', 'stagger', 'wave', 'descend', 'retreatLeap'];
 function allyFight(dt) {
@@ -1818,6 +1847,7 @@ function enterKeep() {
 }
 
 function leaveKeep() {
+  grunts.clear(); for (const r of keep.rooms) r.grunts = false;
   hud.keys(0, false);
   G.inKeep = false;
   keep.active = false;
@@ -2272,6 +2302,15 @@ function openMap() {
   $('bmtitle').innerHTML = t3d(G.inKeep ? (G.inSky ? 'THE SKY BASE' : 'THE HIVE KEEP') : 'THE THREE LANDS');
   sfx('wheel', { rate: 0.8 });
 }
+// dragging the big map with the mouse: the world under the pointer stays under it
+bigC.addEventListener('pointerdown', (ev) => { if (!G.mapOpen) return; bigC.setPointerCapture(ev.pointerId); G.mapOpen.drag = { x: ev.clientX, y: ev.clientY }; });
+bigC.addEventListener('pointermove', (ev) => {
+  const M = G.mapOpen; if (!M?.drag) return;
+  const k = (wmap.R * 2) / M.zoom / bigC.getBoundingClientRect().width;
+  M.dragX = (M.dragX || 0) + (ev.clientX - M.drag.x) * k; M.dragZ = (M.dragZ || 0) + (ev.clientY - M.drag.y) * k;
+  M.drag = { x: ev.clientX, y: ev.clientY };
+});
+bigC.addEventListener('pointerup', () => { if (G.mapOpen) G.mapOpen.drag = null; });
 function closeMap() { G.mapOpen = null; $('bigmap').classList.add('hidden'); sfx('wheel', { rate: 1.2 }); }
 function updateBigMap(inp, dt) {
   const M = G.mapOpen;
@@ -2281,13 +2320,14 @@ function updateBigMap(inp, dt) {
     $('bmhint').innerHTML = t3d(devText(dun.hasMap ? 'ESC  CLOSE' : 'ROOMS YOU HAVE SEEN \u00b7 ESC  CLOSE'));
     return;
   }
-  if (inp.sword || inp.confirm) M.zoom = M.zoom >= 4 ? 1 : M.zoom * 2;
+  M.zoom = Math.max(1, Math.min(6, M.zoom * Math.exp(-(inp.padCamY || 0) * 2.2 * dt) * Math.exp(-(inp.wheel || 0) * 0.0015) * (inp.sword ? 1.5 : 1)));
   const sp = 160 / M.zoom;
-  M.x = Math.max(-ISLAND_R, Math.min(ISLAND_R, M.x + (inp.ix || 0) * sp * dt));
-  M.z = Math.max(-ISLAND_R, Math.min(ISLAND_R, M.z - (inp.iy || 0) * sp * dt));
-  if (M.zoom === 1) { M.x = 0; M.z = 0; }
+  M.x += (inp.ix || 0) * sp * dt - (M.dragX || 0); M.z += -(inp.iy || 0) * sp * dt - (M.dragZ || 0);
+  M.dragX = M.dragZ = 0;
+  const lim = ISLAND_R * (1 - 1 / M.zoom);
+  M.x = Math.max(-lim, Math.min(lim, M.x)); M.z = Math.max(-lim, Math.min(lim, M.z));
   wmap.drawBig(bigC, M.x, M.z, M.zoom, player.pos, player.facing, mapMarks(), G.time);
-  $('bmhint').innerHTML = t3d(devText(`MAPPED ${Math.floor(wmap.pct * 100)}%  \u00b7  MOVE  PAN  \u00b7  J / X  ZOOM  \u00b7  ESC  CLOSE`));
+  $('bmhint').innerHTML = t3d(devText(`MAPPED ${Math.floor(wmap.pct * 100)}%  \u00b7  DRAG / L-STICK  PAN  \u00b7  WHEEL / R-STICK  ZOOM  \u00b7  ESC  CLOSE`));
 }
 const fairies = new Fairies(scene, T, fx);
 Object.assign(window.__game, { grottos, fairies, spawnGem, spawnMagic, spawnWildFairy: (p) => spawnWildFairy(p || player.pos.clone().addScaledVector(player.F, 1.5)) });
@@ -2416,6 +2456,7 @@ function enterSky() {
 }
 
 function leaveSky() {
+  grunts.clear(); for (const r of skyBase.rooms) r.grunts = false;
   hud.keys(0, false);
   G.inKeep = G.inSky = false;
   skyBase.active = false;
@@ -2501,6 +2542,7 @@ const SKY_ATM = { fog: [0.66, 0.74, 0.9], zen: [0.24, 0.44, 0.86], near: 28, far
 const skyToast = (m) => { if (G.time - (G.skyT || -9) > 4.5) { G.skyT = G.time; hud.toast(m); } };
 skyBase.hooks.room = (r) => {
   G.checkpoint = skyBase.respawnPoint();
+  if (SKEL_ROOMS.has(r.type)) gruntsFor(skyBase, r, 'skeleton');
   if (r.type !== 'entry' && !r.named) { r.named = true; hud.banner(r.name, ''); if (PAN_ROOMS.has(r.type)) setTimeout(() => roomPan(r), 30); }
   if (r.type === 'floatgap') skyToast(G.hasBoots ? 'WALK OFF THE EDGE. THE BOOTS HOLD YOU' : 'TOO FAR TO JUMP...');
   if (r.type === 'wisp' && !G.wispDone && !G.wispOn) {
@@ -2807,6 +2849,7 @@ function homecoming() {
 const PAN_ROOMS = new Set(['swing', 'trial', 'chains', 'vault', 'chasm', 'floatgap', 'wind']);
 keep.hooks.room = (r) => {
   G.checkpoint = keep.respawnPoint();
+  if (GOB_ROOMS.has(r.type)) gruntsFor(keep, r, 'goblin');
   if (r.type !== 'entry' && !r.named) { r.named = true; hud.banner(r.name, ''); if (PAN_ROOMS.has(r.type)) setTimeout(() => roomPan(r), 30); }
   if (r.type === 'dining' && !G.ghostsOn) {
     G.ghostsOn = true;
@@ -2931,6 +2974,7 @@ keep.hooks.chain = (c) => {
     { say: 'PIP', text: 'Hold attack to aim, let go to fire. Rings in reach turn your sight gold!', ...PIP, tick: near },
   ], () => { player.setItem('chain'); hud.item('chain'); player.toFree(0.2); });
 };
+keep.hooks.toast = (t) => { if (G.time - (G.ktoastT || -9) > 3) { G.ktoastT = G.time; hud.toast(t); } };
 keep.hooks.ladder = () => { hud.toast('A LADDER DROPS'); const lr = dun.cur?.ladder; if (lr) miniShot(lr.base.clone().add(V(0, 1.5, 0)), 1.3); };
 keep.hooks.needFire = () => gToast('THE RED EYE SHRUGS IT OFF');
 keep.hooks.secret = (r) => { hud.toast('A CHEST APPEARS!'); if (r?.chest) miniShot(r.chest.p.clone().add(V(0, 0.8, 0)), 1.4, 2); };
@@ -2963,7 +3007,7 @@ keep.hooks.fell = (p) => {
   player.vy = 0;
   rig.snap = true;
 };
-for (const k of ['fell', 'solved', 'secret', 'magic', 'guards', 'key', 'keys', 'map', 'ladder', 'needFire', 'crystal', 'lever', 'chain', 'gems', 'bossKey', 'bossDoor', 'trial', 'trialTick', 'trialEnd', 'hang']) skyBase.hooks[k] = keep.hooks[k];
+for (const k of ['fell', 'solved', 'secret', 'magic', 'guards', 'key', 'keys', 'map', 'ladder', 'needFire', 'crystal', 'lever', 'chain', 'gems', 'bossKey', 'bossDoor', 'trial', 'trialTick', 'trialEnd', 'hang', 'toast']) skyBase.hooks[k] = keep.hooks[k];
 const KEEP_ATM = { fog: [0.05, 0.035, 0.07], zen: [0.02, 0.01, 0.03], near: 7, far: 48, sun: [0.55, 0.48, 0.62], amb: [0.36, 0.3, 0.42] };
 const GROTTO_ATM = { fog: [0.03, 0.06, 0.07], zen: [0.01, 0.02, 0.03], near: 6, far: 26, sun: [0.55, 0.6, 0.6], amb: [0.42, 0.48, 0.5] };
 const FOUNTAIN_ATM = { fog: [0.16, 0.08, 0.16], zen: [0.05, 0.02, 0.06], near: 9, far: 34, sun: [0.95, 0.85, 0.95], amb: [0.62, 0.55, 0.66] };
@@ -3209,6 +3253,7 @@ function updatePlay(dt, gdt, inp) {
     if (kp) hud.prompt(kp);
   } else if (G.inSky) {
     const kp = skyBase.update(dt, G.time, player, inp);
+    grunts.update(gdt, player, G.time, gruntSees);
     if (kp) hud.prompt(kp);
     drawKeepMap();
     { const fwd = Math.atan2(-Math.sin(rig.yaw), -Math.cos(rig.yaw)), br = skyBase.rooms.find((x) => ['wisp', 'shell', 'shade'].includes(x.type) && !x.solved) || skyBase.rooms.find((x) => x.type === 'shade');
@@ -3220,6 +3265,7 @@ function updatePlay(dt, gdt, inp) {
     if (player.grounded && player.state === 'free' && skyBase.plateUnder(player.pos)) skyToast(G.hasHammer ? 'TOO HEAVY TO STEP DOWN. POUND IT!' : 'TOO HEAVY TO PRESS');
   } else if (G.inKeep) {
     const kp = keep.update(dt, G.time, player, inp);
+    grunts.update(gdt, player, G.time, gruntSees);
     if (kp) hud.prompt(kp);
     drawKeepMap();
     // the compass points at the throne room once you have it

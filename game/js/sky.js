@@ -22,6 +22,8 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const rnd = (a, b) => a + Math.random() * (b - a);
 const wrap = (a) => (Number.isFinite(a) ? a - Math.PI * 2 * Math.round(a / (Math.PI * 2)) : 0);
 export const SKY_Y = 800;
+let CARPET = null;
+const carpetMat = () => (CARPET ||= ps1Mat({ color: 0x8a1a2a }));   // (a red runner: solid ground the way in)
 const NAMES = { entry: 'SKY LANDING', bootvault: 'BOOT VAULT', floatgap: 'THE DRIFT', wisp: 'STORM HALL', pegs: 'PEG HALL',
   heavy: 'WEIGHT ROOM', chains: 'CHAIN HALL', combo: 'THE ANVIL', shell: 'IRON NEST', shade: 'MIRROR HALL' };
 const ORDER = ['entry', 'bootvault', 'floatgap', 'wisp', 'pegs', 'heavy', 'chains', 'combo', 'shell', 'shade'];
@@ -42,6 +44,7 @@ export class SkyBase extends Keep {
     Object.assign(this.names, NAMES);
     this.sky = opts.skyTpl;
     this.roomH = { wisp: 11, shade: 11, shell: 9 };
+    this.wallH = { wisp: 11 };   // the storm hall: room over the wisp's head
     this.exitText = 'E / A  RIDE THE BEAM DOWN';
     this.pegs = [];
     this.plates = [];
@@ -130,6 +133,7 @@ export class SkyBase extends Keep {
     this.grapplePost(r, -6.3, 2.6, LEDGE, -6.0, 3.5);
     const f = DIRS[r.din], lp = this.L(r, -4.45, 6.4);
     const o = this.prop('Ladder', lp, Math.atan2(-f[1], f[0]), 1);
+    o.scale.y *= (LEDGE + 0.4) / 4.2;   // (just over the lip)
     r.ladder = { o, y0: lp.y, up: LEDGE - 0.5, y: LEDGE - 0.5, base: this.L(r, -3.95, 6.4), top: this.L(r, -5.5, 6.4, LEDGE), fell: false };
     o.position.y = lp.y + r.ladder.y;
     r.eyes = [this.eye({ p: this.L(r, 4.5, -HALF + 0.05, 4.3), yaw: this.yawIn(r) }, false)];
@@ -147,7 +151,8 @@ export class SkyBase extends Keep {
   room_floatgap(r) {
     const M = this.M;
     this.bx(r, HALF * 2 + 2, 1, 5, M.floor, 0, -6.5, -0.5);
-    this.bx(r, HALF * 2 + 2, 1, 4, M.floor, 0, 7, -0.5);
+    this.bx(r, HALF * 2 + 2, 1, 6, M.floor, 0, 6, -0.5);
+    this.bx(r, 2.6, 0.04, 6, carpetMat(), 0, 6, 0.02, false);
     // a few stones hanging in the gap (no footing, just a sense of the drop)
     for (const [u, w, y] of [[-4, 0, -2.5], [3.5, 1.5, -3.5], [0.5, -1, -6]]) {
       const m = new THREE.Mesh(new THREE.DodecahedronGeometry(0.9, 0), M.wall);
@@ -167,6 +172,7 @@ export class SkyBase extends Keep {
     this.group.add(cap);
     this.world.addCyl(c.x, c.z, 2.35, Y - 30, Y + 0.9);
     r.top = V(c.x, Y + 0.9, c.z);
+    for (const s of [1, -1]) this.box(4.6, 1, 4.6, M.floor, c.x + s * 9.0, Y - 0.5, c.z + s * 9.0);
     // the ring: four slabs between 7 and 9.6 out; past it, another drop to the walls
     this.box(19.2, 1, 2.6, M.floor, c.x, Y - 0.5, c.z + 8.3);
     this.box(19.2, 1, 2.6, M.floor, c.x, Y - 0.5, c.z - 8.3);
@@ -174,8 +180,9 @@ export class SkyBase extends Keep {
     this.box(2.6, 1, 14, M.floor, c.x - 8.3, Y - 0.5, c.z);
     for (const d of Object.keys(r.doorSides || {})) {   // footbridges from the doors to the ring
       const [dx, dz] = DIRS[d];
-      const fb = dx === 0 ? this.box(3.6, 1, 2.2, M.floor, c.x, Y - 0.5, c.z + dz * 10.4) : this.box(2.2, 1, 3.6, M.floor, c.x + dx * 10.4, Y - 0.5, c.z);
+      const fb = dx === 0 ? this.box(4.6, 1, 3.4, M.floor, c.x, Y - 0.5, c.z + dz * 10.1) : this.box(3.4, 1, 4.6, M.floor, c.x + dx * 10.1, Y - 0.5, c.z);
       fb.m.position.y -= SEAM * 2;   // (under the ring's edge and the passage's end)
+      if (dx === 0) this.box(2.4, 0.04, 3.4, carpetMat(), c.x, Y + 0.02, c.z + dz * 10.1, false); else this.box(3.4, 0.04, 2.4, carpetMat(), c.x + dx * 10.1, Y + 0.02, c.z, false);
     }
     // the steps that rise to the platform once the wisp falls (out-door side)
     const [ox, oz] = DIRS[r.dout];
@@ -217,6 +224,7 @@ export class SkyBase extends Keep {
 
   plate(r, p) {
     const o = this.skyProp('Plate', p, 0, 1.15);
+    o.position.y += 0.035;
     const top = o.getObjectByName('Sky_PlateTop');
     this.plates.push({ r, p, o, top, down: false, sink: 0 });
   }
@@ -376,6 +384,13 @@ export class Wisp {
     this.g.scale.setScalar(2.3);
     this.g.visible = false;
     scene.add(this.g);
+    if (this.m.lantern) {   // out in front of the body (not lost in the cloak), and bigger: easy to see and to hit
+      this.g.updateMatrixWorld(true);
+      this.g.attach(this.m.lantern);
+      this.m.lantern.scale.multiplyScalar(1.8);
+      this.m.lantern.position.z += 0.42;
+      this.m.lantern.position.y -= 0.12;
+    }
     this.hpMax = 16;
     this.pos = V(0, 0, 0);
     this.hooks = {};
@@ -388,7 +403,7 @@ export class Wisp {
     this.y = y;
     this.c = room.c.clone().setY(y);
     this.a = 0;
-    this.pos.set(this.c.x, y + 5, this.c.z + 3);
+    this.pos.set(this.c.x, y + 3, this.c.z + 3);
     this.g.visible = true;
     this.state = 'idle';
     for (const mat of this.m.mats) mat.uniforms.uOpacity.value = 0.9;
@@ -414,7 +429,7 @@ export class Wisp {
   // arrows near the lantern: fire snuffs it, anything else rings off
   onArrow(p) {
     if (!['drift', 'gust', 'throw'].includes(this.state)) return false;
-    if (p.pos.distanceTo(this.lantern) > 1.1) return false;
+    if (p.pos.distanceTo(this.lantern) > 1.7) return false;
     if (!p.fire) { this.fx.sparks(p.pos.clone(), 0xffffff, 8, 4); this.sfx('clank', { rate: 1.6 }); this.hooks.needFire?.(); return true; }
     this.fx.sparks(this.lantern, 0xff9030, 20, 6);
     this.fx.ring(this.lantern, 0xffc070, 2.5, 0.4);
@@ -455,7 +470,7 @@ export class Wisp {
     if (this.state === 'dormant') return;
     this.player = player;
     this.t += dt;
-    const c = this.c, H = this.y + 5;
+    const c = this.c, H = this.y + 3.0;
     const toP = V(player.pos.x - this.pos.x, 0, player.pos.z - this.pos.z);
     const phase2 = this.e.hp <= this.hpMax / 2;
     switch (this.state) {
@@ -489,7 +504,7 @@ export class Wisp {
         if (!this.done) { this.done = true; this.sfx('gust'); this.hooks.gust?.(); }
         // the blast: shoves the hero straight away from it, harder close up
         if (this.t < 2.2 && player.state !== 'cine') {
-          const d = Math.max(1, toP.length()), push = toP.normalize().multiplyScalar((phase2 ? 7.5 : 6) * Math.min(1.4, 9 / d));
+          const d = Math.max(1, toP.length()), push = toP.normalize().multiplyScalar((phase2 ? 5.4 : 4.2) * Math.min(1.3, 9 / d));
           player.pos.addScaledVector(push, dt);
           if (Math.random() < dt * 50) this.fx.sprite(player.pos.clone().add(V(rnd(-3, 3), rnd(0.3, 2.5), rnd(-3, 3))), 0xe8f4ff, { v: push.clone().multiplyScalar(2.2), life: 0.5, size: 0.25 });
         }

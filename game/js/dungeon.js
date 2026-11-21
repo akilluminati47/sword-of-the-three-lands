@@ -33,6 +33,8 @@ import { BIOME_MIX } from './enemies.js';
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 export const KEEP_Y = 400;
 export const P = 22, HALF = 8, WALL = 7, DOOR = 1.6;
+const WALL0 = WALL;
+const CR_GREEN = new THREE.Color(0.3, 1.0, 0.45), CR_WHITE = new THREE.Color(1, 1, 1), CR_ICE = new THREE.Color(0.55, 0.85, 1.0);
 const ROOM_H = { dining: 11 };   // half-size per room type (the dining hall is the big one)
 export const DIRS = [[0, 1], [1, 0], [0, -1], [-1, 0]];   // grid steps: N(+z) E(+x) S(-z) W(-x)
 const NAMES = { entry: 'GATE HALL', eye: 'HALL OF EYES', kill: 'GUARD ROOM', lever: 'THE PIT', torch: 'EMBER ROOM', crystal: 'CRYSTAL ROOM',
@@ -236,6 +238,7 @@ export class Keep {
 
   buildShell(r) {
     const M = this.M, c = r.c, H = r.h, pits = this.PITS.has(r.type), EX = this.ext(r, 1), EZ = this.ext(r, 0);
+    const WALL = this.wallH?.[r.type] || WALL0;
     if (!pits) this.box(EX * 2 + 2, 1, EZ * 2 + 2, M.floor, c.x, this.Y - 0.5, c.z);
     for (let d = 0; d < 4; d++) {
       const [dx, dz] = DIRS[d], door = r.doorSides?.[d], E = this.ext(r, d), S = this.ext(r, d + 1);   // out to this wall; half its length
@@ -382,7 +385,8 @@ export class Keep {
     const r = this.cur, out = [];
     if (!r || !this.active) return out;
     for (const e of r.eyes || []) if (!e.hit) out.push(e.p);
-    if (r.crystal) out.push(r.crystal.hitP);
+    if (r.trialEye && !r.trialEye.hit) out.push(r.trialEye.p);
+    for (const cr of r.crystals || []) if (cr.act <= 0 && !r.solved) out.push(cr.hitP);
     for (const t of r.torches || []) if (!t.lit) out.push(t.p);
     for (const t of r.secret?.torches || []) if (!t.lit) out.push(t.p);
     if (r.flame) out.push(r.flame.p);
@@ -412,6 +416,7 @@ export class Keep {
     // the ladder is hauled up on the ledge; the eye across the pit lets it drop
     const f = DIRS[r.din], lp = this.L(r, -4.45, -3.8);
     const o = this.prop('Ladder', lp, Math.atan2(-f[1], f[0]), 1);
+    o.scale.y *= (LEDGE + 0.4) / 4.2;   // (just over the lip)
     r.ladder = { o, y0: lp.y, up: LEDGE - 0.5, y: LEDGE - 0.5, base: this.L(r, -3.95, -3.8), top: this.L(r, -5.5, -3.8, LEDGE), fell: false };
     o.position.y = lp.y + r.ladder.y;
     r.eyes = [this.eye({ p: this.L(r, -3.2, HALF - 0.05, 4.3), yaw: this.yawIn(r) + Math.PI }, true)];
@@ -450,11 +455,39 @@ export class Keep {
     const along = DIRS[r.din][0] === 0;
     const fb = (p, lenW) => (along ? this.box(HALF * 2 + 2, 1, lenW, M.floor, p.x, this.Y - 0.5, p.z) : this.box(lenW, 1, HALF * 2 + 2, M.floor, p.x, this.Y - 0.5, p.z));
     fb(near, 9); fb(far, 5);
-    const bc = this.L(r, 0, 1.5);
-    r.bridge = along ? this.box(3, 0.6, 5, M.trim, bc.x, this.Y - 0.3, bc.z) : this.box(5, 0.6, 3, M.trim, bc.x, this.Y - 0.3, bc.z);
-    r.bridge.s.off = true;
-    r.bridge.m.scale.set(along ? 1 : 0.02, 1, along ? 0.02 : 1);
+    // the bridge: six planks stepping side to side in an S from lip to lip (a little past each)
+    r.planks = [];
+    for (let i = 0; i < 6; i++) {
+      const w = -0.6 + i * 0.95 + 0.48, u = Math.sin((i / 5) * Math.PI * 2) * 0.75, bc = this.L(r, u, w);
+      const pl = along ? this.box(2.3, 0.5, 1.15, M.trim, bc.x, this.Y - 0.25, bc.z) : this.box(1.15, 0.5, 2.3, M.trim, bc.x, this.Y - 0.25, bc.z);
+      pl.s.off = true; pl.m.visible = false;
+      r.planks.push(pl);
+    }
+    r.bridge = { m: { scale: V(1, 1, 1) }, s: {} };   // (the old single slab's slot: the planks stand in for it)
     r.bridgeT = 0;
+    // the timing: an axe and a fireball on long arms, swinging across the walk
+    const uax = V(DIRS[r.din][1], 0, -DIRS[r.din][0]);
+    r.swings = [[1.0, 'axe', 0], [3.1, 'fire', 1.7]].map(([w, kind, ph]) => {
+      const pivot = this.L(r, 0, w, 6.8), g = new THREE.Group();
+      g.position.copy(pivot);
+      g.rotation.y = this.yawIn(r);
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 5.6, 5), M.dark);
+      arm.position.y = -2.8; g.add(arm);
+      let head;
+      if (kind === 'axe') {
+        const sh = new THREE.Shape(); sh.moveTo(0, 0.35); sh.absarc(0, 0, 0.75, Math.PI * 0.5, Math.PI * 1.5, false); sh.lineTo(0, -0.35);
+        head = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.08, bevelEnabled: false }), ps1Mat({ color: 0xc8ccd8 }));
+        head.rotation.y = Math.PI / 2; head.position.set(0, -5.6, -0.04);
+      } else {
+        head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.55, 0), ps1Mat({ color: 0xff7020, emissive: true }));
+        head.position.y = -5.6;
+        const gl = this.world.glow(0xff8030, 2.4); gl.position.y = -5.6; g.add(gl);
+      }
+      g.add(head);
+      g.visible = false;
+      this.group.add(g);
+      return { g, head, kind, ph, uax, pivot, w };
+    });
     r.lever = { p: this.L(r, -6, -5.5), o: this.prop('Lever', this.L(r, -6, -5.5), this.yawIn(r) + Math.PI / 2, 1.2) };
     r.lever.handle = r.lever.o.getObjectByName('Keep_LeverHandle');
     if (r.lever.handle) r.lever.handle.rotation.x = 0.7;
@@ -489,12 +522,17 @@ export class Keep {
 
   room_crystal(r) {
     const s = this.R() < 0.5 ? -1 : 1;
-    r.pillar = this.L(r, s * 4.5, 2.5);
-    this.prop('Pillar', r.pillar, 0, 0.8);
-    this.cyl(r.pillar, 0.7, 4.0);
-    r.crystal = { p: r.pillar.clone().add(V(0, 4.0, 0)), o: this.prop('Crystal', r.pillar.clone().add(V(0, 3.95, 0)), 0, 1) };
-    r.crystal.gem = r.crystal.o.getObjectByName('Keep_CrystalGem');
-    r.crystal.hitP = r.crystal.p.clone().add(V(0, 1.55, 0));
+    r.crystals = [[s * 4.6, 2.5, 0.8], [-s * 4.6, -1.5, 0.8], [0, 5.6, 0.35]].map(([u, w, ps]) => {
+      const pil = this.L(r, u, w), ph = ps * 5;   // two up on tall pillars (arrows), one low enough for a blade
+      this.prop('Pillar', pil, 0, ps);
+      this.cyl(pil, 0.7 * Math.max(ps, 0.6), ph);
+      const o = this.prop('Crystal', pil.clone().add(V(0, ph - 0.05, 0)), 0, 1);
+      const gem = o.getObjectByName('Keep_CrystalGem');
+      const mats = [];
+      gem?.traverse((m) => { if (m.isMesh) { m.material = m.material.clone(); mats.push(m.material); } });
+      return { o, gem, mats, hitP: pil.clone().add(V(0, ph + 1.55, 0)), act: 0 };
+    });
+    r.crystal = r.crystals[0];   // (the first, for older code paths)
     r.spawn = [[-3, -2], [3, -2]];
     r.openT = 0;
   }
@@ -585,6 +623,7 @@ export class Keep {
     }
     const f = DIRS[r.din], lp = this.L(r, 6.2, nearTo + 0.15, -LEDGE);
     const o = this.prop('Ladder', lp, Math.atan2(-f[0], -f[1]), 1);
+    o.scale.y *= (LEDGE + 0.4) / 4.2;
     r.ladder = { o, y0: lp.y, up: 0, y: 0, base: this.L(r, 6.2, nearTo + 0.65, -LEDGE), top: this.L(r, 6.2, nearTo - 0.9, 0), fell: true };
     const lamps = HL > H ? Array.from({ length: Math.floor((HL * 2 - 6) / 3.2) }, (_, i) => [i % 2 ? H - 0.3 : -H + 0.3, -HL + 3 + i * 3.2])
       : [[-H + 0.3, -1], [H - 0.3, 1.5], [-H + 0.3, 4], [H - 0.3, -3.5]];
@@ -649,6 +688,15 @@ export class Keep {
       const s = this.world.addBox(p.x, p.z, 0.95, 0.95, 0, this.Y - LEDGE * 2, this.Y - LEDGE);
       r.trial.plats.push({ m, s, k: 0 });
     }
+    // an eye high on the side wall over the middle: it only takes an arrow shot from up on a risen stone. It raises a
+    // chest on the far side
+    if (!r.chest) {
+      const f = DIRS[r.din], far = long ? 14.2 : 6.2;
+      r.trialEye = this.eye({ p: this.L(r, -(r.h - 0.05), long ? 0 : 0.5, 4.6), yaw: Math.atan2(f[1], -f[0]) });
+      this.chestAt(r, -3.6, far, 'gems');
+      Object.assign(r.chest, { hidden: true }); r.chest.o.visible = false; r.chest.solid.off = true;
+      r.trialFar = long ? 11.7 : 3.8; r.trialNear = long ? -13.8 : -4.6;
+    }
   }
 
   // ---------------------------------------------------------------- lanterns on chains: hang, swing, climb, jump off
@@ -667,13 +715,16 @@ export class Keep {
     this.group.add(lantern);
     const glow = this.world.glow(0xffb050, 2.8);
     this.group.add(glow);
-    const ch = { r, A, axis: V(f[0], 0, f[1]), len, theta: 0.15 * Math.sin(phase), omega: 0, phase, im, n, lantern, glow, upper };
+    const ch = { r, A, axis: V(f[0], 0, f[1]), side: V(-f[1], 0, f[0]), len, theta: 0.15 * Math.sin(phase), omega: 0, theta2: 0, omega2: 0, phase, im, n, lantern, glow, upper };
     (this.chains ||= []).push(ch);
     this.placeChain(ch);
     return ch;
   }
 
-  chainDir(ch) { return ch.axis.clone().multiplyScalar(Math.sin(ch.theta)).add(V(0, -Math.cos(ch.theta), 0)); }
+  chainDir(ch) {
+    const a = Math.sin(ch.theta), b = Math.sin(ch.theta2 || 0);
+    return ch.axis.clone().multiplyScalar(a).addScaledVector(ch.side, b).add(V(0, -Math.sqrt(Math.max(0.04, 1 - a * a - b * b)), 0)).normalize();
+  }
 
   placeChain(ch) {
     const d = this.chainDir(ch), m4 = new THREE.Matrix4(), q = new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d);
@@ -694,11 +745,15 @@ export class Keep {
     for (const ch of this.chains || []) {
       const on = H?.ch === ch, L = on ? H.s + 0.9 : ch.len * 0.75;
       let acc = -(16 / L) * Math.sin(ch.theta) - (on ? 0.1 : 0.7) * ch.omega;
-      if (on) acc += H.pump;
+      let acc2 = -(16 / L) * Math.sin(ch.theta2) - (on ? 0.12 : 0.9) * ch.omega2;
+      if (on) { acc += H.pump; acc2 += H.pump2; }
       else acc += Math.sin(t * 1.3 + ch.phase) * 0.22;   // a draught keeps the idle ones moving
       ch.omega = Math.max(-2, Math.min(2, ch.omega + acc * dt));   // (a cap on how wild it gets)
+      ch.omega2 = Math.max(-2, Math.min(2, ch.omega2 + acc2 * dt));
       ch.theta += ch.omega * dt;
-      if (Math.abs(ch.theta) > 1.15) { ch.theta = Math.sign(ch.theta) * 1.15; ch.omega *= -0.25; }
+      ch.theta2 += ch.omega2 * dt;
+      const reach = Math.hypot(ch.theta, ch.theta2);   // swinging round in a ring: never past 1.15 rad from straight down
+      if (reach > 1.15) { const k = 1.15 / reach; ch.theta *= k; ch.theta2 *= k; const rx = ch.theta / 1.15, rz = ch.theta2 / 1.15, out = ch.omega * rx + ch.omega2 * rz; if (out > 0) { ch.omega -= out * rx * 1.25; ch.omega2 -= out * rz * 1.25; } }
       this.placeChain(ch);
     }
     this.grabCool = Math.max(0, (this.grabCool || 0) - dt);
@@ -733,7 +788,7 @@ export class Keep {
     const va = player.hv.x * ch.axis.x + player.hv.z * ch.axis.z;
     const fa = Math.sin(player.facing) * ch.axis.x + Math.cos(player.facing) * ch.axis.z;
     const side = Math.abs(va) > 0.5 ? Math.sign(va) : fa >= 0 ? 1 : -1;
-    this.hang = { ch, s, pump: 0, side, prevItem: player.item, anim: '', downT: 0 };
+    this.hang = { ch, s, pump: 0, pump2: 0, side, prevItem: player.item, anim: '', downT: 0, prev: null, vel: V(0, 0, 0) };
     ch.omega += (va * 0.75) / (s + 0.9);
     player.state = 'hang';
     player.stateT = 0;
@@ -751,10 +806,13 @@ export class Keep {
 
   updateHang(dt, player, inp) {
     const H = this.hang, ch = H.ch;
-    if (player.state !== 'hang') { this.hang = null; return ''; }   // knocked off
+    if (player.state !== 'hang') { this.hang = null; player.hangTilt = null; return ''; }   // knocked off
     const along = (player.inDir.mx * ch.axis.x + player.inDir.mz * ch.axis.z) * player.inDir.mag;
-    // pumping: push along the swing and it builds (from rest it starts the way you push); let go and it settles
+    const across = (player.inDir.mx * ch.side.x + player.inDir.mz * ch.side.z) * player.inDir.mag;
+    // pumping: push along the swing and it builds (from rest it starts the way you push); push to the side and it
+    // swings round, so you can reach what isn't in line with the hall; let go and it settles
     H.pump = Math.abs(ch.omega) > 0.25 ? Math.sign(ch.omega) * Math.abs(along) * 1.15 : along * 1.15;
+    H.pump2 = Math.abs(ch.omega2) > 0.25 ? Math.sign(ch.omega2) * Math.abs(across) * 1.05 + across * 0.35 : across * 1.15;
     const up = !!inp?.useHeld, down = !!inp?.rollHeld;
     if (up) H.s = Math.max(0.85, H.s - dt * 1.5);
     else if (down) H.s = Math.min(ch.len - 0.3, H.s + dt * 2.4);
@@ -762,10 +820,17 @@ export class Keep {
     const anim = up || down ? 'ChainClimb' : 'Hang';
     if (anim !== H.anim) { H.anim = anim; player.clearLayers(0.1); player.layer(anim, { loop: true, fadeIn: 0.12 }); }
     const d = this.chainDir(ch), grip = ch.A.clone().addScaledVector(d, H.s);
-    player.pos.copy(grip).add(V(0, -1.9, 0));
-    player.facing = Math.atan2(ch.axis.x * H.side, ch.axis.z * H.side);
-    if (Math.abs(along) > 0.3) H.side = Math.sign(along);   // turn to face the way you push
+    if (H.prev) H.vel.copy(grip).sub(H.prev).divideScalar(Math.max(dt, 1e-3));
+    H.prev = grip.clone();
+    // hands on the grip, the body hanging on down the line of the chain and tilted with it
+    player.pos.copy(grip).addScaledVector(d, 1.9);
+    player.hangTilt = new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.clone().negate());
+    // face the way the swing carries you (or the way you push, from still)
+    const hv = Math.hypot(H.vel.x, H.vel.z), want = hv > 0.8 ? Math.atan2(H.vel.x, H.vel.z) : player.inDir.mag > 0.3 ? Math.atan2(player.inDir.mx, player.inDir.mz) : player.facing;
+    player.facing += Math.atan2(Math.sin(want - player.facing), Math.cos(want - player.facing)) * (1 - Math.exp(-dt * 5));
     if (ch.upper && up && H.s <= 0.86) {   // the top: onto the floor above
+      player.hangTilt = null;
+      player.pos.copy(grip).add(V(0, -1.9, 0));
       this.hangUp = { from: player.pos.clone(), to: ch.upper.clone(), t: 0 };
       this.hang = null;
       player.state = 'climb';
@@ -778,14 +843,60 @@ export class Keep {
     return ch.upper && H.s < 2.2 ? 'E / A  CLIMB UP \u00b7 SPACE / Y  JUMP' : 'SPACE / Y  JUMP \u00b7 E / A  UP \u00b7 SHIFT / B  DOWN';
   }
 
+  startClimb(r, player, h) {
+    const L = r.ladder;
+    this.climb = { r, h, off: null, step: 0 };
+    player.state = 'climb';
+    player.stateT = 0;
+    player.aiming = false;
+    player.vy = 0; player.hv.set(0, 0, 0);
+    if (player.armed) player.setArmed(false);
+    player.clearLayers(0.06);
+    this.climb.L = player.layer('LadderClimb', { loop: true, fadeIn: 0.1 });
+    player.facing = Math.atan2(L.top.x - L.base.x, L.top.z - L.base.z);
+    this.sfx('step', { rate: 1.3 });
+  }
+
+  updateClimb(dt, player, inp) {
+    const C = this.climb, L = C.r.ladder, b = L.base, tp = L.top, top = tp.y - b.y;
+    if (player.state !== 'climb') { this.climb = null; return ''; }
+    if (C.off) {   // stepping off at the top: up over the lip, then forward onto the ledge
+      C.off.t += dt;
+      const k = Math.min(1, C.off.t / 0.5);
+      if (k < 0.55) player.pos.set(b.x, b.y + top + 0.1 + 0.25 * (k / 0.55), b.z);
+      else { const q = (k - 0.55) / 0.45; player.pos.set(b.x + (tp.x - b.x) * q, tp.y + 0.35 * (1 - q), b.z + (tp.z - b.z) * q); }
+      if (k >= 1) { this.climb = null; player.pos.copy(tp); player.toFree(0.15); }
+      return '';
+    }
+    const fwd = Math.atan2(tp.x - b.x, tp.z - b.z);
+    const push = player.inDir.mag > 0.25 ? (player.inDir.mx * Math.sin(fwd) + player.inDir.mz * Math.cos(fwd)) * player.inDir.mag : 0;
+    const sp = push > 0.2 ? 1.7 : push < -0.2 ? -2.0 : 0;
+    C.h = Math.max(0, C.h + sp * dt);
+    if (C.L?.a) C.L.a.timeScale = sp === 0 ? 0 : sp > 0 ? 1.15 : -1.2;   // (hands and feet go round with the climb, and stop with it)
+    player.facing = fwd;
+    player.pos.set(b.x, b.y + C.h, b.z);
+    C.step += Math.abs(sp) * dt;
+    if (C.step > 0.32) { C.step = 0; this.sfx('step', { rate: 1.25 + Math.random() * 0.15, vol: 0.6 }); }
+    if (C.h >= top - 0.25 && sp > 0) { C.off = { t: 0 }; player.clearLayers(0.1); player.layer('Land', { ts: 1.2, fadeIn: 0.08 }); this.sfx('step', { rate: 1.1 }); return ''; }
+    if (C.h <= 0 && sp < 0) { this.climb = null; player.toFree(0.15); return ''; }
+    if (inp?.jump) {   // hop off backwards
+      this.climb = null; player.toFree(0.1);
+      player.hv.set(-Math.sin(fwd) * 3, 0, -Math.cos(fwd) * 3); player.vy = 4; player.grounded = false;
+      return '';
+    }
+    return 'UP / DOWN  CLIMB \u00b7 SPACE / Y  LET GO';
+  }
+
   // let go: fly off with the speed of the grip, plus a hop if it was a jump
   release(player, jump) {
     const H = this.hang, ch = H.ch, d = this.chainDir(ch);
-    const tan = ch.axis.clone().multiplyScalar(Math.cos(ch.theta)).add(V(0, Math.sin(ch.theta), 0)), v = ch.omega * (H.s + 0.3);
+    const v = H.vel.clone().multiplyScalar((H.s + 0.3) / Math.max(0.5, H.s));
     player.toFree(0.12);
-    player.hv.set(tan.x * v, 0, tan.z * v);
-    player.vy = Math.min(7, tan.y * v * 0.55 + (jump ? 4.4 : 0));
-    if (jump) player.hv.addScaledVector(V(ch.axis.x * H.side, 0, ch.axis.z * H.side), 1.3);
+    player.hangTilt = null;
+    player.pos.copy(ch.A).addScaledVector(d, H.s).add(V(0, -1.9, 0));   // (upright again, hands where they were)
+    player.hv.set(v.x, 0, v.z);
+    player.vy = Math.min(7, Math.max(0, v.y) * 0.55 + (jump ? 4.4 : 0));
+    if (jump) player.hv.addScaledVector(V(Math.sin(player.facing), 0, Math.cos(player.facing)), 1.3);
     player.grounded = false;
     player.launchT = 1.1;
     player.jbuf = 0;
@@ -837,6 +948,10 @@ export class Keep {
   // a sword blow near the rising hall's switch throws it
   swordHit(pos, facing, reach) {
     const r = this.cur, T = r?.trial;
+    for (const cr of r?.crystals || []) {   // the low crystal takes a blade
+      const dx = cr.hitP.x - pos.x, dz = cr.hitP.z - pos.z, d = Math.hypot(dx, dz);
+      if (d < reach + 0.5 && Math.abs(cr.hitP.y - pos.y - 1) < 1.3 && (d < 0.4 || (dx * Math.sin(facing) + dz * Math.cos(facing)) / d > 0.2)) { this.strikeCrystal(r, cr); return true; }
+    }
     if (!T) return false;
     const dx = T.hitP.x - pos.x, dz = T.hitP.z - pos.z, d = Math.hypot(dx, dz);
     if (d > reach + 0.4 || Math.abs(T.hitP.y - pos.y - 1) > 1.4 || (d > 0.4 && (dx * Math.sin(facing) + dz * Math.cos(facing)) / d < 0.2)) return false;
@@ -942,7 +1057,17 @@ export class Keep {
       if (r.eyes.every((x) => x.hit)) this.solve(r);
       return true;
     }
-    if (r.crystal && p.pos.distanceTo(r.crystal.hitP) < 0.8) { this.strikeCrystal(r); return true; }
+    if (r.crystals) for (const cr of r.crystals) if (p.pos.distanceTo(cr.hitP) < 0.9) { this.strikeCrystal(r, cr); return true; }
+    if (r.trialEye && !r.trialEye.hit && p.pos.distanceTo(r.trialEye.p) < 0.9) {   // only from a risen stone
+      const pl = this.player, loc = pl ? pl.pos.clone().sub(r.c) : null, f = DIRS[r.din], w = loc ? loc.x * f[0] + loc.z * f[1] : -99;
+      const onStone = pl && pl.grounded && w > r.trialNear + 0.3 && w < r.trialFar - 0.3 && Math.abs(pl.pos.y - this.Y) < 0.6;
+      if (!onStone) { this.sfx('clank', { rate: 1.5 }); this.fx.sparks(r.trialEye.p.clone(), 0xffffff, 8, 4); this.hooks.toast?.("IT WON'T WAKE FROM DOWN THERE. SHOOT FROM A RISEN STONE"); return true; }
+      r.trialEye.hit = true;
+      this.sfx('target');
+      this.fx.sparks(r.trialEye.p.clone(), 0xffd040, 14, 5);
+      this.reveal(r);
+      return true;
+    }
     if (r.trial && p.pos.distanceTo(r.trial.hitP) < 0.8) { this.fx.sparks(r.trial.hitP.clone(), 0xffd070, 10, 4); this.pullTrial(r); return true; }
     if (r.brazier && !p.fire && p.pos.distanceTo(r.flame.p) < 0.9) {
       p.fire = true;
@@ -986,13 +1111,12 @@ export class Keep {
     else if (c.kind === 'boss') { this.bossKey = true; if (c.glow) c.glow.visible = false; this.sfx('key'); show('BossKey', 0, 2.0, 1.5); this.hooks.bossKey?.(c); }
   }
 
-  strikeCrystal(r) {
-    r.openT = 11;
-    this.sfx('switch');
-    this.fx.sparks(r.crystal.hitP.clone(), 0x9feaff, 16, 6);
-    const dr = this.doorOf(r);
-    if (dr) { dr.opened = true; dr.solid.off = true; dr.timed = true; }
-    this.hooks.crystal?.(r);
+  strikeCrystal(r, cr = r.crystal) {
+    if (r.solved) return;
+    cr.act = 9;
+    this.sfx('crystal', { rate: 1.1 + r.crystals.filter((c) => c.act > 0).length * 0.15 });
+    this.fx.sparks(cr.hitP.clone(), 0x50ff80, 16, 6);
+    if (r.crystals.every((c) => c.act > 0)) { this.solve(r); this.sfx('puzzle'); this.hooks.crystal?.(r); }
   }
 
 
@@ -1031,10 +1155,12 @@ export class Keep {
     });
     s.doors.forEach((o, i) => { const d = this.doors[i]; if (d && o) { d.opened = true; if (d.solid) d.solid.off = true; d.lift = 4.2; } });
     for (const r of this.rooms) if (r.ladder && r.solved) { r.ladder.y = 0; r.ladder.fell = true; r.ladder.o.position.y = r.ladder.y0; }
+    for (const r of this.rooms) if (r.trialEye && r.chest?.open) { r.trialEye.hit = true; this.reveal(r, true); }
     return true;
   }
 
   update(dt, t, player, inp) {
+    this.player = player;
     if (!this.active) return '';
     const r = this.roomAt(player.pos);
     if (r && r !== this.cur) this.enterRoom(r, player);
@@ -1059,16 +1185,35 @@ export class Keep {
       if (dr.glow) dr.glow.visible = !dr.opened;
     }
     for (const rm of this.rooms) {
-      // crystal timer: the bars drop again
-      if (rm.crystal) {
-        if (rm.openT > 0) {
-          rm.openT -= dt;
-          if (rm.openT <= 0) { const dr = this.doorOf(rm); const pd = player.pos.distanceTo(dr.bars.position); if (pd > 1.4) { dr.opened = false; dr.solid.off = false; this.sfx('door', { rate: 1.3 }); } else rm.openT = 0.3; }
-          else if (Math.floor(rm.openT) !== Math.floor(rm.openT + dt) && rm.openT < 6) this.sfx('tick', { rate: 0.8, vol: 0.8 });
+      // crystals: green when struck, fading to white, then back to ice blue (off); all three lit opens the room
+      if (rm.crystals) for (const cr of rm.crystals) {
+        if (!rm.solved && cr.act > 0) { cr.act -= dt; if (cr.act <= 0) this.sfx('tick', { rate: 0.6, vol: 0.7 }); }
+        const k = rm.solved ? -1 : cr.act;
+        const col = k < 0 ? CR_WHITE : k <= 0 ? CR_ICE : k > 6 ? CR_GREEN : k > 2 ? CR_WHITE.clone().lerp(CR_GREEN, (k - 2) / 4) : CR_ICE.clone().lerp(CR_WHITE, k / 2);
+        for (const m of cr.mats) m.uniforms?.uColor?.value.copy(col);
+        if (cr.gem) { cr.gem.rotation.y += dt * (k > 0 || k < 0 ? 5 : 1); cr.gem.position.y = 1.55 + Math.sin(t * 2 + cr.hitP.x) * 0.08; }
+      }
+      // the pit's planks come out one by one; then the axe and the fireball swing across
+      if (rm.planks) rm.planks.forEach((pl, i) => { const on = rm.bridgeT > i / 6; if (on !== pl.m.visible) { pl.m.visible = on; pl.s.off = !on; if (on) this.sfx('step', { rate: 0.7 }); } });
+      if (rm.swings && rm.solved) for (const S of rm.swings) {
+        S.g.visible = true;
+        const th = Math.sin(t * 1.6 + S.ph) * 1.05;
+        S.g.rotation.z = th;
+        if (this.cur !== rm || player.state === 'dead') continue;
+        const tip = S.pivot.clone().addScaledVector(S.uax, Math.sin(th) * 5.6).add(V(0, -Math.cos(th) * 5.6, 0));
+        const dw = Math.abs((player.pos.x - S.pivot.x) * DIRS[rm.din][0] + (player.pos.z - S.pivot.z) * DIRS[rm.din][1]);
+        const du = (player.pos.x - tip.x) * S.uax.x + (player.pos.z - tip.z) * S.uax.z, dy = tip.y - player.pos.y;
+        if (dw < 0.75 && Math.abs(du) < 0.8 && dy > -0.4 && dy < 2.0 && player.iframes <= 0) {
+          const dir = Math.cos(t * 1.6 + S.ph) >= 0 ? 1 : -1;
+          if (player.hurt(1, tip.clone().addScaledVector(S.uax, -dir), true)) {
+            player.hv.addScaledVector(S.uax, dir * 7);
+            this.sfx(S.kind === 'axe' ? 'clank' : 'fire', { rate: 0.8 });
+            this.fx.sparks(tip, S.kind === 'axe' ? 0xffffff : 0xff8030, 14, 5);
+          }
         }
-        if (rm.crystal.gem) { rm.crystal.gem.rotation.y += dt * (rm.openT > 0 ? 6 : 1); rm.crystal.gem.position.y = 1.55 + Math.sin(t * 2) * 0.08; }
       }
       if (rm.eyes) for (const e of rm.eyes) if (e.ball) e.ball.scale.y += ((e.hit ? 0.05 : 1) - e.ball.scale.y) * (1 - Math.exp(-dt * 10));
+      if (rm.trialEye?.ball) rm.trialEye.ball.scale.y += ((rm.trialEye.hit ? 0.05 : 1) - rm.trialEye.ball.scale.y) * (1 - Math.exp(-dt * 10));
       if (rm.chest && rm.chest.grow !== undefined && rm.chest.grow < 1) {
         rm.chest.grow = Math.min(1, rm.chest.grow + dt * 2.2);
         const k = rm.chest.grow;
@@ -1087,8 +1232,7 @@ export class Keep {
       if (rm.bridge) {
         rm.bridgeT = Math.min(1, rm.bridgeT + (rm.solved ? dt * 0.8 : 0));
         const along = DIRS[rm.din][0] === 0, k = Math.max(0.02, rm.bridgeT);
-        rm.bridge.m.scale.set(along ? 1 : k, 1, along ? k : 1);
-        rm.bridge.s.off = rm.bridgeT < 0.98;
+        if (!rm.planks) { rm.bridge.m.scale.set(along ? 1 : k, 1, along ? k : 1); rm.bridge.s.off = rm.bridgeT < 0.98; }
       }
     }
     for (const f of this.flames || []) if (f.m.visible) f.m.scale.set(1, 1.5 + Math.sin(t * 13 + f.p.x) * 0.25, 1);
@@ -1129,28 +1273,16 @@ export class Keep {
       if (s.t <= 0) this.group.remove(s.o);
       return s.t > 0;
     });
-    // the vault's ladder: climb it once it's down
-    if (r.ladder?.fell && player.state === 'free' && player.grounded && player.pos.distanceTo(r.ladder.base) < 1.3) {
-      prompt = 'E / A  CLIMB';
-      if (inp.use) {
-        this.climb = { r, t: 0 };
-        player.state = 'climb';
-        player.stateT = 0;
-        player.aiming = false;
-        player.clearLayers(0.05);
-        player.layer('LeverPull', { ts: 1.9, fadeIn: 0.08, loop: true });
-        player.facing = Math.atan2(r.ladder.top.x - player.pos.x, r.ladder.top.z - player.pos.z);
-      }
+    // the ladders: climb on and off by hand
+    const L0 = r.ladder;
+    if (L0?.fell && !this.climb && player.state === 'free' && !this.hang) {
+      const b = L0.base, dx = player.pos.x - b.x, dz = player.pos.z - b.z, flat = Math.hypot(dx, dz);
+      const into = player.inDir.mag > 0.4 && (player.inDir.mx * (L0.top.x - b.x) + player.inDir.mz * (L0.top.z - b.z)) > 0;
+      const hgt = player.pos.y - b.y;
+      if (player.grounded && flat < 1.3 && hgt < 0.5) { prompt = 'E / A  CLIMB'; if (inp.use || (into && flat < 0.9)) this.startClimb(r, player, 0); }
+      else if (!player.grounded && flat < 0.85 && hgt > 0.4 && hgt < L0.top.y - b.y - 0.2) this.startClimb(r, player, hgt);   // caught mid-jump
     }
-    if (this.climb) {
-      const L = this.climb.r.ladder, b = L.base, tp = L.top;
-      this.climb.t += dt;
-      const t1 = this.climb.t;
-      if (t1 < 1.3) player.pos.set(b.x, b.y + (tp.y - b.y + 0.25) * (t1 / 1.3), b.z);
-      else { const k = Math.min(1, (t1 - 1.3) / 0.35); player.pos.set(b.x + (tp.x - b.x) * k, tp.y + 0.25 * (1 - k), b.z + (tp.z - b.z) * k); }
-      if (Math.floor(t1 * 5) !== Math.floor((t1 - dt) * 5) && t1 < 1.3) this.sfx('step', { rate: 1.2, vol: 0.7 });
-      if (t1 >= 1.65 || player.state !== 'climb') { this.climb = null; if (player.state === 'climb') { player.pos.copy(tp); player.toFree(0.15); } }
-    }
+    if (this.climb) { const cp = this.updateClimb(dt, player, inp); if (cp) prompt = cp; }
     // the way out
     if (r.type === 'entry' && player.pos.distanceTo(r.exitDoor.pos) < 2.6 && player.state === 'free') {
       prompt = this.exitText || 'E / A  LEAVE THE KEEP';

@@ -488,10 +488,17 @@ def ladder_climb(p):
 # Oska's stance: arms folded over the chest, chin up, breathing slow
 def arms_crossed(p):
     b = math.sin(TAU * p)
-    # forearms level and stacked across the chest (left over right, no X), legs straight in a wide planted stance
-    # (y turns the bent arm about the spine: the forearm wraps flat across the chest, the elbows stay at the sides)
-    return dict(RELAX, hz=0.0, lean=-5 + 0.6 * b, sa=(-4, 80, 10), sf=-84, sh=(0, 0, 0), oa=(0, -82, -10), of=-88,
+    # at rest: forearms level across the front, hands meeting in the middle, legs straight in a wide planted stance
+    return dict(RELAX, hz=0.0, lean=-5 + 0.6 * b, sa=(-12, -10, -52), sf=-80, sh=(0, 0, 0), oa=(-5, 10, 56), of=-86,
                 head=(-7 + 0.6 * b, 0), fl=(0.075, 0.0, 0, 0), fr=(-0.075, 0.0, 0, 0))
+
+
+# talking: the arms folded in tight at the elbows (a gesture while he speaks, not his resting pose)
+def arms_folded(p):
+    b = math.sin(TAU * p)
+    # (y turns the bent arm about the spine: the forearm wraps flat across the chest, the elbows stay at the sides)
+    return dict(RELAX, hz=0.0, lean=-5 + 0.8 * b, sa=(-4, 80, 10), sf=-84, sh=(0, 0, 0), oa=(0, -82, -10), of=-88,
+                head=(-4 + 2.5 * b, 4 * math.sin(TAU * p * 2)), fl=(0.075, 0.0, 0, 0), fr=(-0.075, 0.0, 0, 0))
 
 
 # cowering: crouched small, arms over the head, trembling
@@ -513,7 +520,7 @@ CYCLES = {"Sprint": (sprint, 12), "Sneak": (sneak, 28), "LockIdle": (lock_idle, 
           "TiredIdle": (tired_idle, 24), "Fall": (fall, 12), "ShieldHold": (shield_hold, 24),
           "Hang": (hang, 40), "ChainClimb": (chain_climb, 16),
           "ShieldDuck": (shield_duck, 30), "LadderClimb": (ladder_climb, 18),
-          "ArmsCrossed": (arms_crossed, 60), "Cower": (cower, 24)}
+          "ArmsCrossed": (arms_crossed, 60), "ArmsFolded": (arms_folded, 40), "Cower": (cower, 24)}
 
 
 def hop(sg):
