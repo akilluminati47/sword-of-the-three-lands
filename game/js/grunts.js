@@ -24,6 +24,19 @@ const KIND = {
 };
 const GOB_TINT = [[0.85, 1.05, 0.8], [1.0, 0.95, 0.7], [1.1, 0.8, 0.7]];
 
+// drop the triangles skinned to the head bone (and its crown spikes) from a mesh: the archer's iron keeps its pauldrons only
+function noCrown(m) {
+  const bones = m.skeleton?.bones || [];
+  const head = new Set(bones.map((b, i) => (/^(head|cap\d)$/.test(b.name) ? i : -1)).filter((i) => i >= 0));
+  if (!head.size || !m.geometry.index) return;
+  const g = m.geometry.clone(), si = g.attributes.skinIndex, sw = g.attributes.skinWeight, idx = g.index.array;
+  const onHead = (v) => { for (let k = 0; k < 4; k++) if (head.has(si.getComponent(v, k)) && sw.getComponent(v, k) > 0.5) return true; return false; };
+  const keep = [];
+  for (let i = 0; i < idx.length; i += 3) if (!(onHead(idx[i]) && onHead(idx[i + 1]) && onHead(idx[i + 2]))) keep.push(idx[i], idx[i + 1], idx[i + 2]);
+  g.setIndex(keep);
+  m.geometry = g;
+}
+
 export class Grunts {
   constructor(scene, world, fx, enemies, sfx, rigs, clips, heroRest, xt) {
     Object.assign(this, { scene, world, fx, enemies, sfx, rigs, clips, heroRest, xt });
@@ -56,6 +69,7 @@ export class Grunts {
       m.frustumCulled = false;
       const list = (Array.isArray(m.material) ? m.material : [m.material]).map((x) => { const y = x.clone(); y.name = x.name; if (tint && y.uniforms?.uColor) y.uniforms.uColor.value.multiply(new THREE.Color(...tint)); mats.push(y); return y; });
       if (kind === 'archer') list.forEach((x) => { if (/Gob (Cape|Gold|Gem|Blade)/.test(x.name)) x.visible = false; });   // the minion armour: no cape, gold, gem or blade
+      if (kind === 'archer' && list.some((x) => /Gob Iron/.test(x.name))) noCrown(m);   // nor Gharn's crown (iron like the pauldrons, so cut by bone)
       m.material = list.length === 1 ? list[0] : list;
     });
     // the weapon in the striking hand
