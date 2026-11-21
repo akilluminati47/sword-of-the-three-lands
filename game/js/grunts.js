@@ -14,8 +14,9 @@ import { ps1Mat } from './ps1.js';
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const rnd = (a, b) => a + Math.random() * (b - a);
 const wrap = (a) => (Number.isFinite(a) ? a - Math.PI * 2 * Math.round(a / (Math.PI * 2)) : 0);
-const CLIPS = ['IdleRelaxed', 'LockIdle', 'Run', 'Walk', 'Slash', 'Overhead', 'Backhand', 'Hurt', 'Knockdown', 'Taunt', 'Point', 'Cheer', 'Faint'];
-const ONCE = ['Slash', 'Overhead', 'Backhand', 'Hurt', 'Knockdown', 'Taunt', 'Point', 'Cheer', 'Faint'];
+const CLIPS = ['IdleRelaxed', 'LockIdle', 'Run', 'Walk', 'Slash', 'Overhead', 'Backhand', 'Hurt', 'Knockdown', 'Taunt', 'Point', 'Cheer', 'Faint',
+  'ShieldHold', 'SideHopL', 'SideHopR', 'Backflip'];
+const ONCE = ['Slash', 'Overhead', 'Backhand', 'Hurt', 'Knockdown', 'Taunt', 'Point', 'Cheer', 'Faint', 'SideHopL', 'SideHopR', 'Backflip'];
 const KIND = {
   goblin: { name: 'GOBLIN', hp: 4, speed: 3.1, scale: 0.6, r: 0.42, h: 1.5, goo: 0x8ad050, reach: 1.9, hand: 'handR' },
   skeleton: { name: 'SKELETON', hp: 5, speed: 2.7, scale: 1.0, r: 0.4, h: 1.75, goo: 0xe8e0c8, reach: 2.0, hand: 'handL' },
@@ -50,8 +51,15 @@ export class Grunts {
     rig.traverse((m) => {
       if (!m.isMesh) return;
       m.frustumCulled = false;
-      m.material = (Array.isArray(m.material) ? m.material : [m.material]).map((x) => { const y = x.clone(); if (tint && y.uniforms?.uColor) y.uniforms.uColor.value.multiply(new THREE.Color(...tint)); mats.push(y); return y; });
-      if (m.material.length === 1) m.material = m.material[0];
+      const list = (Array.isArray(m.material) ? m.material : [m.material]).map((x) => { const y = x.clone(); y.name = x.name; if (tint && y.uniforms?.uColor) y.uniforms.uColor.value.multiply(new THREE.Color(...tint)); mats.push(y); return y; });
+      if (kind === 'goblin') {   // a grunt, not the lord: bare-chested (his plate becomes skin), no cape, crown, gems or blade
+        const skin = list.find((x) => /Gob Skin/.test(x.name));
+        list.forEach((x, i) => {
+          if (/Gob Plate/.test(x.name) && skin) list[i] = skin;
+          else if (/Gob (Cape|Gold|Gem|Blade|Iron)/.test(x.name)) x.visible = false;
+        });
+      }
+      m.material = list.length === 1 ? list[0] : list;
     });
     // the weapon in the striking hand
     const hand = g.bones[K.hand];
@@ -63,17 +71,36 @@ export class Grunts {
         weapon.traverse((m) => { if (m.isMesh) { m.material = m.material.clone(); m.material.uniforms?.uColor?.value.multiply(new THREE.Color(0.75, 0.6, 0.5)); } });
         weapon.scale.setScalar(0.72 / ws); weapon.position.set(0, 0.06 / ws, 0); weapon.rotation.set(Math.PI / 2, 0, 0);
       } else {
-        const spear = Math.random() < 0.4, wood = ps1Mat({ color: 0x6a4a2a }), iron = ps1Mat({ color: 0x9a9aa8 });
+        // one club each: knotted wood, or a big bone (the bone-club ones are the nimble kind: they backflip away)
+        const bone = Math.random() < 0.45, mat = ps1Mat({ color: bone ? 0xe6dcc0 : 0x6a4a2a });
+        o.flip = bone;
         weapon = new THREE.Group();
-        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.035, spear ? 0.03 : 0.07, spear ? 2.2 : 0.95, 5), wood);
-        shaft.position.y = spear ? 0.6 : 0.4; weapon.add(shaft);
-        const head = spear ? new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.3, 4), iron) : new THREE.Mesh(new THREE.IcosahedronGeometry(0.12, 0), wood);
-        head.position.y = spear ? 1.85 : 0.88; weapon.add(head);
+        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(bone ? 0.045 : 0.035, bone ? 0.045 : 0.075, 0.9, 6), mat);
+        shaft.position.y = 0.38; weapon.add(shaft);
+        if (bone) for (const y of [-0.06, 0.84]) for (const sx of [-0.05, 0.05]) { const k = new THREE.Mesh(new THREE.IcosahedronGeometry(0.075, 0), mat); k.position.set(sx, y, 0); weapon.add(k); }
+        else { const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.13, 0), mat); head.position.y = 0.86; weapon.add(head); }
         weapon.scale.setScalar(0.8 / ws); weapon.rotation.set(Math.PI / 2, 0, 0);   // (shrinks with the goblin)
       }
       hand.add(weapon);
     }
-    const c = { kind, K, g, root, rig, mats, weapon, state: 'idle', t: rnd(0, 2), cool: 1, stun: 0, yaw: o.yaw ?? rnd(0, 6.28), home: pos.clone(), room: o.room, respawn: !!o.respawn, mate: null, block: 0 };
+    // half the skeletons carry a rusty buckler in the off hand: they bang it, block with it, hop aside
+    let buckler = null;
+    const off = g.bones.handR;
+    if (kind === 'skeleton' && off && Math.random() < 0.5) {
+      const ws = off.getWorldScale(V(0, 0, 0)).x || 1;
+      buckler = new THREE.Group();
+      const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.04, 10), ps1Mat({ color: 0x7a5a3a }));
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.025, 4, 12), ps1Mat({ color: 0x8a8a96 }));
+      rim.rotation.x = Math.PI / 2;
+      const boss = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 4), ps1Mat({ color: 0x9a9aa8 }));
+      boss.position.y = 0.03;
+      buckler.add(disc, rim, boss);
+      buckler.rotation.set(0, 0, Math.PI / 2);
+      buckler.position.set(0.06 / ws, 0.05 / ws, 0);
+      buckler.scale.setScalar(1 / ws);
+      off.add(buckler);
+    }
+    const c = { kind, K, g, root, rig, mats, weapon, buckler, flip: !!o.flip, state: 'idle', t: rnd(0, 2), cool: 1, stun: 0, yaw: o.yaw ?? rnd(0, 6.28), home: pos.clone(), room: o.room, respawn: !!o.respawn, mate: null, block: 0 };
     const e = {
       isBoss: true, boss: { onHit: (...a) => this.onHit(c, ...a) }, kind, T: { r: K.r, scale: 1, h: K.h, biome: 0, goo: K.goo, heavy: false, name: K.name },
       pos: pos.clone(), vel: V(0, 0, 0), vy: 0, yaw: c.yaw, hp: K.hp, state: 'idle', dead: false, flash: 0, guarding: false, mats, root,
@@ -92,9 +119,10 @@ export class Grunts {
     const e = c.e;
     if (['dying', 'gone'].includes(c.state)) return;
     // a skeleton sometimes turns a light blow with its blade
-    if (c.kind === 'skeleton' && front && !breaker && c.state !== 'hurt' && Math.random() < 0.3) {
-      this.fx.sparks(at, 0xffffff, 8, 4); this.sfx('clank', { rate: 1.3 }); e.vel.set(-nx, 0, -nz).multiplyScalar(-1.5);
-      c.g.play('Backhand', 0.06); c.cool = Math.min(c.cool, 0.25);
+    if (c.kind === 'skeleton' && front && !breaker && c.state !== 'hurt' && Math.random() < (c.buckler ? 0.6 : 0.3)) {
+      this.fx.sparks(at, 0xffffff, 8, 4); this.sfx(c.buckler ? 'block' : 'clank', { rate: c.buckler ? 1.1 : 1.3 }); e.vel.set(nx, 0, nz).multiplyScalar(1.5);
+      if (c.buckler) { this.go(c, 'guard'); c.g.play('ShieldHold', 0.05); } else c.g.play('Backhand', 0.06);
+      c.cool = Math.min(c.cool, 0.25);
       return;
     }
     e.hp -= move.dmg;
@@ -115,7 +143,7 @@ export class Grunts {
   update(dt, player, t, canSee = () => true) {
     for (const c of this.list) {
       const e = c.e, K = c.K;
-      c.t += dt; c.cool -= dt;
+      c.t += dt; c.cool -= dt; c.dodgeT = (c.dodgeT || 0) - dt;
       e.flash = Math.max(0, e.flash - dt);
       if (c.state === 'gone') {   // a skeleton stands again a while later, when you're not right there
         c.back = (c.back || 0) - dt;
@@ -128,7 +156,12 @@ export class Grunts {
       switch (c.state) {
         case 'idle':
           if (c.g.cur !== c.g.acts.IdleRelaxed) c.g.play('IdleRelaxed', 0.3);
-          if (sees) { this.go(c, 'emote'); c.g.play(c.kind === 'skeleton' ? (Math.random() < 0.5 ? 'Taunt' : 'Point') : 'Taunt', 0.15); this.sfx(c.kind === 'skeleton' ? 'ghost_laugh' : 'gob_grunt', { rate: c.kind === 'skeleton' ? 1.6 : 1.5, vol: 0.55 }); }
+          if (sees) {
+            this.go(c, 'emote');
+            c.g.play(c.buckler ? 'Backhand' : c.kind === 'skeleton' ? (Math.random() < 0.5 ? 'Taunt' : 'Point') : 'Taunt', 0.15);
+            this.sfx(c.kind === 'skeleton' ? 'ghost_laugh' : 'gob_grunt', { rate: c.kind === 'skeleton' ? 1.6 : 1.5, vol: 0.55 });
+            if (c.buckler) for (const ms of [250, 600, 950]) setTimeout(() => this.sfx('clank', { rate: 1.1 + Math.random() * 0.2, vol: 0.6 }), ms);   // sword on buckler
+          }
           else if (c.kind === 'goblin' && !c.mate && Math.random() < dt * 0.06) {   // a squabble with a neighbour
             const m = this.list.find((o) => o !== c && o.kind === 'goblin' && o.state === 'idle' && !o.mate && o.e.pos.distanceTo(e.pos) < 4);
             if (m) { c.mate = m; m.mate = c; this.go(c, 'squabble'); this.go(m, 'squabble'); }
@@ -150,6 +183,22 @@ export class Grunts {
         }
         case 'chase':
           face = toP;
+          // your swing coming: skeletons hop aside, the bone-club goblins flip back
+          if (player.state === 'attack' && d < 2.8 && (c.dodgeT || 0) <= 0 && (c.kind === 'skeleton' || c.flip)) {
+            c.dodgeT = c.kind === 'skeleton' ? rnd(1.6, 3) : rnd(2.5, 4);
+            if (Math.random() < (c.kind === 'skeleton' ? (c.buckler ? 0.5 : 0.35) : 0.45)) {
+              if (c.kind === 'skeleton') {
+                const sd = Math.random() < 0.5 ? 1 : -1;
+                this.go(c, 'hop'); c.g.play(sd > 0 ? 'SideHopR' : 'SideHopL', 0.06);
+                e.vel.set(Math.cos(c.yaw) * sd * 5, 0, -Math.sin(c.yaw) * sd * 5); e.vy = 3.5;
+              } else {
+                this.go(c, 'flip'); c.g.play('Backflip', 0.05);
+                e.vel.set(-Math.sin(c.yaw) * 5.5, 0, -Math.cos(c.yaw) * 5.5); e.vy = 6;
+              }
+              this.sfx('dodge', { rate: 1.1 });
+              break;
+            }
+          }
           if (!sees && d > 16) { this.go(c, 'idle'); break; }
           if (d > K.reach - 0.3) { want = K.speed; if (c.g.cur !== c.g.acts.Run) c.g.play('Run', 0.2); }
           else if (c.g.cur === c.g.acts.Run) c.g.play('LockIdle', 0.2);
@@ -167,6 +216,16 @@ export class Grunts {
           break;
         case 'hurt':
           if (c.t > c.stun) { this.go(c, 'chase'); c.cool = Math.max(c.cool, 0.4); c.g.play('Run', 0.2); }
+          break;
+        case 'guard':   // behind the buckler a moment
+          face = toP;
+          if (c.t > 0.7) { this.go(c, 'chase'); c.g.play('Run', 0.2); }
+          break;
+        case 'hop':   // aside, out of the swing
+          if (c.t > 0.45) { this.go(c, 'chase'); c.g.play('Run', 0.2); }
+          break;
+        case 'flip':   // a backflip out of reach
+          if (c.t > 0.7 && e.vy === 0) { this.go(c, 'chase'); c.cool = Math.max(c.cool, 0.5); c.g.play('Run', 0.2); }
           break;
         case 'dying':
           if (c.t > 1.3) {
@@ -186,7 +245,7 @@ export class Grunts {
       if (face !== null) c.yaw += wrap(face - c.yaw) * (1 - Math.exp(-dt * 9));
       const k = 1 - Math.exp(-dt * 7);
       if (want) { e.vel.x += (Math.sin(c.yaw) * want - e.vel.x) * k; e.vel.z += (Math.cos(c.yaw) * want - e.vel.z) * k; }
-      else e.vel.multiplyScalar(Math.exp(-dt * 6));
+      else if (!['hop', 'flip'].includes(c.state) || e.vy === 0) e.vel.multiplyScalar(Math.exp(-dt * 6));
       e.pos.x += e.vel.x * dt; e.pos.z += e.vel.z * dt;
       this.world.resolve(e.pos, 0.36, e.pos.y, 1.5);
       const gnd = this.world.ground(e.pos.x, e.pos.z, e.pos.y + 0.55);

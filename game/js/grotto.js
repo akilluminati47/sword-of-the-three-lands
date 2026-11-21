@@ -107,7 +107,8 @@ export class Grottos {
       fall: ps1Mat({ map: T.water, color: 0xc8ecff, transparent: true, opacity: 0.55, scroll: new THREE.Vector2(0, -0.9), side: THREE.DoubleSide, emissive: true }),
       beam: ps1Mat({ color: 0xd8f0ff, emissive: true, transparent: true, additive: true, opacity: 0.22, side: THREE.DoubleSide, fog: false }),
       cap: ps1Mat({ color: 0x5affd8, emissive: true }), stem: ps1Mat({ color: 0xd8e8e0 }), crys: ps1Mat({ color: 0x8ae8ff, emissive: true }),
-      tiles: ps1Mat({ map: T.tiles, color: 0xf2dce4, affine: 0.4 }), pinkRock: ps1Mat({ map: T.rock, color: 0x8a6a80, side: THREE.BackSide }),
+      tiles: ps1Mat({ map: T.tiles, color: 0xf2dce4, affine: 0.4 }),
+      pool: ps1Mat({ map: T.water, color: 0xffd8f0, transparent: true, opacity: 0.42, scroll: new THREE.Vector2(0.02, 0.015), emissive: true }), pinkRock: ps1Mat({ map: T.rock, color: 0x8a6a80, side: THREE.BackSide }),
     };
     for (const h of this.holes) this.dressHole(h);
     this.rooms = this.holes.map((h, i) => this.build(i, h));
@@ -198,59 +199,101 @@ export class Grottos {
     this.scene.add(g);
     const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(C.x + x, Y + y, C.z + z); g.add(m); return m; };
     const uvs = (geo, su, sv) => { const uv = geo.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * su, uv.getY(k) * sv); return geo; };
-    const fountain = h.fountain, R = fountain ? 10 : 7.4;
-    // floor, a rock dome, and a ring of boulders for walls (they stop the hero and the camera)
-    add(tiledDisk(R + 0.2, 1.6, 32), fountain ? M.tiles : M.rock, 0, 0, 0);
-    W.addCyl(C.x, C.z, R + 0.2, Y - 1, Y);
-    add(uvs(new THREE.SphereGeometry(R + 0.6, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), 8, 3), fountain ? M.pinkRock : M.roof, 0, -0.2, 0).scale.y = fountain ? 0.85 : 0.78;
-    const n = Math.round((R + 0.8) * 3.4);
-    for (let k = 0; k < n; k++) {
-      const a = (k / n) * Math.PI * 2, x = Math.cos(a) * (R + 0.8), z = Math.sin(a) * (R + 0.8);
+    const fountain = h.fountain;
+    // a grotto is a pill: half-width R, the straight run 2 * SL long along x (the fountain stays round)
+    const R = fountain ? 10 : 6.6, SL = fountain ? 0 : 7.2;
+    const room = { i, h, C, g, R, SL, fountain, fish: [], props: [], fairyHome: C.clone(), beams: [] };
+    if (fountain) {
+      add(tiledDisk(R + 0.2, 1.6, 32), M.tiles, 0, 0, 0);
+      W.addCyl(C.x, C.z, R + 0.2, Y - 1, Y);
+    } else {   // the floor: a stadium of rock
+      const sh = new THREE.Shape();
+      sh.moveTo(-SL, -R - 0.2); sh.lineTo(SL, -R - 0.2); sh.absarc(SL, 0, R + 0.2, -Math.PI / 2, Math.PI / 2, false);
+      sh.lineTo(-SL, R + 0.2); sh.absarc(-SL, 0, R + 0.2, Math.PI / 2, Math.PI * 1.5, false);
+      const fg = new THREE.ShapeGeometry(sh, 10).rotateX(-Math.PI / 2), uv = fg.attributes.uv, ps = fg.attributes.position;
+      for (let k = 0; k < uv.count; k++) uv.setXY(k, ps.getX(k) / 1.6, ps.getZ(k) / 1.6);
+      add(fg, M.rock, 0, 0, 0);
+      W.addBox(C.x, C.z, SL, R + 0.2, 0, Y - 1, Y);
+      for (const s of [-1, 1]) W.addCyl(C.x + s * SL, C.z, R + 0.2, Y - 1, Y);
+    }
+    // the dome (stretched over the pill), and boulders round the edge for walls (they stop the hero and the camera)
+    const dome = uvs(new THREE.SphereGeometry(R + 0.6, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2), 8, 3);
+    const dm = add(dome, fountain ? M.pinkRock : M.roof, 0, -0.2, 0);
+    dm.scale.set((R + SL + 0.6) / (R + 0.6), fountain ? 0.85 : 0.78, 1);
+    // light off the water rippling over the walls and the roof: two scrolling layers over the dome
+    for (const [k, sp] of [[0.985, [0.035, 0.05]], [0.97, [-0.045, 0.03]]]) {
+      const cm = ps1Mat({ map: this.T.water, color: fountain ? 0xffc8f0 : 0x7ae0ff, transparent: true, additive: true, opacity: fountain ? 0.2 : 0.17, scroll: new THREE.Vector2(...sp), side: THREE.BackSide, emissive: true, fog: false });
+      const cd = add(uvs(dome.clone(), 5, 2.4), cm, 0, -0.2, 0);
+      cd.scale.set(dm.scale.x * k, dm.scale.y * k, k);
+    }
+    const edge = [];   // points round the outline, out past the floor
+    const per = (o) => {
+      const pts = [], nArc = Math.round((R + o) * 2.2), nRun = Math.round(SL * 2 / 2.2);
+      for (let k = 0; k <= nArc; k++) { const a = -Math.PI / 2 + (k / nArc) * Math.PI; pts.push([SL + Math.cos(a) * (R + o), Math.sin(a) * (R + o)]); }
+      for (let k = 1; k < nRun; k++) pts.push([SL - (k / nRun) * 2 * SL, R + o]);
+      for (let k = 0; k <= nArc; k++) { const a = Math.PI / 2 + (k / nArc) * Math.PI; pts.push([-SL + Math.cos(a) * (R + o), Math.sin(a) * (R + o)]); }
+      for (let k = 1; k < nRun; k++) pts.push([-SL + (k / nRun) * 2 * SL, -R - o]);
+      return pts;
+    };
+    per(0.8).forEach(([x, z], k) => {
+      edge.push([x, z]);
       W.addCyl(C.x + x, C.z + z, 1.0, Y - 1, Y + 14);
-      const b = add(new THREE.DodecahedronGeometry(1.1 + (k % 3) * 0.25, 0), M.rock, x * 0.97, 0.3, z * 0.97);
+      const b = add(new THREE.DodecahedronGeometry(1.1 + (k % 3) * 0.25, 0), M.rock, x * 0.98, 0.3, z * 0.98);
       b.rotation.set(k, k * 2, 0);
       b.scale.y = 0.8 + (k % 4) * 0.25;
-    }
-    const room = { i, h, C, g, R, fountain, fish: [], fairyHome: C.clone(), beams: [] };
-    // the light from the hole: where you land, and where you climb out
-    const exit = fountain ? V(0, 0, R - 2) : V(0, 0, 0);
-    room.entry = C.clone().add(exit);
-    const beam = add(new THREE.CylinderGeometry(0.9, 1.5, 7, 12, 1, true), M.beam, exit.x, 3.5, exit.z);
-    const pool = add(new THREE.CircleGeometry(1.5, 14).rotateX(-Math.PI / 2), M.beam, exit.x, 0.03, exit.z);
+    });
+    // where you land, and the light you climb out by: at opposite ends (walk into the light and you're out)
+    const land = fountain ? V(0, 0, R - 2.2) : V(-SL - R + 2.4, 0, 0), out = fountain ? V(0, 0, -(R - 2.2)) : V(SL + R - 2.4, 0, 0);
+    room.entry = C.clone().add(land);
+    room.exitP = C.clone().add(out);
+    const beam = add(new THREE.CylinderGeometry(0.9, 1.5, 7, 12, 1, true), M.beam, out.x, 3.5, out.z);
+    const pool = add(new THREE.CircleGeometry(1.5, 14).rotateX(-Math.PI / 2), M.beam, out.x, 0.03, out.z);
     room.beams.push(beam, pool);
+    // a breakable cluster: crystals or glowing mushrooms; each one cut drops a green coin
+    const cluster = (x, z, kind, n) => {
+      for (let k = 0; k < n; k++) {
+        const a = k * 2.4 + x, rr = 0.25 + (k % 3) * 0.32, px = x + Math.cos(a) * rr, pz = z + Math.sin(a) * rr, meshes = [];
+        if (kind === 'crystal') { const c = add(new THREE.OctahedronGeometry(0.22 + (k % 2) * 0.1, 0), M.crys, px, 0.4, pz); c.scale.y = 2.0 + (k % 3) * 0.4; c.rotation.set((k % 2 ? 1 : -1) * 0.3, k, (k % 3 - 1) * 0.25); meshes.push(c); }
+        else { const s = 0.8 + (k % 3) * 0.25; meshes.push(add(new THREE.CylinderGeometry(0.05 * s, 0.07 * s, 0.3 * s, 5), M.stem, px, 0.15 * s, pz), add(new THREE.ConeGeometry(0.24 * s, 0.16 * s, 6), M.cap, px, 0.36 * s, pz)); }
+        room.props.push({ kind, p: C.clone().add(V(px, 0.4, pz)), meshes, alive: true });
+      }
+    };
     if (!fountain) {
-      // the puddle: water in a ring of stones, three fish
-      const P = V(2.8, 0, 1.4);
-      room.puddle = C.clone().add(P);
-      add(new THREE.CircleGeometry(1.45, 16).rotateX(-Math.PI / 2), M.water, P.x, 0.05, P.z);
+      // the pond in the middle, three times the old puddle: a ring of stones, five fish
+      const PR = 4.3;
+      room.puddle = C.clone();
+      room.pondR = PR;
+      add(new THREE.CircleGeometry(PR, 24).rotateX(-Math.PI / 2), M.water, 0, 0.05, 0);
       const rim = this.tpl.Hole.clone();
-      rim.scale.setScalar(1.45);
-      rim.position.set(C.x + P.x, Y + 0.01, C.z + P.z);
+      rim.scale.setScalar(PR);
+      rim.position.set(C.x, Y + 0.01, C.z);
       g.add(rim);
-      for (let k = 0; k < 3; k++) {
+      W.addCyl(C.x, C.z, PR - 0.6, Y - 1, Y + 1.3, { noCam: true });   // (the water: walk round it, not through it)
+      for (let k = 0; k < 5; k++) {
         const f = this.tpl.Fish.clone();
-        f.scale.setScalar(1.7);
+        f.scale.setScalar(1.8);
         g.add(f);
         let tail = null;
         f.traverse((o) => { if (o.name === 'Extra_FishTail') tail = o; });
-        room.fish.push({ m: f, tail, a: k * 2.1, r: 0.45 + k * 0.25, sp: (0.7 + k * 0.25) * (k % 2 ? -1 : 1) });
+        room.fish.push({ m: f, tail, a: k * 1.3, r: 0.9 + k * 0.62, sp: (0.55 + k * 0.12) * (k % 2 ? -1 : 1) });
       }
-      // glowing mushrooms, crystals and stalagmites round the walls
-      for (let k = 0; k < 9; k++) {
-        const a = k * 0.73 + 0.4, r = R - 1.2 - (k % 3) * 0.5, x = Math.cos(a) * r, z = Math.sin(a) * r;
-        if (Math.hypot(x - P.x, z - P.z) < 2.4) continue;
-        if (k % 3 === 0) { add(new THREE.CylinderGeometry(0.05, 0.07, 0.3, 5), M.stem, x, 0.15, z); add(new THREE.ConeGeometry(0.24, 0.16, 6), M.cap, x, 0.36, z); }
-        else if (k % 3 === 1) { const c = add(new THREE.OctahedronGeometry(0.3, 0), M.crys, x, 0.4, z); c.scale.y = 2.2; c.rotation.z = (k % 2 ? 1 : -1) * 0.3; }
-        else add(new THREE.ConeGeometry(0.45, 1.6 + (k % 2), 6), M.rock, x, 0.8, z);
+      // clusters along the walls, and a few stalagmites at the ends
+      const side = R - 1.3;
+      cluster(-SL * 0.6, side, 'crystal', 5); cluster(SL * 0.5, side - 0.2, 'mushroom', 4);
+      cluster(-SL * 0.3, -side, 'mushroom', 5); cluster(SL * 0.7, -side + 0.2, 'crystal', 4);
+      cluster(-SL - R + 1.6, side * 0.7, 'crystal', 3); cluster(SL + R - 1.8, -side * 0.6, 'mushroom', 3);
+      for (const [x, z, hh] of [[-SL - 2.6, -side * 0.9, 1.8], [SL + 2.2, side * 0.9, 2.4], [-1.2, side + 0.3, 1.6], [2.0, -side - 0.3, 2.0]]) add(new THREE.ConeGeometry(0.45, hh, 6), M.rock, x, hh / 2, z);
+      for (const [x, z] of [[-SL * 0.5, 0], [SL * 0.5, 0]]) {
+        const glow = W.glow(0x5affd8, 3.5);
+        glow.position.set(C.x + x, Y + 0.6, C.z + z * 0.8 + (x < 0 ? -2.5 : 2.5));
+        glow.material.opacity = 0.32;
+        g.add(glow);
       }
-      const glow = W.glow(0x5affd8, 3.5);
-      glow.position.set(C.x - 3, Y + 0.6, C.z - 2.5);
-      glow.material.opacity = 0.35;
-      g.add(glow);
     } else {
-      // twelve columns round the fountain, an arch between each pair
+      // twelve columns round the fountain, an arch between each pair, all standing in a shallow pool
       const CR = 6.2, NC = 12;
       const cols = [];
+      add(new THREE.CircleGeometry(CR + 1.4, 32).rotateX(-Math.PI / 2), M.pool, 0, 0.035, 0);
       for (let k = 0; k < NC; k++) {
         const a = (k / NC) * Math.PI * 2 + Math.PI / NC, x = Math.cos(a) * CR, z = Math.sin(a) * CR;
         const c = this.tpl.Column.clone();
@@ -283,6 +326,25 @@ export class Grottos {
       }
     }
     return room;
+  }
+
+  // a blow in the grotto: crystals and mushrooms in reach come apart (a green coin each), fish in reach are struck
+  strike(pos, facing, reach) {
+    const r = this.cur, out = [];
+    if (!r) return out;
+    const fx = Math.sin(facing), fz = Math.cos(facing);
+    const inFront = (p, rr) => { const dx = p.x - pos.x, dz = p.z - pos.z, d = Math.hypot(dx, dz); return d < rr && (d < 0.4 || (dx * fx + dz * fz) / d > 0.1); };
+    for (const pr of r.props) if (pr.alive && inFront(pr.p, reach + 0.3)) { pr.alive = false; for (const m of pr.meshes) m.visible = false; out.push({ kind: pr.kind, p: pr.p.clone() }); }
+    for (const f of r.fish) if (!f.caught && inFront(f.m.position, reach + 0.6)) { f.caught = true; f.m.visible = false; out.push({ kind: 'fish', p: f.m.position.clone().add(V(0, 0.4, 0)) }); }
+    return out;
+  }
+
+  // an arrow in the grotto: fish it passes through
+  arrowAt(p) {
+    const r = this.cur;
+    if (!r) return null;
+    for (const f of r.fish) if (!f.caught && f.m.position.distanceTo(p) < 0.55) { f.caught = true; f.m.visible = false; return { kind: 'fish', p: f.m.position.clone().add(V(0, 0.4, 0)) }; }
+    return null;
   }
 
   enter(i) {

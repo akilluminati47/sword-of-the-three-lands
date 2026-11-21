@@ -164,7 +164,10 @@ chain.hooks.foe = (a, b) => {   // a foe on the line takes a knock and gets drag
   return false;
 };
 chain.hooks.arrive = () => sfx('land', { rate: 0.8 });
-proj.onArrow = (p) => (G.inSky ? skyBase.onArrow(p) || wisp.onArrow(p) : keep.onArrow(p) || ghosts.onArrow(p) || throne.onArrow(p));
+proj.onArrow = (p) => {
+  if (G.inGrotto) { const h = grottos.arrowAt(p.pos); if (h) { grottoHit(h); return true; } return false; }
+  return G.inSky ? skyBase.onArrow(p) || wisp.onArrow(p) : keep.onArrow(p) || ghosts.onArrow(p) || throne.onArrow(p);
+};
 const box = new TextBox(sfx);
 box.filter = devText;
 function refreshHints() {
@@ -426,6 +429,7 @@ player.hooks.hit = (m, i, set) => {
     if (!G.inKeep && !G.inGrotto) for (const c of world.hitDebris(player.pos, player.facing, (m.range || 1.9) + 0.3)) debrisHit(c);
   }
   if (G.inKeep && !set.sw) { set.sw = dun.swordHit?.(player.pos, player.facing, m.range || 1.9); if (set.sw && m.jar) breakJar(); }
+  if (G.inGrotto) for (const h of grottos.strike(player.pos, player.facing, m.range || 1.9)) grottoHit(h, m);
   if (!G.inKeep && !G.inGrotto) {
     const legend = player.bladeName === 'LegendSword' && (!m.tech || m.blade);
     const hits = world.strike(player.pos, player.facing, (m.range || 1.9) + (legend ? 0.55 : 0), legend, set.scen ||= new Set());
@@ -437,6 +441,12 @@ player.hooks.hit = (m, i, set) => {
   enemies.hitTest(player, mm, i, set, (e) => onPlayerHit(e, mm));
   if (proj.swordDeflect(player, m, enemies)) { G.hitstop = Math.max(G.hitstop, 0.06); }
 };
+function grottoHit(h, m) {
+  if (h.kind === 'fish') { fx.sparks(h.p, 0xbfe8ff, 10, 3); sfx('splash', { rate: 1.3 }); spawnHeart(h.p.clone()); return; }   // a fish: always a heart
+  if (h.kind === 'crystal') { fx.shatter(h.p, [0x8ae8ff, 0xffffff], 12, 3.5); sfx('chip'); sfx('clank', { rate: 1.25, vol: 0.4 }); if (m?.jar) breakJar(); }
+  else { fx.shatter(h.p, [0x5affd8, 0xd8e8e0, 0xffffff], 10, 3); sfx('pluck', { rate: 0.9 + Math.random() * 0.25 }); }
+  spawnGem(h.p.clone().add(V(0, 0.2, 0)), 1);   // always a green coin
+}
 player.hooks.ring = (m) => {
   const p = player.pos.clone().addScaledVector(player.F, 0.7);
   fx.ring(p, 0xfff0c0, m.range, 0.45);
@@ -1940,6 +1950,7 @@ function makeJar(kind) {
   hud.icons = { gem: fit(gem, 0.28, 0.35, 0, 64), key: fit(keep.tpl.Key, 0, 0.5, 0.75), bossKey: fit(XT.BossKey, 0.15, 0.45, 0.6) };
   { const hv = steed.root.visible; steed.root.visible = true; hud.icons.horse = fit(steed.root, 0.1, -0.9, 0, 72); steed.root.visible = hv; }
   hud.icons.ocarina = fit(XT.Ocarina, 0.55, 0.5, 0.25, 72);
+  hud.icons.bow = fit(rider.bow, 0.2, 1.2, 0.5, 72);   // (the item slot's bow: drawn from the model in your hands)
   { const hv = pegasus.root.visible; pegasus.root.visible = true; hud.icons.pegasus = fit(pegasus.root, 0.1, -0.9, 0, 72); pegasus.root.visible = hv; }
   U.uSnap.value = snap; U.uSunCol.value.copy(sun); U.uAmb.value.copy(amb);
   r.dispose(); r.forceContextLoss?.();
@@ -2361,6 +2372,7 @@ function fallInto(h) {
   G.cine.freeze = true;
 }
 function enterGrotto(i) {
+  G.grottoT = 0;
   const r = grottos.enter(i);
   G.inGrotto = r;
   G.grottoHole = grottos.holes[i];
@@ -2399,8 +2411,10 @@ function climbOut() {
 const FISH_LINES = [[`A fish! Ollo pays ${PRICE.fish} gems for one.`], ['Slippery! Into the jar.'], ['Got it! Ollo will want this one.']];
 function grottoUpdate(r, inp, dt) {
   const P = player.pos, free = player.state === 'free' && player.grounded;
-  if (free && Math.hypot(P.x - r.entry.x, P.z - r.entry.z) < 1.4) { if (inp.use) { climbOut(); return true; } return 'E / A  CLIMB OUT'; }
-  if (r.puddle && free && Math.hypot(P.x - r.puddle.x, P.z - r.puddle.z) < 2.4) {
+  G.grottoT = (G.grottoT || 0) + dt;
+  // walk into the light at the far end and you're out (no button)
+  if (free && G.grottoT > 1.2 && Math.hypot(P.x - r.exitP.x, P.z - r.exitP.z) < 1.3) { climbOut(); return true; }
+  if (r.puddle && free && Math.hypot(P.x - r.puddle.x, P.z - r.puddle.z) < (r.pondR || 1.5) + 1.2) {
     const fish = r.fish.find((f) => !f.caught);
     if (fish) {
       if (!G.jars.includes('empty')) return G.jars.length ? 'FISH! EMPTY A JAR FIRST' : 'FISH! OLLO SELLS JARS';

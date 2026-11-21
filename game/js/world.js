@@ -915,6 +915,19 @@ export class World {
         else if (q < 0.08) put('rockS'); else if (q < 0.16) put('ice');
       }
     }
+    // grass grows in clumps where it makes sense: round the trunks, under the bushes, about the flowers (which come in
+    // little patches); far fewer loose tufts dotted about on their own
+    L.tuft = L.tuft.filter(() => R() < 0.4);
+    const sprout = (src, n, r0, r1, key = 'tuft') => {
+      for (const c of src.slice()) for (let k = 0; k < n; k++) {
+        const a = R() * Math.PI * 2, d = r0 + R() * (r1 - r0), x = c.x + Math.cos(a) * d, z = c.z + Math.sin(a) * d;
+        const h = this.terrain(x, z);
+        if (h < 1.0 || this.reserved(x, z) || Math.hypot(x, z) < 13 || Math.abs(h - c.y) > 0.8) continue;
+        L[key].push({ x, y: h - 0.05, z, ry: R() * Math.PI * 2, s: 0.65 + R() * 0.55 });
+      }
+    };
+    sprout(L.flower, 2, 0.3, 1.1, 'flower');
+    sprout(L.tree, 5, 0.9, 2.3); sprout(L.pine, 3, 0.9, 2.0); sprout(L.bush, 4, 0.5, 1.5); sprout(L.flower, 3, 0.25, 1.0);
     const m4 = new THREE.Matrix4(), qt = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), p = new THREE.Vector3();
     this.cuttable = [];
     for (const key in defs) {
