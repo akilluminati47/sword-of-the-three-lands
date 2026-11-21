@@ -488,8 +488,10 @@ def ladder_climb(p):
 # Oska's stance: arms folded over the chest, chin up, breathing slow
 def arms_crossed(p):
     b = math.sin(TAU * p)
-    return dict(RELAX, hz=-0.02 + 0.004 * b, lean=-3 + b, sa=(-24, -8, -62), sf=-86, sh=(0, 0, 0), oa=(-20, 8, 66), of=-92,
-                head=(-5 + b, 0), fl=(0.03, 0.02, 0, 0), fr=(-0.03, -0.02, 0, 0))
+    # forearms level and stacked across the chest (left over right, no X), legs straight in a wide planted stance
+    # (y turns the bent arm about the spine: the forearm wraps flat across the chest, the elbows stay at the sides)
+    return dict(RELAX, hz=0.0, lean=-5 + 0.6 * b, sa=(-4, 80, 10), sf=-84, sh=(0, 0, 0), oa=(0, -82, -10), of=-88,
+                head=(-7 + 0.6 * b, 0), fl=(0.075, 0.0, 0, 0), fr=(-0.075, 0.0, 0, 0))
 
 
 # cowering: crouched small, arms over the head, trembling
