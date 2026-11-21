@@ -10,7 +10,9 @@ const NAMES = ['arrow', 'arrowhit', 'blip', 'block', 'bonk', 'bounce', 'bowdraw'
   'wheel', 'whoosh', 'wind', 'pound', 'peg', 'plate', 'float', 'beam', 'build', 'gust', 'shell_flip', 'shade_laugh', 'crumble', 'music_sky', 'coin', 'scoop', 'drink', 'leaves', 'chip',
   'gem', 'gembig', 'magic', 'fairy', 'heal', 'splash', 'fish', 'gameover', 'thunk', 'pluck', 'crystal', 'horsecall',
   'magicfill', 'boothum1', 'boothum2', 'boothum3', 'pegasuscall', 'wingbeat', 'rockhit', 'firehum', 'firearrow', 'bootson', 'bootsoff',
-  'jarbreak', 'lighton', 'lightoff', 'punch', 'music_forest', 'music_dunes', 'music_snow', 'oi'];
+  'jarbreak', 'lighton', 'lightoff', 'punch', 'music_forest', 'music_dunes', 'music_snow', 'oi',
+  'music_thief', 'music_boar', 'music_maw', 'music_yak', 'music_rider', 'music_ghosts', 'music_throne', 'music_wisp', 'music_shell',
+  'music_shade', 'music_summit', 'music_storm_forest', 'music_storm_dunes', 'music_storm_snow'];
 // game event -> sample (and default volume)
 const MAP = {
   swing: ['swing', 0.55], whoosh: ['whoosh', 0.55], hit: ['hit', 0.8], kill: ['kill', 0.85], pop: ['splat', 0.5],
@@ -26,6 +28,7 @@ let ctx = null, master, sfxBus, musicBus, ambBus, verbIn;
 const vols = { master: 1, music: 1, sfx: 1 };   // the player's settings, 0..1
 const buffers = {}, ambs = {};
 let musicNow = null, wantMusic = null;
+let loops = {};   // music name -> where its loop starts (each track opens with its own last bars, then loops to bar 1)
 
 function makeIR(c, secs = 1.4) {
   const n = Math.floor(c.sampleRate * secs), b = c.createBuffer(2, n, c.sampleRate);
@@ -46,6 +49,7 @@ export const audio = {
     sfxBus = ctx.createGain(); sfxBus.gain.value = vols.sfx; sfxBus.connect(master); sfxBus.connect(verbIn);
     musicBus = ctx.createGain(); musicBus.gain.value = 0.42 * vols.music; musicBus.connect(master);
     ambBus = ctx.createGain(); ambBus.gain.value = 0.5 * vols.sfx; ambBus.connect(master);
+    fetch('assets/audio/loops.json').then((r) => r.json()).then((j) => { loops = j; }).catch(() => {});
     for (const n of NAMES) {
       fetch(`assets/audio/${n}.ogg`).then((r) => r.arrayBuffer()).then((a) => ctx.decodeAudioData(a))
         .then((b) => { buffers[n] = b; if (n.startsWith('music_') && wantMusic === n.slice(6)) this.music(wantMusic, 0.5); if (ambs[n]) this.amb(n, ambs[n].want, true); })
@@ -83,7 +87,8 @@ export const audio = {
   },
 
   music(name, fade = 1.6) {
-    if (name === 'overworld' && this.landTrack) name = this.landTrack();   // (outdoors: the land you're in has its own take on the theme)
+    if (name === 'overworld' && this.landTrack) name = this.landTrack();
+    if (name === 'storm' && this.landTrack) { const l = this.landTrack(); if (l !== 'overworld') name = 'storm_' + l; }   // (outdoors: each land has its own take on the theme and the storm)
     wantMusic = name;
     if (!ctx) return;
     if (musicNow?.name === name) return;
@@ -101,6 +106,7 @@ export const audio = {
     const src = ctx.createBufferSource(), g = ctx.createGain();
     src.buffer = b;
     src.loop = true;
+    if (loops[name] > 0 && loops[name] < b.duration) { src.loopStart = loops[name]; src.loopEnd = b.duration; }
     g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(1, t + fade);
     src.connect(g).connect(musicBus);

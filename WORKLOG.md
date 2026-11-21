@@ -64,6 +64,10 @@ the keep sinks, dawn, THE END with stats).
 - [ ] nice-to-have: Bram's staff leans with his stoop; the boar's stumps are code lathes (bark texture from beasts.glb)
 
 ## Log
+- 2026-11-21 (asked): a theme for every fight and seamless loops. 11 boss themes (thief, boar, maw, yak, rider, ghosts,
+  throne, wisp, shell, shade, summit) and the storm remixed per land (storm_forest/dunes/snow); audio.music picks
+  storm_<land>. Loops: each track renders one period with wrapping reverb, opens on its own last bars, and
+  loops.json gives the loop start (src.loopStart). tools_seams.py measures seams. Backups in soundtrack/.
 - 2026-11-20 (asked, the HANDOFF-2026-11-20 request plus mid-turn asks):
   - **Money is gems** (extras.glb `Extra_Gem`, flat facets, tinted green 1 / blue 5 / gold 20, glow + twinkle, bounce
     and spin, `gem`/`gembig` chimes, burst on pickup). UI says GEMS; the save key is still `coins`. `dropGems()`.

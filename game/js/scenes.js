@@ -150,7 +150,7 @@ export function stealBeats(c, at) {
     { enter: () => { frame(); boss.leapTo(P().clone().addScaledVector(toB, 2.9), 0.6); sfx('whoosh', { rate: 0.6 }); }, until: (t) => t > 0.8, tick: wide },
     { enter: () => { sfx('steal'); player.layer('Hurt', { ts: 1.2, fadeIn: 0.05, auto: true }); c.stealShield(); }, until: (t) => t > 1.3, tick: wide },
     { say: 'PIP', text: 'Hey! It took your shield!', ...PIP, tick: onBoss },
-    { enter: () => { sfx('roar', { rate: 0.9 }); hud.card('CARAPACE THIEF', 'It stole your shield'); audio.music('boss'); }, until: (t) => t > 1.8, tick: behind },
+    { enter: () => { sfx('roar', { rate: 0.9 }); hud.card('CARAPACE THIEF', 'It stole your shield'); audio.music('thief'); }, until: (t) => t > 1.8, tick: behind },
     { say: 'PIP', text: 'Your own shield blocks your sword! Hit it from behind, or hold attack and smash its guard with a charged attack!', ...PIP, tick: behind },
     { say: 'PIP', text: 'Pause and SAVE first. It\'s your quick resume, so use it wisely!', ...PIP, tick: behind },
   ];
@@ -292,7 +292,7 @@ export function gateBeats(c, rider) {
     say('Kneel, and I might let you muck out my stables!', 'Point'),
     { say: 'PIP', text: 'His arrows! Put your sword away and raise your shield to send them back!', ...PIP,
       tick: (dt) => c.shot(player.pos.clone().addScaledVector(F, -3.2).addScaledVector(side, 1.2).add(V(0, 1.7, 0)), player.pos.clone().add(V(0, 1, 0)).addScaledVector(F, 2), dt, 3) },
-    { enter: () => { hud.card('LORD GHARN', 'The Goblin King'); audio.music('boss'); }, until: (t) => t > 1.8, tick: (dt) => onG(dt, 8, 2) },
+    { enter: () => { hud.card('LORD GHARN', 'The Goblin King'); audio.music('rider'); }, until: (t) => t > 1.8, tick: (dt) => onG(dt, 8, 2) },
   ];
 }
 
@@ -358,7 +358,7 @@ export function throneBeats(c, throne, room, y) {
     say('Come, runt. Your shiny sword will hang on my wall!', 'Point'),
     { say: 'PIP', text: 'His dark ward stops your sword! Block his magic back at him, or shoot the gem on his crown while he casts!', ...PIP,
       tick: (dt, t) => { throne.update(dt, player, t); c.shot(player.pos.clone().add(V(0, 1.8, 0)).addScaledVector(V(Math.sin(player.facing), 0, Math.cos(player.facing)), -3.2), throne.pos.clone().add(V(0, 1.4, 0)), dt, 3); } },
-    { enter: () => { hud.card('LORD GHARN', 'King of the Hive'); audio.music('boss'); }, until: (t) => t > 1.8, tick: (dt, t) => { throne.update(dt, player, t); onG(dt, 5, 1.2); } },
+    { enter: () => { hud.card('LORD GHARN', 'King of the Hive'); audio.music('throne'); }, until: (t) => t > 1.8, tick: (dt, t) => { throne.update(dt, player, t); onG(dt, 5, 1.2); } },
   ];
 }
 
@@ -425,7 +425,7 @@ export function wispBeats(c, wisp) {
     { enter: () => { audio.music(null, 1.2); sfx('ghost_laugh', { rate: 0.5 }); sfx('gust'); }, until: (t) => t > 2.2, tick: cam },
     { say: 'PIP', text: 'A storm spirit! Its gusts will blow you off the ring. Float back!', ...PIP, tick: cam },
     { say: 'PIP', text: 'That lantern... a fire arrow might snuff it!', ...PIP, tick: cam },
-    { enter: () => { hud.card('STORM WISP', 'Lantern of the Gale'); audio.music('boss'); }, until: (t) => t > 1.8, tick: cam },
+    { enter: () => { hud.card('STORM WISP', 'Lantern of the Gale'); audio.music('wisp'); }, until: (t) => t > 1.8, tick: cam },
   ];
 }
 
@@ -435,7 +435,7 @@ export function shellBeats(c, shell) {
     { enter: () => { audio.music(null, 1.2); sfx('clank', { rate: 0.5 }); sfx('roar', { rate: 1.3, vol: 0.6 }); fx.shake = 0.6; }, until: (t) => t > 2, tick: cam },
     { say: 'PIP', text: 'Iron plates, head to tail! Your sword will just bounce.', ...PIP, tick: cam },
     { say: 'PIP', text: 'Pound the floor next to it with the hammer. Flip it over!', ...PIP, tick: cam },
-    { enter: () => { hud.card('IRON SHELL', 'The Plated Thief'); audio.music('boss'); }, until: (t) => t > 1.8, tick: cam },
+    { enter: () => { hud.card('IRON SHELL', 'The Plated Thief'); audio.music('shell'); }, until: (t) => t > 1.8, tick: cam },
   ];
 }
 
@@ -448,7 +448,7 @@ export function shadeBeats(c, shade) {
     say('Every sword casts a shadow, hero.'),
     say('I am the dark you cut away. Let\'s see who\'s sharper.'),
     { say: 'PIP', text: 'It copies everything! Your sword won\'t get through. Knock it down first!', ...PIP, tick: cam },
-    { enter: () => { hud.card('SHADE', 'The Sword\'s Shadow'); audio.music('boss'); }, until: (t) => t > 1.8, tick: cam },
+    { enter: () => { hud.card('SHADE', 'The Sword\'s Shadow'); audio.music('shade'); }, until: (t) => t > 1.8, tick: cam },
   ];
 }
 

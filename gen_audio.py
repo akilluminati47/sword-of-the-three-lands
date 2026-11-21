@@ -11,6 +11,7 @@ import sys
 import subprocess
 import wave
 
+import json
 import numpy as np
 
 SR = 22050
@@ -136,6 +137,13 @@ def at(buf, x, t0, g=1.0):
     if i >= len(buf): return
     m = min(len(x), len(buf) - i)
     buf[i:i + m] += x[:m] * g
+
+
+def mix(*xs):
+    """sum sounds of different lengths"""
+    out = np.zeros(max(len(x) for x in xs))
+    for x in xs: out[:len(x)] += x
+    return out
 
 
 def loopify(x, fade=1.0):
@@ -797,6 +805,83 @@ def song(bpm, beats, parts, tail=0.0, wet=0.3, hall=False):
     return out
 
 
+# ---------------------------------------------------------------- seamless loops (the score from 2026-11-21 on)
+# A piece is one period of the music playing forever. Its parts write as if it started at 0 and may run past the end:
+# whatever overruns (a held note, a ringing bell) wraps onto the start, and the reverb runs over two periods with the
+# second kept, so the seam is the steady state, the end's echo already sounding under the first bar. Beds that fill
+# the whole loop (wind, rain, a drone) are periodic by construction: noise drawn on the loop's own harmonics, tones
+# tuned to a whole number of cycles per loop, every sweep and swell a whole number of turns. And each file begins on
+# its end: the loop's last bars play once before bar 1 (loops.json holds where the loop starts), so the way in is
+# the same turn as the way round.
+LOOPS = {}
+
+
+def piece(bpm, beats, parts, wet=0.3, hall=False, pre=8):
+    b = 60 / bpm
+    L = n_(beats * b)
+    piece.L = L
+    buf = np.zeros(L + n_(12))
+    for fn in parts: fn(buf, b)
+    dry = buf[:L].copy()
+    for k in range(L, len(buf), L):
+        seg = buf[k:k + L]
+        dry[:len(seg)] += seg
+    y = verb(np.concatenate([dry, dry]), wet, IR_HALL if hall else IR_SMALL)
+    loop = y[L:2 * L]
+    P = n_(pre * b)
+    piece.pre = P
+    out = np.concatenate([loop[L - P:], loop])
+    out[:n_(0.05)] *= np.linspace(0, 1, n_(0.05))
+    return out
+
+
+def cfilt(x, resp):
+    """a filter that treats x as one period of a loop (circular), so the result loops too"""
+    f = np.fft.rfftfreq(len(x), 1 / SR)
+    return np.fft.irfft(np.fft.rfft(x) * resp(f), len(x))
+
+
+def clp(x, fc, o=2): return cfilt(x, lambda f: 1 / np.sqrt(1 + (f / fc) ** (2 * o)))
+def chp(x, fc, o=2): return cfilt(x, lambda f: 1 / np.sqrt(1 + (fc / np.maximum(f, 1e-3)) ** (2 * o)))
+def cbp(x, f0, bw): return cfilt(x, lambda f: np.exp(-0.5 * ((f - f0) / bw) ** 2))
+
+
+def loop_noise(L):
+    """white noise exactly L samples long that repeats without a seam (random phases on the loop's harmonics)"""
+    k = L // 2 + 1
+    X = rng.standard_normal(k) + 1j * rng.standard_normal(k)
+    X[0] = 0
+    x = np.fft.irfft(X, L)
+    return x / (x.std() + 1e-9) * 0.577   # the level of uniform noise
+
+
+def turns(L, *spec):
+    """a slow wave over the loop made of whole turns: spec = (cycles, depth, phase) ..."""
+    ph = 2 * np.pi * np.arange(L) / L
+    return sum(dp * np.sin(c * ph + p0) for c, dp, p0 in spec)
+
+
+def loop_sweep(x, centers, rel_bw, pos):
+    """sweep() for a loop: circular band-passes crossfaded along pos (0..K-1)"""
+    out = np.zeros(len(x))
+    for k, c in enumerate(centers):
+        out += cbp(x, c, c * rel_bw) * np.clip(1 - np.abs(pos - k), 0, 1)
+    return out
+
+
+def loop_drone(ms, L, partials=6):
+    """the string pad held forever: detuned saws, each tuned to a whole number of cycles per loop (a shift of at most
+    1 / 2L Hz, far under hearing), low-passed in a circle, so the loop's end is its start"""
+    T = L / SR
+    t = np.arange(L) / SR
+    out = np.zeros(L)
+    for m in ms:
+        for det in (-0.08, 0.0, 0.07):
+            f = max(1, round(midi(m + det) * T)) / T
+            out += sum(np.sin(2 * np.pi * k * f * t) / k for k in range(1, partials + 1))
+    return clp(out, 2200) * 0.06
+
+
 def overworld():
     chords = [[50, 53, 57], [48, 52, 55], [46, 50, 53], [48, 52, 55], [50, 53, 57], [41, 45, 48], [48, 52, 55], [50, 53, 57]] * 2
     mel = [(74, 1), (77, .5), (81, .5), (79, 1), (77, 1), (76, 1.5), (74, .5), (72, 1), (76, 1),
@@ -1014,6 +1099,11 @@ THEME = [(74, 1), (75, .5), (74, .5), (72, 1), (70, 1),
          (69, 1), (70, 1), (72, 1), (75, 1),
          (74, 3), (None, 1)]
 PHRY = [[50, 53, 57], [51, 55, 58], [50, 53, 57], [48, 51, 55], [46, 50, 53], [48, 51, 55], [51, 55, 58], [50, 53, 57]]   # i bII i vii bVI vii bII i
+# the loop's way round: the second time through, the chords end bVI - bII (the Phrygian cadence) so the last bar
+# falls a half step into the first, and the theme's last bar turns down G F Eb D and up to Eb, which the opening D
+# answers: the end of the tune is the start of its own first figure (D Eb D)
+PHRY16 = PHRY + PHRY[:6] + [[46, 50, 53], [51, 55, 58]]
+TURN = [(79, 1), (77, .5), (75, .5), (74, 1), (75, 1)]
 
 
 def env_adsr(d, a=0.03, r=0.12, s=1.0):
@@ -1081,7 +1171,7 @@ def theme_line(lead, beats_per, transpose=0, rep=2, gap=0, skip=lambda i: False)
     def part(buf, b):
         t = gap * b
         for r in range(rep):
-            for i, (m, d) in enumerate(THEME):
+            for i, (m, d) in enumerate(THEME[:-2] + TURN if r == rep - 1 else THEME):
                 if m and not skip(i): at(buf, lead(m + transpose + (12 if r and d >= 1 and m < 72 else 0), d * b * beats_per), t, 0.9)
                 t += d * b * beats_per
     return part
@@ -1108,13 +1198,13 @@ def hollowmere_theme():
     """Hollowmere: the theme on lute, harp turning over the Phrygian chords, a walking bass, light drums"""
     def harpline(buf, b):
         for bar in range(16):
-            ch = PHRY[bar % 8]
+            ch = PHRY16[bar]
             pat = [ch[0] + 12, ch[1] + 12, ch[2] + 12, ch[1] + 24, ch[2] + 12, ch[1] + 12, ch[0] + 24, ch[2] + 12]
             for i, m in enumerate(pat): at(buf, harp(m, b * 0.5), (bar * 4 + i * 0.5) * b, 0.75)
 
     def bassline(buf, b):
         for bar in range(16):
-            r = PHRY[bar % 8][0] - 12
+            r = PHRY16[bar][0] - 12
             at(buf, bass(r, b * 2), bar * 4 * b, 1)
             at(buf, bass(r + 7, b * 1.5), (bar * 4 + 2) * b, 0.7)
             at(buf, bass(r + 12, b * 0.5), (bar * 4 + 3.5) * b, 0.5)
@@ -1123,25 +1213,25 @@ def hollowmere_theme():
         for bar in range(16):
             for i in range(16): at(buf, shaker(), (bar * 4 + i * 0.25) * b, 0.5 + 0.4 * (i % 4 == 0))
 
-    return song(100, 64, [theme_line(lute, 1), harpline, bassline, hand_drums(16), shakers])
+    return piece(100, 64, [theme_line(lute, 1), harpline, bassline, hand_drums(16), shakers])
 
 
 def forest_theme():
     """Mossgrove: the theme on flute, the lute rolling triplets under it, soft drum, a horn call at the turn"""
     def rolls(buf, b):
         for bar in range(16):
-            ch = PHRY[bar % 8]
+            ch = PHRY16[bar]
             for i in range(12):
                 m = [ch[0] + 12, ch[1] + 12, ch[2] + 12][i % 3] + (12 if i in (5, 11) else 0)
                 at(buf, lute(m, b * 0.4) * 0.55, (bar * 4 + i / 3) * b)
 
     def low(buf, b):
-        for bar in range(16): at(buf, bass(PHRY[bar % 8][0] - 12, b * 3.5), bar * 4 * b, 0.8)
+        for bar in range(16): at(buf, bass(PHRY16[bar][0] - 12, b * 3.5), bar * 4 * b, 0.8)
 
     def horn(buf, b):
-        for bar in (7, 15): at(buf, horns([62, 69], b * 3, 0.6), (bar * 4) * b, 0.6)
+        for bar, hs in ((7, [62, 69]), (15, [63, 70])): at(buf, horns(hs, b * 3, 0.6), (bar * 4) * b, 0.6)
 
-    return song(96, 64, [theme_line(flute, 1), rolls, low, hand_drums(16, (0.8, 0, 0, 0.4, 0.6, 0, 0.4, 0), 64), horn], wet=0.35)
+    return piece(96, 64, [theme_line(flute, 1), rolls, low, hand_drums(16, (0.8, 0, 0, 0.4, 0.6, 0, 0.4, 0), 64), horn], wet=0.35)
 
 
 def dunes_theme():
@@ -1156,9 +1246,8 @@ def dunes_theme():
         return x
 
     def drone(buf, b):
-        d = 16 * 4 * b
         for m, gn in ((38, 0.5), (45, 0.35), (50, 0.25)):
-            at(buf, strings([m], d, 2.0) * gn * 4, 0)
+            buf[:piece.L] += loop_drone([m], piece.L) * gn * 4
 
     def darbuka(buf, b):
         for bar in range(16):
@@ -1170,7 +1259,7 @@ def dunes_theme():
         for bar in range(1, 16, 2):
             for i, m in enumerate([62, 63, 65, 63]): at(buf, oud(m, b * 0.4) * 0.35, (bar * 4 + 3 + i * 0.25) * b)
 
-    return song(104, 64, [theme_line(lead, 1), drone, darbuka, riff], wet=0.3)
+    return piece(104, 64, [theme_line(lead, 1), drone, darbuka, riff], wet=0.3)
 
 
 def snow_theme():
@@ -1180,13 +1269,13 @@ def snow_theme():
 
     def bed(buf, b):
         for bar in range(8):
-            ch = PHRY[bar % 8]
+            ch = PHRY16[8 + bar]
             at(buf, strings([c + 12 for c in ch], 8 * b, 1.5), bar * 8 * b, 1)
 
     def timp(buf, b):
         for bar in range(0, 16, 4): at(buf, membrane(58, 1.0, 0.25, 0.15), bar * 4 * b, 0.4)
 
-    return song(84, 64, [theme_line(lead, 2, rep=1), bed, timp], wet=0.55, hall=True)
+    return piece(84, 64, [theme_line(lead, 2, rep=1), bed, timp], wet=0.55, hall=True)
 
 
 def battle_theme():
@@ -1225,7 +1314,7 @@ def battle_theme():
                 for i in range(4): at(buf, membrane(80 + i * 6, 0.3, 0.5, 0.5), (bar * 4 + 3 + i * 0.25) * b, 0.6)
         for bar in (0, 8): at(buf, metal(330, 2.5) * 0.25, bar * 4 * b)
 
-    return song(140, 64, [ost, stabs, brass_lead, taiko], wet=0.25)
+    return piece(140, 64, [ost, stabs, brass_lead, taiko], wet=0.25)
 
 
 def goblin_theme():
@@ -1234,7 +1323,7 @@ def goblin_theme():
     def tuba(buf, b):
         line = [38, 38, 39, 38, 44, 43, 39, 38]
         for bar in range(16):
-            for i, m in enumerate(line[(bar % 2) * 4:(bar % 2) * 4 + 4]):
+            for i, m in enumerate([44, 43, 41, 39] if bar == 15 else line[(bar % 2) * 4:(bar % 2) * 4 + 4]):
                 at(buf, brass(m, b * 0.9, 0.55) * 1.2, (bar * 4 + i) * b)
 
     def drums(buf, b):
@@ -1242,6 +1331,8 @@ def goblin_theme():
             for i in (0, 1.5, 3):
                 at(buf, membrane(52, 0.6, 0.7, 0.5), (bar * 4 + i) * b, 0.9)
             at(buf, membrane(66, 0.3, 0.6, 0.6), (bar * 4 + 2) * b, 0.5)
+            if bar == 15:
+                for i in range(4): at(buf, membrane(60 + 5 * i, 0.3, 0.6, 0.6), (bar * 4 + 3 + i * 0.25) * b, 0.45 + 0.1 * i)
 
     def chant(buf, b):
         for bar in range(2, 16, 2):
@@ -1261,32 +1352,33 @@ def goblin_theme():
                 if m: at(buf, brass(m + 12, d * b * 0.9, 0.7) * 0.6, t)
                 t += d * b
 
-    return song(92, 64, [tuba, drums, chant, bones, sneer], wet=0.4, hall=True)
+    return piece(92, 64, [tuba, drums, chant, bones, sneer], wet=0.4, hall=True)
 
 
 def castle_theme():
     """the cloud castle: the theme made imperial. D Phrygian dominant (D Eb F# G A Bb C): a brass chorale and fanfare,
     timpani, harp running up, strings"""
     PD = [[50, 54, 57], [51, 55, 58], [50, 54, 57], [43, 46, 50], [48, 51, 55], [51, 55, 58], [50, 54, 57], [50, 54, 57]]   # I bII I iv vii bII I I
+    PD16 = PD + PD[:7] + [[51, 55, 58]]   # (the last bar bII, into the I)
     fan = [(74, 1.5), (75, .5), (78, 1), (74, 1), (75, 1), (74, .5), (72, .5), (70, 2),
            (69, 1), (70, .5), (72, .5), (74, 1), (78, 1), (79, 1.5), (78, .5), (75, 1), (74, 1)]
 
     def chorale(buf, b):
         for bar in range(16):
-            ch = PD[bar % 8]
+            ch = PD16[bar]
             at(buf, horns([c + 12 for c in ch], 4 * b * 0.98, 0.55), bar * 4 * b, 0.45)
 
     def fanfare(buf, b):
         t = 0
         for rep in range(4):
-            for m, d in fan:
+            for m, d in (fan if rep < 3 else fan[:-2] + [(74, 1), (75, 1)]):
                 if m: at(buf, brass(m, d * b * 0.95, 1.0) * 0.95, t)
                 t += d * b
             if t >= 64 * b: break
 
     def timp(buf, b):
         for bar in range(16):
-            r = PD[bar % 8][0]
+            r = PD16[bar][0]
             at(buf, membrane(midi(r - 12) * 0.9, 0.9, 0.15, 0.2), bar * 4 * b, 0.6)
             if bar % 2: at(buf, membrane(midi(r - 5) * 0.9, 0.5, 0.15, 0.2), (bar * 4 + 3) * b, 0.4)
 
@@ -1296,9 +1388,9 @@ def castle_theme():
             for k, m in enumerate(scale): at(buf, harp(m + 12, b * 0.5) * 0.5, (bar * 4 + 3 + k * 0.125) * b)
 
     def bed(buf, b):
-        for bar in range(16): at(buf, strings(PD[bar % 8], 4 * b, 0.8) * 0.8, bar * 4 * b)
+        for bar in range(16): at(buf, strings(PD16[bar], 4 * b, 0.8) * 0.8, bar * 4 * b)
 
-    return song(88, 64, [chorale, fanfare, timp, harpruns, bed], wet=0.45, hall=True)
+    return piece(88, 64, [chorale, fanfare, timp, harpruns, bed], wet=0.45, hall=True)
 
 
 def storm_theme2():
@@ -1315,14 +1407,20 @@ def storm_theme2():
         for bar in range(0, 12, 2): at(buf, bell(110, 6.0, 2.5) * 0.45, bar * 4 * b)
 
     def windbed(buf, b):
-        d = len(buf) / SR
-        w = sweep(rng.uniform(-1, 1, len(buf)), [200, 330, 520], 0.4, (np.linspace(0, d, 9), 1 + np.sin(np.linspace(0, 7, 9))))
-        buf += w * 0.07
+        L = piece.L
+        pos = np.clip(1 + turns(L, (2, 0.7, 0), (3, 0.3, 1.0)), 0, 2)
+        buf[:L] += loop_sweep(loop_noise(L), [200, 330, 520], 0.4, pos) * 0.07
+
+    def turn(buf, b):
+        t = 44 * b
+        for m, d in [(70, 1), (72, 1), (75, 2)]:
+            at(buf, brass(m - 24, d * b * 0.95, 0.5) * 0.9, t)
+            t += d * b
 
     def low(buf, b):
         for bar in range(12): at(buf, strings([38, 45], 4 * b, 1.0) * 1.4, bar * 4 * b)
 
-    return song(70, 48, [head, tolls, windbed, low], wet=0.45, hall=True)
+    return piece(70, 48, [head, tolls, windbed, low, turn], wet=0.45, hall=True)
 
 
 def voice_oi():
@@ -1361,13 +1459,486 @@ def score_bank():
                      ("music_snow", snow_theme), ("music_boss", battle_theme), ("music_keep", goblin_theme),
                      ("music_sky", castle_theme), ("music_storm", storm_theme2)):
         x = fn()
+        LOOPS[name[6:]] = round(piece.pre / SR, 6)
         # the same loudness for every track (peak-normalising alone left the quiet ones 5 dB down): aim the RMS
         pk = float(np.abs(x).max() + 1e-9); rms = float(np.sqrt(np.mean(x ** 2)) + 1e-9)
         save(name, x, min(0.97, 0.15 * pk / rms))
         print("score:", name)
+    save_loops()
+
+
+# ---------------------------------------------------------------- every boss its own theme; the storm in every land
+# Each fight breathes the place it's in: the thief is a Greek tragedy on Hollowmere's instruments (lyre, aulos, frame
+# drum, a choir of mourners, in 7/8); Barkback pumps with log drums and horn calls; the Dunemaw is doom in the sand
+# (drone, oud, Phrygian dominant); Frosthorn is ice and timpani; Gharn's charge gallops; the Supper Sisters waltz; the
+# throne is the goblins' tune at full cry; the Storm Wisp is a gale of brass; the Iron Shell an anvil works; Shade is the
+# hero's own theme run backwards in the dark; the summit throws the hero's theme and the goblins' at each other.
+OO = [(320, 80, 1.0), (800, 100, 0.45), (2400, 170, 0.12)]
+EE = [(300, 80, 1.0), (2250, 140, 0.5), (3000, 200, 0.2)]
+
+
+def aulos(m, d, vib=0.01):
+    """the Greek double pipe: a nasal reed, two pipes a hair apart"""
+    d = max(d, 0.08)
+    t = tt(d)
+    out = np.zeros(len(t))
+    for det in (0.0, 0.06):
+        f = midi(m + det)
+        v = 1 + vib * np.sin(2 * np.pi * 5.6 * t) * np.clip((t - 0.1) / 0.15, 0, 1)
+        ph = np.cumsum(f * v) / SR
+        out += ((ph % 1.0) < 0.3).astype(float) - 0.3
+    x = bp(out, 1300, 600) * 1.4 + bp(out, 2700, 700) * 0.5 + lp(out, 900) * 0.4
+    return x * env_adsr(d, 0.03, 0.08) * 0.3
+
+
+def choir(ms, d, F=AH, a=0.4):
+    """mourners / monks: an 'ah' on a few voices, slow in"""
+    out = np.zeros(n_(d))
+    t = tt(d)
+    for m in ms:
+        for det in (-0.1, 0.08):
+            ph = np.cumsum(midi(m + det) * (1 + 0.004 * np.sin(2 * np.pi * 5 * t + m))) / SR
+            out += (ph % 1.0) * 2 - 1
+    return vowel(out, F) * np.clip(t / a, 0, 1) * np.clip((d - t) / 0.4, 0, 1) * 0.05
+
+
+def frame_drum(low=True):
+    return membrane(85 if low else 140, 0.35 if low else 0.18, 0.6, 0.7 if low else 0.9)
+
+
+def anvil(f=1400):
+    return mix(metal(f, 0.9) * 0.6, impact(200, 1.2, 0.4, 0.2) * 0.5)
+
+
+def at_beats(buf, b, x, beat, g=1.0):
+    at(buf, x, beat * b, g)
+
+
+def thief_theme():
+    """the Carapace Thief: a Greek tragedy on Hollowmere's instruments. 7/8 (2 + 2 + 3), D Phrygian. The lyre turning,
+    the aulos lamenting, frame drums, a choir of mourners on the downbeats, the lute strumming on the last three"""
+    EB = 16 * 7   # in eighths
+    prog = [[50, 53, 57], [51, 55, 58], [48, 51, 55], [50, 53, 57]]
+    # the last four bars are the tragic cadence, Dm C Bb A: the aulos leans Bb onto A and the A falls home to D
+    bars = [prog[(bar // 2) % 4] for bar in range(12)] + [[50, 53, 57], [48, 52, 55], [46, 50, 53], [45, 49, 52]]
+
+    def lyre(buf, b):
+        for bar in range(16):
+            ch = bars[bar]
+            pat = [ch[0] + 12, ch[2] + 12, ch[1] + 12, ch[2] + 12, ch[0] + 24, ch[2] + 12, ch[1] + 12]
+            for i, m in enumerate(pat): at(buf, harp(m, b * 1.2) * 0.9, (bar * 7 + i) * b)
+
+    def lament(buf, b):
+        line = [(74, 3), (75, 1), (74, 2), (72, 1), (70, 4), (69, 3),
+                (72, 2), (70, 2), (69, 3), (67, 4), (65, 2), (67, 1),
+                (69, 3), (70, 1), (72, 2), (74, 1), (75, 4), (74, 3),
+                (72, 2), (70, 2), (69, 1), (70, 2), (69, 5), (None, 2)]
+        end = [(74, 3), (75, 1), (74, 2), (72, 1), (70, 4), (69, 3), (72, 2), (70, 2), (69, 3), (70, 2), (69, 5)]
+        t = 7 * 4 * b
+        for m, d in line + end:   # (bar 4 to the loop's end: 56 + 28 eighths)
+            if m: at(buf, aulos(m, d * b * 0.95), t)
+            t += d * b
+
+    def drums(buf, b):
+        for bar in range(16):
+            for i, low in ((0, True), (2, False), (4, True), (5, False), (6, False)):
+                at(buf, frame_drum(low), (bar * 7 + i) * b, 0.6 if low else 0.35)
+
+    def mourners(buf, b):
+        for bar in list(range(0, 12, 2)) + [12, 13, 14, 15]:
+            n = 14 if bar < 12 else 7
+            at(buf, choir([c + 12 for c in bars[bar]], n * b * 0.95, AH, 0.8 if bar < 12 else 0.3), bar * 7 * b, 1)
+
+    def strums(buf, b):
+        for bar in range(16):
+            ch = bars[bar]
+            for k, m in enumerate(ch): at(buf, lute(m + 12, b * 2) * 0.35, (bar * 7 + 4 + k * 0.08) * b)
+
+    def low(buf, b):
+        for bar in range(16): at(buf, cello(bars[bar][0] - 12, b * 6.5) * 0.6, bar * 7 * b)
+
+    return piece(232, EB, [lyre, lament, drums, mourners, strums, low], wet=0.4, hall=True, pre=14)
+
+
+def boar_theme():
+    """Barkback, in Mossgrove: pumping. Log drums, a lute galloping in sixteenths, horn calls, the flute screaming
+    runs. D melodic minor"""
+    MM = [[50, 53, 57], [55, 59, 62], [48, 52, 55], [57, 61, 64]]
+
+    def logs(buf, b):
+        for bar in range(16):
+            for i, (f, g) in enumerate([(62, 1), (0, 0), (90, 0.5), (62, 0.8), (0, 0), (62, 0.7), (90, 0.6), (110, 0.4)]):
+                if f: at(buf, membrane(f, 0.4, 0.6, 0.6) + pad(wood(f * 6, 0.05), 0.4)[:n_(0.4)] * 0.4, (bar * 4 + i * 0.5) * b, g)
+            if bar == 15:
+                for i in range(4): at(buf, membrane(70 + 10 * i, 0.3, 0.6, 0.6), (bar * 4 + 3 + i * 0.25) * b, 0.5 + 0.12 * i)
+
+    def gallop(buf, b):
+        for bar in range(16):
+            r = MM[(bar // 2) % 4][0]
+            for i, s in enumerate([0, 0, 12, 0, 7, 0, 12, 7] * 2):
+                at(buf, lute(r + s, b * 0.3) * 0.5, (bar * 4 + i * 0.25) * b)
+
+    def hornsp(buf, b):
+        for bar in range(0, 16, 2):
+            ch = MM[(bar // 2) % 4]
+            at(buf, horns([ch[0] + 12, ch[2] + 12], b * 1.4, 0.85), bar * 4 * b, 0.6)
+            at(buf, horns([ch[1] + 12, ch[2] + 12], b * 0.6, 0.9), (bar * 4 + 1.5) * b, 0.45)
+
+    def flutes(buf, b):
+        run = [(74, .25), (76, .25), (77, .25), (79, .25), (81, 1), (79, .5), (77, .5), (76, 1),
+               (77, .25), (76, .25), (74, .25), (73, .25), (74, 2), (None, 1)]
+        t = 4 * 4 * b
+        while t < 60 * b:
+            for m, d in run:
+                if m: at(buf, flute(m, d * b * 0.95, 0.015) * 1.1, t)
+                t += d * b
+            t += 2 * b
+
+    return piece(150, 64, [logs, gallop, hornsp, flutes], wet=0.3)
+
+
+def maw_theme():
+    """the Dunemaw, in Sunscar: doom in the sand. A drone that never lets go, the oud trembling, a huge frame drum and
+    the darbuka, low brass swelling up out of the dunes. D Phrygian dominant"""
+    def drone(buf, b):
+        buf[:piece.L] += loop_drone([38, 45], piece.L) * 6
+        for bar in range(0, 16, 4): at(buf, choir([50, 57], 16 * b * 0.95, UH, 2.0) * 1.2, bar * 4 * b)
+
+    def oud_trem(buf, b):
+        line = [62, 63, 66, 67, 69, 67, 66, 63]
+        for bar in range(16):
+            m = line[bar % 8]
+            for i in range(16): at(buf, oud(m + (12 if 8 <= bar < 15 else 0), b * 0.2) * (0.25 + 0.15 * (i % 4 == 0)), (bar * 4 + i * 0.25) * b)
+
+    def big(buf, b):
+        for bar in range(16):
+            at(buf, membrane(45, 1.2, 0.5, 0.4), bar * 4 * b, 1.0)
+            for i, v in enumerate((0, 0, 0.6, 0.4, 0, 0.6, 0.8, 0.4)):
+                if v: at(buf, tap() * 1.2, (bar * 4 + i * 0.5) * b, v)
+            if bar % 2: at(buf, membrane(52, 0.8, 0.5, 0.4), (bar * 4 + 2.5) * b, 0.7)
+
+    def swells(buf, b):
+        for bar in (3, 7, 11, 15):
+            at(buf, horns([38, 45, 51], b * 4, 0.5) * 1.2, bar * 4 * b, 0.8)
+
+    return piece(96, 64, [drone, oud_trem, big, swells], wet=0.4, hall=True)
+
+
+def yak_theme():
+    """Frosthorn, in Frostreach: ice and weight. Timpani, bells hammering an ostinato, strings shivering, brass stabs.
+    D melodic minor"""
+    MM = [[50, 53, 57], [45, 49, 52], [55, 59, 62], [57, 61, 64]]
+
+    def timp(buf, b):
+        for bar in range(16):
+            r = MM[(bar // 2) % 4][0]
+            for beat, g in ((0, 1.0), (1.5, 0.6), (2, 0.8), (3.5, 0.5)):
+                at(buf, membrane(midi(r - 12) * 0.95, 0.9, 0.12, 0.25), (bar * 4 + beat) * b, g)
+
+    def bells(buf, b):
+        for bar in range(16):
+            ch = MM[(bar // 2) % 4]
+            for i, m in enumerate([ch[0] + 24, ch[2] + 24, ch[1] + 24, ch[2] + 24] * 2):
+                at(buf, bell(midi(m), 0.5, 0.3) * 0.12, (bar * 4 + i * 0.5) * b)
+
+    def shiver(buf, b):
+        for bar in range(16):
+            ch = MM[(bar // 2) % 4]
+            d = 4 * b
+            x = strings([c + 12 for c in ch], d, 0.2)
+            x *= 0.7 + 0.3 * np.sin(2 * np.pi * 12 * tt(d))   # tremolo
+            at(buf, x * 1.4, bar * 4 * b)
+
+    def stabs(buf, b):
+        for bar in range(16):
+            if bar % 2 == 1:
+                ch = MM[(bar // 2) % 4]
+                at(buf, horns([c + 12 for c in ch], b * 0.5, 1.0), (bar * 4 + 3) * b, 0.6)
+                at(buf, horns([c + 12 for c in ch], b * 1.2, 1.0), (bar * 4 + 3.5) * b, 0.7)
+
+    return piece(132, 64, [timp, bells, shiver, stabs], wet=0.45, hall=True)
+
+
+def rider_theme():
+    """Gharn rides out: the gallop (da-da-DUM), goblin brass blaring the battle tune, a low choir of grunts"""
+    MM = [[50, 53, 57], [51, 55, 58], [50, 53, 57], [57, 61, 64]]   # Dm Eb Dm A: the loop ends on the dominant
+    lead = [(74, .5), (73, .5), (74, 1), (77, .5), (76, .5), (74, 1), (73, .5), (70, .5), (69, 2), (None, 1)]
+
+    def gallop(buf, b):
+        for bar in range(16):
+            for beat in range(4):
+                for k, (dt_, g) in enumerate(((0, 0.5), (0.25, 0.5), (0.5, 1.0))):
+                    at(buf, membrane(58 + 8 * (k == 2), 0.3, 0.6, 0.5), (bar * 4 + beat + dt_) * b, g * 0.7)
+
+    def blare(buf, b):
+        t = 2 * 4 * b
+        while t < 62 * b:
+            for m, d in lead:
+                if m: at(buf, horns([m - 12, m - 5], d * b * 0.92, 1.0) * 0.9, t)
+                t += d * b
+
+    def tuba(buf, b):
+        for bar in range(16):
+            r = MM[(bar // 2) % 4][0] - 12
+            for i in range(4): at(buf, brass(r + (0, 7, 12, 7)[i], b * 0.85, 0.6) * 1.0, (bar * 4 + i) * b)
+
+    def grunts(buf, b):
+        for bar in range(1, 16, 2):
+            at(buf, grunt(92, 0.25, UH, fry=0.6) * 0.4, (bar * 4 + 3) * b)
+
+    return piece(160, 64, [gallop, blare, tuba, grunts], wet=0.3)
+
+
+def ghosts_theme():
+    """the Supper Sisters: a ghostly waltz in the dining hall. 3/4, D harmonic minor; a music-box harp, bells,
+    a choir of 'oo', a slow string swell"""
+    HM = [[50, 53, 57], [46, 50, 53], [45, 49, 52], [50, 53, 57]]
+    tune = [(81, 2), (80, 1), (81, 2), (77, 1), (76, 3), (74, 3),
+            (77, 2), (76, 1), (74, 2), (73, 1), (74, 6)]
+
+    def box(buf, b):
+        t = 0
+        for rep in range(6):
+            for m, d in (tune if rep < 5 else tune[:-1] + [(76, 3), (80, 3)]):
+                at(buf, bell(midi(m), d * b + 0.6, 0.6), t, 0.16)
+                at(buf, harp(m, d * b), t, 0.4)
+                t += d * b
+
+    def oompah(buf, b):
+        for bar in range(48):
+            ch = [45, 49, 52] if bar >= 44 else HM[(bar // 4) % 4]
+            at(buf, harp(ch[0], b * 2) * 0.55, bar * 3 * b)
+            for k in (1, 2): at(buf, harp(ch[1] + 12, b * 0.8) * 0.3 + harp(ch[2] + 12, b * 0.8) * 0.3, (bar * 3 + k) * b)
+
+    def oo(buf, b):
+        for bar in range(0, 48, 4):
+            ch = [45, 49, 52] if bar >= 44 else HM[(bar // 4) % 4]
+            at(buf, choir([c + 12 for c in ch], 12 * b * 0.95, OO, 1.5), bar * 3 * b, 1)
+
+    return piece(132, 48 * 3, [box, oompah, oo], wet=0.55, hall=True, pre=12)
+
+
+def throne_theme():
+    """Gharn on his throne: the goblins' tune at full cry. The stomp faster, choir grunts on every bar, brass chords like
+    an organ, timpani rolls"""
+    def tuba(buf, b):
+        line = [38, 38, 39, 38, 44, 43, 39, 38]
+        for bar in range(16):
+            ln = [44, 44, 43, 43, 41, 41, 39, 39] if bar == 15 else [m + (12 if bar >= 8 and i % 2 else 0) for i, m in enumerate(line)]
+            for i in range(8): at(buf, brass(ln[i], b * 0.45, 0.7) * 1.1, (bar * 4 + i * 0.5) * b)
+
+    def organ(buf, b):
+        chords = [[50, 53, 56], [51, 55, 58], [44, 48, 51], [50, 53, 56]]
+        for bar in range(16): at(buf, horns([c + 12 for c in (chords[1] if bar >= 14 else chords[(bar // 2) % 4])], 4 * b * 0.97, 0.45), bar * 4 * b, 0.5)
+
+    def chant(buf, b):
+        for bar in range(16):
+            for i in range(2): at(buf, grunt(90 + 8 * i, 0.3, UH, fry=0.6) * 0.45, (bar * 4 + i * 2) * b)
+
+    def timp(buf, b):
+        for bar in range(16):
+            at(buf, membrane(48, 1.0, 0.3, 0.3), bar * 4 * b, 1)
+            if bar % 4 == 3:
+                for i in range(8): at(buf, membrane(52, 0.3, 0.2, 0.2), (bar * 4 + 2 + i * 0.25) * b, 0.3 + i * 0.07)
+
+    def sneer(buf, b):
+        t = 4 * 4 * b
+        for rep in range(3):
+            for m, d in [(62, .5), (63, .5), (68, 1), (67, .5), (63, .5), (62, 1), (None, 4)]:
+                if m: at(buf, brass(m + 12, d * b * 0.9, 1.0) * 0.8, t)
+                t += d * b
+
+    return piece(112, 64, [tuba, organ, chant, timp, sneer], wet=0.45, hall=True)
+
+
+def wisp_theme():
+    """the Storm Wisp: a gale of brass over the sky base. Phrygian dominant fanfares, harp swept like wind, the wind
+    itself, timpani"""
+    PD = [[50, 54, 57], [51, 55, 58], [48, 51, 55], [50, 54, 57]]
+
+    def gale(buf, b):
+        L = piece.L
+        pos = np.clip(1.2 + turns(L, (3, 0.7, 0), (5, 0.35, 2.0)), 0, 2)
+        buf[:L] += loop_sweep(loop_noise(L), [300, 600, 1100], 0.35, pos) * 0.11
+
+    def ch_(bar): return PD[1] if bar >= 14 else PD[(bar // 2) % 4]
+
+    def fan(buf, b):
+        for bar in range(16):
+            ch = ch_(bar)
+            for beat, dd in ((0, 0.9), (1.5, 0.45), (2, 1.8)):
+                at(buf, horns([c + 12 for c in ch], dd * b, 1.0), (bar * 4 + beat) * b, 0.55)
+
+    def sweeps(buf, b):
+        scale = [62, 63, 66, 67, 69, 70, 72, 74, 75, 78]
+        for bar in range(16):
+            for k, m in enumerate(scale if bar % 2 == 0 else scale[::-1]): at(buf, harp(m + 12, b * 0.4) * 0.4, (bar * 4 + k * 0.2) * b)
+
+    def timp(buf, b):
+        for bar in range(16): at(buf, membrane(midi(ch_(bar)[0] - 12) * 0.95, 0.8, 0.12, 0.2), bar * 4 * b, 0.8)
+
+    return piece(128, 64, [gale, fan, sweeps, timp], wet=0.4, hall=True)
+
+
+def shell_theme():
+    """the Iron Shell: an anvil being worked. Hammer strokes in a mechanical rhythm, low brass grinding, metal ringing"""
+    def hammers(buf, b):
+        for bar in range(16):
+            for i, (f, g) in enumerate([(1400, 1), (0, 0), (1700, 0.5), (1400, 0.8), (0, 0), (1200, 0.6), (1700, 0.5), (0, 0)]):
+                if f: at(buf, anvil(f) * 0.6, (bar * 4 + i * 0.5) * b, g)
+
+    def grind(buf, b):
+        line = [38, 39, 38, 36, 38, 39, 41, 39]
+        for bar in range(16):
+            at(buf, brass(line[bar % 8], b * 3.8, 0.45) * 1.3, bar * 4 * b)
+
+    def bellows(buf, b):
+        for bar in range(16):
+            d = 2 * b
+            x = lp(noise(d), 500) * np.sin(np.pi * tt(d) / d) * 0.35
+            at(buf, x, (bar * 4 + 2) * b)
+
+    def drum(buf, b):
+        for bar in range(16):
+            at(buf, membrane(50, 0.7, 0.5, 0.4), bar * 4 * b, 0.9)
+            at(buf, membrane(50, 0.7, 0.5, 0.4), (bar * 4 + 2) * b, 0.7)
+
+    return piece(120, 64, [hammers, grind, bellows, drum], wet=0.35, hall=True)
+
+
+def shade_theme():
+    """Shade, the hero's dark mirror: the hero's own theme run backwards and down, on low strings and a dark choir,
+    a heartbeat under it"""
+    rev = [(m - 12 if m else None, d) for m, d in reversed(THEME)]
+
+    def mirror(buf, b):
+        t = 0
+        for rep in range(2):
+            for m, d in (rev if rep == 0 else rev[:-2] + [(62, .5), (63, 1)]):
+                if m: at(buf, mix(cello(m, d * b * 1.4) * 0.8, strings([m], d * b * 1.2, 0.3) * 2.0), t)
+                t += d * b
+
+    def dark(buf, b):
+        for bar in range(0, 16, 2):
+            ch = PHRY16[8 + bar // 2]
+            at(buf, choir([c for c in ch], 8 * b * 0.95, UH, 1.5) * 1.2, bar * 4 * b)
+
+    def heart(buf, b):
+        for bar in range(16):
+            for beat in (0, 0.35, 2, 2.35):
+                at(buf, membrane(48, 0.4, 0.4, 0.3), (bar * 4 + beat) * b, 0.7 if beat in (0, 2) else 0.45)
+
+    def glints(buf, b):
+        for bar in (3, 7, 11, 15): at(buf, bell(midi(87 if bar == 15 else 86), 2.0, 1.2) * 0.12, (bar * 4 + 3) * b)
+
+    return piece(90, 64, [mirror, dark, heart, glints], wet=0.55, hall=True)
+
+
+def summit_theme():
+    """the summit: Gharn again, the last fight. The battle in D melodic minor at full tilt; the hero's theme on horns
+    against the goblins' little figure on low brass; everything on the drums"""
+    MM = [[50, 53, 57], [55, 59, 62], [57, 61, 64], [50, 53, 57]]
+
+    def ost(buf, b):
+        for bar in range(16):
+            r = (57 if bar >= 14 else MM[(bar // 2) % 4][0]) - 12
+            for i, s in enumerate([0, 12, 7, 12, 0, 12, 7, 10] * 2):
+                at(buf, cello(r + s, b * 0.25) * 0.85, (bar * 4 + i * 0.25) * b)
+
+    def hero(buf, b):
+        t = 0
+        for m, d in THEME:
+            if m: at(buf, horns([m, m - 12], d * b * 0.95, 1.0) * 0.8, t)
+            t += d * b
+        for m, d in THEME[:-2] + [(76, 1), (73, 1), (69, 1), (73, 1)]:
+            if m: at(buf, brass(m + 0, d * b * 0.95, 1.0) * 0.9, t)
+            t += d * b
+
+    def goblin(buf, b):
+        for start in (8, 24, 40, 56):
+            t = start * b
+            for m, d in [(50, .5), (51, .5), (56, 1), (55, .5), (51, .5), (50, 1)]:
+                at(buf, brass(m - 12, d * b * 0.9, 0.8) * 1.1, t)
+                t += d * b
+
+    def drums(buf, b):
+        for bar in range(16):
+            at(buf, membrane(55, 0.9, 0.8, 0.5), bar * 4 * b, 1.0)
+            at(buf, membrane(62, 0.7, 0.7, 0.45), (bar * 4 + 2) * b, 0.8)
+            for i in range(8): at(buf, tap(), (bar * 4 + i * 0.5) * b, 0.4 + 0.3 * (i % 2))
+            if bar % 4 == 3:
+                for i in range(8): at(buf, membrane(70 + i * 4, 0.25, 0.5, 0.5), (bar * 4 + 2 + i * 0.25) * b, 0.5)
+
+    return piece(148, 64, [ost, hero, goblin, drums], wet=0.3)
+
+
+def storm_land(kind):
+    """the storm over a land (once the keep is up): the land's take on the theme, slowed and darkened, thunder rolling
+    and the weather of the place (rain in the woods, a sand wind in the dunes, a blizzard on the heights)"""
+    def head(buf, b):
+        t = 0
+        lead = {'forest': lambda m, d: flute(m - 12, d, 0.02) * 1.1, 'dunes': lambda m, d: oud(m - 12, d) * 1.2,
+                'snow': lambda m, d: mix(bell(midi(m), d + 1.5, 1.2) * 0.25, harp(m - 12, d) * 0.5)}[kind]
+        for rep in range(2):
+            for m, d in THEME[:18]:
+                if m: at(buf, lead(m, d * b * 1.6), t)
+                t += d * b * 1.6
+            t += 2 * b
+        t = 56 * b
+        for m, d in [(70, 2), (72, 2), (75, 4)]:
+            at(buf, lead(m, d * b), t)
+            t += d * b
+
+    def weather(buf, b):
+        L = piece.L
+        if kind == 'forest':
+            rain = chp(loop_noise(L), 3000) * 0.05
+            drop = np.exp(-np.arange(200) / 40) * 0.08
+            for k in rng.integers(0, L, 900): rain[(k + np.arange(200)) % L] += rng.uniform(-1, 1) * drop
+            buf[:L] += rain
+        else:
+            band = [200, 330, 520] if kind == 'dunes' else [500, 900, 1600]
+            pos = np.clip(1 + turns(L, (2, 0.7, 0), (3, 0.3, 1.0)), 0, 2)
+            buf[:L] += loop_sweep(loop_noise(L), band, 0.4, pos) * (0.09 if kind == 'dunes' else 0.07)
+
+    def thunder(buf, b):
+        for bar in (2, 9):
+            at(buf, mix(lp(noise(3.0), 300) * np.exp(-tt(3.0) / 0.9) * 0.6, membrane(40, 2.5, 0.2, 0.3) * 0.5), bar * 4 * b)
+
+    def low(buf, b):
+        for bar in range(16):
+            ch = PHRY16[bar]
+            at(buf, strings([ch[0], ch[0] + 7], 4 * b, 1.0) * (1.6 if kind != 'snow' else 1.2), bar * 4 * b)
+
+    return piece(76, 64, [head, weather, thunder, low], wet=0.5, hall=True)
+
+
+def score2_bank():
+    for name, fn in (("music_thief", thief_theme), ("music_boar", boar_theme), ("music_maw", maw_theme), ("music_yak", yak_theme),
+                     ("music_rider", rider_theme), ("music_ghosts", ghosts_theme), ("music_throne", throne_theme),
+                     ("music_wisp", wisp_theme), ("music_shell", shell_theme), ("music_shade", shade_theme), ("music_summit", summit_theme),
+                     ("music_storm_forest", lambda: storm_land('forest')), ("music_storm_dunes", lambda: storm_land('dunes')),
+                     ("music_storm_snow", lambda: storm_land('snow'))):
+        x = fn()
+        LOOPS[name[6:]] = round(piece.pre / SR, 6)
+        pk = float(np.abs(x).max() + 1e-9); rms = float(np.sqrt(np.mean(x ** 2)) + 1e-9)
+        save(name, x, min(0.97, 0.15 * pk / rms))
+        print("score2:", name, round(len(x) / SR, 1), "s")
+    save_loops()
+
+
+def save_loops():
+    """loops.json: where each music file's loop starts (after the bars of its end it opens with), in seconds"""
+    p = os.path.join(OUT, "loops.json")
+    have = json.load(open(p)) if os.path.exists(p) else {}
+    have.update(LOOPS)
+    with open(p, "w") as fp: json.dump(have, fp, indent=1, sort_keys=True)
 
 
 if __name__ == "__main__":
+    if "score2" in sys.argv:
+        score2_bank()
+        raise SystemExit
     if "score" in sys.argv:
         score_bank()
         raise SystemExit
@@ -1414,4 +1985,5 @@ if __name__ == "__main__":
     grotto_bank()
     magic_bank()
     score_bank()   # (the 2026-11-21 score; the first tracks are kept as overworld(), boss_theme() ... above)
+    score2_bank()   # (every boss its own theme, the storm in every land)
     print("audio:", sorted(f for f in os.listdir(OUT) if f.endswith(".ogg")))

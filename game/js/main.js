@@ -2780,7 +2780,7 @@ function summitBeats() {
 function startDuel() {
   warlord.startFight();
   hud.bossBar(true, 'LORD GHARN', 1);
-  audio.music('boss', 1);
+  audio.music('summit', 1);
   hud.toast('HIS BLADE TURNS BLOWS. CHARGE IT, OR GET BEHIND HIM');
 }
 const wToast = (m) => { if (G.time - (G.wT || -9) > 4.5) { G.wT = G.time; hud.toast(m); } };
@@ -2937,7 +2937,7 @@ keep.hooks.room = (r) => {
   if (r.type !== 'entry' && !r.named) { r.named = true; hud.banner(r.name, ''); if (PAN_ROOMS.has(r.type)) setTimeout(() => roomPan(r), 30); }
   if (r.type === 'dining' && !G.ghostsOn) {
     G.ghostsOn = true;
-    startStory(ghostBeats(ctx, ghosts, r, KEEP_Y), () => { ghosts.endPreview(); ghosts.start(r, KEEP_Y); audio.music('boss', 1.5); });
+    startStory(ghostBeats(ctx, ghosts, r, KEEP_Y), () => { ghosts.endPreview(); ghosts.start(r, KEEP_Y); audio.music('ghosts', 1.5); });
   }
   if (r.type === 'throne' && !G.throneOn) {
     G.throneOn = true;
@@ -3150,6 +3150,7 @@ function region(dt) {
   G.region = r;
   G.cand = null;
   if (LAND_SET.has(audio.musicName)) audio.music('overworld', 3);   // crossfade to this land's arrangement
+  else if (/^storm/.test(audio.musicName || '')) audio.music('storm', 3);   // (and the storm's)
   if (r < 0) {
     const n = G.got.filter(Boolean).length;
     hud.banner(HUB.name, G.skyOpen && !G.skyDone ? 'The beam waits' : G.throneDone && !G.huntOn ? 'See Elder Bram' : G.swordDrawn ? '' : G.bossDone ? 'Draw the sword' : n === 3 ? 'The seal is broken' : `${n} / 3 sigils`);
@@ -3401,7 +3402,7 @@ function updatePlay(dt, gdt, inp) {
     const nearB = b.state === 'sleep' && Math.hypot(player.pos.x - b.e.pos.x, player.pos.z - b.e.pos.z) < 24 && player.state === 'free';
     if (nearB && !G.swordDrawn) { if (G.time - (G.beastWarnT || -9) > 6) { G.beastWarnT = G.time; hud.toast('NO PLAIN BLADE CAN CUT IT. DRAW THE SWORD FIRST'); } }
     else if (nearB) {
-      startStory(beastBeats(ctx, b), () => { G.checkpoint = player.pos.clone(); b.startFight(); audio.music('boss'); hud.bossBar(true, b.D.name, 1); faceToward(b.e.pos); });
+      startStory(beastBeats(ctx, b), () => { G.checkpoint = player.pos.clone(); b.startFight(); audio.music(b.kind); hud.bossBar(true, b.D.name, 1); faceToward(b.e.pos); });
       return;
     }
   }
