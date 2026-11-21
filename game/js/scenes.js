@@ -188,7 +188,7 @@ export function victoryBeats(c) {
 }
 
 // ---------------------------------------------------------------- drawing the sword: the keep's gate grinds open
-export function swordBeats(c) {
+export function swordBeats(c, gate = true) {
   const { player, fx, sfx, castle } = c;
   const P = () => player.pos;
   let a0 = 0, ot = 0;
@@ -198,9 +198,40 @@ export function swordBeats(c) {
   return [
     { enter: () => { c.drawSword(); a0 = Math.atan2(c.camera.position.x - P().x, c.camera.position.z - P().z); }, until: (t) => t > 3.4, tick: (dt) => orbit(dt) },
     { say: 'PIP', text: 'It came free! The sword chose YOU!', ...PIP, tick: (dt) => orbit(dt) },
+    ...(gate ? [] : [
+      { say: 'PIP', text: 'Feel that glow? The light went INTO the blade!', ...PIP, tick: (dt) => orbit(dt) },
+      { say: 'PIP', text: 'Now Gharn\'s beasts. One in each land, and only this blade can cut them.', ...PIP, tick: (dt) => orbit(dt) },
+    ]),
+  ].concat(gate ? [
     { enter: () => { sfx('quake'); sfx('gate', { rate: 0.7 }); fx.shake = 1.2; }, until: (t) => t > 2.6, tick: (dt) => { toKeep(dt); fx.shake = Math.max(fx.shake, 0.3); } },
     { say: 'PIP', text: 'Listen... the keep\'s gate is grinding open!', ...PIP, tick: toKeep },
     { say: 'PIP', text: 'Something is riding out. Hurry!', ...PIP, tick: toKeep },
+  ] : []);
+}
+
+// ---------------------------------------------------------------- the three beasts wake (after the keep rises): dread
+export function beastDreadBeats(c, beasts) {
+  const { sfx, fx, hud } = c;
+  const shotOn = (b, push) => (dt, t) => {
+    const e = b.e.pos, h = b.D.h || 2;
+    const away = V(e.x, 0, e.z).normalize(), side = V(-away.z, 0, away.x);
+    const d = 13 - Math.min(t, 3) * push;
+    c.shot(e.clone().addScaledVector(away, -d).addScaledVector(side, 3).add(V(0, h * 0.35, 0)), e.clone().add(V(0, h * 0.7, 0)), dt, 6);
+  };
+  const look = (b, line, push = 1.4) => [
+    { enter: () => { b.wake(); sfx('quake', { vol: 0.7 }); fx.shake = 0.5; c.G.lightT = 0.25; }, until: (t) => t > 1.0, tick: shotOn(b, push) },
+    { enter: () => { sfx('roar', { rate: b.D.roar * 0.9, vol: 1.1 }); fx.shake = 1.0; fx.ring(b.e.pos.clone(), b.D.goo, 5, 0.6); }, until: (t) => t > 1.8, tick: shotOn(b, push) },
+    { say: 'PIP', text: line, ...PIP, tick: shotOn(b, push) },
+  ];
+  const [boar, maw, yak] = ['boar', 'maw', 'yak'].map((k) => beasts.find((b) => b.kind === k));
+  return [
+    { say: 'PIP', text: 'Listen... out there. Every land just went quiet.', ...PIP, tick: shotOn(boar, 0.3) },
+    ...look(boar, 'Mossgrove... something huge, with bark for skin.'),
+    ...look(maw, 'The dunes are moving. Something swims under the sand!'),
+    ...look(yak, 'And up in the snow... horns of ice.'),
+    { enter: () => hud.card('THE THREE BEASTS', 'Gharn has let them loose'), until: (t) => t > 2.4, tick: shotOn(yak, 0.2) },
+    { say: 'PIP', text: 'No plain blade can even scratch them. Only the sword in the stone.', ...PIP, tick: shotOn(yak, 0.2) },
+    { say: 'PIP', text: 'See the light on the stone? Draw the sword, hero!', ...PIP, tick: (dt) => c.shot(V(0, c.world.terrain(0, 0) + 9, 16), V(0, c.world.terrain(0, 0) + 4, 0), dt, 3) },
   ];
 }
 

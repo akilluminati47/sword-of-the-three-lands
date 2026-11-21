@@ -966,6 +966,16 @@
    "kind": "motion",
    "loop": true
   },
+  "ArmsCrossed": {
+   "frames": 61,
+   "kind": "motion",
+   "loop": true
+  },
+  "Cower": {
+   "frames": 25,
+   "kind": "motion",
+   "loop": true
+  },
   "Sleep": {
    "frames": 49,
    "kind": "motion",

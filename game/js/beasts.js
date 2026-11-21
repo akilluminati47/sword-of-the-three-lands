@@ -104,7 +104,12 @@ export class Beast {
   }
 
   emerge(faceTo) {
-    const e = this.e;
+    const e = this.e, st = this.kind === 'boar' ? this.world.shrines[this.k].stone : null;
+    if (st && !st.broken) {   // behind its pillar, as seen from the hero: the smash comes your way, then the charge
+      const away = V(st.x - faceTo.x, 0, st.z - faceTo.z).normalize();
+      e.pos.set(st.x + away.x * (st.r + this.D.r + 2.6), 0, st.z + away.z * (st.r + this.D.r + 2.6));
+      e.pos.y = this.world.ground(e.pos.x, e.pos.z, st.y + 3);
+    }
     e.yaw = Math.atan2(faceTo.x - e.pos.x, faceTo.z - e.pos.z);
     this.go('intro');
   }

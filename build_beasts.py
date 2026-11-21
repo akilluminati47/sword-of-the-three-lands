@@ -184,6 +184,12 @@ def maw(coll, M):
     fin = prism([(-0.75, 0.0), (0.55, 0.0), (0.2, 0.45), (-0.25, 1.15), (-0.55, 0.85)], 0.14, frame((0, 0.25, 1.75), (0, -1, 0), (0, 0, 1), (1, 0, 0)))
     k.part("Fin", fin, [M["bands"], M["bands"], M["hide"]], body, pivot=(0, 0.25, 1.75))
     k.part("Belly", barrel([(0.0, -1.3), (0.5, -1.1), (0.62, 0.0), (0.5, 1.0), (0.0, 1.2)], 8, sx=1.0, sy=0.28, at=(0, 0, 0.42)), [M["belly"]], body, pivot=(0, 0, 0.42))
+    # the neck: a thick armoured stalk from the front band into the skull, ridged along the top with neck bones, so the
+    # head reads as joined on when it lunges and turns
+    nk0, nk1 = Vector((0, -1.2, 1.08)), Vector((0, -1.95, 1.2))
+    neck = tube([nk0, nk0.lerp(nk1, 0.5) + Vector((0, 0, 0.05)), nk1], [0.78, 0.74, 0.66], 9)
+    ridges = [mv(lathe([(0.16, 0.0), (0.0, 0.3)], 4), tuple(nk0.lerp(nk1, t) + Vector((0, 0, 0.62 - 0.08 * t)))) for t in (0.15, 0.5, 0.85)]
+    k.part("Neck", combine(neck, withmat(combine(*ridges), 1)), [M["hide"], M["tooth"]], body)
     hp = Vector((0, -1.55, 1.1))
     head = k.empty("Head", at=hp, parent=body)
     upper = barrel([(0.85, 0.0), (0.95, 0.35), (0.92, 0.8), (0.65, 1.15), (0.0, 1.22)], 9, sx=1.35, sy=0.52, at=(0, -1.6, 1.3))

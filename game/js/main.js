@@ -13,7 +13,7 @@ import { Hud, DEV, devText, t3d } from './hud.js';
 import { audio, sfx } from './audio.js';
 import { TextBox, Story } from './story.js';
 import { NPCs } from './npcs.js';
-import { introBeats, talkBeats, stealBeats, victoryBeats, swordBeats, beastBeats, gateBeats, fleeBeats, ghostBeats, throneBeats, endingBeats, skyBeats, wispBeats, shellBeats, shadeBeats, finalBeats, PIP, GHARN, tipFor, hintFor } from './scenes.js';
+import { introBeats, talkBeats, stealBeats, victoryBeats, beastDreadBeats, swordBeats, beastBeats, gateBeats, fleeBeats, ghostBeats, throneBeats, endingBeats, skyBeats, wispBeats, shellBeats, shadeBeats, finalBeats, PIP, GHARN, tipFor, hintFor } from './scenes.js';
 import { Grottos, Fairies, GROTTO_Y, FAIRY_TINTS, makeFairy } from './grotto.js';
 import { Warlord } from './warlord.js';
 import { Steed } from './ride.js';
@@ -654,8 +654,109 @@ boss.hooks.defeated = (c) => {
   spawnContainer(boss.e.pos.clone().add(V(0, 1.2, 0)));   // the first heart container
   dropGems(boss.e.pos.clone().add(V(0, 0.8, 0)), 25);
   hud.bossBar(false);
-  startStory(victoryBeats(ctx), () => hud.banner('NIGHT FALLS', 'Draw the sword'));
+  world.swordBeam.visible = true;   // a beam of light on the stone: the sword waits
+  startStory([...victoryBeats(ctx), ...beastDreadBeats(ctx, beasts)], () => { G.huntOn = true; faceToward(V(0, 0, 0)); hud.banner('NIGHT FALLS', 'Draw the sword'); });
 };
+
+// ---------------------------------------------------------------- friends in the thief fight
+// Ollo cowers on his carpet. Oska runs in from his spot, spins his big sword into the thief (a stun, never damage) and
+// runs back to guard Ollo; caught by an attack on the way in, he drops to a knee a while. While it reels, Elder Bram
+// throws three bolts from his staff. They show the way (a stun, then hit it), they don't win it for you.
+const oska = npcs.list.find((n) => n.f.key === 'oska'), bram = npcs.list.find((n) => n.f.key === 'bram');
+{   // Oska's big sword: strapped across his back; in his hand for a charge
+  const sw = XT.Longsword.clone();
+  oska.sword = sw;
+  const strap = () => {
+    const ch = oska.bones.chest; if (!ch) return;
+    ch.add(sw);
+    const ws = ch.getWorldScale(V(0, 0, 0)).x || 1;
+    sw.scale.setScalar(0.78 / ws); sw.position.set(0.0, 0.3 / ws, -0.2 / ws); sw.rotation.set(Math.PI, 0, 0.62);   // (bone +Z is his front: -Z is the back)
+  };
+  const grip = () => {
+    const h = oska.bones.handL; if (!h) return;
+    h.add(sw);
+    const ws = h.getWorldScale(V(0, 0, 0)).x || 1;
+    sw.scale.setScalar(1.05 / ws); sw.position.set(0, 0.06 / ws, 0); sw.rotation.set(Math.PI / 2, 0, 0);
+  };
+  oska.strap = strap; oska.grip = grip;
+  strap();
+}
+const ALLY = { on: false };
+const FIGHTING = ['chase', 'swipe', 'slam', 'charge', 'stagger', 'wave', 'descend', 'retreatLeap'];
+function allyFight(dt) {
+  const fight = FIGHTING.includes(boss.state) && !boss.e.dead, ollo = npcs.merchant;
+  if (!fight) {
+    if (ALLY.on) {   // over: everyone home
+      ALLY.on = false;
+      if (oska) { oska.puppet = false; oska.pos.copy(oska.home); oska.strap(); npcs.play(oska, oska.f.idle, 0.3); }
+      if (ollo) npcs.play(ollo, ollo.f.idle, 0.4);
+      if (bram) npcs.play(bram, bram.f.idle, 0.4);
+    }
+    return;
+  }
+  if (!ALLY.on) {
+    ALLY.on = true;
+    ALLY.oska = { st: 'wait', t: 3.5 };
+    ALLY.bram = { cool: 0, bolts: 0, t: 0 };
+    if (ollo) npcs.play(ollo, 'Cower', 0.3);
+    if (oska) { oska.puppet = true; oska.pos.copy(oska.home); }
+  }
+  const e = boss.e;
+  // Oska
+  if (oska) {
+    const O = ALLY.oska;
+    O.t -= dt;
+    const to = e.pos.clone().sub(oska.pos).setY(0), d = to.length();
+    const run = (target, sp) => {
+      const v = target.clone().sub(oska.pos).setY(0), dd = v.length();
+      if (dd > 0.05) { oska.yaw += wrapA(Math.atan2(v.x, v.z) - oska.yaw) * (1 - Math.exp(-dt * 10)); oska.pos.addScaledVector(v.normalize(), Math.min(dd, sp * dt)); }
+      oska.pos.y = world.ground(oska.pos.x, oska.pos.z, oska.pos.y + 1.5);
+      return dd;
+    };
+    if (O.st === 'wait') {
+      oska.yaw += wrapA(Math.atan2(to.x, to.z) - oska.yaw) * (1 - Math.exp(-dt * 4));
+      if (O.t <= 0 && !boss.reeling && boss.state !== 'wave' && !boss.airborne) { O.st = 'run'; O.t = 6; oska.grip(); npcs.play(oska, 'Sprint', 0.15); hud.toast('OSKA CHARGES IN!'); sfx('gob_grunt', { rate: 1.35, vol: 0.6 }); }
+    } else if (O.st === 'run') {
+      run(e.pos, 7.5);
+      // the thief swings at him on the way in: down on a knee
+      if (d < 3.6 && ['swipe', 'slam', 'charge'].includes(boss.state) && boss.t > 0.35 && Math.random() < dt * 3) {
+        O.st = 'knee'; O.t = 3.2; npcs.play(oska, 'Kneel', 0.1); sfx('hurt', { rate: 0.8 }); fx.sparks(oska.pos.clone().add(V(0, 1.2, 0)), 0xffffff, 8, 4);
+        hud.toast('OSKA IS DOWN!');
+      } else if (d < 2.8) { O.st = 'spin'; O.t = 1.0; O.hit = false; npcs.play(oska, 'Whirlwind', 0.08); sfx('swing', { rate: 0.7, vol: 1.1 }); }
+      else if (O.t <= 0) { O.st = 'back'; npcs.play(oska, 'Run', 0.2); }
+    } else if (O.st === 'spin') {
+      if (!O.hit && O.t < 0.6) {
+        O.hit = true;
+        if (e.pos.distanceTo(oska.pos) < 3.6 && boss.allyStun(3.0)) { fx.ring(e.pos.clone().add(V(0, 0.4, 0)), 0xffd060, 3, 0.4); sfx('clank', { rate: 0.8 }); hud.toast('OSKA STUNNED IT! HIT IT NOW!'); }
+        else sfx('clank', { rate: 1.2, vol: 0.6 });
+      }
+      if (O.t <= 0) { O.st = 'back'; npcs.play(oska, 'Run', 0.2); }
+    } else if (O.st === 'knee') {
+      if (O.t <= 0) { O.st = 'back'; npcs.play(oska, 'Run', 0.2); }
+    } else if (O.st === 'back') {
+      // back to stand guard by Ollo's carpet
+      const post = ollo ? ollo.pos.clone().add(oska.home.clone().sub(ollo.pos).setY(0).normalize().multiplyScalar(1.6)) : oska.home;
+      if (run(post, 6.5) < 0.3) { O.st = 'wait'; O.t = 9 + Math.random() * 5; oska.strap(); npcs.play(oska, 'ArmsCrossed', 0.3); }
+    }
+  }
+  // Elder Bram: three staff bolts while it reels
+  if (bram) {
+    const B = ALLY.bram;
+    B.cool -= dt;
+    if (boss.reeling && B.cool <= 0 && B.bolts === 0) { B.bolts = 3; B.t = 0.2; npcs.play(bram, 'Point', 0.15); }
+    if (B.bolts > 0) {
+      B.t -= dt;
+      if (B.t <= 0) {
+        B.bolts--; B.t = 0.45;
+        const from = bram.pos.clone().add(V(0, 2.0, 0)), tgt = e.center, v = tgt.sub(from).normalize().multiplyScalar(16);
+        proj.fire(from, v, { color: 0x9fd8ff, dmg: 1, friendly: true, r: 0.35, life: 4 });
+        sfx('magic', { rate: 1.3, vol: 0.6 });
+        fx.sparks(from, 0x9fd8ff, 6, 2);
+        if (B.bolts === 0) { B.cool = 8; setTimeout(() => npcs.play(bram, bram.f.idle, 0.4), 700); }
+      }
+    }
+  }
+}
 
 // beasts
 world.onFall = (p) => { sfx('land', { rate: 0.5, vol: 1.4 }); fx.dust(p, 14, 0x5a4a30); fx.shake = Math.max(fx.shake, 0.5); };
@@ -806,7 +907,7 @@ function snapshot() {
     pos: player.pos.toArray(), facing: player.facing, checkpoint: G.checkpoint ? G.checkpoint.toArray() : null, keep: keep.snapshot(),
     throneDone: !!G.throneDone, huntOn: !!G.huntOn, skyOpen: !!G.skyOpen, inSky: !!G.inSky, hasBoots: !!G.hasBoots, hasHammer: !!G.hasHammer,
     wispDone: !!G.wispDone, shellDone: !!G.shellDone, sky: skyBase.snapshot(),
-    coins: G.coins, jars: G.jars.slice(), jarsBought: G.jarsBought, stinkers: G.stinkers || 0, metOllo: !!G.metOllo, bootsOn: G.bootsOn !== false,
+    coins: G.coins, jars: G.jars.slice(), jarsBought: G.jarsBought, oskaIntro: !!G.oskaIntro, freeJar: !!G.freeJar, freeJarGot: !!G.freeJarGot, stinkers: G.stinkers || 0, metOllo: !!G.metOllo, bootsOn: G.bootsOn !== false,
     olloSpent: G.olloSpent || 0, fish: G.fishCaught || 0, fairies: G.fairiesJarred || 0, at: Date.now(),
     hasHorse: !!G.hasHorse, hasOcarina: !!G.hasOcarina, horse: G.hasHorse ? [steed.pos.x, steed.pos.y, steed.pos.z, steed.yaw] : null,
     hasPegasus: !!G.hasPegasus, pegasus: G.hasPegasus ? [pegasus.pos.x, pegasus.pos.y, pegasus.pos.z, pegasus.yaw] : null,
@@ -1103,7 +1204,7 @@ function bootFromSave(d) {
   player.hearts = Math.max(0.5, d.hearts || player.maxHearts);
   hud.hearts(player.hearts, player.maxHearts);
   if (d.hasBow) {
-    G.beastsDone = G.hasBow = G.gateOpen = true;
+    G.hasBow = G.gateOpen = true;
     rider.state = 'gone';
     rider.root.visible = rider.rig.visible = false;
     castle.openGate();
@@ -1119,11 +1220,14 @@ function bootFromSave(d) {
     G.throneDone = G.ghostsOn = G.ghostsDone = G.throneOn = true;
     G.storm = G.stormWant = 0;
   }
-  if (d.huntOn || (old && d.beastsDone)) {
+  const beastsDone = G.beasts.every(Boolean) || (old && !!d.beastsDone);
+  if (!beastsDone && (d.huntOn || d.swordDrawn || d.bossDone)) {
     G.huntOn = true;
     beasts.forEach((b, k) => { if (!G.beasts[k]) b.wake(); else buildVillage(k, true); });
-  }
-  if (d.beastsDone) G.beastsDone = true;
+  } else if (beastsDone) { G.huntOn = !!d.huntOn || !!d.swordDrawn; beasts.forEach((b, k) => { if (G.beasts[k]) buildVillage(k, true); }); }
+  G.beastsDone = beastsDone;
+  if (d.bossDone && !d.swordDrawn) world.swordBeam.visible = true;
+  if (d.swordDrawn) G.bladeGlow = true;
   if (G.beastsDone && G.throneDone) {
     G.skyOpen = true;
     castle.sink(); castle.sinkT = 99;
@@ -1139,13 +1243,14 @@ function bootFromSave(d) {
   G.jarsBought = d.jarsBought || G.jars.length;
   G.stinkers = d.stinkers || 0;
   G.bootsOn = d.bootsOn !== false;
+  G.oskaIntro = !!d.oskaIntro; G.freeJar = !!d.freeJar; G.freeJarGot = !!d.freeJarGot;
   G.metOllo = !!d.metOllo;
   G.olloSpent = d.olloSpent || 0;
   G.fishCaught = d.fish || 0;
   G.fairiesJarred = d.fairies || 0;
   updateRiches(true);
   G.hasOcarina = !!(d.hasOcarina ?? d.hasHorse);
-  if (d.hasPegasus) { G.hasPegasus = pegasus.owned = true; const h = d.pegasus || [olloAt.x - 3, HUB_H, olloAt.z, 0]; pegasus.place(V(h[0], Math.min(h[1], HUB_H + 60), h[2]), h[3]); }
+  if (d.hasPegasus) { goldBand(); G.hasPegasus = pegasus.owned = true; const h = d.pegasus || [olloAt.x - 3, HUB_H, olloAt.z, 0]; pegasus.place(V(h[0], Math.min(h[1], HUB_H + 60), h[2]), h[3]); }
   if (d.hasHorse) { G.hasHorse = steed.owned = true; const h = d.horse || [olloAt.x + 3, HUB_H, olloAt.z, 0]; steed.place(V(h[0], Math.min(h[1], HUB_H + 60), h[2]), h[3]); }
   hud.jars(G.jars);
   hud.item(player.item);
@@ -1180,7 +1285,7 @@ function bootFromSave(d) {
   audio.music(G.inSky ? 'sky' : G.inKeep ? 'keep' : d.won || G.throneDone ? 'overworld' : d.bossDone ? 'storm' : 'overworld');
   hud.banner('WELCOME BACK', d.stage);
   hud.item(player.item);
-  if (d.swordDrawn && !d.hasBow) startStory(gateBeats(ctx, rider), startGharn);   // Gharn rides out again
+  if (d.swordDrawn && !d.hasBow && G.beastsDone) startStory(gateBeats(ctx, rider), startGharn);   // Gharn rides out again
 }
 // sound starts on the first key or click (browsers need a gesture)
 addEventListener('keydown', () => audio.init());
@@ -1284,10 +1389,35 @@ function drawSword() {
   hud.flash();
   sfx('sword');
   G.flashT = 0.3;
+  G.beamSuck = 1.4;   // the beacon pours into the blade (see updateBeam)
+}
+// the stone's beacon: lit while the sword waits; drawn, it narrows and runs down into the blade, motes and all
+function updateBeam(dt) {
+  const b = world.swordBeam;
+  if (!b) return;
+  if (G.beamSuck > 0) {
+    G.beamSuck -= dt;
+    const k = Math.max(0, G.beamSuck / 1.4);
+    b.visible = k > 0.02;
+    b.scale.set(k, 0.4 + 0.6 * k, k);
+    b.position.y = world.terrain(0, 0) + 1.2 + 15 * (0.4 + 0.6 * k);
+    if (G.tip && Math.random() < dt * 40) fx.motes(G.tip.clone().add(V(rnd(-0.4, 0.4), 4 + Math.random() * 6, rnd(-0.4, 0.4))), () => G.tip, 1, 0xffe9a8);
+    if (G.beamSuck <= 0) { b.visible = false; b.scale.set(1, 1, 1); G.bladeGlow = true; }
+  } else if (G.swordDrawn) b.visible = false;
 }
 
+// the hero turns smoothly to face a point (after a boss or a beast shows itself, the camera swings behind him)
+function faceToward(p) { G.faceTo = Math.atan2(p.x - player.pos.x, p.z - player.pos.z); G.faceT = 0.6; }
+function updateFace(dt) {
+  if (!(G.faceT > 0)) return;
+  G.faceT -= dt;
+  if (player.state !== 'free') return;
+  player.facing += wrapA(G.faceTo - player.facing) * (1 - Math.exp(-dt * 9));
+  rig.yaw += wrapA(player.facing + Math.PI - rig.yaw) * (1 - Math.exp(-dt * 5));
+}
 function startGharn() {
   G.swordDrawn = true;
+  faceToward(rider.hpos);
   G.checkpoint = rider.arena.clone().addScaledVector(castle.fwd, 10);
   rider.startFight();
   hud.bossBar(true, 'LORD GHARN', 1);
@@ -1296,15 +1426,20 @@ function startGharn() {
 
 // all three beasts down: the keep sinks, the sky base forms over it, a beam stands where it was
 function onBeastsDone() {
-  if (!G.throneDone) return;   // (an old save's beasts: the sky opens once Gharn is beaten)
-  startStory(skyBeats(ctx, isle), () => { G.skyOpen = true; hud.banner('THE SKY BASE', 'Ride the beam'); });
+  if (G.throneDone) { startStory(skyBeats(ctx, isle), () => { G.skyOpen = true; hud.banner('THE SKY BASE', 'Ride the beam'); }); return; }
+  if (G.hasBow || G.gateOpen || !G.swordDrawn) return;   // (an old save past Gharn: the keep is next)
+  startStory([
+    { say: 'PIP', text: 'All three beasts down! The lands can breathe again.', ...PIP },
+    { say: 'PIP', text: 'Wait... that grinding. It\'s coming from the keep!', ...PIP },
+    ...gateBeats(ctx, rider),
+  ], startGharn);
 }
 
 // Elder Bram sends the hero after Gharn's beasts; they wake
 function startHunt() {
-  if (G.huntOn) return;
+  if (G.huntOn && beasts.every((b, k) => G.beasts[k] || b.state !== 'dormant')) return;
   G.huntOn = true;
-  beasts.forEach((b, k) => { if (!G.beasts[k]) b.wake(); });
+  beasts.forEach((b, k) => { if (!G.beasts[k] && b.state !== 'sleep') b.wake(); });
   sfx('roar', { rate: 0.6, vol: 0.8 });
   fx.shake = Math.max(fx.shake, 0.6);
   hud.banner('THE HUNT', 'Three beasts are out there');
@@ -1929,7 +2064,7 @@ const ollo = npcs.addMerchant(olloAt, Math.atan2(-olloAt.x, -olloAt.z));
   });
 }
 // the shop: on the pause screen's menu
-const PRICE = { jar: 30, potion: 69, first: 99, stinker: 10, fish: 25, horse: 365, pegasus: 420 };
+const PRICE = { jar: 30, potion: 69, first: 99, stinker: 10, fish: 25, horse: 300, pegasus: 600 };
 // one jar for sale from the start, a second after the thief, a third after Gharn's horse fight
 const jarCap = () => 1 + (G.bossDone ? 1 : 0) + (G.hasBow ? 1 : 0);
 // Ollo gets richer with every sale: coins, a vase, more coins, a parasol, a crown (extras.glb)
@@ -1985,6 +2120,15 @@ function shopItems() {
   return list;
 }
 // Ollo's last and best: the winged horse, once the three lands are free
+// a gold band round the ocarina once the winged horse is yours (on the template, so every copy has it)
+function goldBand() {
+  if (XT.Ocarina.getObjectByName('GoldBand')) return;
+  const b = new THREE.Mesh(new THREE.TorusGeometry(0.043, 0.008, 4, 10), ps1Mat({ color: 0xf0c040 }));
+  b.name = 'GoldBand';
+  b.rotation.y = Math.PI / 2;
+  b.position.set(0.035, 0, 0.012);
+  XT.Ocarina.add(b);
+}
 function pegasusForSale() { return !!G.won && !G.hasPegasus; }
 function buyPegasus() {
   G.hasPegasus = true;
@@ -2000,7 +2144,13 @@ function buyPegasus() {
     { say: 'OLLO', text: 'My best. Saved for the one who freed the three lands.', color: '#ffb0e0', pitch: 0.8, tick: look },
     { say: 'PIP', text: 'SPACE / Y in the saddle and it flies! Hold it to climb.', ...PIP, tick: look },
     { say: 'OLLO', text: 'It has its own song. Play it and it comes down from the sky.', color: '#ffb0e0', pitch: 0.8, tick: look },
-  ], () => sfx('pegasuscall', { vol: 0.6 }));
+  ], () => {
+    sfx('pegasuscall', { vol: 0.6 });
+    goldBand();
+    const o = XT.Ocarina.clone();
+    o.scale.setScalar(0.75);
+    holdUp('ocarina', 'GOLD-BANDED OCARINA', ['Ollo set a gold band on your ocarina!', 'Its new song calls the winged horse. D-pad right / O plays it.'], undefined, o);
+  });
 }
 // a horse of your own: Ollo whistles, it trots up beside the carpet
 function buyHorse() {
@@ -2491,7 +2641,7 @@ function homecoming() {
     ['kip', 'Did you REALLY beat Lord Gharn? With that sword?!'],
     ['PIP', 'He flew off on a horse with wings. He won\'t be back soon.'],
     ['oska', 'Then tonight, we feast!'],
-    ['ollo', 'A feast? I\'ll do a discount. A small one.'],
+    ['ollo', 'A feast! And for the hero of the three lands, a fantastic new steed. Come see me!'],
     ['tilda', 'The three lands sing again. Thank you.'],
     ['PIP', 'Go on, hero. Wave back!'],
   ];
@@ -2773,7 +2923,11 @@ function updatePlay(dt, gdt, inp) {
   const calm = player.state === 'free' && player.grounded && !player.target;
   const folk = calm ? npcs.near(player.pos) : null;
   hud.prompt(nearSword ? 'E / A  DRAW THE SWORD' : folk ? `SHIFT / B  TALK TO ${folk.f.name}` : G.horsePrompt || '');
-  if (nearSword && inp.use) { startStory([...swordBeats(ctx), ...gateBeats(ctx, rider)], startGharn); return; }
+  if (nearSword && inp.use) {
+    if (G.beastsDone) startStory([...swordBeats(ctx), ...gateBeats(ctx, rider)], startGharn);
+    else startStory(swordBeats(ctx, false), () => { startHunt(); hud.banner('THE HUNT', 'Three beasts, one in each land'); });
+    return;
+  }
   // a stinker underfoot: scoop it into an empty jar
   const pp = !nearSword && !folk && player.state === 'free' && player.grounded ? poops.find((q) => q.g.position.distanceTo(player.pos) < 1.4) : null;
   if (pp) {
@@ -2847,6 +3001,23 @@ function updatePlay(dt, gdt, inp) {
     startStory(talkBeats(ctx, folk, first ? ['Welcome, welcome! Ollo\'s carpet: jars, potions...', '...and I buy stinkers and fish. Don\'t ask.'] : [(G.olloSpent || 0) >= 250 ? 'My best customer! Have a look!' : 'Back again? Have a look!']), openShop);
     return;
   }
+  if (folk && (inp.roll || inp.use) && folk.f.key === 'oska' && !G.metOllo && !G.oskaIntro && npcs.merchant) {
+    G.oskaIntro = true;
+    G.freeJar = true;
+    startStory([
+      ...talkBeats(ctx, folk, ['Hero. Name\'s Oska. I swing a sword for coin... but for you, no charge.', 'OLLO! Get over here, you old camel!']),
+      ...talkBeats(ctx, npcs.merchant, ['Oska?! Coming, coming!', 'Ah, the hero! Oska and I crossed the Sunscar together. We came to help your quest.', 'Come by my carpet. Your first jar is on me!']),
+      ...talkBeats(ctx, folk, ['Free. From Ollo. Remember this day, hero.']),
+    ]);
+    return;
+  }
+  if (folk && (inp.roll || inp.use) && folk.f.shop && G.freeJar && !G.freeJarGot) {
+    G.freeJarGot = true; G.metOllo = true;
+    G.jarsBought = Math.max(1, G.jarsBought || 0);
+    G.jars.push('empty'); hud.jars(G.jars);
+    startStory(talkBeats(ctx, folk, ['Here, as promised. Oska\'s friend, Oska\'s price!']), () => holdUp('empty', 'EMPTY JAR', ['A free jar from Ollo! Scoop a stinker, catch a fish or a fairy.', 'Empty, it swings like a club. Mind the rocks!']));
+    return;
+  }
   if (folk && (inp.roll || inp.use)) {
     const hunt = folk.f.key === 'bram' && G.throneDone && !G.huntOn;
     startStory(talkBeats(ctx, folk, npcs.lines(folk, G)), hunt ? startHunt : undefined);
@@ -2879,6 +3050,7 @@ function updatePlay(dt, gdt, inp) {
   }
   G.wasFloat = player.floating;
   updateGold(dt);
+  updateFace(dt);
   if (G.summit) {
     warlord.update(gdt, player, G.time);
     if (player.pos.y < summit.c.y - 6) { player.spawn(summit.spawn.clone(), towardC(summit.spawn)); rig.snap = true; }   // (never off the edge for good)
@@ -2927,8 +3099,10 @@ function updatePlay(dt, gdt, inp) {
   for (const b of beasts) {
     b.update(gdt, player, G.time);
     // a sleeping beast wakes when the hero comes close
-    if (b.state === 'sleep' && Math.hypot(player.pos.x - b.e.pos.x, player.pos.z - b.e.pos.z) < 24 && player.state === 'free') {
-      startStory(beastBeats(ctx, b), () => { G.checkpoint = player.pos.clone(); b.startFight(); audio.music('boss'); hud.bossBar(true, b.D.name, 1); });
+    const nearB = b.state === 'sleep' && Math.hypot(player.pos.x - b.e.pos.x, player.pos.z - b.e.pos.z) < 24 && player.state === 'free';
+    if (nearB && !G.swordDrawn) { if (G.time - (G.beastWarnT || -9) > 6) { G.beastWarnT = G.time; hud.toast('NO PLAIN BLADE CAN CUT IT. DRAW THE SWORD FIRST'); } }
+    else if (nearB) {
+      startStory(beastBeats(ctx, b), () => { G.checkpoint = player.pos.clone(); b.startFight(); audio.music('boss'); hud.bossBar(true, b.D.name, 1); faceToward(b.e.pos); });
       return;
     }
   }
@@ -2946,7 +3120,7 @@ function updatePlay(dt, gdt, inp) {
   } else if (!G.bossStarted && Math.hypot(player.pos.x, player.pos.z) < 13) {
     G.bossStarted = true;
     const at = player.pos.clone().setY(0).normalize().multiplyScalar(6.5);
-    startStory(stealBeats(ctx, at), () => { boss.startFight(); hud.bossBar(true, 'CARAPACE THIEF', 1); hud.toast('HIT ITS BACK. ONLY CHARGED ATTACKS BREAK ITS GUARD'); });
+    startStory(stealBeats(ctx, at), () => { boss.startFight(); faceToward(boss.e.pos); hud.bossBar(true, 'CARAPACE THIEF', 1); hud.toast('HIT ITS BACK. ONLY CHARGED ATTACKS BREAK ITS GUARD'); });
     return;
   }
   { const rm = riding(), want = rm ? (rm.flying ? 7.4 : 5.6) : 0;   // (further back in the saddle, further still in the air)
@@ -2977,8 +3151,12 @@ function updatePlay(dt, gdt, inp) {
   const fwd = Math.atan2(-Math.sin(rig.yaw), -Math.cos(rig.yaw));
   const rel = (x, z) => { const a = Math.atan2(x - player.pos.x, z - player.pos.z) - fwd; return Number.isFinite(a) ? a - 2 * Math.PI * Math.round(a / (2 * Math.PI)) : 0; };
   // the compass: sigils, then the sword; Bram once Gharn is down; the beasts on the hunt; the beam at the end
-  const bram = npcs.list.find((n) => n.f.key === 'bram'), aim4 = !G.swordDrawn ? [0, 0] : G.throneDone && !G.huntOn && bram ? [bram.pos.x, bram.pos.z] : G.skyOpen && !G.skyDone ? [castle.c.x, castle.c.z] : null;
-  if (!G.inKeep && !G.inGrotto) hud.compass([...world.shrines.map((s) => ({ rel: rel(s.x, s.z), on: G.huntOn ? !G.beasts[s.k] : !G.swordDrawn && !s.collected })), { rel: aim4 ? rel(aim4[0], aim4[1]) : 0, on: !!aim4 }]);
+  const bram = npcs.list.find((n) => n.f.key === 'bram');
+  const aim4 = !G.swordDrawn ? (world.unlocked ? [0, 0] : null)
+    : G.beastsDone && !G.throneDone ? [castle.c.x, castle.c.z]
+      : G.throneDone && !G.huntOn && bram ? [bram.pos.x, bram.pos.z] : G.skyOpen && !G.skyDone ? [castle.c.x, castle.c.z] : null;
+  const shrineOn = (s) => (G.swordDrawn && G.huntOn ? !G.beasts[s.k] : !world.unlocked && !s.collected);
+  if (!G.inKeep && !G.inGrotto) hud.compass([...world.shrines.map((s) => ({ rel: rel(s.x, s.z), on: shrineOn(s) })), { rel: aim4 ? rel(aim4[0], aim4[1]) : 0, on: !!aim4 }]);
   else if (G.inGrotto) hud.compass([{ on: false }, { on: false }, { on: false }, { on: false }]);
   hud.time(G.time);
   $('quest').classList.toggle('hidden', !!G.bossDone || G.inKeep || !!G.inGrotto);
@@ -3337,6 +3515,8 @@ function tick(now) {
     }
   }
   world.update(gdt, t);
+  updateBeam(dt);
+  allyFight(gdt);
   castle.update(gdt, t);
   isle.update(gdt, t);
   updatePoops(dt);

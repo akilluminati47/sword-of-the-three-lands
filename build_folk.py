@@ -253,8 +253,14 @@ class Person:
         for s in (1, -1):
             hip = Vector((s * self.hipx * 0.97, 0, L - 0.04))
             kn = self.side(self.knee, s)
-            legs.append(tube([hip, kn + Vector((0, -0.008, 0)), Vector((s * (self.hipx + 0.002), 0, bootH - 0.01))],
-                             [0.05 * g * 0.95, 0.047 * k * 1.05, 0.045 * k * 1.05], 6, caps=(False, False)))
+            if o.get("puffy"):
+                mid = hip + (kn - hip) * 0.5 + Vector((s * 0.012, -0.01, 0))
+                low = kn + (Vector((s * (self.hipx + 0.002), 0, bootH)) - kn) * 0.5
+                legs.append(tube([hip, mid, kn + Vector((0, -0.012, 0)), low, Vector((s * (self.hipx + 0.002), 0, bootH - 0.01))],
+                                 [0.07 * g, 0.088 * k, 0.084 * k, 0.07 * k, 0.05 * k], 8, caps=(False, False)))
+            else:
+                legs.append(tube([hip, kn + Vector((0, -0.008, 0)), Vector((s * (self.hipx + 0.002), 0, bootH - 0.01))],
+                                 [0.05 * g * 0.95, 0.047 * k * 1.05, 0.045 * k * 1.05], 6, caps=(False, False)))
             cx = s * (self.hipx + 0.005)
             fs = o.get("foot", 1.0) * (0.85 + 0.15 * k)
             boots.append(withmat(lathe([(0.058 * fs, 0.0), (0.064 * fs, 0.06 * b), (0.062 * fs, 0.14 * b), (0.063 * fs, 0.215 * b)], 8,
@@ -395,9 +401,9 @@ def make_all():
           frame(ax0 + Vector((0.0, 0.01, -0.05)), (1, 0, 0), (0, 0, 1), (0, -1, 0))), 1)), [M["wood"], shared["metal"]], "chest")
     people.append(p)
 
-    # OSKA: trader, turban with a jewel, big moustache, orange robe-shirt and sash, huge backpack
-    p = Person("oska", dict(leg=0.7, torso=0.46, R=0.15, armU=0.26, armF=0.23, sh=0.175, girth=1.3, belly=1.28))
-    M = mats("oska", (0.62, 0.4, 0.26), ((0.85, 0.5, 0.15), (0.6, 0.15, 0.1)), (0.5, 0.22, 0.1), (0.1, 0.07, 0.06),
+    # OLLO: trader, turban with a jewel, big moustache, orange robe-shirt and sash, huge backpack
+    p = Person("ollo", dict(leg=0.7, torso=0.46, R=0.15, armU=0.26, armF=0.23, sh=0.175, girth=1.3, belly=1.28))
+    M = mats("ollo", (0.62, 0.4, 0.26), ((0.85, 0.5, 0.15), (0.6, 0.15, 0.1)), (0.5, 0.22, 0.1), (0.1, 0.07, 0.06),
              dict(bushy=True, brow=(0.08, 0.05, 0.04), mustache=(0.1, 0.07, 0.06), hairline=9))
     M["turban"] = pmat("Folk Turban", (0.92, 0.88, 0.76), cloth("turban", (0.92, 0.88, 0.76), (0.75, 0.25, 0.15)))
     M["jewel"] = pmat("Folk Jewel", (1.0, 0.25, 0.2), emit=1.0)
@@ -410,6 +416,33 @@ def make_all():
     p.add("Pack", combine(withmat(box(tuple(pk), (0.36, 0.22, 0.42)), 0), withmat(tube([pk + Vector((-0.22, 0.0, 0.26)), pk + Vector((0.22, 0.0, 0.26))], [0.07, 0.07], 6), 1),
                           withmat(tube([pk + Vector((0.2, -0.02, -0.15)), pk + Vector((0.2, -0.02, 0.35))], [0.02, 0.02], 4), 2)),
           [shared["boots"], M["turban"], shared["wood"]], "chest")
+    people.append(p)
+
+    turban_m, jewel_m = M["turban"], M["jewel"]   # (shared with Oska: same hat)
+
+    # OSKA: Ollo's old travelling partner, a sellsword: the same turban and jewel, a short black beard, broad shoulders
+    # and a thick neck, a sleeveless vest over bare arms, a red sash, puffy pants into the boots (no pack: his big sword
+    # is strapped on in the game)
+    p = Person("oska", dict(leg=0.74, torso=0.5, R=0.148, armU=0.27, armF=0.24, sh=0.205, girth=1.38, belly=1.0, flare=0.82))
+    M = mats("oska", (0.55, 0.36, 0.24), ((0.34, 0.22, 0.14),), (0.62, 0.46, 0.26), (0.08, 0.06, 0.05),
+             dict(bushy=True, brow=(0.06, 0.04, 0.03), hairline=9))
+    M["turban"], M["jewel"] = turban_m, jewel_m
+    M["beard"] = pmat("Folk Beard oska", (0.08, 0.06, 0.05), plain("beard_oska", (0.08, 0.06, 0.05), 0.2))
+    M["sash"] = pmat("Folk Sash oska", (0.72, 0.12, 0.1), cloth("sash_oska", (0.72, 0.12, 0.1), (0.9, 0.7, 0.2)))
+    p.body(M, dict(belt=False, longSleeve=False, puffy=True, boot=0.34, foot=1.12))
+    p.dome("Turban", M, "turban", [(1.08, 0.06), (1.18, 0.3), (1.22, 0.58), (1.1, 0.85), (0.8, 1.05), (0.3, 1.17)])
+    p.add("Jewel", prism([(0, 0.035), (0.03, 0), (0, -0.035), (-0.03, 0)], 0.02, frame((0, -p.R * 1.18, p.HC + p.R * 0.5), (1, 0, 0), (0, 0, 1), (0, -1, 0))), [M["jewel"]], "head")
+    R, HC = p.R, p.HC
+    p.add("Beard", lathe([(0.0, HC - R * 1.55), (R * 0.42, HC - R * 1.35), (R * 0.66, HC - R * 0.95), (R * 0.74, HC - R * 0.5), (R * 0.62, HC - R * 0.2)], 8,
+                         center=(0, -R * 0.55), sy=0.66, caps=(False, False)), [M["beard"]], "head")
+    p.add("Brows", combine(*[box((s * R * 0.3, -R * 0.87, HC + R * 0.24), (R * 0.3, R * 0.1, R * 0.08)) for s in (1, -1)]), [M["beard"]], "head")
+    g = 1.38
+    bz = p.L + (p.S - p.L) * 0.22
+    p.add("Sash", combine(lathe([(0.2 * g * 0.82, bz - 0.04), (0.205 * g * 0.82, bz + 0.04)], 10, sy=0.82, caps=(False, False)),
+                          tube([Vector((0.12, -0.16, bz)), Vector((0.15, -0.19, bz - 0.14)), Vector((0.14, -0.18, bz - 0.26))], [0.03, 0.028, 0.02], 4)),
+          [M["sash"]], "torso")
+    vest = lathe([(0.205 * g * 0.82, p.L + 0.1), (0.2 * g * 0.82, p.S - 0.12), (0.14, p.S + 0.01)], 10, sy=0.84, arc=(math.radians(-50), math.radians(230)), caps=(False, False))
+    p.add("Vest", vest, [shared["boots"]], "torso")
     people.append(p)
 
     # TILDA: ice fisher, round fur hat, blonde braids, red scarf, blue coat, rod
@@ -445,7 +478,7 @@ def make_all():
 
     out = []
     for i, p in enumerate(people):
-        out.append(p.build(coll, (i - 2) * 1.2))
+        out.append(p.build(coll, (i - 2.5) * 1.2))
     return out
 
 

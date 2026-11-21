@@ -147,14 +147,15 @@ export class Boss {
     const e = this.e;
     if (['dormant', 'emerge', 'cine', 'dying', 'dead'].includes(this.state)) return;
     if (this.safeT > 0) { this.fx.sparks(at, 0xffffff, 6, 4); return; }   // just recovered: leaping clear
-    // its guard (your own shield) only breaks to a charged attack
+    // its guard (your own shield) only breaks to a charged attack; any charged hit stuns it a good while (not stacked
+    // while it's still reeling)
     const smash = !!move.charged;
+    if (smash && this.state !== 'stagger') { this.stagger(3.2); this.fx.sparks(at, 0xfff2b0, 16, 8); }
     if (e.guarding && front && !smash) {
       this.fx.sparks(at, 0xffffff, 9, 5);
       this.hooks.clank?.();
       return;
     }
-    if (e.guarding && front && smash) { this.stagger(1.5); this.fx.sparks(at, 0xfff2b0, 16, 8); }
     const half = this.hpMax / 2;
     if (!this.halved && e.hp - move.dmg <= half) {   // half: it leaps off to call its swarm; beat it again
       e.hp = half;
@@ -178,6 +179,8 @@ export class Boss {
     if (e.hp <= 0) this.die();
   }
 
+  allyStun(d) { if (['chase', 'swipe', 'slam', 'charge'].includes(this.state) && !this.airborne) { this.stagger(d); return true; } return false; }
+  get reeling() { return this.state === 'stagger'; }
   stagger(d) { this.go('stagger'); this.staggerT = d; this.e.guarding = false; this.hooks.stagger?.(); }
 
   die() {
@@ -241,7 +244,7 @@ export class Boss {
         if (!this.airborne && !this.slammed) {
           this.slammed = true;
           this.hooks.slam?.(e.pos.clone());
-          if (d < 3.8 && Math.abs(player.pos.y - e.pos.y) < 1.5) player.hurt(2, e.pos, true);
+          if (d < 3.8 && Math.abs(player.pos.y - e.pos.y) < 1.5) player.hurt(1, e.pos, true);   // (half a heart, every attack)
           if (this.phase2) this.ringVolley(8);
         }
         if (this.slammed && this.t > 1.9 / fast) this.next();
@@ -252,7 +255,7 @@ export class Boss {
         e.yaw = this.chargeDir;
         want = 0;
         e.vel.set(Math.sin(e.yaw) * 13 * fast, 0, Math.cos(e.yaw) * 13 * fast);
-        if (!this.struck && d < 2.0) { this.struck = true; player.hurt(2, e.pos, true); }
+        if (!this.struck && d < 2.0) { this.struck = true; player.hurt(1, e.pos, true); }
         if (this.t > 0.6 / fast + 1.0) { e.vel.multiplyScalar(0.2); this.next(); }
         break;
       case 'stagger':

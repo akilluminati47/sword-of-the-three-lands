@@ -1246,7 +1246,6 @@ export class World {
 
   takeSword() {
     this.swordStone.visible = false;
-    this.swordBeam.visible = true;
   }
 
   update(dt, t) {

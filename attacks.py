@@ -485,6 +485,20 @@ def ladder_climb(p):
                 cap=-6, head=(-12, 0))
 
 
+# Oska's stance: arms folded over the chest, chin up, breathing slow
+def arms_crossed(p):
+    b = math.sin(TAU * p)
+    return dict(RELAX, hz=-0.02 + 0.004 * b, lean=-3 + b, sa=(-24, -8, -62), sf=-86, sh=(0, 0, 0), oa=(-20, 8, 66), of=-92,
+                head=(-5 + b, 0), fl=(0.03, 0.02, 0, 0), fr=(-0.03, -0.02, 0, 0))
+
+
+# cowering: crouched small, arms over the head, trembling
+def cower(p):
+    q = math.sin(TAU * p * 6)
+    return dict(RELAX, hz=-0.34, lean=32 + 2 * q, sa=(-150, -22, -28), sf=-112, oa=(-150, 22, 28), of=-112, head=(30, 2 * q),
+                fl=(0.02, 0.1, 0, 0), fr=(-0.02, -0.1, 0, 20), side=1.5 * q)
+
+
 def shield_hold(p):
     b = math.sin(TAU * p)
     return dict(G, hz=-0.09 + 0.004 * b, lean=12, sa=(-70, -10, 25), sf=-75, oa=(-75, 10, -25), of=-80,
@@ -496,7 +510,8 @@ CYCLES = {"Sprint": (sprint, 12), "Sneak": (sneak, 28), "LockIdle": (lock_idle, 
           "Charge": (charge, 8), "IdleRelaxed": (idle_relaxed, 48), "SneakIdle": (sneak_idle, 36),
           "TiredIdle": (tired_idle, 24), "Fall": (fall, 12), "ShieldHold": (shield_hold, 24),
           "Hang": (hang, 40), "ChainClimb": (chain_climb, 16),
-          "ShieldDuck": (shield_duck, 30), "LadderClimb": (ladder_climb, 18)}
+          "ShieldDuck": (shield_duck, 30), "LadderClimb": (ladder_climb, 18),
+          "ArmsCrossed": (arms_crossed, 60), "Cower": (cower, 24)}
 
 
 def hop(sg):
@@ -553,8 +568,10 @@ def ride(p):
 CYCLES["Ride"] = (ride, 16)
 R0 = ride(0.0)
 # down on one knee (Gharn, beaten): hips low, the left foot planted ahead, the right knee down behind, head bowed
-KNEEL = dict(RELAX, hz=-0.42, lean=20, head=(22, 0), sa=(-38, -12, 0), sf=-62, oa=(-14, 10, 0), of=-24,
-             fl=(0, 0.24, 0.0, 0), fr=(0, -0.3, 0.1, -75), cap=12)
+# down on one knee: the left knee on the ground with the foot back on its toes, the right foot planted just ahead
+# (no leg thrown forward), the off hand resting on the front knee
+KNEEL = dict(RELAX, hz=-0.34, lean=14, head=(20, 0), sa=(-30, -12, 0), sf=-58, oa=(-38, 6, 0), of=-34,
+             fl=(0, 0.28, 0.02, 30), fr=(0, -0.13, 0.0, 0), cap=10)
 MOTIONS = {
     "SideHopL": hop(1), "SideHopR": hop(-1),
     "Kneel": [K(1, RELAX), K(8, RELAX, 'io', hz=-0.2, lean=12, fl=(0, 0.12, 0.08, 10)), K(16, KNEEL, 'out'), K(20, KNEEL, 'lin', lean=24, head=(26, 0)),

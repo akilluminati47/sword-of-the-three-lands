@@ -13,7 +13,7 @@ const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
 const FOLK = [
   { key: 'bram', name: 'ELDER BRAM', h: 1.45, voice: 0.78, color: '#c9a8ff', idle: 'OldIdle' },
   { key: 'wren', name: 'WREN', h: 1.48, voice: 1.12, color: '#9cff7a', idle: 'IdleRelaxed' },
-  { key: 'oska', name: 'OSKA', h: 1.62, voice: 0.92, color: '#ffb84a', idle: 'IdleRelaxed' },
+  { key: 'oska', name: 'OSKA', h: 1.68, voice: 0.86, color: '#ffb84a', idle: 'ArmsCrossed' },
   { key: 'tilda', name: 'TILDA', h: 1.42, voice: 1.2, color: '#9feaff', idle: 'IdleRelaxed' },
   { key: 'kip', name: 'KIP', h: 1.02, voice: 1.5, color: '#ff8a7a', idle: 'IdleRelaxed', kid: true },
 ];
@@ -21,22 +21,33 @@ const FOLK = [
 const SETTLERS = [
   [{ key: 'fern', base: 'wren', name: 'FERN', voice: 1.05, color: '#9cff7a', lines: ['Mossgrove is ours again! We\'re building by the shrine.', 'The boar\'s old wallow makes a fine pond.'] },
     { key: 'bramble', base: 'kip', name: 'BRAMBLE', voice: 1.4, color: '#c8ff9a', kid: true, lines: ['I found a tusk! It\'s taller than me!', 'Will you visit lots?'] }],
-  [{ key: 'saffron', base: 'oska', name: 'SAFFRON', voice: 0.95, color: '#ffc86a', lines: ['Sunscar has a village now. Shade, water, shops soon!', 'Mind the dunes. They still rumble a bit.'] },
+  [{ key: 'saffron', base: 'oska', body: 'ollo', name: 'SAFFRON', voice: 0.95, color: '#ffc86a', lines: ['Sunscar has a village now. Shade, water, shops soon!', 'Mind the dunes. They still rumble a bit.'] },
     { key: 'cobb', base: 'tilda', name: 'COBB', voice: 1.1, color: '#ffe0a0', lines: ['We dug the well where the maw used to swim.', 'Thank you, hero.'] }],
   [{ key: 'holly', base: 'tilda', name: 'HOLLY', voice: 1.18, color: '#bfefff', lines: ['Frostreach is quiet without the brute. Cozy, even.', 'Our chimneys are the warmest in the lands!'] },
-    { key: 'tor', base: 'oska', name: 'TOR', voice: 0.85, color: '#9fd0ff', lines: ['I carved a horn into a bench. Sit anytime.', 'Up there in the sky... is that a castle?'] }],
+    { key: 'tor', base: 'oska', body: 'ollo', name: 'TOR', voice: 0.85, color: '#9fd0ff', lines: ['I carved a horn into a bench. Sit anytime.', 'Up there in the sky... is that a castle?'] }],
 ];
-const CLIPS = ['IdleRelaxed', 'OldIdle', 'Talk', 'Talk2', 'Wave', 'Cheer', 'Nod', 'Surprised'];
+const CLIPS = ['IdleRelaxed', 'OldIdle', 'Talk', 'Talk2', 'Wave', 'Cheer', 'Nod', 'Surprised', 'ArmsCrossed', 'Cower', 'Kneel', 'Whirlwind',
+  'Sprint', 'Run', 'Point', 'Hurt', 'Raise'];
+// Oska, asked again: his sword is not for sale
+const OSKA_SWORD = ['This blade? Not for sale. Not to you, not to Ollo, not to anyone.', 'Eyeing the sword again? It stays on my back.',
+  'Forged in the dunes, carried twenty years. Not for sale.', 'Every trader in three lands has asked. Same answer: no.'];
+// after THE END: what each of them makes of it (Ollo and Oska count what you own; see lines())
+const AFTER = {
+  bram: ['Three lands free, the keep gone, the sky quiet. You did all of it.', 'The stone is empty now. The legend walks among us.'],
+  wren: ['Mossgrove grows back greener every day. Thank you, hero.', 'The boar\'s wallow is a pond now. Kids swim in it!'],
+  tilda: ['The storm left with the castle. My bones are warm for once.', 'I tell the fairies about you. They glow brighter.'],
+  kip: ['You beat EVERYTHING! Even the castle in the sky!', 'When I grow up I\'m gonna have a sword AND a horse!'],
+};
 
 // short lines; the story stage picks the set
 const LORE = {
   bram: {
     seal: ['The sword in the stone has slept a hundred years.', 'Three sigils seal it, one in each land.', 'Bring them home and the seal will break.'],
     open: ['The seal is broken! Something stirs at the stone...', 'Go, child. Take what is yours.'],
-    castle: ['That keep rose from the old goblin pits!', 'Draw the sword, child. Quickly!'],
+    castle: ['That keep rose from the old goblin pits! And the beasts woke with it.', 'The light on the stone calls you. Draw the sword, child!'],
     rider: ['The sword chose you! And now Lord Gharn rides against us.', 'His horse is black as pitch. Block his arrows and send them back!'],
     bow: ['His bow is yours now. The keep is full of old goblin locks.', 'Eye switches, levers, torches. Arrows open what swords cannot.', 'In his hall, three ghost sisters serve his supper. The last one throws fire. Your shield!'],
-    hunt: ['Gharn is beaten, but his beasts are loose!', 'Hunt them, hero. One in each land.', 'Free a land, and its folk will build a home there.'],
+    hunt: ['The sword is yours! Now Gharn\'s beasts are loose.', 'Hunt them, hero. One in each land.', 'Free a land, and its folk will build a home there.'],
     hunting: ['Each land you free, our folk move in. Look at them go!'],
     sky: ['The keep is gone... and a fortress hangs in the sky!', 'Ride the beam where the keep stood.', 'Something up there wears your face, child. Be careful.'],
   },
@@ -144,15 +155,15 @@ export class NPCs {
     const blob = new THREE.Mesh(new THREE.CircleGeometry(0.32, 8).rotateX(-Math.PI / 2), ps1Mat({ color: 0x000000, transparent: true, opacity: 0.4 }));
     blob.position.set(pos.x, pos.y + 0.03, pos.z);
     this.scene.add(blob);
-    return { f, root, rig, mixer, acts, cur: idle, idle, face, mouth, head: bones.head, pos: pos.clone(), yaw: 0, homeYaw: 0,
+    return { f, root, rig, mixer, acts, cur: idle, idle, face, mouth, head: bones.head, bones, blob, pos: pos.clone(), home: pos.clone(), yaw: 0, homeYaw: 0,
       look: 0, lookP: 0, talk: 0, t: Math.random() * 10, hailed: false, mesh };
   }
 
   stage(G) {
-    if (G.beastsDone) return 'sky';
-    if (G.throneDone) return 'hunt';
+    if (G.throneDone) return 'sky';
     if (G.hasBow) return 'bow';
-    if (G.swordDrawn) return 'rider';
+    if (G.swordDrawn && G.beastsDone) return 'rider';
+    if (G.swordDrawn) return 'hunt';
     if (G.bossDone) return 'castle';
     if (G.got.every(Boolean)) return 'open';
     return 'seal';
@@ -160,15 +171,33 @@ export class NPCs {
 
   lines(n, G) {
     if (n.f.lines) return n.f.lines;
-    if (n.f.key === 'bram' && G.huntOn && !G.beastsDone) return LORE.bram.hunting;
+    if (G.won) return this.afterLines(n, G);
+    if (n.f.key === 'oska') {   // asked again in the same chapter: the sword
+      const st = this.stage(G) + (G.huntOn && !G.beastsDone ? '+' : '');
+      n.heard ||= {};
+      if (n.heard[st]) { n.swordN = ((n.swordN ?? -1) + 1) % OSKA_SWORD.length; return [OSKA_SWORD[n.swordN]]; }
+      n.heard[st] = true;
+    }
+    if (n.f.key === 'bram' && G.huntOn && !G.beastsDone && G.throneDone) return LORE.bram.hunting;
     return LORE[n.f.key][this.stage(G)];
   }
 
-  // Ollo the trader, on his carpet in the square (a borrowed body, like the settlers)
+  // after the end: the folk remark on what you did; the traders on what you own
+  afterLines(n, G) {
+    const k = n.f.key, jars = G.jars?.length || 0;
+    const owns = [jars ? `${jars} jar${jars > 1 ? 's' : ''}` : '', G.hasHorse ? 'a fine horse' : '', G.hasPegasus ? 'a winged horse' : ''].filter(Boolean);
+    const list = owns.length > 1 ? owns.slice(0, -1).join(', ') + ' and ' + owns.at(-1) : owns[0];
+    if (k === 'oska') return [list ? `${list[0].toUpperCase() + list.slice(1)}. You travel well, hero.` : 'You saved three lands with an empty purse. Respect.', OSKA_SWORD[0]];
+    if (k === 'ollo') return G.hasPegasus ? [`${list[0].toUpperCase() + list.slice(1)}! My best customer, the hero of the three lands.`] : ['Hero of the three lands! I have a fantastic new steed for you.', list ? `You already own ${list}. Room for one more?` : 'Have a look at the carpet!'];
+    if (AFTER[k]) return AFTER[k];
+    return n.f.lines || ['Thank you, hero.'];
+  }
+
+  // Ollo the trader, on his carpet in the square (his own body: the pack, the moustache; Oska shares his turban)
   addMerchant(pos, yaw) {
     const base = FOLK.find((x) => x.key === 'oska');
-    const f = { ...base, key: 'ollo', name: 'OLLO', voice: 0.8, color: '#ffb0e0', shop: true, idle: 'OldIdle' };
-    const n = this.build(f, pos.clone(), SkeletonUtils.clone(this.pristine.oska));
+    const f = { ...base, key: 'ollo', name: 'OLLO', voice: 0.8, color: '#ffb0e0', shop: true, idle: 'OldIdle', h: 1.62 };
+    const n = this.build(f, pos.clone(), SkeletonUtils.clone(this.pristine.ollo || this.pristine.oska));
     if (!n) return null;
     n.yaw = n.homeYaw = yaw;
     n.hailed = true;
@@ -184,7 +213,7 @@ export class NPCs {
     this.villages[k] = SETTLERS[k].map((d, i) => {
       const base = FOLK.find((x) => x.key === d.base), p = spots[i].clone();
       const f = { ...base, ...d, idle: base.idle, h: base.h };
-      const n = this.build(f, p, SkeletonUtils.clone(this.pristine[d.base]));
+      const n = this.build(f, p, SkeletonUtils.clone(this.pristine[d.body || d.base] || this.pristine[d.base]));
       if (!n) return null;
       n.yaw = n.homeYaw = Math.atan2(this.world.shrines[k].x - p.x, this.world.shrines[k].z - p.z);
       n.hailed = true;
@@ -228,6 +257,14 @@ export class NPCs {
       const far = d > 70;
       n.root.visible = !far;
       if (far) continue;
+      if (n.puppet) {
+        n.root.position.copy(n.pos); n.root.rotation.y = n.yaw;
+        if (n.blob) n.blob.position.set(n.pos.x, n.pos.y + 0.03, n.pos.z);
+        if (n.headMix) n.head.quaternion.copy(n.headMix);
+        n.mixer.update(dt);
+        if (n.head) (n.headMix ||= n.head.quaternion.clone()).copy(n.head.quaternion);
+        continue;
+      }
       const engaged = n === talking || d < 3.2;
       n.yaw += wrap((engaged ? Math.atan2(dx, dz) : n.homeYaw) - n.yaw) * (1 - Math.exp(-dt * (engaged ? 5 : 1.2)));
       n.root.rotation.y = n.yaw;
