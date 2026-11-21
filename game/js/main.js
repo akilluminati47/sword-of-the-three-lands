@@ -1200,7 +1200,7 @@ function titleInput(dt, inp) {
     if (ask !== !!G.askSound) { G.askSound = ask; $('tapkey').textContent = ask ? 'CLICK OR PRESS A KEY FOR SOUND' : 'PRESS ANY KEY OR BUTTON'; $('tapkey').classList.toggle('hidden', !ask); }
   }
   if (G.tStage === 'tap') {   // the first key or click (browsers want one before any sound)
-    if (inp.any && (inp.confirm || inp.use || inp.jump || inp.pause || inp.sword || inp.roll || inp.back || G.click || inp.up || inp.down)) { audio.init(); G.tStage = 'intro'; $('tapkey').classList.add('hidden'); intro.start(); }
+    if ((inp.any || G.click) && (inp.confirm || inp.use || inp.jump || inp.pause || inp.sword || inp.roll || inp.back || G.click || inp.up || inp.down)) { audio.init(); G.tStage = 'intro'; $('tapkey').classList.add('hidden'); intro.start(); }
     G.click = false;
     intro.update(dt);
     return;
