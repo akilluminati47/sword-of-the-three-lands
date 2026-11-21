@@ -195,6 +195,32 @@ move("Uppercut", [
     K(9, G, 'lin', lift=0.3, hz=0.0, sa=(-178, 0, -5), sf=-10, lean=-14, twist=20, fr=(0, -0.04, 0.18, -20), fl=(0, 0.02, 0.04, 25), cap=-15),
     K(15, G, 'io')], hits=[[4, 7]], cancel=9, range=1.9, arc=110, dmg=1, kb=2, up=10)
 
+# ---------------------------------------------------------------- fists (bow out, or an empty jar in hand)
+move("Jab", [
+    K(1, G), K(2, G, 'io', twist=-15, oa=(-60, 10, -25), of=-100),
+    K(4, G, 'out', twist=28, lean=10, hz=-0.05, oa=(-88, 0, -8), of=-4, fl=(0, -0.1, 0, 0)),
+    K(5, G, 'lin', twist=28, lean=10, hz=-0.05, oa=(-88, 0, -8), of=-4, fl=(0, -0.1, 0, 0)),
+    K(9, G, 'io')], hits=[[3, 5]], cancel=5, range=1.35, arc=70, dmg=1, kb=3, lunge=[1, 4, 2.4])
+move("Cross", [
+    K(1, G), K(2, G, 'io', twist=20, sa=(-50, -10, 25), sf=-110),
+    K(4, G, 'out', twist=-32, lean=14, hz=-0.07, sa=(-88, 0, 8), sf=-4, fl=(0, -0.14, 0, -5), fr=(0, 0.1, 0, 25)),
+    K(6, G, 'lin', twist=-32, lean=14, hz=-0.07, sa=(-88, 0, 8), sf=-4, fl=(0, -0.14, 0, -5), fr=(0, 0.1, 0, 25)),
+    K(11, G, 'io')], hits=[[3, 6]], cancel=6, range=1.45, arc=70, dmg=1, kb=4, lunge=[1, 5, 3.0])
+move("Hook", [
+    K(1, G), K(3, G, 'io', twist=38, hr=10, sa=(-80, -10, 75), sf=-60, lean=6),
+    K(6, G, 'out', twist=-42, hr=-12, sa=(-88, 0, -45), sf=-55, lean=14, hz=-0.08, fl=(0, -0.14, 0, -5), cap=-12),
+    K(8, G, 'lin', twist=-48, hr=-14, sa=(-82, 0, -60), sf=-60, lean=14, hz=-0.08, fl=(0, -0.14, 0, -5)),
+    K(13, G, 'io')], hits=[[4, 7]], cancel=8, range=1.6, arc=130, dmg=2, kb=7, lunge=[2, 6, 3.0], shake=0.2)
+# the shield: a bash off the off arm (RT, sword away), and a duck under it standing still
+move("ShieldBash", [
+    K(1, G), K(2, G, 'io', twist=-25, lean=8, hz=-0.08, oa=(-70, 15, -30), of=-90, sa=(-20, -25, 0)),
+    K(4, G, 'out', twist=42, lean=26, hz=-0.13, oa=(-86, 0, -8), of=-55, sa=(-10, -35, 0),
+      fl=(0, -0.22, 0, -5), fr=(0, 0.16, 0, 35), cap=-20),
+    K(8, G, 'lin', twist=40, lean=24, hz=-0.12, oa=(-84, 0, -10), of=-60, sa=(-10, -35, 0),
+      fl=(0, -0.22, 0, -5), fr=(0, 0.16, 0, 35), cap=-8),
+    K(13, G, 'io', hz=-0.09, lean=12, oa=(-75, 10, -25), of=-80, sa=(-70, -10, 25), sf=-75)],
+    hits=[[3, 8]], cancel=8, range=1.7, arc=110, dmg=1, kb=11, lunge=[2, 8, 9.0], shake=0.3)
+
 # ---------------------------------------------------------------- specials
 move("Whirlwind", [
     K(1, G), K(3, G, 'io', hz=-0.12, twist=35, sa=(-88, 0, 85), sf=-5, lean=10),
@@ -442,6 +468,23 @@ def chain_climb(p):
                 fl=(0, -0.02, 0.14 + 0.08 * s, 30), fr=(0, 0.05, 0.14 - 0.08 * s, 30), cap=-8, head=(-16, 0))
 
 
+# crouched under the shield, standing still: knees bent, the shield up over the head and shoulders
+def shield_duck(p):
+    b = math.sin(TAU * p)
+    return dict(G, hz=-0.33 + 0.006 * b, lean=24, twist=12, oa=(-118, 18, -40), of=-95, sa=(-35, -25, 15), sf=-70,
+                fl=(0, -0.12, 0, 0), fr=(0, 0.14, 0, 35), head=(18, 0), cap=4 + b)
+
+
+# up a ladder: hands take the rungs in turn, the feet step up under them
+def ladder_climb(p):
+    s = math.sin(TAU * p)
+    c = math.cos(TAU * p)
+    return dict(AIR, hz=-0.02, lean=3, side=4 * s, sa=(-148 - 22 * s, -6, 4), sf=-38 + 22 * s, sh=(20, -10, 0),
+                oa=(-148 + 22 * s, 6, -4), of=-38 - 22 * s,
+                fl=(0.02, -0.1, 0.17 + 0.15 * s, 25 + 10 * c), fr=(-0.02, -0.1, 0.17 - 0.15 * s, 25 - 10 * c),
+                cap=-6, head=(-12, 0))
+
+
 def shield_hold(p):
     b = math.sin(TAU * p)
     return dict(G, hz=-0.09 + 0.004 * b, lean=12, sa=(-70, -10, 25), sf=-75, oa=(-75, 10, -25), of=-80,
@@ -452,7 +495,8 @@ CYCLES = {"Sprint": (sprint, 12), "Sneak": (sneak, 28), "LockIdle": (lock_idle, 
           "LockBack": (lock_back, 20), "StrafeR": (strafe(1), 16), "StrafeL": (strafe(-1), 16),
           "Charge": (charge, 8), "IdleRelaxed": (idle_relaxed, 48), "SneakIdle": (sneak_idle, 36),
           "TiredIdle": (tired_idle, 24), "Fall": (fall, 12), "ShieldHold": (shield_hold, 24),
-          "Hang": (hang, 40), "ChainClimb": (chain_climb, 16)}
+          "Hang": (hang, 40), "ChainClimb": (chain_climb, 16),
+          "ShieldDuck": (shield_duck, 30), "LadderClimb": (ladder_climb, 18)}
 
 
 def hop(sg):

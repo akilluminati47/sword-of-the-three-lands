@@ -392,7 +392,7 @@ export class Enemies {
     if (e.guarding && breaker) { e.guarding = false; e.stun = 0.8; this.fx.sparks(at, 0xfff2b0, 12, 7); }
     e.hp -= move.dmg;
     e.flash = 0.13;
-    e.stun = Math.max(e.stun, 0.38);
+    e.stun = Math.max(e.stun, move.bash ? 1.4 : 0.38);   // (a shield bash staggers)
     const kb = move.kb * (e.T.heavy ? 0.45 : 1);
     e.vel.set(dx / d, 0, dz / d).multiplyScalar(kb);
     if (move.up && !e.T.heavy) { e.vy = move.up; e.state = 'air'; e.spin = rnd(-12, 12); }

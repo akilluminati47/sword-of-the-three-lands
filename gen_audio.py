@@ -910,7 +910,99 @@ def keep_theme():
     return song(76, 64, [low, harpline, bells, drips], wet=0.5, hall=True)
 
 
+def passa_bank():
+    """2026-11-20 notes: hums for charges, quick fresh draw / sheathe (the old draw becomes the rock hit), an arrow
+    without the low twang, fire arrows that hum and roar away, boots swapping, a jar breaking, the night light"""
+    import shutil
+    old = os.path.join(OUT, "draw.ogg")
+    if not os.path.exists(os.path.join(OUT, "rockhit.ogg")):
+        shutil.copy(old, os.path.join(OUT, "rockhit.ogg"))       # the old draw scrape: a blade off stone
+    # draw: a quick bright slide out of the scabbard and a small catch; sheathe: the slide back and a soft clack
+    d = 0.17
+    t = tt(d)
+    slide = bp(noise(d), 5200, 1800) * np.sin(np.pi * t / d) ** 0.7 * (0.7 + 0.3 * rng.uniform(0, 1, n_(d)))
+    x = np.zeros(n_(0.26))
+    at(x, slide, 0.0)
+    at(x, metal(2900, 0.08) * 0.35, 0.15)
+    save("draw", verb(x, 0.12), 0.6)
+    x = np.zeros(n_(0.28))
+    at(x, slide[::-1] * 0.9, 0.0)
+    at(x, wood(420, 0.08) * 0.7 + impact(180, 0.25, 0.35, 0.08) * 0.4, 0.16)
+    save("sheathe", verb(x, 0.1), 0.55)
+    # charging: a low hum swelling, air drawn in under it; full: the hum blooms into a fifth and an octave
+    d = 0.9
+    x = hum(midi(45), d, 0.35, 0.6) * 0.55 + lp(noise(d), 900) * np.sin(np.pi * tt(d) / d) * 0.12
+    save("charge", verb(x, 0.25), 0.55)
+    d = 0.8
+    x = np.zeros(n_(d))
+    for k, m in enumerate([45, 52, 57]):
+        at(x, hum(midi(m), d - k * 0.05, 0.03, 0.35) * (0.5 - k * 0.1), k * 0.02)
+    x += lp(noise(d), 1400) * np.exp(-tt(d) / 0.08) * 0.25
+    save("charged", verb(x, 0.3), 0.6)
+    # the arrow: just the flight (no low twang), a tiny string snap at the front
+    d = 0.32
+    snap = hp(noise(0.03), 3000) * np.exp(-tt(0.03) / 0.004)
+    x = np.zeros(n_(d))
+    at(x, snap * 0.5, 0.0)
+    at(x, whoosh(0.3, 1500, 4500, 0.35), 0.0)
+    save("arrow", x, 0.7)
+    # a lit arrow on the string: a hum with fire crackling in it
+    d = 1.1
+    t = tt(d)
+    cr = np.zeros(n_(d))
+    for k in rng.integers(0, n_(d) - 200, 90):
+        cr[k] += rng.uniform(-1, 1)
+    cr = bp(cr, 2200, 1400) * 2.0
+    roar = bp(noise(d), 420, 260) * (0.7 + 0.3 * np.sin(2 * np.pi * 7 * t))
+    x = hum(midi(50), d, 0.15, 0.7) * 0.45 + roar * 0.35 * np.minimum(1, t / 0.2) + cr * 0.25
+    save("firehum", verb(x, 0.25), 0.6)
+    # a fire arrow away: a flaming whoosh that roars off and falls away with the distance
+    d = 1.3
+    t = tt(d)
+    body = sweep(noise(d), [900, 650, 420, 260], 0.5, ([0, 0.15, 0.5, d], [0, 1, 2, 3]))
+    env = np.minimum(1, t / 0.03) * np.exp(-t / 0.32)
+    cr = np.zeros(n_(d))
+    for k in rng.integers(0, n_(0.8), 70):
+        cr[k] += rng.uniform(-1, 1) * (1 - k / n_(0.8))
+    cr = bp(cr, 2600, 1500) * 2.2
+    x = body * env * 1.1 + pad(whoosh(0.35, 700, 2600, 0.45), d) * 0.7 + cr * np.exp(-t / 0.4) * 0.35
+    save("firearrow", verb(lp(x, 4200), 0.2), 0.75)
+    # boots: float boots on = a shuffle and a gold hum; plain boots = two steel-toed steps
+    x = np.zeros(n_(0.5))
+    for k in range(3):
+        at(x, lp(noise(0.06), 900) * np.exp(-tt(0.06) / 0.02) * 0.6, k * 0.07)
+    at(x, hum(midi(62), 0.4, 0.03, 0.15) * 0.4, 0.1)
+    at(x, bell(midi(86), 0.3, 0.2) * 0.06, 0.14)
+    save("bootson", verb(x, 0.25), 0.55)
+    x = np.zeros(n_(0.42))
+    for k, f in enumerate([1900, 2250]):
+        at(x, impact(110, 0.4, 0.6, 0.12) * 0.5 + metal(f, 0.12) * 0.35, k * 0.16)
+    save("bootsoff", verb(x, 0.12), 0.6)
+    # a jar smashing on stone
+    d = 0.7
+    x = np.zeros(n_(d))
+    at(x, impact(150, 1.2, 0.5, 0.2) * 0.6, 0.0)
+    for k in range(14):
+        at(x, bell(rng.uniform(2600, 5200), 0.25, 0.12) * rng.uniform(0.05, 0.14), rng.uniform(0, 0.35))
+    at(x, hp(noise(0.3), 3500) * np.exp(-tt(0.3) / 0.05) * 0.4, 0.0)
+    save("jarbreak", verb(x, 0.2), 0.75)
+    # the fairy light widening / dimming: a soft rising / falling shimmer
+    x = np.zeros(n_(0.6))
+    for k, m in enumerate([81, 86, 90, 93]):
+        at(x, bell(midi(m), 0.4, 0.25) * 0.12, k * 0.05)
+    save("lighton", verb(x, 0.4), 0.45)
+    x = np.zeros(n_(0.6))
+    for k, m in enumerate([93, 90, 86, 81]):
+        at(x, bell(midi(m), 0.35, 0.2) * 0.1, k * 0.05)
+    save("lightoff", verb(x, 0.4), 0.4)
+    # a punch landing, and a fist cutting air
+    save("punch", verb(impact(120, 0.5, 1.1, 0.18), 0.1), 0.8)
+
+
 if __name__ == "__main__":
+    if "passa" in sys.argv:
+        passa_bank()
+        raise SystemExit
     if "new" in sys.argv:   # just the second bank (story, bow, horse, goblin, ghosts, dungeon)
         bank2()
         raise SystemExit

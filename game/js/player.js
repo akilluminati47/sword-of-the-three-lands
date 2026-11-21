@@ -21,8 +21,12 @@ export const STRINGS = {
   run: ['DashStab', 'TwinCut', 'SpinCut', 'LeapChop', 'LungeThrust'],
   air: ['AirSlash', 'AirFlip', 'JumpSpin'],
   tech: ['Kick', 'Pommel', 'Roundhouse', 'Crescent', 'ShoulderBash', 'Uppercut'],
+  fist: ['Jab', 'Cross', 'Hook'],   // X with the bow or the Chainshot out
+  jar: ['Hook', 'Cross'],           // an empty jar swung in the sword hand
 };
-const TECH = new Set([...STRINGS.tech, 'Earthbreaker', 'FlipKick', 'SlideKick', 'DiveKick', 'HurricaneKick', 'CannonRoll']);
+const FIST = new Set(['Jab', 'Cross', 'Hook']);
+const TECH = new Set([...STRINGS.tech, ...FIST, 'ShieldBash', 'Earthbreaker', 'FlipKick', 'SlideKick', 'DiveKick', 'HurricaneKick', 'CannonRoll']);
+const BLADE = new Set(['Crescent', 'Uppercut']);   // technique moves that still swing the blade (they cut like it)
 // hold the button, release in context
 const CHARGED = {
   sword: { ground: 'Whirlwind', ground2: 'Tempest', run: 'DashCyclone', air: 'SkyCyclone', lock: 'PiercingStar', sneak: 'Ambush', roll: 'RollRiser' },
@@ -128,6 +132,7 @@ export class Input {
       use: p.has('KeyE') || p.has('KeyF'), useHeld: k.has('KeyE') || k.has('KeyF'), pause: p.has('Escape') || p.has('KeyP'), wheelHeld: k.has('Tab'),
       left: p.has('KeyA') || p.has('ArrowLeft'), right: p.has('KeyD') || p.has('ArrowRight'),
       confirm: p.has('Enter') || p.has('NumpadEnter'), again: p.has('KeyR'), load: p.has('KeyL'), drink: p.has('KeyR'), tip: p.has('KeyT'),
+      boots: p.has('KeyB'), light: p.has('KeyN'), ocarina: p.has('KeyO'),
       up: p.has('ArrowUp') || p.has('KeyW'), down: p.has('ArrowDown') || p.has('KeyS'), back: p.has('Escape') || p.has('Backspace'),
       camX: this.mdx * 0.0028, camY: this.mdy * 0.0022,
       camKeys: (k.has('ArrowRight') ? 1 : 0) - (k.has('ArrowLeft') ? 1 : 0),
@@ -152,12 +157,13 @@ export class Input {
       out.padCamX = dz(gp.axes[2] || 0);
       out.padCamY = dz(gp.axes[3] || 0);
       const b = (i) => !!gp.buttons[i]?.pressed, edge = (i) => b(i) && !prev[i];
-      // A use · B roll/sprint · X sword/bow · Y jump · LB/RB items · L3 sneak · LT lock/shield · RT kicks · Start pause
+      // A use · B roll/sprint · X sword (fists with the bow, the jar in hand) · Y jump · LB/RB items · L3 sneak · LT lock/shield
+      // RT kicks (sword out), the bow, the shield bash (sword away) · d-pad: up light, down boots, left tip, right ocarina
       out.use ||= edge(0); out.useHeld ||= b(0); out.roll ||= edge(1); out.rollHeld ||= b(1);
       out.sword ||= edge(2); out.swordHeld ||= b(2); out.jump ||= edge(3); out.jumpHeld ||= b(3);
       out.sneak ||= b(10); out.wheelHeld ||= b(4) || b(5); out.lockHeld ||= b(6); out.lockPressed ||= edge(6); out.tech ||= edge(7); out.techHeld ||= b(7);
       out.pause ||= edge(9); out.start = edge(9); out.confirm ||= edge(0) || edge(9); out.again ||= edge(3); out.back ||= edge(1);
-      out.drink ||= edge(13); out.tip ||= edge(14);
+      out.boots ||= edge(13); out.tip ||= edge(14); out.light ||= edge(12); out.ocarina ||= edge(15);
       // d-pad or stick steps through menus: once on the push, then again and again while held
       const now = performance.now(), held = { up: b(12) || ly < -0.6, down: b(13) || ly > 0.6, left: b(14) || lx < -0.6, right: b(15) || lx > 0.6 };
       this.rep ||= {};
@@ -340,7 +346,7 @@ export class Player {
     if (it === this.item) return;
     this.item = it;
     this.aiming = false;
-    if (it === 'bow' || it === 'chain' || it === 'hammer') {
+    if (it === 'bow' || it === 'chain' || it === 'hammer' || it === 'jar') {
       if (this.sheathL) { this.endLayer(this.sheathL, 0.05); this.sheathL = null; }
       if (this.armed) this.setArmed(false);
       this.sfx('sheathe');
@@ -355,23 +361,25 @@ export class Player {
     const chain = this.item === 'chain';
     const can = (this.state === 'free' || this.state === 'land') && !this.live(this.sheathL);
     this.bowCool = Math.max(0, (this.bowCool || 0) - dt);
-    // the trigger (RT / K / right mouse) draws a plain arrow; the face button (X / J / left mouse) a fire arrow
-    // when there's magic for one, else a plain one too. The Chainshot answers either.
-    const fireOk = !chain && !!this.canFire?.();
-    const held = inp.techHeld || inp.swordHeld;
-    if (!can) { this.aiming = false; this.bowHeld = false; this.aimT = 0; this.draw = 0; return; }
+    // the trigger (RT / K / right mouse) draws, the Chainshot too; X / J / left mouse is left for the fists.
+    // Hold on past a full draw and, with the magic for it, the arrow catches fire: the bow's charge
+    const held = inp.techHeld;
+    if (!can) { this.aiming = false; this.bowHeld = false; this.aimT = 0; this.draw = 0; this.drawFire = false; return; }
     if (held && (this.bowHeld || this.bowCool <= 0)) {
-      if (!this.bowHeld) { this.drawFire = fireOk && inp.swordHeld && !inp.techHeld; this.aimT = 0; this.draw = 0; this.fullDrawn = false; }
+      if (!this.bowHeld) { this.drawFire = false; this.aimT = 0; this.draw = 0; this.fullDrawn = false; this.fullT = 0; }
       this.bowHeld = true;
       this.aimT += dt;
       if (!this.aiming && this.aimT > (chain ? 0.14 : 0.05)) {
         this.aiming = true;
-        this.sfx(chain ? 'lock' : 'bowdraw', { rate: chain ? 1.5 : this.drawFire ? 0.85 : 1 });
-        if (this.drawFire) this.sfx('fire', { rate: 1.6, vol: 0.5 });
+        this.sfx(chain ? 'lock' : 'bowdraw', { rate: chain ? 1.5 : 1 });
         this.endFidget();
       }
       if (this.aiming) this.draw = Math.min(1, this.draw + dt * (chain ? 4 : 1.7));
-      if (!chain && this.draw >= 1 && !this.fullDrawn) { this.fullDrawn = true; this.hooks.fullDraw?.(this.drawFire); }
+      if (!chain && this.draw >= 1) {
+        if (!this.fullDrawn) { this.fullDrawn = true; this.hooks.fullDraw?.(false); }
+        this.fullT += dt;
+        if (!this.drawFire && this.fullT > 0.55 && this.canFire?.()) { this.drawFire = true; this.hooks.ignite?.(); }
+      }
     } else if (this.bowHeld) {
       this.bowHeld = false;
       if (chain) this.hooks.chain?.(1, !this.aiming);
@@ -586,7 +594,7 @@ export class Player {
 
   updateLoco(dt) {
     const sp = this.speed, T = Object.fromEntries(LOCO.map((n) => [n, 0]));
-    const lockLike = this.target || this.blocking ? 1 : 0;
+    const lockLike = this.target || (this.blocking && this.shieldMode !== 'run') ? 1 : 0;   // (running behind the shield: plain running)
     this.lockW += (lockLike - this.lockW) * (1 - Math.exp(-dt * 10));
     const fw = 1 - this.lockW, lw = this.lockW, idle = this.idleKind();
     if (fw > 0) {
@@ -769,10 +777,24 @@ export class Player {
     this.world = world;
     this.enemies = enemies;
     let lockHeld = false;
-    if (inp && (this.item === 'bow' || this.item === 'chain') && !['cine', 'dead', 'ride', 'hang'].includes(this.state)) {
+    const busy = ['cine', 'dead', 'ride', 'hang'].includes(this.state);
+    if (inp && (this.item === 'bow' || this.item === 'chain') && !busy) {
       this.bowInput(inp, dt);
-      inp = { ...inp, sword: false, swordHeld: false, tech: false, techHeld: false };   // both draw; no kicks with the bow out
+      // RT draws; X throws punches with the bow in hand
+      inp = { ...inp, punch: inp.sword && !this.aiming, sword: false, swordHeld: false, tech: false, techHeld: false };
     } else if (this.aiming) this.aiming = false;
+    if (inp && this.item === 'jar' && !busy) {
+      // a jar in hand: the attack buttons drink the potion or let the fairy out; an empty jar is swung like a fist
+      const atk = inp.sword || inp.tech;
+      const used = atk && this.state === 'free' && !!this.hooks.jarUse?.();
+      inp = { ...inp, punch: atk && !used, jarSwing: true, sword: false, swordHeld: false, tech: false, techHeld: false };
+    }
+    // the shield on RT with the sword away: a bash on the move; held, you run behind it; standing still, duck under it
+    if (inp && this.item === 'sword' && !this.armed && this.hasShield && !busy) {
+      if (inp.tech && this.inDir.mag > 0.3 && this.grounded && this.state === 'free') { this.buf = 'bash'; this.bufT = 0.32; }
+      this.shieldHeld = !!inp.techHeld;
+      inp = { ...inp, tech: false, techHeld: false };
+    } else this.shieldHeld = false;
     if (inp && this.item === 'hammer' && !['cine', 'dead', 'ride', 'hang'].includes(this.state)) {
       this.hammerInput(inp);
       inp = { ...inp, sword: false, swordHeld: false };
@@ -781,6 +803,7 @@ export class Player {
       this.jumpHeld = !!inp.jumpHeld;
       if (inp.sword) { this.buf = 'sword'; this.bufT = 0.32; }
       if (inp.tech) { this.buf = 'tech'; this.bufT = 0.32; }
+      if (inp.punch) { this.buf = inp.jarSwing ? 'jar' : 'fist'; this.bufT = 0.32; }
       if (inp.jump) this.jbuf = 0.2;
       if (inp.roll) this.rbuf = 0.2;
       this.hold.sword = inp.swordHeld ? this.hold.sword + dt : 0;
@@ -798,13 +821,25 @@ export class Player {
     } else { this.inDir = { mx: 0, mz: 0, mag: 0 }; this.noInputT += dt; this.hold.sword = this.hold.tech = 0; this.jumpHeld = false; }
     if (this.target && (this.target.dead || this.target.state === 'dying')) this.target = null;
 
-    // shield: only with the sword put away, held on LT; stays up through hops and flips
-    const wantBlock = this.hasShield && !this.armed && lockHeld && ['free', 'dodge'].includes(this.state) && !this.live(this.sheathL);
-    if (wantBlock !== this.blocking) {
+    // shield: only with the sword put away (not with the bow, the chain, the hammer or a jar). LT holds it up and
+    // strafes; RT held runs behind it, or ducks under it standing still. Stays up through hops and flips
+    this.stillT = this.inDir.mag < 0.1 ? (this.stillT || 0) + dt : 0;
+    const sm = this.shieldHeld && this.state === 'free' && this.grounded ? (this.inDir.mag > 0.25 ? 'run' : 'duck') : null;
+    const wantBlock = this.hasShield && this.item === 'sword' && !this.armed && !!(lockHeld || sm) && ['free', 'dodge'].includes(this.state) && !this.live(this.sheathL);
+    const kind = wantBlock ? (sm === 'duck' && !lockHeld ? 'duck' : 'hold') : null;
+    this.shieldMode = wantBlock ? (lockHeld ? 'lock' : sm) : null;
+    if (wantBlock !== this.blocking || (wantBlock && kind !== this.blockKind)) {
+      const was = this.blocking;
       this.blocking = wantBlock;
-      if (wantBlock) { this.attach('Shield', 'shieldFront'); this.blockL = this.layer('ShieldHold', { mask: UPPER, loop: true, fadeIn: 0.08 }); this.sfx('shield'); }
-      else { this.endLayer(this.blockL, 0.12); this.blockL = null; if (this.hasShield) this.attach('Shield', 'shieldBack'); }
+      if (this.blockL) { this.endLayer(this.blockL, 0.1); this.blockL = null; }
+      if (wantBlock) {
+        this.attach('Shield', 'shieldFront'); this.shieldOut = false;
+        this.blockKind = kind;
+        this.blockL = kind === 'duck' ? this.layer('ShieldDuck', { loop: true, fadeIn: 0.1 }) : this.layer('ShieldHold', { mask: UPPER, loop: true, fadeIn: 0.08 });
+        if (!was) this.sfx('shield');
+      } else { this.blockKind = null; if (this.hasShield) this.attach('Shield', 'shieldBack'); }
     }
+    if (!this.blocking && this.shieldOut && this.mv?.name !== 'ShieldBash') { this.shieldOut = false; if (this.hasShield) this.attach('Shield', 'shieldBack'); }
 
     switch (this.state) {
       case 'free': this.updFree(dt); break;
@@ -860,7 +895,7 @@ export class Player {
     this.mv = null;
     this.gravScale = 1;
     this.clearLayers(fade);
-    if (this.blocking) this.blockL = this.layer('ShieldHold', { mask: UPPER, loop: true, fadeIn: 0.1 });
+    if (this.blocking) this.blockL = this.blockKind === 'duck' ? this.layer('ShieldDuck', { loop: true, fadeIn: 0.1 }) : this.layer('ShieldHold', { mask: UPPER, loop: true, fadeIn: 0.1 });
   }
 
   // jump going up, fall loop coming down
@@ -937,7 +972,7 @@ export class Player {
     }
     if (this.aiming) this.facing += wrap(Math.atan2(this.aimDir.x, this.aimDir.z) - this.facing) * (1 - Math.exp(-dt * 18));
     else if (this.target) this.faceTo(this.target.pos.x, this.target.pos.z, 14, dt);
-    else if (mag > 0.05 && !this.blocking) this.facing += wrap(Math.atan2(mx, mz) - this.facing) * (1 - Math.exp(-dt * (this.speed > SPD.run + 0.5 ? 6 : 13)));
+    else if (mag > 0.05 && !(this.blocking && this.shieldMode !== 'run')) this.facing += wrap(Math.atan2(mx, mz) - this.facing) * (1 - Math.exp(-dt * (this.speed > SPD.run + 0.5 ? 6 : 13)));
 
     if (!this.chg) {
       const hk = this.hold.sword > 0.45 ? 'sword' : this.hold.tech > 0.45 ? 'tech' : null;
@@ -1006,10 +1041,10 @@ export class Player {
 
   jumpOrDodge() {
     const li = this.localInput();
-    if ((this.target || this.blocking) && li.mag > 0.3) {
+    if ((this.target || (this.blocking && this.shieldMode !== 'run')) && li.mag > 0.3) {
       if (li.f < -0.45) return this.startDodge('back');
       if (Math.abs(li.s) > 0.45) return this.startDodge(li.s > 0 ? 'right' : 'left');
-      if (li.f > 0.45) return this.startMove('LeapChop');
+      if (li.f > 0.45 && this.armed) return this.startMove('LeapChop');
     }
     this.state = 'free';
     this.stateT = 0;
@@ -1099,6 +1134,8 @@ export class Player {
     const chaining = this.state === 'attack' || this.combo.t > 0;
     const step = chaining ? this.combo.step + 1 : 0;
     this.nextStep = step;
+    if (kind === 'bash') return this.grounded ? 'ShieldBash' : null;
+    if (kind === 'fist' || kind === 'jar') return this.grounded ? STRINGS[kind][step % STRINGS[kind].length] : null;
     if (kind === 'tech') return this.grounded ? STRINGS.tech[step % STRINGS.tech.length] : 'Plunge';
     if (!this.grounded) return this.airCount >= STRINGS.air.length ? 'Plunge' : STRINGS.air[this.airCount];
     if (this.target && this.localInput().f < -0.5 && this.localInput().mag > 0.3) return 'Backflip';
@@ -1110,8 +1147,10 @@ export class Player {
   startMove(name) {
     const m = this.moves[name];
     if (!m) return;
-    if (!this.armed) { this.setArmed(true); this.hooks.draw?.(); }   // quick draw
-    if (this.blocking) { this.blocking = false; if (this.hasShield) this.attach('Shield', 'shieldBack'); }
+    const bare = FIST.has(name) || name === 'ShieldBash';   // (no sword for these)
+    if (!this.armed && !bare && this.item === 'sword') { this.setArmed(true); this.hooks.draw?.(); }   // quick draw
+    if (this.blocking) { this.blocking = false; this.blockKind = null; if (this.blockL) { this.endLayer(this.blockL, 0.06); this.blockL = null; } if (this.hasShield) this.attach('Shield', 'shieldBack'); }
+    if (name === 'ShieldBash') { this.attach('Shield', 'shieldFront'); this.shieldOut = true; }
     const chained = this.state === 'attack';
     this.state = 'attack';
     this.stateT = 0;
@@ -1122,7 +1161,7 @@ export class Player {
     this.sheathL = null;
     const ts = name === 'Whirlwind' ? 1.25 : m.air ? 1.45 : ['Finisher', 'LungeThrust'].includes(name) ? 1.35 : 1.5;
     const t0 = chained ? 1 / FPS : 0;
-    this.mv = { name, m: { ...m, tech: TECH.has(name) }, hitSets: m.hits.map(() => new Set()), ringDone: false };
+    this.mv = { name, m: { ...m, tech: TECH.has(name), blade: BLADE.has(name), fist: FIST.has(name), bash: name === 'ShieldBash', jar: FIST.has(name) && this.item === 'jar' }, hitSets: m.hits.map(() => new Set()), ringDone: false };
     this.mv.layer = this.layer(name, { ts, fadeIn: chained ? 0.05 : 0.07, t0 });
     // snap aim: lock target, else the nearest bug roughly where you're pushing
     const li = this.inDir;
@@ -1142,7 +1181,7 @@ export class Player {
       this.grounded = false;
       this.iframes = 0.5;
     }
-    this.sfx(TECH.has(name) ? 'whoosh' : this.bladeName === 'LegendSword' ? 'lswing' : 'swing');
+    this.sfx(TECH.has(name) ? 'whoosh' : 'swing', FIST.has(name) ? { rate: 1.35, vol: 0.7 } : undefined);   // (the sword from the stone swings plain too)
     this.hooks.move?.(name);
   }
 
@@ -1288,11 +1327,11 @@ export class Player {
     // Float Boots: walk off a real drop (never from a jump) and they hold you level, on the walk, while magic lasts.
     // A jump, ground underfoot again, or no magic left ends it.
     const under = world.groundSolid(this.pos.x, this.pos.z, this.pos.y + 0.1).g;
-    if (this.hover && (!this.canFloat?.() || this.state !== 'free' || this.vy > 0.1 || under >= this.hover.y - 0.4)) {
+    if (this.hover && (!this.canFloat?.() || this.state !== 'free' || this.vy > 0.1 || under >= this.hover.y - 0.4 || (this.stillT || 0) > 0.6)) {
       this.hover = null;
       if (under < this.pos.y - 0.4) this.grounded = false;
     }
-    if (!this.hover && this.grounded && this.vy <= 0 && this.state === 'free' && this.canFloat?.() && under < this.pos.y - 2.5) this.hover = { y: this.pos.y };
+    if (!this.hover && this.grounded && this.vy <= 0 && this.state === 'free' && this.canFloat?.() && under < this.pos.y - 2.5 && (this.stillT || 0) < 0.3) this.hover = { y: this.pos.y };
     this.floating = !!this.hover;
     if (this.hover) { this.pos.y = this.hover.y; this.vy = 0; this.grounded = true; this.groundS = null; return; }
     this.vy -= GRAV * this.gravScale * dt;

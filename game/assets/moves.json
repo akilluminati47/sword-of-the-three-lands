@@ -428,6 +428,88 @@
    "kb": 2,
    "up": 10
   },
+  "Jab": {
+   "frames": 9,
+   "kind": "attack",
+   "hits": [
+    [
+     3,
+     5
+    ]
+   ],
+   "cancel": 5,
+   "range": 1.35,
+   "arc": 70,
+   "dmg": 1,
+   "kb": 3,
+   "lunge": [
+    1,
+    4,
+    2.4
+   ]
+  },
+  "Cross": {
+   "frames": 11,
+   "kind": "attack",
+   "hits": [
+    [
+     3,
+     6
+    ]
+   ],
+   "cancel": 6,
+   "range": 1.45,
+   "arc": 70,
+   "dmg": 1,
+   "kb": 4,
+   "lunge": [
+    1,
+    5,
+    3.0
+   ]
+  },
+  "Hook": {
+   "frames": 13,
+   "kind": "attack",
+   "hits": [
+    [
+     4,
+     7
+    ]
+   ],
+   "cancel": 8,
+   "range": 1.6,
+   "arc": 130,
+   "dmg": 2,
+   "kb": 7,
+   "lunge": [
+    2,
+    6,
+    3.0
+   ],
+   "shake": 0.2
+  },
+  "ShieldBash": {
+   "frames": 13,
+   "kind": "attack",
+   "hits": [
+    [
+     3,
+     8
+    ]
+   ],
+   "cancel": 8,
+   "range": 1.7,
+   "arc": 110,
+   "dmg": 1,
+   "kb": 11,
+   "lunge": [
+    2,
+    8,
+    9.0
+   ],
+   "shake": 0.3
+  },
   "Whirlwind": {
    "frames": 24,
    "kind": "attack",
@@ -871,6 +953,16 @@
   },
   "ChainClimb": {
    "frames": 17,
+   "kind": "motion",
+   "loop": true
+  },
+  "ShieldDuck": {
+   "frames": 31,
+   "kind": "motion",
+   "loop": true
+  },
+  "LadderClimb": {
+   "frames": 19,
    "kind": "motion",
    "loop": true
   },

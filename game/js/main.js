@@ -149,7 +149,7 @@ chain.points = () => (G.inKeep ? (G.inSky ? skyBase.grapples : [...keep.grapples
 const CHAIN_HIT = { dmg: 1, kb: -5, up: 1, arc: 360, range: 1, tech: true };
 // magic: the last supper sister's lantern lights your arrows; fire arrows burn it, green jars refill it
 const MP_MAX = 32, MP_COST = 4;
-player.canFire = () => !!G.hasMagic;
+player.canFire = () => !!G.hasMagic && G.mp >= MP_COST;
 function setMP(v) { G.mp = Math.max(0, Math.min(MP_MAX, v)); hud.mp(G.mp, MP_MAX, !!G.hasMagic); }
 chain.hooks.foe = (a, b) => {   // a foe on the line takes a knock and gets dragged in
   for (const e of enemies.alive()) {
@@ -422,11 +422,14 @@ player.hooks.hit = (m, i, set) => {
     for (const p of cut) { if (p.kind === 'shroom') { shroomPop(p); plantDrop(p, 'shroom'); } else plantDrop(p, 'grass'); }
     if (!G.inKeep && !G.inGrotto) for (const c of world.hitDebris(player.pos, player.facing, (m.range || 1.9) + 0.3)) debrisHit(c);
   }
-  if (G.inKeep && !set.sw) set.sw = dun.swordHit?.(player.pos, player.facing, m.range || 1.9);
+  if (G.inKeep && !set.sw) { set.sw = dun.swordHit?.(player.pos, player.facing, m.range || 1.9); if (set.sw && m.jar) breakJar(); }
   if (!G.inKeep && !G.inGrotto) {
-    const legend = player.bladeName === 'LegendSword' && !m.tech;
-    for (const h of world.strike(player.pos, player.facing, (m.range || 1.9) + (legend ? 0.55 : 0), legend, set.scen ||= new Set())) sceneryHit(h);
+    const legend = player.bladeName === 'LegendSword' && (!m.tech || m.blade);
+    const hits = world.strike(player.pos, player.facing, (m.range || 1.9) + (legend ? 0.55 : 0), legend, set.scen ||= new Set());
+    for (const h of hits) sceneryHit(h);
+    if (m.jar && hits.some((h) => ROCK[h.kind])) breakJar();
   }
+  if (m.fist && !set.thud && enemies.alive().some((e) => e.center.distanceTo(player.pos) < (m.range || 1.4) + 0.9)) { set.thud = true; sfx('punch', { rate: 0.9 + Math.random() * 0.25 }); }
   const mm = player.bladeName === 'LegendSword' && !m.tech ? { ...m, dmg: m.dmg + 1, range: m.range + 0.55, legend: true } : m;
   enemies.hitTest(player, mm, i, set, (e) => onPlayerHit(e, mm));
   if (proj.swordDeflect(player, m, enemies)) { G.hitstop = Math.max(G.hitstop, 0.06); }
@@ -475,7 +478,7 @@ function sceneryHit(h) {
     fx.sparks(h.p, ROCK[h.kind], 10, 4);
     fx.sparks(h.p, 0xffffff, 3, 3);
     fx.dust(h.p.clone().setY(h.p.y - 0.6), 4, ROCK[h.kind]);
-    sfx('chip'); sfx('clank', { rate: 1.25, vol: 0.4 });
+    if (h.kind === 'ice') { sfx('chip'); sfx('clank', { rate: 1.25, vol: 0.4 }); } else sfx('rockhit', { rate: 0.9 + Math.random() * 0.2 });
     G.hitstop = Math.max(G.hitstop, 0.05);
     player.hv.addScaledVector(player.F, -2);
   }
@@ -539,7 +542,7 @@ function poundHit(h) {
 }
 
 // the Float Boots: walk off an edge and they hold you level on a gold path; they drink magic
-player.canFloat = () => !!G.hasBoots && G.mp > 0.05 && !(G.inKeep && !G.inSky);   // (not in the keep: its halls are for swinging and hopping)
+player.canFloat = () => !!G.hasBoots && G.bootsOn !== false && G.mp > 0.05 && !(G.inKeep && !G.inSky);   // (not in the keep: its halls are for swinging and hopping)
 // the boots' path: a gold tile under each step while they hold you up, fading behind you
 const goldMat = ps1Mat({ color: 0xffd060, emissive: true, transparent: true, additive: true, opacity: 0.9, side: THREE.DoubleSide, fog: false });
 const goldGeo = new THREE.CircleGeometry(0.34, 6).rotateX(-Math.PI / 2), goldSteps = [];
@@ -595,7 +598,7 @@ player.hooks.land = (v) => { if (v < -6) { fx.dust(player.pos.clone(), 5); sfx('
 player.hooks.dodge = () => fx.dust(player.pos.clone(), 4);
 player.hooks.roll = () => { fx.dust(player.pos.clone(), 5); sfx('roll'); };
 player.hooks.bounce = () => { fx.dust(player.pos.clone(), 6, 0xffd0d8); sfx('bounce'); };
-player.hooks.draw = () => { sfx('draw'); if (G.tip) fx.sparks(G.tip.clone(), 0xffffff, 6, 3); };
+player.hooks.draw = () => sfx('draw');
 player.hooks.sheathe = () => sfx('sheathe');
 player.hooks.block = (heavy) => {
   const p = player.pos.clone().addScaledVector(player.F, 0.4).add(V(0, 0.65, 0));
@@ -803,7 +806,7 @@ function snapshot() {
     pos: player.pos.toArray(), facing: player.facing, checkpoint: G.checkpoint ? G.checkpoint.toArray() : null, keep: keep.snapshot(),
     throneDone: !!G.throneDone, huntOn: !!G.huntOn, skyOpen: !!G.skyOpen, inSky: !!G.inSky, hasBoots: !!G.hasBoots, hasHammer: !!G.hasHammer,
     wispDone: !!G.wispDone, shellDone: !!G.shellDone, sky: skyBase.snapshot(),
-    coins: G.coins, jars: G.jars.slice(), jarsBought: G.jarsBought, stinkers: G.stinkers || 0, metOllo: !!G.metOllo,
+    coins: G.coins, jars: G.jars.slice(), jarsBought: G.jarsBought, stinkers: G.stinkers || 0, metOllo: !!G.metOllo, bootsOn: G.bootsOn !== false,
     olloSpent: G.olloSpent || 0, fish: G.fishCaught || 0, fairies: G.fairiesJarred || 0, at: Date.now(),
     hasHorse: !!G.hasHorse, hasOcarina: !!G.hasOcarina, horse: G.hasHorse ? [steed.pos.x, steed.pos.y, steed.pos.z, steed.yaw] : null,
     hasPegasus: !!G.hasPegasus, pegasus: G.hasPegasus ? [pegasus.pos.x, pegasus.pos.y, pegasus.pos.z, pegasus.yaw] : null,
@@ -1135,6 +1138,7 @@ function bootFromSave(d) {
   G.jars = (d.jars || []).slice(0, 3);
   G.jarsBought = d.jarsBought || G.jars.length;
   G.stinkers = d.stinkers || 0;
+  G.bootsOn = d.bootsOn !== false;
   G.metOllo = !!d.metOllo;
   G.olloSpent = d.olloSpent || 0;
   G.fishCaught = d.fish || 0;
@@ -1359,14 +1363,17 @@ player.hooks.shoot = (draw, fire) => {
   const dir = tgt.sub(hand).normalize();
   const dmg = (draw >= 1 ? 3 : draw >= 0.6 ? 2 : 1) + (fire ? 1 : 0);
   proj.fire(hand, dir.multiplyScalar(sp), { color: fire ? 0xff7020 : 0xffe8b0, grav, dmg, friendly: true, arrow: true, r: 0.25, life: 3, fire });
-  sfx('arrow', { rate: 0.8 + draw * 0.4 });
-  if (fire) sfx('fire', { rate: 1.3 });
+  if (fire) sfx('firearrow', { rate: 0.95 + Math.random() * 0.1 });
+  else sfx('arrow', { rate: 0.8 + draw * 0.4 });
 };
-player.hooks.fullDraw = (fire) => { sfx('lock', { rate: 1.9, vol: 0.6 }); if (player.nock) fx.sparks(player.nock.position.clone(), fire ? 0xff9030 : 0xffffff, 5, 2); };
+player.hooks.fullDraw = () => { sfx('bowdraw', { rate: 2.2, vol: 0.25 }); if (player.nock) fx.sparks(player.nock.position.clone(), 0xffffff, 4, 1.5); };
+player.hooks.ignite = () => { sfx('firehum', { vol: 0.75 }); sfx('fire', { rate: 1.4, vol: 0.5 }); if (player.nock) { fx.sparks(player.nock.position.clone(), 0xff9030, 10, 2.5); fx.sparks(player.nock.position.clone(), 0xffd040, 5, 1.5); } };
+// how loud a thing is from where the camera hears it (falls off with the distance)
+const earVol = (p, near = 4, far = 34) => Math.max(0, Math.min(1, 1 - (p.distanceTo(camera.position) - near) / (far - near)));
 proj.onArrowHit = (e, p) => {
   onPlayerHit(e, { dmg: p?.dmg || 2 });
   sfx('arrowhit');
-  if (p?.fire) { fx.sparks(e.center, 0xff7020, 14, 5); fx.sparks(e.center, 0xffd040, 6, 3); sfx('fire', { rate: 1.5 }); }
+  if (p?.fire) { fx.sparks(e.center, 0xff7020, 14, 5); fx.sparks(e.center, 0xffd040, 6, 3); sfx('fire', { rate: 1.5, vol: 0.3 + 0.7 * earVol(e.center) }); }
 };
 // the Chainshot: a held shot flies down the aim; a tap bites the ringed thing in front, if there is one
 player.hooks.chain = (power, quick) => {
@@ -1394,24 +1401,22 @@ function updateAim() {
     hud.cross(player.aiming, false, inReach);
     return;
   }
-  let best = null, bd = 0.11;
-  for (const e of enemies.alive()) {
-    const to = e.center.sub(from), d = to.length();
-    if (d > 45) continue;
-    const ang = to.normalize().angleTo(cf);
-    if (ang < bd) { bd = ang; best = e; }
-  }
+  // the line under the crosshair: a body on it (the nearest), else a wall, else 45 m out. The arrow flies at that
+  // point on the line, so it goes where the sight is, never pulled onto a body's middle
   const hand = player.bone('handR').getWorldPosition(V(0, 0, 0));
-  let point = best ? best.center : null, snap = false;
-  if (!point) {
-    let bt = null, ba = 0.07;
-    for (const p of keep.aimTargets()) { const to = p.clone().sub(from), a = to.normalize().angleTo(cf); if (a < ba && p.distanceTo(from) < 45) { ba = a; bt = p; } }
-    if (bt) { point = bt.clone(); snap = true; }
+  const far = from.clone().addScaledVector(cf, 45);
+  let tHit = 45 * world.rayBlock(from, far, 90), best = null, snap = false;
+  for (const e of enemies.alive()) {
+    const to = e.center.sub(from), t = to.dot(cf);
+    if (t < 0.5 || t > tHit) continue;
+    const r = e.T.r * e.T.scale * 1.05 + 0.15;
+    if (to.addScaledVector(cf, -t).length() < r) { tHit = t; best = e; }
   }
-  if (!point) {   // whatever the sight is on: a wall stops the line there (no parallax misses up close)
-    const far = from.clone().addScaledVector(cf, 45);
-    point = from.clone().addScaledVector(cf, 45 * world.rayBlock(from, far, 90));
+  for (const p of keep.aimTargets()) {
+    const to = p.clone().sub(from), t = to.dot(cf);
+    if (t > 0.5 && t < 45 && to.addScaledVector(cf, -t).length() < 0.6) { snap = true; if (!best) tHit = Math.min(tHit, t); }
   }
+  const point = from.clone().addScaledVector(cf, tHit);
   G.aimPoint = point.clone();
   player.aimDir.copy(point.sub(hand).normalize());
   hud.cross(player.aiming, !!best, snap);
@@ -1422,7 +1427,7 @@ function updateAim() {
 const JAR_NAME = { empty: 'EMPTY JAR', potion: 'POTION', poop: 'STINKER', fish: 'FISH', pixie: 'FAIRY' };
 // the gear, then the jars (square slots round the same circle; pick one to drink it)
 const ITEMS = () => [{ key: 'sword', name: 'SWORD' }, { key: 'bow', name: 'BOW', locked: !G.hasBow }, { key: 'chain', name: 'CHAINSHOT', locked: !G.hasChain },
-  ...(G.hasHammer || G.skyOpen ? [{ key: 'hammer', name: 'QUAKE HAMMER', locked: !G.hasHammer }] : []),
+  ...(G.hasHammer || G.skyOpen ? [{ key: 'hammer', name: 'HAMMER', locked: !G.hasHammer }] : []),
   ...(G.hasOcarina ? [{ key: 'ocarina', name: 'OCARINA', call: 'horse' }] : []),
   ...(G.hasPegasus ? [{ key: 'pegasus', name: 'WING SONG', call: 'pegasus' }] : []),
   ...G.jars.map((j, i) => ({ key: `jar${i}`, name: JAR_NAME[j], jar: j, idx: i }))];
@@ -1458,7 +1463,20 @@ function updateWheel(inp) {
 // you and its weight turns the horse
 function rideAttack(inp, dt) {
   G.rideCd = Math.max(0, (G.rideCd || 0) - dt);
-  if (G.rideCd > 0 || !(inp.sword || inp.tech)) return;
+  let fire = false;
+  if (player.item === 'bow') {   // the bow from the saddle: tap RT for an arrow; hold it a beat and the arrow lights (magic)
+    if (inp.techHeld) {
+      const was = G.rideDraw || 0;
+      G.rideDraw = was + dt;
+      if (was < 0.6 && G.rideDraw >= 0.6 && player.canFire()) { G.rideFire = true; player.hooks.ignite(); }
+      return;
+    }
+    const letGo = (G.rideDraw || 0) > 0;
+    fire = letGo && !!G.rideFire && player.canFire();
+    G.rideDraw = 0; G.rideFire = false;
+    if ((!letGo && !inp.sword) || G.rideCd > 0) return;
+    if (fire) setMP(G.mp - MP_COST);
+  } else if (G.rideCd > 0 || !(inp.sword || inp.tech)) return;
   G.rideCd = 0.5;
   const steed = riding() || MOUNTS[0];   // (the mount you're on)
   const F = V(Math.sin(steed.yaw), 0, Math.cos(steed.yaw)), item = player.item;
@@ -1469,8 +1487,8 @@ function rideAttack(inp, dt) {
     let best = null, ba = 0.6;
     for (const e of enemies.alive()) { const to = e.center.sub(hand), d = to.length(); if (d > 34) continue; const a = to.normalize().angleTo(cf); if (a < ba) { ba = a; best = e; } }
     const dir = best ? best.center.sub(hand).normalize() : cf.clone().add(V(0, 0.03, 0)).normalize();
-    proj.fire(hand, dir.multiplyScalar(36), { color: 0xffe8b0, grav: 2, dmg: 2, friendly: true, arrow: true, r: 0.3, life: 2.5 });
-    sfx('arrow');
+    proj.fire(hand, dir.multiplyScalar(36), { color: fire ? 0xff7020 : 0xffe8b0, grav: 2, dmg: fire ? 3 : 2, friendly: true, arrow: true, r: 0.3, life: 2.5, fire });
+    sfx(fire ? 'firearrow' : 'arrow');
     return;
   }
   player.layer('RideSwing', { fadeIn: 0.05, auto: true, keep: true, ts: 1.4 });
@@ -1490,12 +1508,50 @@ function rideAttack(inp, dt) {
     for (const p of world.cutTufts(player.pos, player.facing)) { burst(p); plantDrop(p, p.kind === 'shroom' ? 'shroom' : 'grass'); }
   }, 160);
 }
-// a jar picked in the wheel: drink the potion, let the fairy out; the rest just say what they are
-function useJar(it) {
+// a jar from the wheel goes in the sword hand: J / X (or K / RT) drinks the potion or lets the fairy out; an empty jar
+// is swung like a fist, and breaks on rock or crystal. Stinkers and fish just say what they are
+function holdJar(i) {
+  if (G.jars[i] == null) return;
+  G.jarIdx = i;
+  player.setItem('jar');
+  hud.item('jar:' + G.jars[i]);
+  sfx('wheel', { rate: 1.25 });
+}
+player.hooks.jarUse = () => {
+  const i = G.jarIdx, k = G.jars[i];
   const fullH = player.hearts >= player.maxHearts, fullM = !G.hasMagic || G.mp >= MP_MAX;
-  if (it.jar === 'potion') { if (fullH && fullM) hud.toast('ALL FULL'); else drinkPotion(); }
-  else if (it.jar === 'pixie') { if (fullH) hud.toast('YOUR HEARTS ARE FULL'); else freeFairy(); }
-  else hud.toast({ empty: 'AN EMPTY JAR', poop: 'A STINKER. OLLO WANTS IT', fish: `A FISH. OLLO PAYS ${PRICE.fish}` }[it.jar] || '');
+  if (k === 'potion') { if (fullH && fullM) hud.toast('ALL FULL'); else drinkPotion(i); return true; }
+  if (k === 'pixie') { if (fullH) hud.toast('YOUR HEARTS ARE FULL'); else freeFairy(i); return true; }
+  if (k === 'poop' || k === 'fish') { hud.toast(k === 'poop' ? 'A STINKER. OLLO WANTS IT' : `A FISH. OLLO PAYS ${PRICE.fish}`); return true; }
+  return k !== 'empty';   // an empty jar: swing it
+};
+function breakJar() {
+  const i = G.jarIdx;
+  if (player.item !== 'jar' || G.jars[i] !== 'empty') return;
+  G.jars.splice(i, 1);
+  hud.jars(G.jars);
+  const at = player.bone('handL').getWorldPosition(V(0, 0, 0));
+  fx.shatter(at, [0xcfe4ff, 0xffffff, 0x9fc8ff], 14, 3.5);
+  sfx('jarbreak');
+  player.setItem('sword'); hud.item('sword');
+  hud.toast('THE JAR SHATTERED! OLLO SELLS ANOTHER');
+}
+// the jar in the hand, kept on the sword hand's grip
+let handJar = null;
+function updateHandJar() {
+  const k = player.item === 'jar' ? G.jars[G.jarIdx] : null;
+  if (player.item === 'jar' && k == null) { player.setItem('sword'); hud.item('sword'); }
+  if (!k || player.dead) { if (handJar) { scene.remove(handJar); handJar = null; } return; }
+  if (!handJar || handJar.userData.kind !== k) {
+    if (handJar) scene.remove(handJar);
+    handJar = makeJar(k); handJar.userData.kind = k; handJar.scale.setScalar(2.3); scene.add(handJar);
+    hud.item('jar:' + k);
+  }
+  const h = player.bone('handL');
+  player.model.updateMatrixWorld(true);
+  h.getWorldPosition(handJar.position);
+  h.getWorldQuaternion(handJar.quaternion);
+  handJar.translateY(0.02);
 }
 // the ocarina: its tune calls the horse. Outside, it comes at a gallop into view, rears up beside you, and you're in
 // the saddle; in a dungeon or a grotto nothing can hear it
@@ -1574,7 +1630,7 @@ function playOcarina(which = 'horse') {
 }
 function closeWheel() {
   const it = ITEMS()[G.wheel.sel];
-  if (it?.jar) useJar(it);
+  if (it?.jar) holdJar(it.idx);
   else if (it?.call) setTimeout(() => playOcarina(it.call), 0);
   else if (it && !it.locked && it.key !== player.item) { player.setItem(it.key); hud.item(it.key); sfx('wheel', { rate: 1.25 }); }
   G.wheel = null;
@@ -1714,6 +1770,33 @@ function makeJar(kind) {
   U.uSnap.value = snap; U.uSunCol.value.copy(sun); U.uAmb.value.copy(amb);
   r.dispose(); r.forceContextLoss?.();
 }
+// the float boots on the hero: a gold cuff round each ankle with a small wing; the plain boots are the bare leather
+const bootParts = [];
+{
+  const gold = ps1Mat({ color: 0xf0c040, emissive: false }), wingM = ps1Mat({ color: 0xfff2c0, side: THREE.DoubleSide });
+  for (const sd of ['L', 'R']) {
+    const shin = player.bone('shin' + sd), foot = player.bone('foot' + sd);
+    if (!shin || !foot) continue;
+    const len = foot.position.length() || 0.4;
+    const g = new THREE.Group();
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(len * 0.2, len * 0.24, len * 0.22, 8, 1, true), gold);
+    cuff.material.side = THREE.DoubleSide;
+    g.add(cuff);
+    const band = new THREE.Mesh(new THREE.TorusGeometry(len * 0.235, len * 0.03, 4, 8), gold);
+    band.rotation.x = Math.PI / 2; band.position.y = -len * 0.1;
+    g.add(band);
+    const wg = new THREE.Shape();
+    wg.moveTo(0, 0); wg.lineTo(len * 0.42, len * 0.16); wg.lineTo(len * 0.3, len * 0.02); wg.lineTo(len * 0.38, -len * 0.06); wg.lineTo(0, -len * 0.05);
+    const wing = new THREE.Mesh(new THREE.ShapeGeometry(wg), wingM);
+    wing.position.set(sd === 'L' ? len * 0.2 : -len * 0.2, 0, 0); wing.rotation.y = sd === 'L' ? -0.25 : Math.PI + 0.25;
+    g.add(wing);
+    g.position.copy(foot.position).multiplyScalar(0.88);
+    shin.add(g);
+    g.visible = false;
+    bootParts.push(g);
+  }
+}
+function updateBootsLook() { const on = !!G.hasBoots && G.bootsOn !== false && !player.dead; for (const g of bootParts) g.visible = on; }
 // the hero holds a thing up over his head and the text says what it is
 function holdUp(kind, title, lines, after, model = null) {
   const jar = model || makeJar(kind);
@@ -1751,9 +1834,8 @@ function updatePoops(dt) {
   }
 }
 // the purple potion: hearts and magic, all of it (drunk by hand)
-function drinkPotion() {
-  const i = G.jars.indexOf('potion');
-  if (i < 0) return false;
+function drinkPotion(i = G.jars.indexOf('potion')) {
+  if (i < 0 || G.jars[i] !== 'potion') return false;
   G.jars[i] = 'empty';
   hud.jars(G.jars);
   sfx('drink');
@@ -1765,9 +1847,8 @@ function drinkPotion() {
   return true;
 }
 // a fairy in a jar: let her out for full hearts; faint with her and she brings you back
-function freeFairy() {
-  const i = G.jars.indexOf('pixie');
-  if (i < 0) return false;
+function freeFairy(i = G.jars.indexOf('pixie')) {
+  if (i < 0 || G.jars[i] !== 'pixie') return false;
   G.jars[i] = 'empty';
   hud.jars(G.jars);
   const f = fairies.add(player.pos.clone().add(V(0, 1.4, 0)), { tint: FAIRY_TINTS[0] });
@@ -1893,9 +1974,9 @@ function shopItems() {
   };
   // only what you can buy or sell right now, so the list stays short. Ollo's first jar comes full: a purple potion
   const cap = jarCap(), list = [];
-  if (!G.jarsBought) list.push({ t: `POTION IN A JAR &middot; ${PRICE.first} GEMS`, a: () => { if (!pay(PRICE.first)) return; G.jarsBought = 1; G.jars.push('potion'); hud.jars(G.jars); closeShop(); holdUp('potion', 'POTION IN A JAR', ['Ollo\'s first jar comes full: a purple potion!', 'Hearts AND magic, all of it. Drink it with R / \u25BC.', 'Once it\'s empty, scoop a stinker, catch a fish or a fairy.']); } });
-  else if (G.jarsBought < cap) list.push({ t: `EMPTY JAR &middot; ${PRICE.jar} GEMS`, a: () => { if (!pay(PRICE.jar)) return; G.jarsBought++; G.jars.push('empty'); hud.jars(G.jars); closeShop(); holdUp('empty', 'EMPTY JAR', ['An empty jar! Scoop a stinker, catch a fish or a fairy, or buy a potion.']); } });
-  if (G.jars.includes('empty')) list.push({ t: `PURPLE POTION &middot; ${PRICE.potion} GEMS`, a: () => { if (!pay(PRICE.potion)) return; G.jars[G.jars.indexOf('empty')] = 'potion'; hud.jars(G.jars); closeShop(); holdUp('potion', 'PURPLE POTION', ['Purple potion! Hearts AND magic, all of it. Drink it with R / \u25BC.']); } });
+  if (!G.jarsBought) list.push({ t: `POTION IN A JAR &middot; ${PRICE.first} GEMS`, a: () => { if (!pay(PRICE.first)) return; G.jarsBought = 1; G.jars.push('potion'); hud.jars(G.jars); closeShop(); holdUp('potion', 'POTION IN A JAR', ['Ollo\'s first jar comes full: a purple potion!', 'Hearts AND magic, all of it. Pick it on the wheel (Tab / LB), then J / X to drink it.', 'Empty, it\'s a club too! Scoop a stinker, catch a fish or a fairy.']); } });
+  else if (G.jars.length < cap) list.push({ t: `EMPTY JAR &middot; ${PRICE.jar} GEMS`, a: () => { if (!pay(PRICE.jar)) return; G.jarsBought = Math.max(G.jarsBought + 1, G.jars.length + 1); G.jars.push('empty'); hud.jars(G.jars); closeShop(); holdUp('empty', 'EMPTY JAR', ['An empty jar! Scoop a stinker, catch a fish or a fairy, or buy a potion.']); } });
+  if (G.jars.includes('empty')) list.push({ t: `PURPLE POTION &middot; ${PRICE.potion} GEMS`, a: () => { if (!pay(PRICE.potion)) return; G.jars[G.jars.indexOf('empty')] = 'potion'; hud.jars(G.jars); closeShop(); holdUp('potion', 'PURPLE POTION', ['Purple potion! Hearts AND magic, all of it. Pick it on the wheel (Tab / LB), then J / X to drink it.']); } });
   if (!G.hasHorse) list.push({ t: `HORSE &middot; ${PRICE.horse} GEMS`, a: () => { if (!pay(PRICE.horse)) return; closeShop(); buyHorse(); } });
   if (pegasusForSale()) list.push({ t: `WINGED HORSE &middot; ${PRICE.pegasus} GEMS`, a: () => { if (!pay(PRICE.pegasus)) return; closeShop(); buyPegasus(); } });
   if (G.jars.includes('fish')) list.push({ t: `SELL A FISH &middot; +${PRICE.fish} GEMS`, a: sell('fish', PRICE.fish, '', '"A FINE FISH! SUPPER IS SORTED."') });
@@ -1961,7 +2042,7 @@ function jarFairy(f) {
   hud.jars(G.jars);
   G.fairiesJarred = (G.fairiesJarred || 0) + 1;
   const again = ['She\'s glowing! A spare life in a jar.', 'Got one! Keep her safe.', 'Another fairy! You won\'t faint today.'];
-  holdUp('pixie', 'FAIRY', G.fairiesJarred === 1 ? ['A fairy in a jar! Let her out (R / \u25BC) for full hearts.', 'Faint with her in a jar and she brings you back!'] : [again[Math.floor(Math.random() * again.length)]]);
+  holdUp('pixie', 'FAIRY', G.fairiesJarred === 1 ? ['A fairy in a jar! Pick her on the wheel and press J / X: full hearts.', 'Faint with her in a jar and she brings you back!'] : [again[Math.floor(Math.random() * again.length)]]);
 }
 function fallInto(h) {
   const i = grottos.holes.indexOf(h), c0 = camera.position.clone(), look = V(h.p.x, h.top, h.p.z);
@@ -2710,6 +2791,7 @@ function updatePlay(dt, gdt, inp) {
       if (!on && !m.riding && m.near(player.pos) && player.state === 'free' && player.grounded && inp.use) { inp.use = false; m.mount(player); }
       else if (m.riding && inp.use && !m.flying) { inp.use = false; m.dismount(player); }
       hp = m.update(dt, G.time, player, m.riding ? inp : null, rig.yaw) || hp;
+      if (m.riding) G.lastMount = m === pegasus ? 'pegasus' : 'horse';
     }
     if (riding()) {
       rideAttack(inp, dt);
@@ -2729,10 +2811,23 @@ function updatePlay(dt, gdt, inp) {
   const fy = player.state === 'free' && !G.swarm ? fairies.nearest(player.pos, 1.5) : null;
   if (fy) {
     const jar = G.jars.includes('empty');
-    hud.prompt(jar ? 'E / A  TAKE IT \u00b7 R / \u25BC  JAR IT' : 'E / A  TAKE IT');
+    hud.prompt(jar ? 'E / A  TAKE IT \u00b7 J / X  JAR IT' : 'E / A  TAKE IT');
     if (inp.use) { inp.use = false; sfx('fairy'); fairies.fly(fy, () => healAll()); }
-    else if (inp.drink && jar) { inp.drink = false; jarFairy(fy); return; }
+    else if ((inp.drink || inp.sword) && jar) { inp.drink = false; jarFairy(fy); return; }
     inp.drink = false;
+  }
+  // the d-pad: down swaps the boots, up widens the fairy's light, right plays the ocarina for your horse
+  if (G.state === 'play' && ['free', 'ride'].includes(player.state)) {
+    if (inp.boots) {
+      if (!G.hasBoots) hud.toast('NO OTHER BOOTS YET');
+      else { G.bootsOn = G.bootsOn === false; sfx(G.bootsOn ? 'bootson' : 'bootsoff'); hud.toast(G.bootsOn ? 'FLOAT BOOTS' : 'PLAIN BOOTS'); if (!G.bootsOn) player.hover = null; }
+    }
+    if (inp.light) { G.nightLight = !G.nightLight; sfx(G.nightLight ? 'lighton' : 'lightoff'); hud.toast(G.nightLight ? 'PIP GLOWS BRIGHT' : 'PIP DIMS'); }
+    if (inp.ocarina && player.state === 'free') {
+      if (!G.hasHorse && !G.hasPegasus) hud.toast(G.hasOcarina ? 'NO HORSE TO CALL' : 'NO OCARINA YET');
+      else if (G.inKeep || G.inGrotto || G.summit || G.inSky) hud.toast('NO HORSE CAN HEAR IT IN HERE');
+      else { setTimeout(() => playOcarina(G.hasPegasus && G.lastMount !== 'horse' ? 'pegasus' : 'horse'), 0); return; }
+    }
   }
   if (inp.drink && G.state === 'play' && player.state === 'free') {
     const fullH = player.hearts >= player.maxHearts, fullM = !G.hasMagic || G.mp >= MP_MAX;
@@ -2765,7 +2860,15 @@ function updatePlay(dt, gdt, inp) {
   G.dtLast = dt;
   chain.update(gdt, player, world);
   rider.update(gdt, player, G.time);
-  if (G.hasMagic && G.mp < MP_COST) setMP(Math.min(MP_COST, G.mp + dt / 3));
+  const bootsIdle = G.hasMagic && G.hasBoots && G.bootsOn !== false && G.mp < MP_MAX && !player.floating
+    && (riding() || (player.state === 'free' && player.grounded && player.speed < 0.4));
+  if (bootsIdle) {
+    setMP(G.mp + dt * 2.5 / 3);
+    G.refillT = (G.refillT || 0) - dt;
+    if (G.refillT <= 0) { G.refillT = 0.6; sfx('boothum', { vol: 0.32, rate: 0.8 + (G.mp / MP_MAX) * 0.45 }); if (!riding()) goldStep(player.pos); }
+  } else if (G.hasMagic && G.mp < MP_COST) setMP(Math.min(MP_COST, G.mp + dt / 3));
+  updateHandJar();
+  updateBootsLook();
   if (player.floating) {   // the boots drink magic and hold you level; standing still, a tile keeps glowing underfoot
     setMP(G.mp - 6 * dt);
     if (!G.wasFloat) { sfx('float', { vol: 0.7 }); goldStep(player.pos); }
@@ -2970,7 +3073,11 @@ function updateFairy(dt, t) {
   wings.forEach((w, i) => { w.rotation.y = (i ? -1 : 1) * (0.3 + Math.sin(t * 40) * 0.6); });
   fairy.lookAt(camera.position);
   U.uPtPos.value.copy(fairy.position);
+  const wide = !!G.nightLight, k = 1 - Math.exp(-dt * 4);
+  U.uPtRange.value += ((wide ? 13 : 3.5) - U.uPtRange.value) * k;
+  U.uPtCol.value.lerp(wide ? NIGHT_COL : PIP_COL, k);
 }
+const PIP_COL = U.uPtCol.value.clone(), NIGHT_COL = new THREE.Color(0.85, 0.88, 1.0);
 
 // the keep map (rooms you've seen; all of them with the map; the throne and chests with the compass)
 const kmap = $('kmap'), kctx = kmap.getContext('2d');

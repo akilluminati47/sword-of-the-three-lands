@@ -789,7 +789,7 @@ export class Keep {
     player.grounded = false;
     player.launchT = 1.1;
     player.jbuf = 0;
-    if (H.prevItem && H.prevItem !== 'sword') player.setItem(H.prevItem);
+    // (you land with the sword away, whatever you held before the grab)
     this.hang = null;
     this.lastChain = ch;
     this.grabCool = 0.2;

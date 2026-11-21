@@ -5,7 +5,7 @@ const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 // little pixel icons for the item slots
 // item icons: rendered from the game's own models (render_icons.py)
 const img = (n) => `<img src="assets/icons/${n}.png" alt="">`;
-const ICON = { sword: img('sword'), legend: img('legend'), bow: img('bow'), chain: img('chain') };
+const ICON = { sword: img('sword'), legend: img('legend'), bow: img('bow'), chain: img('chain'), hammer: img('hammer') };
 
 // buttons: text written "E / A" (keyboard / pad, either order, any number) shows only the ones for what the
 // player is using right now
@@ -200,7 +200,7 @@ export class Hud {
     this.jarList = list.slice();
   }
 
-  icon(key) { return (key === 'sword' && this.legend ? ICON.legend : ICON[key]) || (this.icons?.[key] ? `<img src="${this.icons[key]}" alt="">` : ''); }
+  icon(key) { if (key?.startsWith?.('jar:')) return this.jarIcons?.[key.slice(4)] ? `<img src="${this.jarIcons[key.slice(4)]}" alt="">` : ''; return (key === 'sword' && this.legend ? ICON.legend : ICON[key]) || (this.icons?.[key] ? `<img src="${this.icons[key]}" alt="">` : ''); }
   item(key) { const k = key + this.legend; if (this.itemKey !== k) { this.itemKey = k; $('item').innerHTML = this.icon(key); } }
 
   cross(on, hot, gold) {
