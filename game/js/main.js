@@ -138,7 +138,7 @@ shadeRig.traverse((o) => { if (o.isMesh && /PS1 (Mask|Fringe)/.test(o.material.n
 const shade = new Shade(scene, fx, enemies, proj, sfx, shadeRig, gltf.animations);
 const warlord = new Warlord(scene, fx, enemies, sfx, gharnSrc2, gltf.animations, heroRest, XT);
 const steed = new Steed(scene, world, fx, sfx, gharnSrc3);
-const pegasus = new Steed(scene, world, fx, sfx, gharnSrc3, { prefix: 'Pegasus', wings: XT.Wing, trot: 8.6, gallop: 17.5, fly: true });
+const pegasus = new Steed(scene, world, fx, sfx, gharnSrc3, { prefix: 'Pegasus', wings: XT.Wing, trot: 8.6, gallop: 17.5, fly: true, scale: 0.68, stamina: 12 });
 for (const w of pegasus.m.wings) recolor(w.pivot, (r, g, b) => { const l = (r + g + b) / 3; return b > g * 1.5 && r > g * 1.3 ? [186, 188, 198] : l < 18 ? [246, 246, 250] : l < 24.5 ? [212, 214, 222] : [236, 237, 242]; });
 const MOUNTS = [steed, pegasus], riding = () => MOUNTS.find((m) => m.riding) || null;
 audio.onSfx = (name, vol = 1) => {
@@ -961,7 +961,7 @@ function snapshot() {
     pos: safePos().toArray(), facing: Number.isFinite(player.facing) ? player.facing : 0, checkpoint: G.checkpoint && G.checkpoint.toArray().every(Number.isFinite) ? G.checkpoint.toArray() : null, keep: keep.snapshot(),
     throneDone: !!G.throneDone, huntOn: !!G.huntOn, skyOpen: !!G.skyOpen, inSky: !!G.inSky, hasBoots: !!G.hasBoots, hasHammer: !!G.hasHammer,
     wispDone: !!G.wispDone, shellDone: !!G.shellDone, sky: skyBase.snapshot(),
-    coins: G.coins, jars: G.jars.slice(), jarsBought: G.jarsBought, oskaIntro: !!G.oskaIntro, freeJar: !!G.freeJar, freeJarGot: !!G.freeJarGot, hasMap: !!G.hasMap, mapPaid: !!G.mapPaid, mapSeen: wmap.save(), holesFound: grottos.holes.map((h, i) => (h.found ? i : -1)).filter((i) => i >= 0), tildaAsk: !!G.tildaAsk, tildaGiven: G.tildaGiven || 0, stinkers: G.stinkers || 0, metOllo: !!G.metOllo, bootsOn: G.bootsOn !== false,
+    coins: G.coins, jars: G.jars.slice(), jarsBought: G.jarsBought, oskaIntro: !!G.oskaIntro, freeJar: !!G.freeJar, freeJarGot: !!G.freeJarGot, hasMap: !!G.hasMap, mapPaid: !!G.mapPaid, heard: G.heard, toBram: !!G.toBram, bramHunt: !!G.bramHunt, tildaFish: G.tildaFish || 0, tildaFishN: G.tildaFishN || 0, stinkersSold: G.stinkersSold || 0, potionJar: !!G.potionJar, mapSeen: wmap.save(), holesFound: grottos.holes.map((h, i) => (h.found ? i : -1)).filter((i) => i >= 0), tildaAsk: !!G.tildaAsk, tildaGiven: G.tildaGiven || 0, stinkers: G.stinkers || 0, metOllo: !!G.metOllo, bootsOn: G.bootsOn !== false,
     olloSpent: G.olloSpent || 0, fish: G.fishCaught || 0, fairies: G.fairiesJarred || 0, at: Date.now(),
     hasHorse: !!G.hasHorse, hasOcarina: !!G.hasOcarina, horse: G.hasHorse ? [steed.pos.x, steed.pos.y, steed.pos.z, steed.yaw] : null,
     hasPegasus: !!G.hasPegasus, pegasus: G.hasPegasus ? [pegasus.pos.x, pegasus.pos.y, pegasus.pos.z, pegasus.yaw] : null,
@@ -1334,7 +1334,8 @@ function bootFromSave(d) {
   G.stinkers = d.stinkers || 0;
   G.bootsOn = d.bootsOn !== false;
   G.oskaIntro = !!d.oskaIntro; G.freeJar = !!d.freeJar; G.freeJarGot = !!d.freeJarGot;
-  G.hasMap = !!d.hasMap; G.mapPaid = !!d.mapPaid; wmap.load(d.mapSeen); G.mapPct = wmap.pct; for (const i of d.holesFound || []) if (grottos.holes[i]) grottos.holes[i].found = true; G.tildaAsk = !!d.tildaAsk; G.tildaGiven = d.tildaGiven || 0; villageFairies();
+  G.hasMap = !!d.hasMap; G.mapPaid = !!d.mapPaid; G.heard = d.heard || {}; G.toBram = !!d.toBram; G.bramHunt = !!d.bramHunt;
+  G.tildaFish = d.tildaFish || 0; G.tildaFishN = d.tildaFishN || 0; G.stinkersSold = d.stinkersSold || 0; G.potionJar = d.potionJar ?? (d.jarsBought > 0); wmap.load(d.mapSeen); G.mapPct = wmap.pct; for (const i of d.holesFound || []) if (grottos.holes[i]) grottos.holes[i].found = true; G.tildaAsk = !!d.tildaAsk; G.tildaGiven = d.tildaGiven || 0; villageFairies();
   G.metOllo = !!d.metOllo;
   G.olloSpent = d.olloSpent || 0;
   G.fishCaught = d.fish || 0;
@@ -1521,11 +1522,11 @@ function startGharn() {
 function onBeastsDone() {
   if (G.throneDone) { startStory(skyBeats(ctx, isle), () => { G.skyOpen = true; hud.banner('THE SKY BASE', 'Ride the beam'); }); return; }
   if (G.hasBow || G.gateOpen || !G.swordDrawn) return;   // (an old save past Gharn: the keep is next)
+  G.toBram = true;   // Elder Bram needs to hear it (the compass and the ! point at him); then Gharn rides out
   startStory([
     { say: 'PIP', text: 'All three beasts down! The lands can breathe again.', ...PIP },
-    { say: 'PIP', text: 'Wait... that grinding. It\'s coming from the keep!', ...PIP },
-    ...gateBeats(ctx, rider),
-  ], startGharn);
+    { say: 'PIP', text: 'Let\'s tell Elder Bram!', ...PIP },
+  ], () => hud.banner('THE BEASTS ARE DOWN', 'Tell Elder Bram'));
 }
 
 // Elder Bram sends the hero after Gharn's beasts; they wake
@@ -1657,8 +1658,6 @@ const JAR_NAME = { empty: 'EMPTY JAR', potion: 'POTION', poop: 'STINKER', fish: 
 // the gear, then the jars (square slots round the same circle; pick one to drink it)
 const ITEMS = () => [{ key: 'sword', name: 'SWORD' }, { key: 'bow', name: 'BOW', locked: !G.hasBow }, { key: 'chain', name: 'CHAINSHOT', locked: !G.hasChain },
   ...(G.hasHammer || G.skyOpen ? [{ key: 'hammer', name: 'HAMMER', locked: !G.hasHammer }] : []),
-  ...(G.hasOcarina ? [{ key: 'ocarina', name: 'OCARINA', call: 'horse' }] : []),
-  ...(G.hasPegasus ? [{ key: 'pegasus', name: 'WING SONG', call: 'pegasus' }] : []),
   ...G.jars.map((j, i) => ({ key: `jar${i}`, name: JAR_NAME[j], jar: j, idx: i }))];
 // a radial wheel: point the stick, WASD or the mouse at any slot, change your mind as often as you
 // like; whatever is lit when you let go is what you hold
@@ -1688,12 +1687,36 @@ function updateWheel(inp) {
   if (want >= 0 && want !== W.sel) { W.sel = want; sfx('tick', { rate: 1.3 }); }
   hud.wheel(true, items, W.sel, angs);
 }
+// a cut from the saddle to one side (-1 left, 1 right): the hammer pounds there instead, its weight turning the horse
+function rideSwing(steed, sideSign) {
+  const item = player.item, F = V(Math.sin(steed.yaw), 0, Math.cos(steed.yaw)), side = V(Math.cos(steed.yaw), 0, -Math.sin(steed.yaw)).multiplyScalar(-sideSign);
+  player.layer(sideSign < 0 ? 'RideSwing' : 'Backhand', { mask: sideSign < 0 ? null : player.UPPER, fadeIn: 0.05, auto: true, keep: true, ts: 1.4 });
+  sfx('swing', { rate: item === 'hammer' ? 0.6 : 0.9, vol: 1.1 });
+  setTimeout(() => {
+    if (!steed.riding) return;
+    if (item === 'hammer') { player.hooks.pound(steed.pos.clone().addScaledVector(side, 1.8).addScaledVector(F, 0.6)); steed.nudge(-0.22 * sideSign); steed.lean = 0.25; return; }
+    const face = player.facing, m = { range: 2.8, arc: 170, dmg: player.bladeName === 'LegendSword' ? 3 : 2, kb: 6, up: 2 };
+    player.facing = Math.atan2(side.x, side.z);
+    enemies.hitTest(player, m, 0, new Set(), (e) => onPlayerHit(e, m));
+    for (const h of world.strike(player.pos, player.facing, 2.6, player.bladeName === 'LegendSword', new Set())) sceneryHit(h);
+    for (const p of world.cutTufts(player.pos, player.facing)) { burst(p); plantDrop(p, p.kind === 'shroom' ? 'shroom' : 'grass'); }
+    player.facing = face;
+  }, 160);
+}
 // fighting from the saddle: the sword cuts to the side, the bow shoots ahead (aim helps), the hammer pounds beside
 // you and its weight turns the horse
 function rideAttack(inp, dt) {
   G.rideCd = Math.max(0, (G.rideCd || 0) - dt);
   let fire = false;
-  if (player.item === 'bow') {   // the bow from the saddle: tap RT for an arrow; hold it a beat and the arrow lights (magic)
+  if (player.item === 'chain') { if ((inp.sword || inp.tech) && G.rideCd <= 0) { G.rideCd = 0.6; player.hooks.chain?.(1, true); } return; }
+  if (player.item === 'sword' || player.item === 'hammer') {   // X: a cut to the left; RT: a cut to the right
+    if (G.rideCd > 0 || !(inp.sword || inp.tech)) return;
+    G.rideCd = 0.5;
+    if (player.item === 'sword' && !player.armed) player.setArmed(true);   // (the blade out, so you see it swing)
+    rideSwing(riding() || MOUNTS[0], inp.sword ? -1 : 1);
+    return;
+  }
+  if (player.item === 'bow') {   // the bow from the saddle: X for an arrow; hold RT a beat and the arrow lights (magic)
     if (inp.techHeld) {
       const was = G.rideDraw || 0;
       G.rideDraw = was + dt;
@@ -1709,7 +1732,7 @@ function rideAttack(inp, dt) {
   G.rideCd = 0.5;
   const steed = riding() || MOUNTS[0];   // (the mount you're on)
   const F = V(Math.sin(steed.yaw), 0, Math.cos(steed.yaw)), item = player.item;
-  if (item === 'bow' || (inp.tech && item !== 'hammer')) {
+  if (item === 'bow') {   // (arrows only with the bow out: no phantom shots)
     player.layer('RideShoot', { fadeIn: 0.05, auto: true, keep: true, ts: 1.6 });
     const hand = player.pos.clone().add(V(0, 1.5, 0));
     const cf = V(0, 0, -1).applyQuaternion(camera.quaternion).setY(0).normalize();
@@ -1788,6 +1811,8 @@ function updateHandJar() {
 window.__game.ocarina = (w) => playOcarina(w);   // (debug)
 function playOcarina(which = 'horse') {
   if (G.state !== 'play' || riding() || player.state !== 'free') return;
+  if (player.armed) player.setArmed(false);   // (hands free for the ocarina, and for the reins after)
+  if (['bow', 'chain', 'hammer', 'jar'].includes(player.item)) { player.stowed = player.item === 'jar' ? null : player.item; player.item = 'sword'; player.aiming = false; hud.item('sword'); }
   const wing = which === 'pegasus', steed = wing ? pegasus : MOUNTS[0], owned = wing ? G.hasPegasus : G.hasHorse, tuneT = wing ? 4.6 : 3.45;
   const inside = G.inKeep || G.inGrotto || G.summit;
   const oc = XT.Ocarina.clone();
@@ -1855,7 +1880,11 @@ function playOcarina(which = 'horse') {
       shot(mid.clone().addScaledVector(sd, 4.2).add(V(0, 1.3, 0)), mid.clone().add(V(0, 0.9, 0)), dt, 3);
     },
   });
-  startStory(beats, () => { putAway(); steed.mount(player); });
+  startStory(beats, () => {
+    putAway(); steed.mount(player);
+    if (G.sendAway && G.sendAway !== steed) { G.sendAway.awayT = 3.5; G.sendAway.awayDir = G.sendAway.pos.clone().sub(player.pos).setY(0).normalize(); }   // the other one off it goes
+    G.sendAway = null;
+  });
   G.cine.freeze = true;
 }
 function closeWheel() {
@@ -1997,6 +2026,7 @@ function makeJar(kind) {
   hud.icons = { gem: fit(gem, 0.28, 0.35, 0, 64), key: fit(keep.tpl.Key, 0, 0.5, 0.75), bossKey: fit(XT.BossKey, 0.15, 0.45, 0.6) };
   { const hv = steed.root.visible; steed.root.visible = true; hud.icons.horse = fit(steed.root, 0.1, -0.9, 0, 72); steed.root.visible = hv; }
   hud.icons.ocarina = fit(XT.Ocarina, 0.55, 0.5, 0.25, 72);
+  hud.icons.carrot = fit(XT.Carrot, 0, 0, -Math.PI / 4, 48);
   hud.icons.bow = fit(rider.bow, 0.2, 1.2, 0.5, 72);   // (the item slot's bow: drawn from the model in your hands)
   { const hv = pegasus.root.visible; pegasus.root.visible = true; hud.icons.pegasus = fit(pegasus.root, 0.1, -0.9, 0, 72); pegasus.root.visible = hv; }
   U.uSnap.value = snap; U.uSunCol.value.copy(sun); U.uAmb.value.copy(amb);
@@ -2029,6 +2059,35 @@ const bootParts = [];
   }
 }
 function updateBootsLook() { const on = !!G.hasBoots && G.bootsOn !== false && !player.dead; for (const g of bootParts) g.visible = on; }
+// ---------------------------------------------------------------- the "!": a gold mark over whoever has news for you.
+// Gone once you've heard it; back when there's more (a new chapter, a quest step, what they asked for in your jars)
+G.heard = {};
+function newsOf(n) {
+  const k = n.f.key, st = npcs.stage(G);
+  if (k === 'ollo') return G.freeJar && !G.freeJarGot ? 'freejar' : pegasusForSale() ? 'pegasus' : !G.metOllo ? 'hello' : '';
+  if (k === 'oska' && !G.oskaIntro && (G.bossDone || !G.metOllo)) return 'owes';
+  if (k === 'tilda') {
+    if (G.jars.length && !G.tildaFish) return 'fish?';
+    if (G.tildaFish === 1) return G.jars.includes('fish') ? 'fish!' : '';
+    if (G.tildaFish === 2 && G.jars.length && !G.tildaAsk) return 'fairies?';
+    if (G.tildaAsk && G.jars.includes('pixie')) return 'pixie';
+  }
+  if (k === 'wren') { if (!G.hasMap) return 'map'; if (!G.mapPaid && (G.mapPct || 0) >= 0.97) return 'mapped'; }
+  if (k === 'bram') { if (G.toBram) return 'gharn'; if (G.swordDrawn && G.huntOn && !G.beastsDone && !G.bramHunt) return 'hunt'; }
+  if (n.f.lines || k === 'ollo' || G.won) return '';
+  return 'st:' + st + (st === 'hunt' && G.beastsDone ? '+' : '');   // (their chapter's lines)
+}
+const bangs = new Map();
+function updateBangs(dt) {
+  for (const n of [...npcs.list]) {
+    let b = bangs.get(n);
+    const news = G.state === 'play' ? newsOf(n) : '', show = !!news && G.heard[n.f.key] !== news && n.root.visible && n.pos.distanceTo(player.pos) < 70 && !G.inKeep && !G.inGrotto;
+    if (!b && show) { b = XT.Bang.clone(); b.scale.setScalar(1.1); scene.add(b); bangs.set(n, b); }
+    if (!b) continue;
+    b.visible = show;
+    if (show) { b.position.set(n.pos.x, n.pos.y + n.f.h + 0.45 + Math.sin(G.time * 3 + n.pos.x) * 0.06, n.pos.z); b.rotation.y += dt * 2; }
+  }
+}
 // Tilda's fairies: one floats round each villager she has given one to (Kip first, round to her)
 const FAIRY_ROUND = ['kip', 'bram', 'wren', 'oska', 'ollo', 'tilda'];
 const villFairies = [];
@@ -2068,6 +2127,9 @@ function makeMapProp() {
 }
 // the hero holds a thing up over his head and the text says what it is
 function holdUp(kind, title, lines, after, model = null) {
+  if (player.armed) player.setArmed(false);
+  if (['bow', 'chain', 'hammer', 'jar'].includes(player.item)) { player.stowed = player.item === 'jar' ? null : player.item; player.item = 'sword'; player.aiming = false; hud.item('sword'); }
+  if (handJar) handJar.visible = false;
   const jar = model || makeJar(kind);
   jar.scale.setScalar(2.2);
   scene.add(jar);
@@ -2310,13 +2372,19 @@ function shopItems() {
   };
   // only what you can buy or sell right now, so the list stays short. Ollo's first jar comes full: a purple potion
   const cap = jarCap(), list = [];
-  if (!G.jarsBought) list.push({ t: `POTION IN A JAR &middot; ${PRICE.first} GEMS`, a: () => { if (!pay(PRICE.first)) return; G.jarsBought = 1; G.jars.push('potion'); hud.jars(G.jars); closeShop(); holdUp('potion', 'POTION IN A JAR', ['Ollo\'s first jar comes full: a purple potion!', 'Hearts AND magic, all of it. Pick it on the wheel (Tab / LB), then J / X to drink it.', 'Empty, it\'s a club too! Scoop a stinker, catch a fish or a fairy.']); } });
-  else if (G.jars.length < cap) list.push({ t: `EMPTY JAR &middot; ${PRICE.jar} GEMS`, a: () => { if (!pay(PRICE.jar)) return; G.jarsBought = Math.max(G.jarsBought + 1, G.jars.length + 1); G.jars.push('empty'); hud.jars(G.jars); closeShop(); holdUp('empty', 'EMPTY JAR', ['An empty jar! Scoop a stinker, catch a fish or a fairy, or buy a potion.']); } });
+  if (G.freeJar && !G.freeJarGot) list.push({ t: 'FREE EMPTY JAR &middot; 0 GEMS', a: () => { G.freeJarGot = true; G.jarsBought = (G.jarsBought || 0) + 1; G.jars.push('empty'); hud.jars(G.jars); sfx('gem'); closeShop(); holdUp('empty', 'EMPTY JAR', ['Gee thanks guys, where did they say they were from again? Oistralia?']); } });
+  if (!G.potionJar && G.jars.length < cap) list.push({ t: `POTION IN A JAR &middot; ${PRICE.first} GEMS`, a: () => { if (!pay(PRICE.first)) return; G.potionJar = true; G.jarsBought = (G.jarsBought || 0) + 1; G.jars.push('potion'); hud.jars(G.jars); closeShop(); holdUp('potion', 'POTION IN A JAR', ['Ollo\'s first jar comes full: a purple potion!', 'Hearts AND magic, all of it. Pick it on the wheel (Tab / LB), then J / X to drink it.', 'Empty, it\'s a club too! Scoop a stinker, catch a fish or a fairy.']); } });
+  else if (G.potionJar && G.jars.length < cap) list.push({ t: `EMPTY JAR &middot; ${PRICE.jar} GEMS`, a: () => { if (!pay(PRICE.jar)) return; G.jarsBought = Math.max(G.jarsBought + 1, G.jars.length + 1); G.jars.push('empty'); hud.jars(G.jars); closeShop(); holdUp('empty', 'EMPTY JAR', ['An empty jar! Scoop a stinker, catch a fish or a fairy, or buy a potion.']); } });
   if (G.jars.includes('empty')) list.push({ t: `PURPLE POTION &middot; ${PRICE.potion} GEMS`, a: () => { if (!pay(PRICE.potion)) return; G.jars[G.jars.indexOf('empty')] = 'potion'; hud.jars(G.jars); closeShop(); holdUp('potion', 'PURPLE POTION', ['Purple potion! Hearts AND magic, all of it. Pick it on the wheel (Tab / LB), then J / X to drink it.']); } });
-  if (!G.hasHorse) list.push({ t: `HORSE &middot; ${PRICE.horse} GEMS`, a: () => { if (!pay(PRICE.horse)) return; closeShop(); buyHorse(); } });
+  const horsePrice = (G.stinkersSold || 0) >= 5 ? Math.round(PRICE.horse / 2) : PRICE.horse;
+  if (!G.hasHorse) list.push({ t: `HORSE &middot; ${horsePrice} GEMS`, a: () => { if (!pay(horsePrice)) return; closeShop(); buyHorse(); } });
   if (pegasusForSale()) list.push({ t: `WINGED HORSE &middot; ${PRICE.pegasus} GEMS`, a: () => { if (!pay(PRICE.pegasus)) return; closeShop(); buyPegasus(); } });
   if (G.jars.includes('fish')) list.push({ t: `SELL A FISH &middot; +${PRICE.fish} GEMS`, a: sell('fish', PRICE.fish, '', '"A FINE FISH! SUPPER IS SORTED."') });
-  if (G.jars.includes('poop')) list.push({ t: `SELL A STINKER &middot; +${PRICE.stinker} GEMS`, a: sell('poop', PRICE.stinker, '', '"OOH, A RIPE ONE! PLEASURE DOING BUSINESS."') });
+  if (G.jars.includes('poop')) list.push({ t: `SELL A STINKER &middot; +${PRICE.stinker} GEMS`, a: () => {
+    sell('poop', PRICE.stinker, '', '"OOH, A RIPE ONE! PLEASURE DOING BUSINESS."')();
+    G.stinkersSold = (G.stinkersSold || 0) + 1;
+    if (G.stinkersSold === 5) { say('"FIVE STINKERS! YOU KNOW WHAT... THE HORSE, HALF PRICE. DON\'T ASK."'); sfx('gembig'); renderMenu(); }
+  } });
   list.push({ t: 'LEAVE', a: () => closeShop() });
   return list;
 }
@@ -2330,7 +2398,7 @@ function goldBand() {
   b.position.set(0.035, 0, 0.012);
   XT.Ocarina.add(b);
 }
-function pegasusForSale() { return !!G.won && !G.hasPegasus; }
+function pegasusForSale() { return !!G.won && !G.hasPegasus && !!G.hasHorse; }   // (the first horse first)
 function buyPegasus() {
   G.hasPegasus = true;
   G.hasOcarina = true;
@@ -2393,6 +2461,7 @@ function exploreTick(dt) {
 // where the story wants you next (the compass's fourth mark, the map's star)
 function objectivePoint() {
   const bram = npcs.list.find((n) => n.f.key === 'bram');
+  if (bram && (G.toBram || (G.swordDrawn && G.huntOn && !G.beastsDone && !G.bramHunt))) return [bram.pos.x, bram.pos.z];
   return !G.swordDrawn ? (world.unlocked ? [0, 0] : null)
     : G.beastsDone && !G.throneDone ? [castle.c.x, castle.c.z]
       : G.throneDone && !G.huntOn && bram ? [bram.pos.x, bram.pos.z] : G.skyOpen && !G.skyDone ? [castle.c.x, castle.c.z] : null;
@@ -3242,11 +3311,21 @@ function updatePlay(dt, gdt, inp) {
     const on = riding();
     for (const m of MOUNTS) {
       if (!m.owned) continue;
+      if (m.awayT > 0) {
+        m.awayT -= dt;
+        m.pos.addScaledVector(m.awayDir, (m.o.fly ? 10 : 12) * dt);
+        if (m.o.fly) m.pos.y += 5 * dt; else m.pos.y = world.ground(m.pos.x, m.pos.z, m.pos.y + 1.5);
+        m.yaw = Math.atan2(m.awayDir.x, m.awayDir.z);
+        m.sync(); m.m.animate(dt, m.o.fly ? 0 : 12, G.time, { fly: m.o.fly ? 1 : 0, flap: 1.2 });
+        if (m.awayT <= 0) m.root.visible = false;
+        continue;
+      }
       if (!on && !m.riding && m.near(player.pos) && player.state === 'free' && player.grounded && inp.use) { inp.use = false; m.mount(player); }
       else if (m.riding && inp.use && !m.flying) { inp.use = false; m.dismount(player); }
       hp = m.update(dt, G.time, player, m.riding ? inp : null, rig.yaw) || hp;
       if (m.riding) G.lastMount = m === pegasus ? 'pegasus' : 'horse';
     }
+    { const rm = riding(); hud.carrots(rm ? rm.kicks : 0, rm ? rm.o.stamina : 0, !!rm); }
     if (riding()) {
       rideAttack(inp, dt);
       inp = { ...inp, sword: false, tech: false, swordHeld: false, techHeld: false, jump: false, roll: false };
@@ -3280,7 +3359,13 @@ function updatePlay(dt, gdt, inp) {
     if (inp.ocarina && player.state === 'free') {
       if (!G.hasHorse && !G.hasPegasus) hud.toast(G.hasOcarina ? 'NO HORSE TO CALL' : 'NO OCARINA YET');
       else if (G.inKeep || G.inGrotto || G.summit || G.inSky) hud.toast('NO HORSE CAN HEAR IT IN HERE');
-      else { setTimeout(() => playOcarina(G.hasPegasus && G.lastMount !== 'horse' ? 'pegasus' : 'horse'), 0); return; }
+      else {
+        const both = G.hasHorse && G.hasPegasus, near = both ? MOUNTS.find((m) => m.owned && m.root.visible && !m.riding && m.pos.distanceTo(player.pos) < 14) : null;
+        const which = near ? (near === pegasus ? 'horse' : 'pegasus') : G.hasPegasus && (!G.hasHorse || G.lastMount !== 'horse') ? 'pegasus' : 'horse';
+        G.sendAway = near || null;
+        setTimeout(() => playOcarina(which), 0);
+        return;
+      }
     }
   }
   if (inp.drink && G.state === 'play' && player.state === 'free') {
@@ -3298,9 +3383,11 @@ function updatePlay(dt, gdt, inp) {
   if (folk && (inp.roll || inp.use) && folk.f.shop) {
     const first = !G.metOllo;
     G.metOllo = true;
-    startStory(talkBeats(ctx, folk, first ? ['Welcome, welcome! Ollo\'s carpet: jars, potions...', '...and I buy stinkers and fish. Don\'t ask.'] : [(G.olloSpent || 0) >= 250 ? 'My best customer! Have a look!' : 'Back again? Have a look!']), openShop);
+    const hint = G.won && !G.hasHorse && (G.stinkersSold || 0) < 5 ? ['Psst, hero. Bring me five stinkers and I\'ll do you a stinking good deal on that horse.'] : null;
+    startStory(talkBeats(ctx, folk, first ? ['Welcome, welcome! Ollo\'s carpet: jars, potions...', '...and I buy stinkers and fish. Don\'t ask.'] : hint || [(G.olloSpent || 0) >= 250 ? 'My best customer! Have a look!' : 'Back again? Have a look!']), openShop);
     return;
   }
+  if (folk && (inp.roll || inp.use)) G.heard[folk.f.key] = newsOf(folk);
   // Wren, the first time you talk to her: a map she drew of the three lands (the first big find); finished, it pays
   if (folk && (inp.roll || inp.use) && folk.f.key === 'wren' && !G.hasMap) {
     startStory(talkBeats(ctx, folk, ['Off exploring? Take this. I drew it myself.', 'Every land and path I know. Fill in the rest, and I\'ll pay you well!']),
@@ -3312,8 +3399,26 @@ function updatePlay(dt, gdt, inp) {
     startStory(talkBeats(ctx, folk, ['You mapped ALL of it? Every hole and hill!', 'I said I\'d pay you well. 500 gems, hero!']), () => { setCoins(G.coins + 500); sfx('gembig'); hud.toast('+500 GEMS'); });
     return;
   }
-  // Tilda: got a jar? Scoop fairies for the villagers (Kip first, round to her), or keep one to save yourself
-  if (folk && (inp.roll || inp.use) && folk.f.key === 'tilda' && G.jars.length && !G.tildaAsk) {
+  // Tilda: got a jar? First she'd love three fish (100 gems and a potion for them); after that, fairies for the village
+  if (folk && (inp.roll || inp.use) && folk.f.key === 'tilda' && G.jars.length && !G.tildaFish) {
+    G.tildaFish = 1;
+    startStory(talkBeats(ctx, folk, ['A jar! Oh, would you do me a kindness?', 'Catch me three fish from the grotto ponds. Nothing beats a fish supper.', 'Bring me three and I\'ll make it worth your while!']));
+    return;
+  }
+  if (folk && (inp.roll || inp.use) && folk.f.key === 'tilda' && G.tildaFish === 1 && G.jars.includes('fish')) {
+    const n = G.jars.filter((j) => j === 'fish').length;
+    G.jars = G.jars.map((j) => (j === 'fish' ? 'empty' : j)); hud.jars(G.jars);
+    G.tildaFishN = (G.tildaFishN || 0) + n;
+    if (G.tildaFishN >= 3) {
+      G.tildaFish = 2;
+      const i = G.jars.indexOf('empty'); if (i >= 0) G.jars[i] = 'potion'; hud.jars(G.jars);
+      startStory(talkBeats(ctx, folk, ['Three fish! Oh, you lovely thing. Smell that!', 'Here: a hundred gems. And I\'ve filled one of your jars with a potion.']),
+        () => { setCoins(G.coins + 100); sfx('gembig'); holdUp('potion', 'TILDA\'S THANKS', ['A purple potion and a hundred gems!', 'Tilda really, REALLY loves fish.']); });
+    } else startStory(talkBeats(ctx, folk, [`${n > 1 ? `${n} fish` : 'A fish'}! Lovely. ${3 - G.tildaFishN} more, please.`]), () => sfx('fish'));
+    return;
+  }
+  // Tilda, after the fish: scoop fairies for the villagers (Kip first, round to her), or keep one to save yourself
+  if (folk && (inp.roll || inp.use) && folk.f.key === 'tilda' && G.tildaFish === 2 && G.jars.length && !G.tildaAsk) {
     G.tildaAsk = true;
     startStory(talkBeats(ctx, folk, ['A jar! Fairies love a jar.', 'Scoop one up (J / X by a fairy) and bring her to me. Every villager should have a fairy.', 'Or keep her for yourself: faint with a fairy in a jar and she brings you back!']));
     return;
@@ -3332,7 +3437,7 @@ function updatePlay(dt, gdt, inp) {
     }
     return;
   }
-  if (folk && (inp.roll || inp.use) && folk.f.key === 'oska' && !G.metOllo && !G.oskaIntro && npcs.merchant) {
+  if (folk && (inp.roll || inp.use) && folk.f.key === 'oska' && (!G.metOllo || G.bossDone) && !G.oskaIntro && npcs.merchant) {
     G.oskaIntro = true;
     G.freeJar = true;
     const ollo = npcs.merchant, osk = folk;
@@ -3343,7 +3448,7 @@ function updatePlay(dt, gdt, inp) {
     const camOllo = (dt, k = 3) => { const d = toOllo(), sd = V(-d.z, 0, d.x); shot(ollo.pos.clone().addScaledVector(d, -3.0).addScaledVector(sd, 1.3).add(V(0, 1.45, 0)), ollo.pos.clone().add(V(0, 1.15, 0)), dt, k); };
     const olloSays = (text) => ({ say: 'OLLO', text, color: '#ffb0e0', pitch: 0.8, enter: () => { G.talking = ollo; ollo.faceTo = osk.pos.clone(); }, tick: (dt) => camOllo(dt) });
     startStory([
-      ...talkBeats(ctx, osk, ['Hero. Name\'s Oska. I swing a sword for coin... but for you, no charge.', 'Ollo! The trader. He owes me. Watch this.']),
+      ...talkBeats(ctx, osk, G.bossDone ? ['You kept that bug off Ollo and me, hero. We owe you.', 'Ollo! The trader. He owes me too. Watch this.'] : ['Hero. Name\'s Oska. I swing a sword for coin... but for you, no charge.', 'Ollo! The trader. He owes me. Watch this.']),
       { say: 'OSKA', text: 'OI!', color: osk.f.color, pitch: osk.f.voice, silent: true, auto: 1.25,
         enter: () => { G.talking = null; osk.faceTo = ollo.pos.clone(); npcs.once(osk, 'Point'); setTimeout(() => sfx('oi', { vol: 1.0 }), 180); },
         tick: (dt) => camOi(dt) },
@@ -3356,13 +3461,12 @@ function updatePlay(dt, gdt, inp) {
     ], () => { osk.faceTo = null; ollo.faceTo = null; });
     return;
   }
-  if (folk && (inp.roll || inp.use) && folk.f.shop && G.freeJar && !G.freeJarGot) {
-    G.freeJarGot = true; G.metOllo = true;
-    G.jarsBought = Math.max(1, G.jarsBought || 0);
-    G.jars.push('empty'); hud.jars(G.jars);
-    startStory(talkBeats(ctx, folk, ['Here, as promised. Oska\'s friend, Oska\'s price!']), () => holdUp('empty', 'EMPTY JAR', ['A free jar from Ollo! Scoop a stinker, catch a fish or a fairy.', 'Empty, it swings like a club. Mind the rocks!']));
+  if (folk && (inp.roll || inp.use) && folk.f.key === 'bram' && G.toBram) {
+    G.toBram = false;
+    startStory([...talkBeats(ctx, folk, ['All three beasts... gone! You did it, child.', 'But listen. That grinding, from the keep... the gate!', 'Gharn is riding out. Go, quickly!']), ...gateBeats(ctx, rider)], startGharn);
     return;
   }
+  if (folk && (inp.roll || inp.use) && folk.f.key === 'bram' && G.swordDrawn && G.huntOn && !G.beastsDone) G.bramHunt = true;
   if (folk && (inp.roll || inp.use)) {
     const hunt = folk.f.key === 'bram' && G.throneDone && !G.huntOn;
     startStory(talkBeats(ctx, folk, npcs.lines(folk, G)), hunt ? startHunt : undefined);
@@ -3505,6 +3609,7 @@ function updatePlay(dt, gdt, inp) {
   const rel = (x, z) => { const a = Math.atan2(x - player.pos.x, z - player.pos.z) - fwd; return Number.isFinite(a) ? a - 2 * Math.PI * Math.round(a / (2 * Math.PI)) : 0; };
   // the compass: sigils, then the sword; Bram once Gharn is down; the beasts on the hunt; the beam at the end
   const aim4 = objectivePoint();
+  updateBangs(dt);
   $('compass').classList.toggle('hidden', !!(G.inGrotto || (G.inKeep && !dun.hasCompass)));   // (a strict boolean: undefined would flip it every frame)
   const shrineOn = (s) => (G.swordDrawn && G.huntOn ? !G.beasts[s.k] : !world.unlocked && !s.collected);
   if (!G.inKeep && !G.inGrotto) hud.compass([...world.shrines.map((s) => ({ rel: rel(s.x, s.z), on: shrineOn(s) })), { rel: aim4 ? rel(aim4[0], aim4[1]) : 0, on: !!aim4 }]);

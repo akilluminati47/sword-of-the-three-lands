@@ -14,7 +14,7 @@ import { HALF } from './world.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const wrap = (a) => (Number.isFinite(a) ? a - Math.PI * 2 * Math.round(a / (Math.PI * 2)) : 0);
-const SCALE = 0.52, TROT = 6.8, GALLOP = 13.5, KICKS = 3;   // (sized to the hero: Gharn's horse is built for Gharn)
+const SCALE = 0.572, TROT = 6.8, GALLOP = 13.5, KICKS = 6;   // (sized to the hero, a tenth up; Gharn's horse is built for Gharn)
 const LIFT = { down: 0.42, up: 0.3, gains: [4.2, 5.6] };   // a takeoff: two downstrokes, each a push up (m/s)
 
 // value noise for the white patches
@@ -29,19 +29,19 @@ export class Steed {
   // opts: prefix (the model in gharn.glb), wings (extras.glb's wing), trot / gallop speeds, fly
   constructor(scene, world, fx, sfx, src, opts = {}) {
     Object.assign(this, { scene, world, fx, sfx });
-    this.o = { prefix: 'Steed', trot: TROT, gallop: GALLOP, fly: false, ...opts };
+    this.o = { prefix: 'Steed', trot: TROT, gallop: GALLOP, fly: false, scale: SCALE, stamina: KICKS, ...opts };
     // the riding horse built for the hero (build_gharn.py steed(): bay, a black muzzle, white mane and socks), or the
     // winged one (steed(..., 'Pegasus', bulk=True): the warhorse's muscle in white)
     const hr = src.getObjectByName(`${this.o.prefix}_root`);
     hr.removeFromParent();
     this.m = new HorseModel(hr, { fx, prefix: this.o.prefix, wings: this.o.wings || null });
-    this.m.root.scale.setScalar(SCALE);
+    this.m.root.scale.setScalar(this.o.scale);
     this.root = this.m.root;
     this.root.visible = false;
     scene.add(this.root);
-    this.seatY = this.m.seat.y * SCALE;
+    this.seatY = this.m.seat.y * this.o.scale;
     this.pos = V(0, 0, 0); this.yaw = 0; this.speed = 0; this.vy = 0;
-    this.kicks = KICKS; this.kickT = 0; this.burst = 0;
+    this.kicks = this.o.stamina; this.kickT = 0; this.burst = 0; this.flapT = 0;
     this.owned = false; this.riding = false;
     this.hooks = {};
     this.m.onHoof = (sp) => this.hooks.hoof?.(this.world.groundKind(this.pos.x, this.pos.z), sp);
@@ -97,17 +97,19 @@ export class Steed {
       mx = rx * inp.ix + fx * inp.iy; mz = rz * inp.ix + fz * inp.iy;
       mag = Math.min(1, Math.hypot(mx, mz));
       // a kick: a burst to a gallop
+      const climbing = this.flying && this.liftT > 1.5 && !!inp.jumpHeld && this.kicks > 0;
       this.kickT += dt;
-      if (this.kickT > 3 && this.kicks < KICKS) { this.kicks++; this.kickT = 0; }
+      if (!climbing && this.kickT > 1.4 && this.kicks < this.o.stamina) { this.kicks++; this.kickT = 1.1; this.hooks.kick?.(this.kicks); }   // (one every 0.3 s)
+      if (climbing) { this.flapT += dt; if (this.flapT > 0.5) { this.flapT = 0; this.kicks--; this.kickT = 0; this.hooks.kick?.(this.kicks); } }
       if (inp.roll) {
-        if (this.kicks > 0) { this.kicks--; this.kickT = 0; this.burst = 2.4; this.sfx('snort', { rate: 1.3 }); this.sfx('whoosh', { rate: 0.7, vol: 0.6 }); this.hooks.kick?.(this.kicks); }
+        if (this.kicks > 0) { this.kicks--; this.kickT = 0; this.burst = 1.6; this.sfx('snort', { rate: 1.3 }); this.sfx('whoosh', { rate: 0.7, vol: 0.6 }); this.hooks.kick?.(this.kicks); }
         else this.hooks.noKick?.();
       }
       if (inp.jump && this.grounded) {
         if (this.o.fly) { this.flying = true; this.liftT = 0; this.lifted = []; this.grounded = false; this.vy = 1.5; this.sfx('snort', { rate: 1.15 }); }
         else { this.vy = 6.2; this.grounded = false; this.sfx('jump', { rate: 0.7 }); }
       }
-      this.climb = !!inp.jumpHeld;
+      this.climb = !!inp.jumpHeld && (!this.flying || this.liftT < 1.5 || this.kicks > 0);   // (no stamina: a glide)
     }
     this.burst = Math.max(0, this.burst - dt);
     // steering: turn toward the stick, tighter when slow; pull back against the way it faces to rein in

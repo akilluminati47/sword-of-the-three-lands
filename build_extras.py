@@ -299,6 +299,23 @@ def make_all():
     mouth = tube([(-0.075, 0, 0.005), (-0.13, 0, 0.012)], [0.024, 0.017], 8)
     tip = sphere((0.088, 0, 0.0), 0.022, sides=8, rings=5, zs=0.8)
     k.part("X_OcarinaEnds", combine(withmat(mouth, 0), withmat(tip, 0), withmat(tube([(-0.1285, 0, 0.012), (-0.1306, 0, 0.012)], [0.009, 0.009], 8), 1)), [blurple, holes], r)
+    x += 1
+    # ---- the "!" over someone with news: a fat gold bar tapering down to a point, a gold dot under it, a dark rim
+    # (the game spins and bobs it over their head)
+    r = k.root("Extra_Bang", x)
+    goldtex = pmat("Extra Bang Gold", (1.0, 0.78, 0.2), plain("extra_bang_gold", (1.0, 0.78, 0.2), 0.16))
+    bar = lathe([(0.0, 0.26), (0.05, 0.27), (0.085, 0.36), (0.1, 0.62), (0.095, 0.7), (0.0, 0.72)], 6)
+    dot = sphere((0, 0, 0.1), 0.085, sides=6, rings=4)
+    k.part("X_Bang", combine(withmat(bar, 0), withmat(dot, 0)), [goldtex], r, smooth=False)
+    x += 1
+    # ---- a carrot (the horse's stamina, drawn on the HUD): a ridged orange root, a green crown of leaves
+    r = k.root("Extra_Carrot", x)
+    orange = pmat("Extra Carrot", (1.0, 0.5, 0.12), plain("extra_carrot", (1.0, 0.5, 0.12), 0.18))
+    leaf = pmat("Extra Carrot Leaf", (0.3, 0.7, 0.2), plain("extra_carrot_leaf", (0.3, 0.7, 0.2), 0.2))
+    root = lathe([(0.0, 0.0), (0.02, 0.06), (0.045, 0.2), (0.06, 0.34), (0.055, 0.4), (0.03, 0.42), (0.0, 0.42)], 7)
+    leaves = [prism([(0, 0), (0.025, 0.12), (0.0, 0.2), (-0.025, 0.12)], 0.01, Matrix.Translation((0, 0, 0.4)) @ Matrix.Rotation(math.radians(a_), 4, 'Z') @ Matrix.Rotation(math.radians(70), 4, 'X') @ Matrix.Rotation(math.radians(18), 4, 'Y'))
+              for a_ in (0, 120, 240)]
+    k.part("X_Carrot", combine(withmat(root, 0), withmat(combine(*leaves), 1)), [orange, leaf], r, smooth=False)
     return coll
 
 
