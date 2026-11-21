@@ -170,7 +170,7 @@
   #bmhint { font-size: clamp(8px, 1.2vw, 11px); color: #e8dcc0; margin: 0; }
   @keyframes blink { 50% { opacity: 0; } }
   .hidden { display: none !important; }
-  #loading { background: #000; z-index: 100; font-size: clamp(14px, 3vw, 28px); letter-spacing: 2px; white-space: nowrap; }
+  #loading { background: #000; z-index: 100; font-size: clamp(14px, 3vw, 28px); letter-spacing: 2px; white-space: nowrap; display: flex; flex-direction: row; align-items: center; justify-content: center; flex-wrap: nowrap; gap: 0; }
   #loading .dots { display: inline; }
   #loading .dots span { margin: 0 0.15em; }
   #loading .dots span { opacity: 0; animation: loaddot 1.2s infinite; }
