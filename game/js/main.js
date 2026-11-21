@@ -1200,7 +1200,7 @@ function titleInput(dt, inp) {
     if (ask !== !!G.askSound) { G.askSound = ask; $('tapkey').textContent = ask ? 'CLICK OR PRESS A KEY FOR SOUND' : 'PRESS ANY KEY OR BUTTON'; $('tapkey').classList.toggle('hidden', !ask); }
   }
   if (G.tStage === 'tap') {   // the first key or click (browsers want one before any sound)
-    if ((inp.any || G.click) && (inp.confirm || inp.use || inp.jump || inp.pause || inp.sword || inp.roll || inp.back || G.click || inp.up || inp.down)) { audio.init(); G.tStage = 'intro'; $('tapkey').classList.add('hidden'); intro.start(); }
+    if ((inp.any || G.click) && (inp.confirm || inp.use || inp.jump || inp.pause || inp.sword || inp.roll || inp.back || G.click || inp.up || inp.down)) { audio.init(); G.tStage = 'intro'; $('tapkey').classList.add('hidden'); G.introLock = performance.now() + 700; intro.start(); }
     G.click = false;
     intro.update(dt);
     return;
@@ -1231,11 +1231,11 @@ function closeControls() {
   sfx('tick', { rate: 0.9 });
 }
 $('ctl').addEventListener('click', () => { if (G.state === 'controls') closeControls(); });
-$('title').addEventListener('click', () => { audio.init(); if (G.state === 'title' && G.tStage !== 'menu') G.click = true; });
+$('title').addEventListener('click', () => { audio.init(); if (G.state === 'title' && G.tStage !== 'menu' && performance.now() > (G.introLock || 0)) G.click = true; });
 window.addEventListener('mousedown', (e) => {
   if (G.state !== 'title') return;
   audio.init();
-  if (G.tStage !== 'menu') G.click = true;
+  if (G.tStage !== 'menu' && performance.now() > (G.introLock || 0)) G.click = true;
   if (e.button !== 0) e.preventDefault();
 }, true);
 
