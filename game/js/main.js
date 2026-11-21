@@ -1232,6 +1232,12 @@ function closeControls() {
 }
 $('ctl').addEventListener('click', () => { if (G.state === 'controls') closeControls(); });
 $('title').addEventListener('click', () => { audio.init(); if (G.state === 'title' && G.tStage !== 'menu') G.click = true; });
+window.addEventListener('mousedown', (e) => {
+  if (G.state !== 'title') return;
+  audio.init();
+  if (G.tStage !== 'menu') G.click = true;
+  if (e.button !== 0) e.preventDefault();
+}, true);
 
 // start straight into a saved game (?seed=..&slot=..)
 function bootFromSave(d) {
