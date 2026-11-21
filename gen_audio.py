@@ -1325,6 +1325,37 @@ def storm_theme2():
     return song(70, 48, [head, tolls, windbed, low], wet=0.45, hall=True)
 
 
+def voice_oi():
+    """Oska's shout across the square: "OI!" (the one spoken word in the game). A gruff voice: a buzzing glottal
+    source, the pitch jumping up and falling off like a shout, its vowel sliding from O to I through three formants
+    (filtered frame by frame and overlapped)"""
+    d = 0.62
+    t = tt(d)
+    f0 = 128 + 42 * np.clip(t / 0.07, 0, 1) - 38 * np.clip((t - 0.2) / 0.38, 0, 1)
+    jit = 1 + 0.012 * rng.standard_normal(len(t))
+    ph = np.cumsum(f0 * jit) / SR
+    src = ((ph % 1.0) * 2 - 1) ** 3 * 0.8 + (ph % 1.0 < 0.08) * 1.0          # a pulse-y saw: a chesty buzz
+    src += hp(noise(d), 1500) * 0.12                                          # breath
+    k = np.clip((t - 0.15) / 0.2, 0, 1)
+    k = k * k * (3 - 2 * k)
+    F = [(570 + (310 - 570) * k, 90, 1.0), (840 + (2200 - 840) * k, 110, 0.75), (2420 + (2950 - 2420) * k, 170, 0.32), (3300 + 200 * k, 250, 0.12)]
+    N, H = 512, 256
+    win = np.hanning(N)
+    out = np.zeros(len(t) + N)
+    freqs = np.fft.rfftfreq(N, 1 / SR)
+    for i in range(0, len(t) - N, H):
+        c = i + N // 2
+        X = np.fft.rfft(src[i:i + N] * win)
+        G = np.zeros(len(freqs))
+        for fc, bw, g in F:
+            G += g * np.exp(-0.5 * ((freqs - fc[c]) / bw) ** 2)
+        out[i:i + N] += np.fft.irfft(X * G, N) * win
+    out = out[:len(t)]
+    env = np.clip(t / 0.025, 0, 1) * np.clip((d - t) / 0.2, 0, 1)
+    x = np.tanh(out * env * 3.0)                                               # pushed: it's a shout
+    return verb(x, 0.22)
+
+
 def score_bank():
     for name, fn in (("music_overworld", hollowmere_theme), ("music_forest", forest_theme), ("music_dunes", dunes_theme),
                      ("music_snow", snow_theme), ("music_boss", battle_theme), ("music_keep", goblin_theme),
@@ -1339,6 +1370,9 @@ def score_bank():
 if __name__ == "__main__":
     if "score" in sys.argv:
         score_bank()
+        raise SystemExit
+    if "oi" in sys.argv:
+        save("oi", voice_oi(), 0.85)
         raise SystemExit
     if "passa" in sys.argv:
         passa_bank()

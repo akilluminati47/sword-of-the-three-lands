@@ -501,6 +501,15 @@ def arms_folded(p):
                 head=(-4 + 2.5 * b, 4 * math.sin(TAU * p * 2)), fl=(0.075, 0.0, 0, 0), fr=(-0.075, 0.0, 0, 0))
 
 
+# talking with the hands: forearms out in front, hands open to the sides, rising and falling with the words
+def talk_open(p):
+    s = math.sin(TAU * p)
+    c = math.cos(TAU * p)
+    return dict(RELAX, hz=0.0, lean=2 + s, sa=(-30 + 12 * s, -58 + 12 * c, 0), sf=-60 + 14 * s, sh=(0, 0, 0),
+                oa=(-28 - 12 * s, 55 - 12 * c, 0), of=-60 - 14 * s, head=(-3 + 2 * s, 6 * c),
+                fl=(0.075, 0.0, 0, 0), fr=(-0.075, 0.0, 0, 0))
+
+
 # cowering: crouched small, arms over the head, trembling
 def cower(p):
     q = math.sin(TAU * p * 6)
@@ -520,7 +529,7 @@ CYCLES = {"Sprint": (sprint, 12), "Sneak": (sneak, 28), "LockIdle": (lock_idle, 
           "TiredIdle": (tired_idle, 24), "Fall": (fall, 12), "ShieldHold": (shield_hold, 24),
           "Hang": (hang, 40), "ChainClimb": (chain_climb, 16),
           "ShieldDuck": (shield_duck, 30), "LadderClimb": (ladder_climb, 18),
-          "ArmsCrossed": (arms_crossed, 60), "ArmsFolded": (arms_folded, 40), "Cower": (cower, 24)}
+          "ArmsCrossed": (arms_crossed, 60), "ArmsFolded": (arms_folded, 40), "TalkOpen": (talk_open, 36), "Cower": (cower, 24)}
 
 
 def hop(sg):

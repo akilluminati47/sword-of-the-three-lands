@@ -976,6 +976,11 @@
    "kind": "motion",
    "loop": true
   },
+  "TalkOpen": {
+   "frames": 37,
+   "kind": "motion",
+   "loop": true
+  },
   "Cower": {
    "frames": 25,
    "kind": "motion",

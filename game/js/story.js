@@ -80,7 +80,8 @@ export class Story {
     const b = this.beats[this.i];
     this.t += dt;
     b.tick?.(dt, this.t, this.box.typing);
-    if (b.say !== undefined) { const ok = this.t > 0.15; if (this.box.update(dt, adv && ok, fast && ok, held && ok)) this.next(); }
+    if (b.say !== undefined && b.auto !== undefined) { this.box.update(dt, true); if (this.t >= b.auto) this.next(); }   // (a shout: no button)
+    else if (b.say !== undefined) { const ok = this.t > 0.15; if (this.box.update(dt, adv && ok, fast && ok, held && ok)) this.next(); }
     else if (b.wait !== undefined) { if (this.t >= b.wait) this.next(); }
     else if (b.until) { if (b.until(this.t)) this.next(); }
     else this.next();

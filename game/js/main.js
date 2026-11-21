@@ -3281,11 +3281,25 @@ function updatePlay(dt, gdt, inp) {
   if (folk && (inp.roll || inp.use) && folk.f.key === 'oska' && !G.metOllo && !G.oskaIntro && npcs.merchant) {
     G.oskaIntro = true;
     G.freeJar = true;
+    const ollo = npcs.merchant, osk = folk;
+    const toOllo = () => ollo.pos.clone().sub(osk.pos).setY(0).normalize();
+    // over Oska's shoulder, across the square to Ollo
+    const camOi = (dt) => { const d = toOllo(), sd = V(-d.z, 0, d.x); shot(osk.pos.clone().addScaledVector(d, -1.8).addScaledVector(sd, 1.4).add(V(0, 1.75, 0)), osk.pos.clone().addScaledVector(d, 3).add(V(0, 1.3, 0)), dt, 5); };
+    // on Ollo, from Oska's side of him
+    const camOllo = (dt, k = 3) => { const d = toOllo(), sd = V(-d.z, 0, d.x); shot(ollo.pos.clone().addScaledVector(d, -3.0).addScaledVector(sd, 1.3).add(V(0, 1.45, 0)), ollo.pos.clone().add(V(0, 1.15, 0)), dt, k); };
+    const olloSays = (text) => ({ say: 'OLLO', text, color: '#ffb0e0', pitch: 0.8, enter: () => { G.talking = ollo; ollo.faceTo = osk.pos.clone(); }, tick: (dt) => camOllo(dt) });
     startStory([
-      ...talkBeats(ctx, folk, ['Hero. Name\'s Oska. I swing a sword for coin... but for you, no charge.', 'OLLO! Get over here, you old camel!']),
-      ...talkBeats(ctx, npcs.merchant, ['Oska?! Coming, coming!', 'Ah, the hero! Oska and I crossed the Sunscar together. We came to help your quest.', 'Come by my carpet. Your first jar is on me!']),
-      ...talkBeats(ctx, folk, ['Free. From Ollo. Remember this day, hero.']),
-    ]);
+      ...talkBeats(ctx, osk, ['Hero. Name\'s Oska. I swing a sword for coin... but for you, no charge.', 'Ollo! The trader. He owes me. Watch this.']),
+      { say: 'OSKA', text: 'OI!', color: osk.f.color, pitch: osk.f.voice, silent: true, auto: 1.25,
+        enter: () => { G.talking = null; osk.faceTo = ollo.pos.clone(); npcs.once(osk, 'Point'); setTimeout(() => sfx('oi', { vol: 1.0 }), 180); },
+        tick: (dt) => camOi(dt) },
+      { until: (t) => t > 1.1, enter: () => { ollo.faceTo = osk.pos.clone(); npcs.once(ollo, 'Surprised'); }, tick: (dt) => camOllo(dt, 2.6) },
+      olloSays('Oska?! Coming, coming!'),
+      olloSays('Ah, the hero! Oska and I crossed the Sunscar together. We came to help your quest.'),
+      olloSays('Come by my carpet. Your first jar is on me!'),
+      { until: (t) => t > 0.6, enter: () => { G.talking = null; ollo.faceTo = null; osk.faceTo = null; }, tick: (dt) => camOi(dt) },
+      ...talkBeats(ctx, osk, ['Free. From Ollo. Remember this day, hero.']),
+    ], () => { osk.faceTo = null; ollo.faceTo = null; });
     return;
   }
   if (folk && (inp.roll || inp.use) && folk.f.shop && G.freeJar && !G.freeJarGot) {

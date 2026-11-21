@@ -13,7 +13,7 @@ const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
 const FOLK = [
   { key: 'bram', name: 'ELDER BRAM', h: 1.45, voice: 0.78, color: '#c9a8ff', idle: 'OldIdle' },
   { key: 'wren', name: 'WREN', h: 1.48, voice: 1.12, color: '#9cff7a', idle: 'IdleRelaxed' },
-  { key: 'oska', name: 'OSKA', h: 1.68, voice: 0.86, color: '#ffb84a', idle: 'ArmsCrossed', talk: ['ArmsFolded'] },
+  { key: 'oska', name: 'OSKA', h: 1.68, voice: 0.86, color: '#ffb84a', idle: 'ArmsCrossed', talk: ['TalkOpen'] },
   { key: 'tilda', name: 'TILDA', h: 1.42, voice: 1.2, color: '#9feaff', idle: 'IdleRelaxed' },
   { key: 'kip', name: 'KIP', h: 1.02, voice: 1.5, color: '#ff8a7a', idle: 'IdleRelaxed', kid: true },
 ];
@@ -27,7 +27,7 @@ const SETTLERS = [
     { key: 'tor', base: 'oska', body: 'ollo', name: 'TOR', voice: 0.85, color: '#9fd0ff', lines: ['I carved a horn into a bench. Sit anytime.', 'Up there in the sky... is that a castle?'] }],
 ];
 const CLIPS = ['IdleRelaxed', 'OldIdle', 'Talk', 'Talk2', 'Wave', 'Cheer', 'Nod', 'Surprised', 'ArmsCrossed', 'Cower', 'Kneel', 'Whirlwind',
-  'Sprint', 'Run', 'Point', 'Hurt', 'Raise', 'ArmsFolded'];
+  'Sprint', 'Run', 'Point', 'Hurt', 'Raise', 'ArmsFolded', 'TalkOpen'];
 // Oska, asked again: his sword is not for sale
 const OSKA_SWORD = ['This blade? Not for sale. Not to you, not to Ollo, not to anyone.', 'Eyeing the sword again? It stays on my back.',
   'Forged in the dunes, carried twenty years. Not for sale.', 'Every trader in three lands has asked. Same answer: no.'];
@@ -267,7 +267,8 @@ export class NPCs {
         continue;
       }
       const engaged = n === talking || d < 3.2;
-      n.yaw += wrap((engaged ? Math.atan2(dx, dz) : n.homeYaw) - n.yaw) * (1 - Math.exp(-dt * (engaged ? 5 : 1.2)));
+      const want = n.faceTo ? Math.atan2(n.faceTo.x - n.pos.x, n.faceTo.z - n.pos.z) : engaged ? Math.atan2(dx, dz) : n.homeYaw;
+      n.yaw += wrap(want - n.yaw) * (1 - Math.exp(-dt * (engaged || n.faceTo ? 5 : 1.2)));
       n.root.rotation.y = n.yaw;
       if (G.swordDrawn && !n.hailed && d < 8) { n.hailed = true; this.once(n, n.f.kid ? 'Cheer' : 'Wave'); this.onHail?.(n); }
       // talking loop while the line types; back to idle after
