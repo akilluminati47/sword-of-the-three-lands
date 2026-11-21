@@ -3068,6 +3068,9 @@ function spawnContainer(p) {
   fx.ring(p.clone(), 0xff6070, 3, 0.6);
 }
 
+// the theme, arranged for each land: Hollowmere (lute), Mossgrove (flute), Sunscar (oud), Frostreach (bells)
+const LAND_TRACK = ['forest', 'dunes', 'snow'], LAND_SET = new Set(['overworld', 'forest', 'dunes', 'snow']);
+audio.landTrack = () => (G.inKeep || G.inGrotto || G.summit || G.region == null || G.region < 0 ? 'overworld' : LAND_TRACK[G.region]);
 function region(dt) {
   const r = world.region(player.pos.x, player.pos.z).idx;
   if (r === G.region) { G.cand = null; return; }
@@ -3076,6 +3079,7 @@ function region(dt) {
   if (G.candT < 0.6 && G.region !== null) return;
   G.region = r;
   G.cand = null;
+  if (LAND_SET.has(audio.musicName)) audio.music('overworld', 3);   // crossfade to this land's arrangement
   if (r < 0) {
     const n = G.got.filter(Boolean).length;
     hud.banner(HUB.name, G.skyOpen && !G.skyDone ? 'The beam waits' : G.throneDone && !G.huntOn ? 'See Elder Bram' : G.swordDrawn ? '' : G.bossDone ? 'Draw the sword' : n === 3 ? 'The seal is broken' : `${n} / 3 sigils`);
