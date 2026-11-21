@@ -18,8 +18,9 @@ const CLIPS = ['IdleRelaxed', 'LockIdle', 'Run', 'Walk', 'Slash', 'Overhead', 'B
   'ShieldHold', 'SideHopL', 'SideHopR', 'Backflip'];
 const ONCE = ['Slash', 'Overhead', 'Backhand', 'Hurt', 'Knockdown', 'Taunt', 'Point', 'Cheer', 'Faint', 'SideHopL', 'SideHopR', 'Backflip'];
 const KIND = {
-  goblin: { name: 'GOBLIN', hp: 4, speed: 3.1, scale: 0.6, r: 0.42, h: 1.5, goo: 0x8ad050, reach: 1.9, hand: 'handR' },
+  goblin: { name: 'GOBLIN', hp: 4, speed: 3.1, scale: 0.6, r: 0.42, h: 1.5, goo: 0x8ad050, reach: 1.9, hand: 'handL' },
   skeleton: { name: 'SKELETON', hp: 5, speed: 2.7, scale: 1.0, r: 0.4, h: 1.75, goo: 0xe8e0c8, reach: 2.0, hand: 'handL' },
+  archer: { name: 'GOBLIN ARCHER', hp: 3, speed: 0, scale: 0.6, r: 0.42, h: 1.5, goo: 0x8ad050, reach: 0, hand: 'handR' },
 };
 const GOB_TINT = [[0.85, 1.05, 0.8], [1.0, 0.95, 0.7], [1.1, 0.8, 0.7]];
 
@@ -37,7 +38,7 @@ export class Grunts {
 
   // kind: 'goblin' | 'skeleton'; pos on a floor; o.respawn: stand again after a while (skeletons); o.room: tag
   spawn(kind, pos, o = {}) {
-    const K = KIND[kind], src = this.rigs[kind];
+    const K = KIND[kind], src = this.rigs[kind === 'archer' ? 'goblin' : kind];
     if (!src) return null;
     const rig = SkeletonUtils.clone(src);
     rig.position.set(0, 0, 0);
@@ -47,13 +48,15 @@ export class Grunts {
     root.scale.setScalar(K.scale);
     this.scene.add(root);
     const mats = [];
-    const tint = kind === 'goblin' ? GOB_TINT[this.list.length % 3] : null;
+    const tint = kind !== 'skeleton' ? GOB_TINT[this.list.length % 3] : null;
+    let skinMat = null;   // (each material is its own mesh: find the skin first, for the bare chest)
+    rig.traverse((m) => { if (m.isMesh && !skinMat) for (const x of (Array.isArray(m.material) ? m.material : [m.material])) if (/Gob Skin/.test(x.name)) { skinMat = x.clone(); skinMat.name = x.name; if (tint && skinMat.uniforms?.uColor) skinMat.uniforms.uColor.value.multiply(new THREE.Color(...tint)); mats.push(skinMat); } });
     rig.traverse((m) => {
       if (!m.isMesh) return;
       m.frustumCulled = false;
       const list = (Array.isArray(m.material) ? m.material : [m.material]).map((x) => { const y = x.clone(); y.name = x.name; if (tint && y.uniforms?.uColor) y.uniforms.uColor.value.multiply(new THREE.Color(...tint)); mats.push(y); return y; });
-      if (kind === 'goblin') {   // a grunt, not the lord: bare-chested (his plate becomes skin), no cape, crown, gems or blade
-        const skin = list.find((x) => /Gob Skin/.test(x.name));
+      if (kind !== 'skeleton') {   // a grunt, not the lord: bare-chested (his plate becomes skin), no cape, crown, gems or blade
+        const skin = skinMat;
         list.forEach((x, i) => {
           if (/Gob Plate/.test(x.name) && skin) list[i] = skin;
           else if (/Gob (Cape|Gold|Gem|Blade|Iron)/.test(x.name)) x.visible = false;
@@ -62,14 +65,19 @@ export class Grunts {
       m.material = list.length === 1 ? list[0] : list;
     });
     // the weapon in the striking hand
+    root.updateMatrixWorld(true);   // (so the hand's world scale counts the body's size)
     const hand = g.bones[K.hand];
     let weapon = null;
     if (hand) {
       const ws = hand.getWorldScale(V(0, 0, 0)).x || 1;
-      if (kind === 'skeleton' && this.xt.Longsword) {
+      if (kind === 'archer' && this.bow) {
+        weapon = this.bow.clone();
+        weapon.scale.setScalar(1.1 / ws); weapon.rotation.set(0, 0, 0);
+      } else if (kind === 'skeleton' && this.xt.Longsword) {
         weapon = this.xt.Longsword.clone();
         weapon.traverse((m) => { if (m.isMesh) { m.material = m.material.clone(); m.material.uniforms?.uColor?.value.multiply(new THREE.Color(0.75, 0.6, 0.5)); } });
-        weapon.scale.setScalar(0.72 / ws); weapon.position.set(0, 0.06 / ws, 0); weapon.rotation.set(Math.PI / 2, 0, 0);
+        weapon.scale.setScalar(0.72 / ws);
+        this.grip(weapon, ws);
       } else {
         // one club each: knotted wood, or a big bone (the bone-club ones are the nimble kind: they backflip away)
         const bone = Math.random() < 0.45, mat = ps1Mat({ color: bone ? 0xe6dcc0 : 0x6a4a2a });
@@ -79,7 +87,8 @@ export class Grunts {
         shaft.position.y = 0.38; weapon.add(shaft);
         if (bone) for (const y of [-0.06, 0.84]) for (const sx of [-0.05, 0.05]) { const k = new THREE.Mesh(new THREE.IcosahedronGeometry(0.075, 0), mat); k.position.set(sx, y, 0); weapon.add(k); }
         else { const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.13, 0), mat); head.position.y = 0.86; weapon.add(head); }
-        weapon.scale.setScalar(0.8 / ws); weapon.rotation.set(Math.PI / 2, 0, 0);   // (shrinks with the goblin)
+        weapon.scale.setScalar(0.8 / ws);   // (shrinks with the goblin)
+        this.grip(weapon, ws);
       }
       hand.add(weapon);
     }
@@ -111,6 +120,14 @@ export class Grunts {
     this.list.push(c);
     g.play('IdleRelaxed', 0.01);
     return c;
+  }
+
+  // a weapon held the hero's way: his grip frame in the hand bone (handle along +Y), scaled for this body
+  grip(weapon, ws) {
+    if (!this.gripLocal) { weapon.rotation.set(Math.PI / 2, 0, 0); return; }
+    const s = weapon.scale.x;
+    weapon.matrixAutoUpdate = false;
+    weapon.matrix.copy(this.gripLocal).multiply(new THREE.Matrix4().makeScale(s * ws, s * ws, s * ws)).premultiply(new THREE.Matrix4().makeScale(1 / ws, 1 / ws, 1 / ws));
   }
 
   go(c, s) { c.state = s; c.t = 0; c.done = false; c.e.state = s === 'dying' ? 'dying' : s; }
@@ -159,6 +176,11 @@ export class Grunts {
       let want = 0, face = null;
       switch (c.state) {
         case 'idle':
+          if (c.kind === 'archer') {
+            face = toP;
+            if (sees || (canSee(c) && d < 26 && this.world.rayBlock(e.center, player.pos.clone().add(V(0, 1, 0)), 14) >= 1)) { this.go(c, 'draw'); c.g.play('Point', 0.15); }
+            break;
+          }
           if (c.g.cur !== c.g.acts.IdleRelaxed) c.g.play('IdleRelaxed', 0.3);
           if (sees) {
             this.go(c, 'emote');
@@ -171,6 +193,19 @@ export class Grunts {
             if (m) { c.mate = m; m.mate = c; this.go(c, 'squabble'); this.go(m, 'squabble'); }
           }
           break;
+        case 'draw': {   // the archer: a draw, a loose, a reload
+          face = toP;
+          if (!canSee(c) || player.dead) { this.go(c, 'idle'); c.g.play('IdleRelaxed', 0.3); break; }
+          if (c.t > 1.3 && !c.done) {
+            c.done = true;
+            const from = e.pos.clone().add(V(0, K.h * 0.75, 0)), tgt = player.pos.clone().add(V(0, 1.0, 0)).addScaledVector(player.hv, 0.35);
+            const v = tgt.sub(from).normalize().multiplyScalar(22);
+            this.proj?.fire(from, v, { color: 0xc8b090, grav: 1.2, dmg: 1, owner: e, r: 0.3, life: 3, arrow: true });
+            this.sfx('arrow', { rate: 1.1, vol: 0.7 });
+          }
+          if (c.t > 2.9) { this.go(c, 'draw'); c.g.play('Point', 0.15); }
+          break;
+        }
         case 'emote':
           face = toP;
           if (c.t > 1.3) { this.go(c, 'chase'); c.g.play('Run', 0.2); }

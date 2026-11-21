@@ -727,6 +727,13 @@ function gruntsFor(d, r, kind) {
 }
 const gruntSees = (c) => !c.room || dun.cur === c.room;
 grunts.inRoom = (c, p) => !c.room || dun.roomAt(p) === c.room;
+grunts.proj = proj;
+grunts.bow = rider.bow;
+grunts.gripLocal = player.boneInv(player.handBone).clone().multiply(player.gripM);
+// a guard hall's gang (the bars hold till they're all down); archers on the balconies of the pit, the rising halls
+// and the guard halls
+keep.hooks.gang = (r) => r.gang.map(([u, w]) => { const p = keep.L(r, u, w); p.y = world.ground(p.x, p.z, keep.Y + 1); return grunts.spawn('goblin', p, { room: r, yaw: Math.atan2(r.c.x - p.x, r.c.z - p.z) })?.e; }).filter(Boolean);
+keep.hooks.archers = (r) => { for (const p of r.archers) grunts.spawn('archer', p.clone(), { room: r, yaw: Math.atan2(r.c.x - p.x, r.c.z - p.z) }); };
 const ALLY = { on: false };
 const FIGHTING = ['chase', 'swipe', 'slam', 'charge', 'stagger', 'wave', 'descend', 'retreatLeap'];
 function allyFight(dt) {

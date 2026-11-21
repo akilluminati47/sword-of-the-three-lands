@@ -39,11 +39,11 @@ const ROOM_H = { dining: 11 };   // half-size per room type (the dining hall is 
 export const DIRS = [[0, 1], [1, 0], [0, -1], [-1, 0]];   // grid steps: N(+z) E(+x) S(-z) W(-x)
 const NAMES = { entry: 'GATE HALL', eye: 'HALL OF EYES', kill: 'GUARD ROOM', lever: 'THE PIT', torch: 'EMBER ROOM', crystal: 'CRYSTAL ROOM',
   key: 'STORE ROOM', wind: 'WIND HALL', twist: 'TWISTING HALL', dining: 'DINING HALL', throne: 'THRONE ROOM', vault: 'CHAIN VAULT', chasm: 'THE CHASM',
-  swing: 'LANTERN HALL', trial: 'RISING HALL' };
+  swing: 'LANTERN HALL', trial: 'RISING HALL', guard: 'GUARD HALL' };
 const STRAIGHT = new Set(['lever', 'wind', 'twist', 'vault', 'chasm', 'swing', 'trial']);
 const TRIAL_T = 8;   // seconds the rising hall's stones stay up (the long hall: more, by the number of stones)
 // the lantern hall and the rising hall run two grid cells long: a long drop to cross, a few swings or many stones
-const LONG = new Set(['swing', 'trial']);
+const LONG = new Set(['swing', 'trial', 'lever']);
 export const LEDGE = 3.4;
 export const KINDS = BIOME_MIX.flat().filter((k) => !['spitter'].includes(k));
 
@@ -103,7 +103,7 @@ export class Keep {
     for (let attempt = 0; attempt < 80; attempt++) {
       const R = mulberry32(seed * 977 + attempt * 131 + 7);
       // early on: a guard room to clear and the lantern hall to swing across
-      const order = ['entry', 'kill', 'eye', 'swing', ...shuffle(['lever', 'crystal', 'trial'], R), 'dining', 'torch', 'vault', 'chasm', 'wind', 'twist', 'throne'];
+      const order = ['entry', 'kill', 'eye', 'swing', ...shuffle([['lever', 'guard'], ['crystal'], ['trial', 'guard', 'trial']], R).flat(), 'dining', 'torch', 'vault', 'chasm', 'wind', 'twist', 'throne'];
       const rooms = [{ type: 'entry', gx: 0, gz: 0, din: 0 }];
       const used = new Map([['0,0', 0]]);
       let ok = true, dir = 0;
@@ -151,7 +151,7 @@ export class Keep {
       const bossAt = main.findIndex((r) => r.type === 'twist');   // the throne door: the boss key is the twisting hall's secret
       for (let i = 0; i < main.length - 1; i++) {
         const a = main[i];
-        const req = i === bossAt ? 'boss' : i === lockAt ? 'locked' : ['eye', 'kill', 'torch', 'crystal', 'dining'].includes(a.type) ? 'barred' : 'open';
+        const req = i === bossAt ? 'boss' : i === lockAt ? 'locked' : ['eye', 'kill', 'guard', 'torch', 'crystal', 'dining'].includes(a.type) ? 'barred' : 'open';
         doors.push({ a: i, b: i + 1, d: a.dout, req });
       }
       doors.push({ a: ko.i, b: rooms.indexOf(keyRoom), d: ko.d, req: 'open' });
@@ -448,7 +448,15 @@ export class Keep {
     r.guards = [[-4, 2], [4, 2], [0, 5], [-2, -1], [2, -1]].slice(0, 4 + Math.floor(this.R() * 2));
   }
 
+  room_guard(r) {
+    for (const [u, w] of [[-4.5, -4], [4.5, -4], [-4.5, 4], [4.5, 4]]) this.prop('Brazier', this.L(r, u, w), 0, 1);
+    this.balcony(r, -6.4, 1.5, 3.6);
+    r.archers = [this.L(r, -6.7, 1.5, 3.6)];
+    r.gang = [[-2.5, 0], [2.5, 0.5], [0, 3], [-1, -2.5], [2, -2]];
+  }
+
   room_lever(r) {
+    if (r.long) return this.room_leverLong(r);
     // floor: near side, far side; the pit between; the bridge runs out over it
     const M = this.M;
     const near = this.L(r, 0, -4.5), far = this.L(r, 0, 6.5);
@@ -475,9 +483,10 @@ export class Keep {
       arm.position.y = -2.8; g.add(arm);
       let head;
       if (kind === 'axe') {
-        const sh = new THREE.Shape(); sh.moveTo(0, 0.35); sh.absarc(0, 0, 0.75, Math.PI * 0.5, Math.PI * 1.5, false); sh.lineTo(0, -0.35);
+        const sh = new THREE.Shape(); sh.moveTo(0, 0.28); sh.absarc(0, 0, 0.8, Math.PI * 0.5, Math.PI * 1.5, false); sh.lineTo(0, -0.28);
+        sh.absarc(0, 0, 0.8, -Math.PI * 0.5, Math.PI * 0.5, false);
         head = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.08, bevelEnabled: false }), ps1Mat({ color: 0xc8ccd8 }));
-        head.rotation.y = Math.PI / 2; head.position.set(0, -5.6, -0.04);
+        head.scale.set(1, 0.7, 1); head.position.set(0, -5.6, -0.04);
       } else {
         head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.55, 0), ps1Mat({ color: 0xff7020, emissive: true }));
         head.position.y = -5.6;
@@ -493,6 +502,62 @@ export class Keep {
     if (r.lever.handle) r.lever.handle.rotation.x = 0.7;
     this.world.addBox(r.lever.p.x, r.lever.p.z, 0.45, 0.45, 0, this.Y - 1, this.Y + 0.85);
     r.spawn = [[3, -3], [-3, -6]];
+  }
+
+  // the long pit: a bridge three times the length runs out in an S over the drop, an axe, a fireball and another axe
+  // swing across it; a goblin archer watches from a balcony
+  room_leverLong(r) {
+    const M = this.M, nearTo = -6.6, farFrom = 8.6;
+    this.pitRoom(r, nearTo, farFrom);
+    const along = DIRS[r.din][0] === 0;
+    r.planks = [];
+    const n = 17, span = farFrom - nearTo + 1.2, step = span / n;
+    for (let i = 0; i < n; i++) {
+      const w = nearTo - 0.6 + (i + 0.5) * step, u = Math.sin((i / (n - 1)) * Math.PI * 3) * 0.8, bc = this.L(r, u, w);
+      const pl = along ? this.box(2.3, 0.5, step + 0.15, M.trim, bc.x, this.Y - 0.25, bc.z) : this.box(step + 0.15, 0.5, 2.3, M.trim, bc.x, this.Y - 0.25, bc.z);
+      pl.s.off = true; pl.m.visible = false;
+      r.planks.push(pl);
+    }
+    r.bridge = { m: { scale: V(1, 1, 1) }, s: {} };
+    r.bridgeT = 0;
+    r.swings = this.swingers(r, [[-3.4, 'axe', 0], [1.0, 'fire', 1.7], [5.2, 'axe', 3.1]]);
+    r.lever = { p: this.L(r, -6, nearTo - 2.5), o: this.prop('Lever', this.L(r, -6, nearTo - 2.5), this.yawIn(r) + Math.PI / 2, 1.2) };
+    r.lever.handle = r.lever.o.getObjectByName('Keep_LeverHandle');
+    if (r.lever.handle) r.lever.handle.rotation.x = 0.7;
+    this.world.addBox(r.lever.p.x, r.lever.p.z, 0.45, 0.45, 0, this.Y - 1, this.Y + 0.85);
+    r.spawn = [[3, nearTo - 5], [-3, nearTo - 8]];
+    this.balcony(r, -6.4, 3.0, 4.0);
+    r.archers = [this.L(r, -6.7, 3.0, 4.0)];
+  }
+
+  // pendulums over a walk: [w, 'axe' | 'fire', phase]. A double-bitted axe swings flat across (its broad blade to you);
+  // a fireball on a chain
+  swingers(r, list) {
+    const M = this.M, uax = V(DIRS[r.din][1], 0, -DIRS[r.din][0]);
+    return list.map(([w, kind, ph]) => {
+      const pivot = this.L(r, 0, w, 6.8), g = new THREE.Group();
+      g.position.copy(pivot);
+      g.rotation.y = this.yawIn(r);
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 5.6, 5), M.dark);
+      arm.position.y = -2.8; g.add(arm);
+      let head;
+      if (kind === 'axe') {
+        const sh = new THREE.Shape();
+        sh.moveTo(0, 0.28); sh.absarc(0, 0, 0.8, Math.PI * 0.5, Math.PI * 1.5, false); sh.lineTo(0, -0.28);
+        sh.absarc(0, 0, 0.8, -Math.PI * 0.5, Math.PI * 0.5, false);
+        head = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.08, bevelEnabled: false }), ps1Mat({ color: 0xc8ccd8 }));
+        head.scale.set(1, 0.7, 1);
+        head.position.set(0, -5.6, -0.04);
+      } else {
+        head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.55, 0), ps1Mat({ color: 0xff7020, emissive: true }));
+        head.position.y = -5.6;
+        const gl = this.world.glow(0xff8030, 2.4); gl.position.y = -5.6; g.add(gl);
+      }
+      g.add(head);
+      g.visible = false;
+      this.group.add(g);
+      return { g, head, kind, ph, uax, pivot, w };
+    });
   }
 
   room_torch(r) {
@@ -681,6 +746,7 @@ export class Keep {
     r.trial.hitP = lp.clone().add(V(0, 1.0, 0));
     const stones = long ? [[0, -11.75], [0.7, -8.65], [-0.6, -5.55], [0.6, -2.45], [-0.7, 0.65], [0.5, 3.75], [-0.5, 6.85], [0.4, 9.95]] : [[0, -3.3], [1.7, -0.6], [-1.1, 2.0]];
     r.trial.T = long ? 10 + stones.length * 1.5 : TRIAL_T;   // (careful hops, with time to spare)
+    if (long) { this.balcony(r, 6.4, -3, 4.0); r.archers = [this.L(r, 6.7, -3, 4.0)]; }
     for (const [u, w] of stones) {
       const p = this.L(r, u, w), m = new THREE.Mesh(slab(1.9, LEDGE, 1.9, p.x, 0, p.z, 0), this.M.trim);
       m.position.set(p.x, this.Y - LEDGE * 1.5 - 0.02, p.z);
@@ -807,12 +873,19 @@ export class Keep {
   updateHang(dt, player, inp) {
     const H = this.hang, ch = H.ch;
     if (player.state !== 'hang') { this.hang = null; player.hangTilt = null; return ''; }   // knocked off
-    const along = (player.inDir.mx * ch.axis.x + player.inDir.mz * ch.axis.z) * player.inDir.mag;
-    const across = (player.inDir.mx * ch.side.x + player.inDir.mz * ch.side.z) * player.inDir.mag;
-    // pumping: push along the swing and it builds (from rest it starts the way you push); push to the side and it
-    // swings round, so you can reach what isn't in line with the hall; let go and it settles
-    H.pump = Math.abs(ch.omega) > 0.25 ? Math.sign(ch.omega) * Math.abs(along) * 1.15 : along * 1.15;
-    H.pump2 = Math.abs(ch.omega2) > 0.25 ? Math.sign(ch.omega2) * Math.abs(across) * 1.05 + across * 0.35 : across * 1.15;
+    // the stick relative to the way the hero faces on the chain: forward / back pumps, left / right edges round it
+    H.aim ??= player.facing;
+    const fwdIn = (player.inDir.mx * Math.sin(H.aim) + player.inDir.mz * Math.cos(H.aim)) * player.inDir.mag;
+    const sideIn = (player.inDir.mx * Math.cos(H.aim) - player.inDir.mz * Math.sin(H.aim)) * player.inDir.mag;
+    if (Math.abs(sideIn) > 0.3) {   // edging round the chain to aim the swing: the swing stills while you do
+      H.aim -= sideIn * 2.4 * dt;
+      ch.omega *= Math.exp(-dt * 3.5); ch.omega2 *= Math.exp(-dt * 3.5);
+    }
+    const a1 = Math.sin(H.aim) * ch.axis.x + Math.cos(H.aim) * ch.axis.z, a2 = Math.sin(H.aim) * ch.side.x + Math.cos(H.aim) * ch.side.z;
+    const wAim = ch.omega * a1 + ch.omega2 * a2, push = Math.abs(fwdIn) > 0.25 ? fwdIn : 0;
+    const p0 = Math.abs(wAim) > 0.25 ? Math.sign(wAim) * Math.abs(push) * 1.3 : push * 1.3;
+    H.pump = p0 * a1; H.pump2 = p0 * a2;
+    if (!push && Math.abs(sideIn) <= 0.3) { ch.omega *= Math.exp(-dt * 0.7); ch.omega2 *= Math.exp(-dt * 0.7); }   // (let go: it dies down)
     const up = !!inp?.useHeld, down = !!inp?.rollHeld;
     if (up) H.s = Math.max(0.85, H.s - dt * 1.5);
     else if (down) H.s = Math.min(ch.len - 0.3, H.s + dt * 2.4);
@@ -822,12 +895,16 @@ export class Keep {
     const d = this.chainDir(ch), grip = ch.A.clone().addScaledVector(d, H.s);
     if (H.prev) H.vel.copy(grip).sub(H.prev).divideScalar(Math.max(dt, 1e-3));
     H.prev = grip.clone();
-    // hands on the grip, the body hanging on down the line of the chain and tilted with it
+    // hands on the grip, the body hanging on down the line of the chain and tilted with it; never into a wall (a
+    // swing that would put the body in one stops dead and comes back)
+    const body = grip.clone().addScaledVector(d, 1.1), feet = grip.clone().addScaledVector(d, 1.8);
+    if (this.world.pointSolid(body) || this.world.pointSolid(feet)) {
+      ch.theta -= ch.omega * dt * 2; ch.theta2 -= ch.omega2 * dt * 2;
+      ch.omega *= -0.35; ch.omega2 *= -0.35;
+    }
     player.pos.copy(grip).addScaledVector(d, 1.9);
     player.hangTilt = new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.clone().negate());
-    // face the way the swing carries you (or the way you push, from still)
-    const hv = Math.hypot(H.vel.x, H.vel.z), want = hv > 0.8 ? Math.atan2(H.vel.x, H.vel.z) : player.inDir.mag > 0.3 ? Math.atan2(player.inDir.mx, player.inDir.mz) : player.facing;
-    player.facing += Math.atan2(Math.sin(want - player.facing), Math.cos(want - player.facing)) * (1 - Math.exp(-dt * 5));
+    player.facing += Math.atan2(Math.sin(H.aim - player.facing), Math.cos(H.aim - player.facing)) * (1 - Math.exp(-dt * 8));   // (facing the way you've aimed)
     if (ch.upper && up && H.s <= 0.86) {   // the top: onto the floor above
       player.hangTilt = null;
       player.pos.copy(grip).add(V(0, -1.9, 0));
@@ -874,7 +951,11 @@ export class Keep {
     C.h = Math.max(0, C.h + sp * dt);
     if (C.L?.a) C.L.a.timeScale = sp === 0 ? 0 : sp > 0 ? 1.15 : -1.2;   // (hands and feet go round with the climb, and stop with it)
     player.facing = fwd;
-    player.pos.set(b.x, b.y + C.h, b.z);
+    player.pos.set(b.x + Math.sin(fwd) * 0.3, b.y + C.h, b.z + Math.cos(fwd) * 0.3);   // (up against the rungs)
+    if (sp === 0 && C.L?.a) {   // stopped: settle on the nearest grip (a hand high, a foot on a rung), not mid-step
+      const dur = C.L.a.getClip().duration, q = dur / 2, tgt = Math.round((C.L.a.time - dur * 0.25) / q) * q + dur * 0.25;
+      C.L.a.time += (tgt - C.L.a.time) * Math.min(1, dt * 10);
+    }
     C.step += Math.abs(sp) * dt;
     if (C.step > 0.32) { C.step = 0; this.sfx('step', { rate: 1.25 + Math.random() * 0.15, vol: 0.6 }); }
     if (C.h >= top - 0.25 && sp > 0) { C.off = { t: 0 }; player.clearLayers(0.1); player.layer('Land', { ts: 1.2, fadeIn: 0.08 }); this.sfx('step', { rate: 1.1 }); return ''; }
@@ -894,6 +975,8 @@ export class Keep {
     player.toFree(0.12);
     player.hangTilt = null;
     player.pos.copy(ch.A).addScaledVector(d, H.s).add(V(0, -1.9, 0));   // (upright again, hands where they were)
+    for (let k = 0; k < 6 && this.world.pointSolid(player.pos.clone().add(V(0, 1, 0))); k++) player.pos.lerp(V(ch.A.x, player.pos.y, ch.A.z), 0.35);
+    this.world.resolve(player.pos, 0.3, player.pos.y, 1.2);
     player.hv.set(v.x, 0, v.z);
     player.vy = Math.min(7, Math.max(0, v.y) * 0.55 + (jump ? 4.4 : 0));
     if (jump) player.hv.addScaledVector(V(Math.sin(player.facing), 0, Math.cos(player.facing)), 1.3);
@@ -1037,6 +1120,12 @@ export class Keep {
       r.spawned = true;
       for (const [u, w] of r.spawn) this.enemies.spawn(KINDS[Math.floor(Math.random() * KINDS.length)], this.L(r, u, w).x, this.L(r, u, w).z, { y: this.Y, dark: true });
     }
+    if (r.archers && !r.archersUp) { r.archersUp = true; this.hooks.archers?.(r); }
+    if (r.type === 'guard' && !r.guardsUp && !r.solved) {
+      r.guardsUp = this.hooks.gang?.(r) || [];
+      this.sfx('door');
+      this.hooks.guards?.(r);
+    }
     if (r.type === 'kill' && !r.guardsUp && !r.solved) {
       r.guardsUp = r.guards.map(([u, w]) => { const p = this.L(r, u, w); return this.enemies.spawn(KINDS[Math.floor(Math.random() * KINDS.length)], p.x, p.z, { y: this.Y, dark: true }); });
       this.sfx('door');
@@ -1134,7 +1223,7 @@ export class Keep {
     };
   }
 
-  get sig() { return this.rooms.map((r) => r.type.slice(0, 2)).join(''); }
+  get sig() { return this.rooms.map((r) => r.type.slice(0, 2) + (r.long ? 'L' : '')).join(''); }   // (a save from another layout starts the keep fresh)
 
   restore(s) {
     if (!s || s.sig !== this.sig) return false;   // a save from an older keep: start it fresh
@@ -1194,7 +1283,7 @@ export class Keep {
         if (cr.gem) { cr.gem.rotation.y += dt * (k > 0 || k < 0 ? 5 : 1); cr.gem.position.y = 1.55 + Math.sin(t * 2 + cr.hitP.x) * 0.08; }
       }
       // the pit's planks come out one by one; then the axe and the fireball swing across
-      if (rm.planks) rm.planks.forEach((pl, i) => { const on = rm.bridgeT > i / 6; if (on !== pl.m.visible) { pl.m.visible = on; pl.s.off = !on; if (on) this.sfx('step', { rate: 0.7 }); } });
+      if (rm.planks) rm.planks.forEach((pl, i) => { const on = rm.bridgeT > i / rm.planks.length; if (on !== pl.m.visible) { pl.m.visible = on; pl.s.off = !on; if (on) this.sfx('step', { rate: 0.7 }); } });
       if (rm.swings && rm.solved) for (const S of rm.swings) {
         S.g.visible = true;
         const th = Math.sin(t * 1.6 + S.ph) * 1.05;
