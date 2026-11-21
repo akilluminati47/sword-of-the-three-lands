@@ -64,6 +64,26 @@ the keep sinks, dawn, THE END with stats).
 - [ ] nice-to-have: Bram's staff leans with his stoop; the boar's stumps are code lathes (bark texture from beasts.glb)
 
 ## Log
+- 2026-11-21 (asked): **co-op, part 3: one boss for everyone.** In a boss's fight states (`FIGHT` in coop.js) one game runs it
+  and the others copy it. The first game into the fight with no `bst` stream heard for 1.2 s runs it (two at once: the
+  lower slot keeps it; a copy that stops hearing it takes over with the copied fields). The runner's brain goes after the
+  nearest hero who is in that fight (pose `bf`, `Hero.bproxy`; 2 s sticky), and a blow on another hero is sent there
+  (`hurt`, that game calls `player.hurt`, so blocking and iframes are theirs). ~12 times a second it streams the boss
+  (`bst`): its own number / flag / vector fields and its record's (never hp, dead, halved, phase2: health still comes
+  through `bh`), every node of its model (one list per boss from its own Object3D props, traversed once, new parts appended;
+  quaternions x1000, positions, scales, visibility, parent index so a rider thrown off his horse is reparented too; a
+  rolling slice of 24 nodes plus whatever changed; split under the lobby's 16 KB) and uFlash / uOpacity. Copies ease every
+  node toward it and copy the fields (e.pos for hit tests). Hooks go through a Proxy: state hooks (hp, dying, defeated,
+  recover, phase2, hurt, hit, appear, allDone) run in every game from its own damage; hitter hooks (clank, parry, block,
+  needFire, crack, fake) only in the game whose hero struck; the rest the runner plays and sends (`bev`), with its sounds,
+  fx calls (spike and slam rings are fx, so they show), shots (`proj.fire`: each game's copy hits its own hero), summons
+  (`enemies.spawn`, ids like `thief3`, hits shared through `eh`) and felled trees. A hit on a copy runs onHit there with
+  damage held back (its clank, its sparks), then goes to the runner (`bhit`, also onArrow / onPound / reflectedHit /
+  allyStun). Once the boss falls (HP sync), each game runs its own death and story. Not copied: the ghost sisters (shared
+  HP only; spawns and decoys live in their update). Ring and slam damage only hits the hero the boss is after. Tested with
+  two headless games on the live Worker: thief and Barkback within 2 cm, the thief hurting HERO 2 when it went for them,
+  HERO 2's charged hit landing through HERO 1, the swarm's bugs and volleys in both, Gharn thrown off his horse in both,
+  the kill and death story in both.
 - 2026-11-21 (asked): **co-op, part 2.** Boss health is the party's: each game still fights its own copy (the boss chases
   that game's hero), but every `damage()` sends what it took and what's left (`bh`); the others take the larger of the two
   (simultaneous blows both count, a guard or floor that held catches up), half-health stops happen in every game, and a
@@ -87,8 +107,8 @@ the keep sinks, dawn, THE END with stats).
   items (bow as an item only: `G.coopBow`), keep / sky chests and doors, hits on the island's foes (by list index; drops
   only for the killer). HOST progression: only HERO 1 takes sigils, heart containers, chests. Foes chase the nearest hero.
   0 hearts with no fairy: kneel until someone holds E / A by you; all down: game over (TRY AGAIN keeps the lobby). Master
-  quest: blows x(1 + 0.35 per extra hero), foes take 1 / (1 + 0.5 per extra hero), come back sooner. Not synced yet: boss
-  positions (each fights their own copy; health is shared since part 2), grotto rooms. Tested with 2 and 3 headless pages on the live Worker.
+  quest: blows x(1 + 0.35 per extra hero), foes take 1 / (1 + 0.5 per extra hero), come back sooner. Not synced yet: the ghost
+  sisters' positions (health shared; the other bosses are one boss for all since part 3), grotto rooms. Tested with 2 and 3 headless pages on the live Worker.
 - 2026-11-21 (asked): a theme for every fight and seamless loops. 11 boss themes (thief, boar, maw, yak, rider, ghosts,
   throne, wisp, shell, shade, summit) and the storm remixed per land (storm_forest/dunes/snow); audio.music picks
   storm_<land>. Loops: each track renders one period with wrapping reverb, opens on its own last bars, and

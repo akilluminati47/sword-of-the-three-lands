@@ -4,8 +4,8 @@
 // on without them. Shared: the gem purse, items, keep chests and doors, hits on the island's foes. Progression: HOST (only
 // HERO 1 takes sigils, heart containers and chests) or SHARED (anyone does, for everyone). A hero at 0 hearts with no fairy
 // kneels until another holds E / A by them; all down is game over. Master quest: foes hit harder, take more and come back
-// sooner, by party size. Heroes never hurt or block each other. Bosses: every game fights its own copy, but the health is
-// the party's (a hit anywhere is a hit everywhere; one beaten is beaten for all). The keep's and the sky base's goblins and
+// sooner, by party size. Heroes never hurt or block each other. Bosses: one game runs each fight and the others copy it (the
+// same boss, place and move for all), the health is the party's (one beaten is beaten for all). The keep's and the sky base's goblins and
 // skeletons share hits too. A hero somewhere else (the keep, the sky base, a grotto) isn't drawn; the pause menu's CO-OP
 // page goes to a hero in the same place. Hurt heroes flash red; name tags carry their hearts.
 import * as THREE from 'three';
@@ -26,6 +26,53 @@ const PLACE = { k: 'THE KEEP', s: 'THE SKY BASE', g: 'A GROTTO' };
 const placeName = (w) => PLACE[w?.[0]] || 'THE LANDS';
 const OFF = /^(dormant|sleep|intro|cine|emerge|idle|dying|dead|die|gone)$/;   // a boss not in its fight
 const FRESH = 120000;   // (a boss's party health this old is from a fight long over)
+// Boss fights, seen the same by everyone: in each boss's fight states one game runs it (its brain, its blows) and streams it;
+// the others copy its model, its sounds and its effects, and send their hits there.
+const BEAST = 'breach breath charge chase dive flipped gore rear rumble scrape stagger stomp stunned swipe under';
+const FIGHT = Object.fromEntries(Object.entries({
+  thief: 'chase swipe slam charge stagger retreatLeap wave descend', boar: BEAST, maw: BEAST, yak: BEAST,
+  rider: 'charge circle getup remount run thrown wait', throne: 'guard open reel stomp ward',
+  warlord: 'combo leap recover stagger stalk thrust', wisp: 'down drift fall gust rise throw',
+  shell: 'aim charge daze flip flipped right snap stalk', shade: 'break floored hop mirror perch stagger swing swing2',
+}).map(([k, v]) => [k, new Set(v.split(' '))]));
+const H_STATE = new Set(['hp', 'dying', 'defeated', 'allDone', 'appear', 'hit', 'hurt', 'recover', 'phase2']);   // every game, from its own damage
+const H_HIT = new Set(['clank', 'shieldClank', 'parry', 'block', 'needFire', 'crack', 'fake']);   // only the one who struck
+const NO_SYNC = new Set(['hp', 'dead', 'hpMax', 'halved', 'phase2', 'mats', 'root', 'boss', 'T', 'isBoss', 'kind', 'coopTg', 'coopAt']);   // (health and its stops stay with the HP sync)
+const NO_ROOT = new Set(['scene', 'world', 'fx', 'enemies', 'proj', 'castle', 'hooks', 'room', 'ghosts', 'e', 'sfx']);
+// a boss's hook / sound / effect arguments over the wire: vectors as arrays, the boss and its record as markers
+function ser(v, b, d = 0) {
+  if (v == null || typeof v === 'string' || typeof v === 'boolean') return v ?? null;
+  if (typeof v === 'number') return Number.isFinite(v) ? r3(v) : 0;
+  if (typeof v !== 'object' || d > 3) return null;
+  if (v === b) return { B: 1 };
+  if (v === b.e) return { E: 1 };
+  if (v.isVector3) return { V: [r3(v.x), r3(v.y), r3(v.z)] };
+  if (Array.isArray(v)) return v.map((x) => ser(x, b, d + 1));
+  if (Object.getPrototypeOf(v) !== Object.prototype) return null;
+  const o = {};
+  for (const [k, x] of Object.entries(v)) if (typeof x !== 'function') o[k] = ser(x, b, d + 1);
+  return o;
+}
+function deser(v, b) {
+  if (v == null || typeof v !== 'object') return v;
+  if (Array.isArray(v)) return v.map((x) => deser(x, b));
+  const ks = Object.keys(v);
+  if (ks.length === 1 && v.B === 1) return b;
+  if (ks.length === 1 && v.E === 1) return b.e;
+  if (ks.length === 1 && Array.isArray(v.V)) return V(v.V[0], v.V[1], v.V[2]);
+  const o = {};
+  for (const k of ks) o[k] = deser(v[k], b);
+  return o;
+}
+// a boss's own fields worth copying: numbers, flags, words, vectors, short number lists
+function enc(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? r3(v) : undefined;
+  if (typeof v === 'boolean' || typeof v === 'string') return v;
+  if (v?.isVector3) return [r3(v.x), r3(v.y), r3(v.z)];
+  if (Array.isArray(v) && v.length <= 8 && v.every((x) => typeof x === 'number')) return v.map(r3);
+  return undefined;
+}
+const same = (a, b) => (Array.isArray(a) && Array.isArray(b) ? a.length === b.length && a.every((x, i) => x === b[i]) : a === b);
 const HEART = ['.XX.XX.', 'XXXXXXX', 'XXXXXXX', '.XXXXX.', '..XXX..', '...X...'];
 const wrap = (a) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
 // the story so far, as flags: a guest behind the host on any of them reloads into the host's world
@@ -167,6 +214,11 @@ class Hero {
     const self = this;
     this.proxy = { pos: this.pos, hv: V(0, 0, 0), state: 'free', blocking: false, iframes: 0, coop: slot, hero: this,
       get dead() { return self.down || self.dead; }, get F() { return V(Math.sin(self.f), 0, Math.cos(self.f)); }, hurt: () => false };
+    // what a boss run by this game chases when it picks this hero: its blows are sent to that hero's game
+    this.bf = '';   // (the boss fight they're in)
+    this.bproxy = { pos: V(0, 0, 0), hv: this.proxy.hv, state: 'free', grounded: true, blocking: false, iframes: 0, coop: slot, hero: this,
+      get dead() { return self.down || self.dead; }, get F() { return V(Math.sin(self.f), 0, Math.cos(self.f)); },
+      hurt: (d, from, heavy) => { co.send({ t: 'hurt', to: slot, d, f: from ? [r2(from.x), r2(from.y), r2(from.z)] : null, h: heavy ? 1 : 0 }); return false; } };
   }
 
   pose(m) {
@@ -187,7 +239,9 @@ class Hero {
     this.hearts = (m.hh || 0) / 2;
     this.max = m.mh || 3;
     if (this.seen && this.hearts < hh0) this.hurtT = 0.9;   // (took a hit: flashes red)
-    this.proxy.state = m.a ? 'attack' : 'free';
+    this.proxy.state = this.bproxy.state = m.a ? 'attack' : 'free';
+    this.bproxy.grounded = !m.air;
+    this.bf = m.bf || '';
     const w = m.w || 'o';
     if (this.seen && w !== this.place && (w === 'k' || w === 's')) this.co.hud.toast(`HERO ${this.slot} WENT INTO ${placeName(w)}`);
     this.place = w;
@@ -272,6 +326,11 @@ export class Coop {
     this.revT = 0;
     this.gateT = 0;
     this.party = {};          // boss key -> { hp, at }: the lowest another hero has it, this fight
+    this.bm = {};             // boss key -> what its copying / streaming needs
+    this.bauth = {};          // boss key -> { from, at }: the game running it, last heard
+    this.bsent = {};          // boss key -> when this game last streamed it
+    this.bctx = null;         // { key, k }: what's calling a boss right now ('ai', 'local', 'fwd', 'stream')
+    this.spawned = new Map(); // id -> foe a boss called up (the same id in every game)
     this.template();
     this.patch();
     this.fields();
@@ -413,6 +472,7 @@ export class Coop {
         if (!b[fn]) continue;
         const f0 = b[fn].bind(b);
         b[fn] = (n, ...r) => {
+          if (!this.applying && this.bossMode(key) === 'mirror') return undefined;   // (a copy: the game running it deals the damage, the health comes back as 'bh')
           const e = b.e, hp0 = e?.hp;
           const out = f0(n, ...r);
           if (e && e.hp < hp0) this.bossHit(key, hp0 - e.hp, e.hp);
@@ -421,6 +481,7 @@ export class Coop {
       }
       const sf0 = b.startFight.bind(b);
       b.startFight = (...a) => { const out = sf0(...a); this.bossStart(key); return out; };
+      if (FIGHT[key]) this.patchMirror(key, b);
     }
     // the ghost sisters, one after another: each her own health
     const gh = this.ghosts;
@@ -455,6 +516,324 @@ export class Coop {
     if (!B || n <= 0) return;
     this.applying = true;
     try { B.harm(n, hp <= 0); } finally { this.applying = false; }
+  }
+
+  // ---------------------------------------------------------------- one boss for everyone
+  // In a fight, the first game into it runs the boss: its brain picks the nearest hero who's in the fight, its blows on another
+  // hero go to that hero's game ('hurt'), and ~12 times a second it streams the boss ('bst': its fields, every node of its
+  // model, its flash). The others copy that ('mirror'), play its sounds, effects, shots and summons ('bev'), and send their
+  // own hits there ('bhit'), keeping the clank or spark of their own blow. A copy that stops hearing it takes over; a boss
+  // that goes down falls in every game through the HP sync, and each game runs its own death and story from there.
+  bossFightOn(key) { const b = this.bosses?.[key], e = b?.e; return !!(e && !e.dead && e.hp > 0 && FIGHT[key]?.has(b.state)); }
+  bossMode(key) {
+    if (!this.live || !this.bm[key] || !this.bossFightOn(key)) return 'solo';
+    const r = this.bauth[key];
+    return r && r.from !== this.slot && this.peers.has(r.from) && performance.now() - r.at < 1200 ? 'mirror' : 'auth';
+  }
+  bossFight() { for (const k of Object.keys(this.bm)) if (this.bossFightOn(k)) return k; return ''; }
+
+  // what a boss's hook, sound or effect does in this game: 1 run it, 2 send it to the copies
+  // cls: 's' a state hook, 'h' a hitter's hook, 'b' any other hook, 'x' a sound or effect, 'p' a shot, a summons, a felled tree
+  bgate(key, cls) {
+    const mode = this.bossMode(key), ctx = this.bctx?.key === key ? this.bctx.k : '';
+    if (mode === 'solo' || ctx === 'stream') return 1;
+    if (mode === 'auth') {
+      if (this.applying) return 1;
+      if (ctx === 'fwd') return cls === 'h' ? 0 : cls === 'x' || cls === 's' ? 1 : 3;   // (someone else's blow: they had its clank and sparks)
+      return cls === 's' || cls === 'h' ? 1 : 3;
+    }
+    if (this.applying) return cls === 's' ? 1 : 0;   // (another hero's hit coming in as health)
+    return cls === 'b' ? 0 : 1;   // (the running game sends those)
+  }
+  bq(key, ev) { const st = this.bm[key]; if (st && st.q.length < 200) st.q.push(ev); }
+
+  patchMirror(key, b) {
+    const st = (this.bm[key] = { key, b, q: [], qAt: 0, sentAt: 0, fullAt: 0, lastS: {}, lastE: {}, lastN: [], lastM: [],
+      nodes: null, roots: [], seen: new Set(), idx: new Map(), mats: [], goal: new Map(), gm: new Map(), fs: {}, fe: {}, snap: true, sn: 0,
+      fx0: b.fx, sfx0: b.sfx, proj0: b.proj, en0: b.enemies, world0: b.world, orig: {} });
+    // hooks, sounds, effects, shots, summons and felled trees: gated, and sent from the game running it
+    const hooks0 = b.hooks;
+    b.hooks = new Proxy(hooks0, { get: (t, n) => {
+      const f = t[n];
+      if (typeof f !== 'function' || typeof n !== 'string') return f;
+      return (...a) => {
+        const g = this.bgate(key, H_STATE.has(n) ? 's' : H_HIT.has(n) ? 'h' : 'b');
+        if (g & 2) this.bq(key, { k: 'hk', n, a: ser(a, b) });
+        return g & 1 ? f(...a) : undefined;
+      };
+    } });
+    if (st.sfx0) b.sfx = (n, o) => {
+      const g = this.bgate(key, 'x');
+      if (g & 2) this.bq(key, { k: 'sx', n, o: ser(o, b) });
+      return g & 1 ? st.sfx0(n, o) : undefined;
+    };
+    const wrapObj = (obj, special) => {
+      if (!obj) return obj;
+      const cache = new Map(), has = (n) => typeof n === 'string' && Object.hasOwn(special, n);
+      return new Proxy(obj, {
+        get: (t, n) => {
+          const v = t[n];
+          if (typeof v !== 'function') return v;
+          if (!cache.has(n)) cache.set(n, has(n) ? (...a) => special[n](t, ...a) : v.bind(t));
+          return cache.get(n);
+        },
+        set: (t, n, v) => { if (has('=' + String(n))) special['=' + String(n)](t, v); else t[n] = v; return true; },
+      });
+    };
+    const fxSpecial = { '=shake': (t, v) => { const g = this.bgate(key, 'x'); if (g & 2) this.bq(key, { k: 'fx', m: '=shake', a: [r2(v)] }); if (g & 1) t.shake = v; } };
+    for (const m of ['sparks', 'dust', 'ring', 'sprite', 'shatter', 'splat', 'motes']) {
+      if (typeof st.fx0?.[m] !== 'function') continue;
+      fxSpecial[m] = (t, ...a) => { const g = this.bgate(key, 'x'); if (g & 2) this.bq(key, { k: 'fx', m, a: ser(a, b) }); return g & 1 ? t[m](...a) : undefined; };
+    }
+    b.fx = wrapObj(st.fx0, fxSpecial);
+    b.proj = wrapObj(st.proj0, { fire: (t, pos, vel, o = {}) => {
+      const g = this.bgate(key, 'p');
+      if (g & 2) this.bq(key, { k: 'pf', a: ser([pos, vel, { ...o, owner: null }], b), own: o.owner === b.e ? 1 : 0 });
+      return g & 1 ? t.fire(pos, vel, o) : undefined;
+    } });
+    b.enemies = wrapObj(st.en0, { spawn: (t, ...a) => {
+      const g = this.bgate(key, 'p');
+      if (!(g & 1)) return null;
+      const e = t.spawn(...a);
+      if (e && (g & 2)) { const c = `${key}${st.sn++}`; e.cid = c; this.spawned.set(c, e); this.bq(key, { k: 'sp', a: ser(a, b), c }); }
+      return e;
+    } });
+    b.world = wrapObj(st.world0, { fell: (t, s, dx, dz) => {
+      const g = this.bgate(key, 'p');
+      if ((g & 2) && s) this.bq(key, { k: 'fell', x: s.x, z: s.z, dx: r3(dx), dz: r3(dz) });
+      return g & 1 ? t.fell(s, dx, dz) : undefined;
+    } });
+    // the brain: run here (on the nearest hero in the fight) and streamed, or copied
+    const up0 = b.update.bind(b);
+    b.update = (dt, pl, t) => {
+      const mode = this.bossMode(key);
+      if (mode !== st.mode) {
+        if (mode === 'mirror') st.snap = true;   // (copying from now: jump to the stream first)
+        if (mode === 'auth') { st.fullAt = 0; st.lastN = []; st.lastS = {}; st.lastE = {}; st.lastM = []; b.minions ||= []; }   // (running it now: send everything; lists only a runner fills)
+        st.mode = mode;
+      }
+      if (mode === 'mirror') return this.mirrorStep(st, dt);
+      if (mode === 'solo') return up0(dt, pl, t);
+      const c0 = this.bctx;
+      this.bctx = { key, k: 'ai' };
+      try { up0(dt, this.bossTarget(key, b, pl), t); }
+      catch (err) { if (!st.warned) { st.warned = true; console.warn('boss', key, err); } }
+      finally { this.bctx = c0; }
+      this.bossStream(st);
+      return undefined;
+    };
+    // a hit, an arrow, a pound on a copy: felt here at once (no damage), and sent to the game running it
+    for (const n of ['onHit', 'onArrow', 'onPound', 'reflectedHit', 'allyStun']) {
+      if (typeof b[n] !== 'function') continue;
+      const f0 = b[n].bind(b);
+      st.orig[n] = f0;
+      b[n] = (...a) => {
+        if (this.bossMode(key) !== 'mirror') return f0(...a);
+        const c0 = this.bctx;
+        this.bctx = { key, k: 'local' };
+        let r;
+        try { r = f0(...a); } finally { this.bctx = c0; }
+        if (n === 'onHit' || r) {
+          const args = n === 'onArrow' ? [{ pos: a[0]?.pos, fire: !!a[0]?.fire, dmg: a[0]?.dmg ?? 1 }] : a;
+          this.send({ t: 'bhit', to: this.bauth[key].from, b: key, k: n, a: ser(args, b) });
+        }
+        return r;
+      };
+    }
+    this.bnodes(st);   // (the model as built: the same order in every game)
+  }
+
+  // the hero a boss run here goes after: the nearest one in this fight, kept a moment so it doesn't flip mid-swing
+  bossTarget(key, b, pl) {
+    const now = performance.now(), e = b.e;
+    const ok = (h) => h && h.seen && h.here && !h.down && !h.dead && h.bf === key;
+    const tg = b.coopTg;
+    if (tg && now - (b.coopAt || 0) < 2000 && (tg === pl ? !pl.dead : ok(tg.hero))) {
+      if (tg !== pl) tg.pos.copy(tg.hero.pos);
+      return tg;
+    }
+    let best = pl.dead ? null : pl, bd = best ? Math.hypot(pl.pos.x - e.pos.x, pl.pos.z - e.pos.z) : 1e9;
+    for (const h of this.peers.values()) {
+      if (!ok(h)) continue;
+      const d = Math.hypot(h.pos.x - e.pos.x, h.pos.z - e.pos.z);
+      if (d < bd - 0.5) { best = h.bproxy; bd = d; }
+    }
+    b.coopTg = best || pl;
+    b.coopAt = now;
+    if (b.coopTg !== pl) b.coopTg.pos.copy(b.coopTg.hero.pos);
+    return b.coopTg;
+  }
+
+  // every node of a boss's model (and its horse, its shield, its ward): kept in one list, added to when new parts appear
+  broots(b) {
+    const out = [];
+    const add = (o) => { if (o?.isObject3D && !o.isScene && !out.includes(o)) out.push(o); };
+    for (const [k, v] of Object.entries(b)) {
+      if (NO_ROOT.has(k) || !v || typeof v !== 'object' || Array.isArray(v) || v.isVector3) continue;
+      if (v.isObject3D) add(v);
+      else { add(v.root); add(v.rig); }
+    }
+    return out;
+  }
+  bnodes(st) {
+    for (const r of this.broots(st.b)) {
+      if (st.roots.includes(r)) continue;
+      st.roots.push(r);
+      r.traverse((o) => { if (!st.seen.has(o)) { st.seen.add(o); st.idx.set(o, st.nodes?.length || 0); (st.nodes ||= []).push(o); } });
+      st.mats = [];
+      for (const o of st.nodes || []) for (const m of [].concat(o.material || [])) if (m && !st.mats.includes(m)) st.mats.push(m);
+    }
+    return st.nodes || [];
+  }
+  pcode(st, o) { const p = o.parent; return !p ? -2 : p === this.scene ? -1 : st.idx.has(p) ? st.idx.get(p) : -3; }
+
+  // (the game running it) the boss, ~12 times a second: what changed, a rolling slice of the rest, all fields every 2 s;
+  // split so no message passes the lobby's 16 KB
+  bossStream(st) {
+    const now = performance.now();
+    if (now - st.sentAt < 80) return;
+    st.sentAt = now;
+    this.bsent[st.key] = now;
+    const full = now - st.fullAt > 2000;
+    if (full) st.fullAt = now;
+    const fields = (o, last) => {
+      const out = {};
+      for (const [k, v] of Object.entries(o || {})) {
+        if (NO_SYNC.has(k)) continue;
+        const x = enc(v);
+        if (x === undefined || (!full && same(x, last[k]))) continue;
+        out[k] = x; last[k] = x;
+      }
+      return out;
+    };
+    const N = this.bnodes(st), L = st.lastN, q = [], p = [], v = [], s = [], par = [];
+    const r0 = st.rr || 0;
+    st.rr = N.length ? (r0 + 24) % N.length : 0;
+    for (let i = 0; i < N.length; i++) {
+      const o = N[i], l = (L[i] ||= {});
+      const full = ((i - r0 + N.length) % N.length) < 24;   // (this tick's slice, sent whether it changed or not)
+      const Q = o.quaternion, sg = Q.w < 0 ? -1 : 1;
+      const qx = Math.round(Q.x * sg * 1000), qy = Math.round(Q.y * sg * 1000), qz = Math.round(Q.z * sg * 1000);
+      if (full || qx !== l.qx || qy !== l.qy || qz !== l.qz) { q.push(i, qx, qy, qz); l.qx = qx; l.qy = qy; l.qz = qz; }
+      const px = r3(o.position.x), py = r3(o.position.y), pz = r3(o.position.z);
+      if (full || px !== l.px || py !== l.py || pz !== l.pz) { p.push(i, px, py, pz); l.px = px; l.py = py; l.pz = pz; }
+      const sx = r3(o.scale.x), sy = r3(o.scale.y), sz = r3(o.scale.z);
+      if (full || sx !== l.sx || sy !== l.sy || sz !== l.sz) { s.push(i, sx, sy, sz); l.sx = sx; l.sy = sy; l.sz = sz; }
+      const vis = o.visible ? 1 : 0, pc = this.pcode(st, o);
+      if (full || vis !== l.v) { v.push(i, vis); l.v = vis; }
+      if (full || pc !== l.pc) { par.push(i, pc); l.pc = pc; }
+    }
+    const m = [];
+    st.mats.forEach((mt, j) => {
+      const f = r2(mt.uniforms?.uFlash?.value ?? 0), op = r2(mt.uniforms?.uOpacity?.value ?? mt.opacity ?? 1), l = (st.lastM[j] ||= {});
+      if (full || f !== l.f || op !== l.op) { m.push(j, f, op); l.f = f; l.op = op; }
+    });
+    const head = { t: 'bst', b: st.key, s: fields(st.b, st.lastS), e: fields(st.b.e, st.lastE), m };
+    const parts = [];
+    for (const [k, arr, w] of [['q', q, 4], ['p', p, 4], ['sc', s, 4], ['v', v, 2], ['par', par, 2]])
+      for (let i = 0; i < arr.length; i += w * 300) parts.push([k, arr.slice(i, i + w * 300)]);
+    let msg = head;
+    for (const [k, arr] of parts) {
+      if (JSON.stringify(msg).length + arr.length * 6 > 14000) { this.send(msg); msg = { t: 'bst', b: st.key }; }
+      msg[k] = msg[k] ? msg[k].concat(arr) : arr;
+    }
+    this.send(msg);
+  }
+
+  // (a copy) the stream from the game running it
+  bstream(m) {
+    const st = this.bm[m.b];
+    if (!st) return;
+    const now = performance.now(), key = m.b;
+    if (now - (this.bsent[key] || 0) < 300 && this.slot < m.from) return;   // (both running it: the lower slot keeps it)
+    this.bauth[key] = { from: m.from, at: now };
+    Object.assign(st.fs, m.s); Object.assign(st.fe, m.e);
+    const G = st.goal, put = (i) => { let g = G.get(i); if (!g) G.set(i, (g = {})); return g; };
+    for (let j = 0; j + 3 < (m.q?.length || 0); j += 4) {
+      const x = m.q[j + 1] / 1000, y = m.q[j + 2] / 1000, z = m.q[j + 3] / 1000;
+      (put(m.q[j]).q ||= new THREE.Quaternion()).set(x, y, z, Math.sqrt(Math.max(0, 1 - x * x - y * y - z * z)));
+    }
+    for (let j = 0; j + 3 < (m.p?.length || 0); j += 4) (put(m.p[j]).p ||= V(0, 0, 0)).set(m.p[j + 1], m.p[j + 2], m.p[j + 3]);
+    for (let j = 0; j + 3 < (m.sc?.length || 0); j += 4) (put(m.sc[j]).s ||= V(1, 1, 1)).set(m.sc[j + 1], m.sc[j + 2], m.sc[j + 3]);
+    for (let j = 0; j + 1 < (m.v?.length || 0); j += 2) put(m.v[j]).v = m.v[j + 1];
+    for (let j = 0; j + 1 < (m.par?.length || 0); j += 2) put(m.par[j]).pc = m.par[j + 1];
+    for (let j = 0; j + 2 < (m.m?.length || 0); j += 3) st.gm.set(m.m[j], [m.m[j + 1], m.m[j + 2]]);
+    if (this.bossMode(key) === 'mirror') { this.bapply(st.b, m.s); this.bapply(st.b.e, m.e); }
+  }
+  bapply(o, s) {
+    if (!o) return;
+    for (const [k, v] of Object.entries(s || {})) {
+      if (NO_SYNC.has(k)) continue;
+      const cur = o[k];
+      if (cur?.isVector3) { if (Array.isArray(v)) cur.set(v[0], v[1], v[2]); }
+      else if (Array.isArray(cur)) { if (Array.isArray(v)) for (let i = 0; i < v.length && i < cur.length; i++) cur[i] = v[i]; }
+      else if (!Array.isArray(v) && (cur == null || typeof cur !== 'object')) o[k] = v;
+    }
+  }
+  // (a copy) each frame: the model eased toward the stream
+  mirrorStep(st, dt) {
+    const N = this.bnodes(st);
+    if (st.snap) { this.bapply(st.b, st.fs); this.bapply(st.b.e, st.fe); }
+    const k = st.snap ? 1 : 1 - Math.exp(-dt * 16);
+    st.snap = false;
+    for (const [i, g] of st.goal) {
+      const o = N[i];
+      if (!o) continue;
+      if (g.v !== undefined) o.visible = !!g.v;
+      if (g.pc !== undefined && g.pc !== -3 && this.pcode(st, o) !== g.pc) {
+        const to = g.pc === -1 ? this.scene : g.pc >= 0 ? N[g.pc] : null;
+        if (to && to !== o) to.add(o); else if (!to) o.removeFromParent();
+      }
+      if (g.q) o.quaternion.slerp(g.q, k);
+      if (g.p) o.position.lerp(g.p, k);
+      if (g.s) o.scale.lerp(g.s, k);
+    }
+    for (const [j, [f, op]] of st.gm) {
+      const mt = st.mats[j];
+      if (!mt) continue;
+      if (mt.uniforms?.uFlash) mt.uniforms.uFlash.value = f;
+      if (mt.uniforms?.uOpacity) mt.uniforms.uOpacity.value = op; else if (mt.opacity !== undefined && mt.transparent) mt.opacity = op;
+    }
+  }
+  // (a copy) the boss's sounds, effects, shots, summons and felled trees, as the game running it had them
+  bevents(m) {
+    const st = this.bm[m.b];
+    if (!st || !Array.isArray(m.ev) || this.bossMode(m.b) !== 'mirror' || this.bauth[m.b]?.from !== m.from) return;
+    const b = st.b, D = (a) => deser(a, b), c0 = this.bctx;
+    this.bctx = { key: m.b, k: 'stream' };
+    try {
+      for (const ev of m.ev) {
+        try {
+          if (ev.k === 'hk') b.hooks[ev.n]?.(...(D(ev.a) || []));
+          else if (ev.k === 'sx') st.sfx0?.(ev.n, D(ev.o) ?? undefined);
+          else if (ev.k === 'fx') { if (ev.m === '=shake') st.fx0.shake = Math.max(st.fx0.shake || 0, ev.a[0]); else st.fx0[ev.m]?.(...(D(ev.a) || [])); }
+          else if (ev.k === 'pf') { const [p, v, o] = D(ev.a); st.proj0?.fire(p, v, { ...o, owner: ev.own ? b.e : null }); }
+          else if (ev.k === 'sp') { const e = st.en0?.spawn(...(D(ev.a) || [])); if (e) { e.cid = ev.c; this.spawned.set(ev.c, e); } }
+          else if (ev.k === 'fell') { const s = this.plantAt(ev.x, ev.z); if (s) st.world0.fell(s, ev.dx, ev.dz); }
+        } catch (err) { console.warn('boss event', ev.k, err); }
+      }
+    } finally { this.bctx = c0; }
+  }
+  plantAt(x, z) {
+    const k = Math.floor(x / 8) * 4096 + Math.floor(z / 8);
+    return (this.world.grid?.get(k) || []).find((s) => s.plant && Math.abs(s.x - x) < 0.01 && Math.abs(s.z - z) < 0.01) || null;
+  }
+  // (the game running it) a hit, an arrow or a pound from a copy
+  bhit(m) {
+    const st = this.bm[m.b], f0 = st?.orig[m.k];
+    if (!f0 || this.bossMode(m.b) !== 'auth') return;
+    const c0 = this.bctx;
+    this.bctx = { key: m.b, k: 'fwd' };
+    try { f0(...(deser(m.a, st.b) || [])); } catch (err) { console.warn('boss hit', err); } finally { this.bctx = c0; }
+  }
+  bflush() {
+    const now = performance.now();
+    for (const st of Object.values(this.bm)) {
+      if (!st.q.length || now - st.qAt < 50) continue;
+      st.qAt = now;
+      this.send({ t: 'bev', b: st.key, ev: st.q });
+      st.q = [];
+    }
   }
 
   // ---------------------------------------------------------------- the keep's goblins, the sky base's skeletons
@@ -865,7 +1244,7 @@ export class Coop {
         break;
       case 'items': this.grant(m.f, m.from); break;
       case 'eh': {
-        const e = this.byCid[m.i];
+        const e = typeof m.i === 'string' ? this.spawned.get(m.i) : this.byCid[m.i];   // (an island foe, or one a boss called up)
         if (!e || e.dead || e.state === 'dying' || !Number.isFinite(m.d)) break;
         e.hp -= m.d;
         e.flash = 0.13;
@@ -900,6 +1279,15 @@ export class Coop {
       case 'bs': {   // another hero started a boss fight
         const B = this.bossAt?.[m.b];
         if (B && !B.active()) this.hud.toast(`HERO ${m.from} IS FIGHTING ${B.name()}`);
+        break;
+      }
+      case 'bst': this.bstream(m); break;    // the boss, from the game running it
+      case 'bev': this.bevents(m); break;    // its sounds, effects, shots, summons
+      case 'bhit': this.bhit(m); break;      // (running it) a hero's hit on a copy
+      case 'hurt': {                         // a boss run in another game struck this hero
+        if (!Number.isFinite(m.d)) break;
+        const P = this.player, f = Array.isArray(m.f) ? V(m.f[0], m.f[1], m.f[2]) : P.pos.clone().addScaledVector(P.F, 1);
+        P.hurt(m.d, f, !!m.h);
         break;
       }
       case 'gh': {   // a goblin or skeleton hit in another hero's game
@@ -1062,6 +1450,9 @@ export class Coop {
     if (this.downed) m.dn = 1;
     if (P.state === 'dead') m.st = 'd';
     if (P.state === 'attack') m.a = 1;
+    if (!P.grounded) m.air = 1;
+    const bf = this.bossFight();
+    if (bf) m.bf = bf;
     const w = this.place();
     if (w !== 'o') m.w = w;
     for (const [k, o] of Object.entries(this.extraSrc)) {
@@ -1085,6 +1476,7 @@ export class Coop {
     if (this.pingT > 20) { this.pingT = 0; this.send({ t: 'ping' }); }
     for (const h of this.peers.values()) h.update(dt, camera);
     if (!this.peers.size) return;
+    this.bflush();
     this.sendT += dt;
     if (this.sendT >= 0.1) { this.sendT = 0; this.send(this.pose()); }
     this.gearT += dt;
