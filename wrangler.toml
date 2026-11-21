@@ -1,0 +1,5 @@
+# Cloudflare Pages (built from the GitLab repo on every push): the site is the game/ folder, not the repo root.
+# (Without this the builds published the whole repo: / was a 404 and the game sat at /game/, the LOAD FAILED.)
+name = "sword-of-the-three-lands"
+pages_build_output_dir = "game"
+compatibility_date = "2026-06-01"
