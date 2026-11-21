@@ -320,14 +320,29 @@ export class Enemies {
 
   // the keep's corruption: darker shell, red eyes, tougher, quicker
   darken(e) {
-    if (e.dark) return;
+    if (e.dark || this.freed?.[e.T.biome]) return;
     e.dark = true;
     const T = e.T;
+    e.T0 = T; e.cols0 = e.mats.map((m) => m.uniforms?.uColor?.value.clone()); e.colors0 = e.colors;
     e.T = { ...T, hp: Math.round(T.hp * 1.6), speed: T.speed * 1.15, aggro: T.aggro + 5, eye: 0xff2a2a, goo: 0xb050ff };
     e.hp = e.T.hp;
     const purple = new THREE.Color(0x24122e);
     for (const m of e.mats) if (m !== e.eyeMat && m.uniforms?.uColor) m.uniforms.uColor.value.lerp(purple, 0.55);
     e.colors = (e.colors || []).map(() => (Math.random() < 0.5 ? 0x3a1a4a : 0x9a40ff));
+  }
+
+  lighten(e) {
+    if (!e.dark) return;
+    e.dark = false;
+    e.T = e.T0; e.hp = Math.min(e.hp, e.T.hp);
+    e.mats.forEach((m, i) => { if (e.cols0[i]) m.uniforms.uColor.value.copy(e.cols0[i]); });
+    e.colors = e.colors0;
+  }
+
+  // a land set free (its beast down, its folk moved in): its critters are their old selves again, all of them back
+  freeLand(k) {
+    (this.freed ||= [])[k] = true;
+    for (const e of this.list) if (!e.isBoss && !e.summoned && e.T.biome === k) { this.lighten(e); if (e.dead) e.respawn = Math.min(e.respawn, 2); }
   }
 
   fire(e, player) {

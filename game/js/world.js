@@ -102,6 +102,8 @@ function roofGeo(w, d, h, gw = w / 2, soffit = true) {
   return g;
 }
 
+const HAM_CRATES = [[2.55, 0.45, 0.7], [2.55, 1.35, 0.7], [2.55, 0.45, -0.35], [3.5, 0.45, 0.7]];   // a settlement house's crate stack
+
 export class World {
   constructor(seed, T) {
     this.seed = seed;
@@ -496,10 +498,15 @@ export class World {
   resolve(p, rad, feetY = -1e9, h = 1.2) {
     const list = this.grid.get(this.cellKey(p.x, p.z));
     this.lastPush = null;
+    this.ceil = Infinity;
     if (!list) return false;
     let pushed = false;
     for (const s of list) {
       if (s.y0 > feetY + h || s.off) continue;
+      if (s.y0 > feetY + 0.3 && this.inside(s, p.x, p.z, 0)) {   // under it: a ceiling (the head bumps; see Player.physics)
+        this.ceil = Math.min(this.ceil, s.k === 2 ? this.topAt(s, p.x, p.z) - 0.25 : s.y0);
+        continue;
+      }
       if (s.k === 0) {
         if (s.y1 <= feetY + 0.62) continue;
         let dx = p.x - s.x, dz = p.z - s.z, d = Math.hypot(dx, dz);
@@ -777,6 +784,16 @@ export class World {
       [wx, wz] = W(lx, lz);
       this.addBox(wx, wz, 0.62, 0.42, yaw + ph, g0 + top - 0.25, g0 + top);
     }
+    const clay = ps1Mat({ map: T.wood, color: 0xc0784a });
+    this.pots = [];
+    for (const [lx, lz, sc] of [[1.25, -0.2, 1], [1.3, 0.35, 0.8], [-1.35, 0.55, 0.9], [2.3, 1.2, 1.1]]) {
+      const pg = new THREE.LatheGeometry([[0.01, 0], [0.17, 0.03], [0.22, 0.16], [0.19, 0.3], [0.1, 0.36], [0.12, 0.42], [0.01, 0.42]].map(([r, y]) => new THREE.Vector2(r * sc, y * sc)), 7);
+      const m = this.mesh(pg, clay, lx, H, lz, g);
+      [wx, wz] = W(lx, lz);
+      const so = this.addCyl(wx, wz, 0.2 * sc, g0 + H, g0 + H + 0.42 * sc, { kind: 'pot', m, noCam: true });
+      so.x = wx; so.z = wz;
+      this.pots.push(so);
+    }
     const [bxw, bzw] = W(-0.95, -0.7), [px, pz] = W(0, 2.2), [ox, oz] = W(Math.sin(3.5) * 6, Math.cos(3.5) * 6);
     this.treehouse = { x: tx, z: tz, yaw, H, g0, top: g0 + H,
       bed: new THREE.Vector3(bxw, g0 + H + 0.22, bzw), porch: new THREE.Vector3(px, g0 + H, pz),
@@ -939,6 +956,9 @@ export class World {
         } else if (so.kind === 'cactus') {
           const res = this.damage(so, dx, dz, legend ? 2 : 1);
           out.push({ kind: so.kind, p, cut: res === 'gone', piece: true, s: so });
+        } else if (so.kind === 'pot') {
+          so.off = true; so.m.visible = false; so.offT = 0;
+          out.push({ kind: 'pot', p: new THREE.Vector3(so.x, so.y0 + 0.2, so.z), s: so });
         } else if ((so.kind === 'tree' || so.kind === 'pine') && legend) {
           this.fell(so, dx, dz);
           out.push({ kind: so.kind, p, fell: true, s: so });
@@ -1223,7 +1243,8 @@ export class World {
       this.mesh(geo, roof, 0, 2.6, 0, g);
       this.mesh(box(0.8, 1.4, 0.06), M.wood, 0.6, 0.7, 1.61, g);
       this.mesh(box(0.6, 0.5, 0.06), M.dark, -0.9, 1.5, 1.61, g);
-      this.mesh(box(0.9, 0.9, 0.9), M.wood, 2.55, 0.45, 0.7, g);
+      // the same stack of crates as the village houses: solid, up onto the roof
+      for (const [cx, cy, cz] of HAM_CRATES) this.mesh(box(0.9, 0.9, 0.9), M.wood, cx, cy, cz, g);
       g.position.set(x, y - (instant ? 0 : 4.6), z);
       this.group.add(g);
       out.houses.push({ g, x, z, y, yaw, t: instant ? 99 : -out.houses.length * 1.1, solid: null });
@@ -1241,7 +1262,14 @@ export class World {
     h.g.position.y = h.y;
     if (h.solid) return;
     h.solid = this.addRoof(h.x, h.z, 2.3, 1.9, h.yaw, h.y - 1, h.y + 2.6, h.y + 4.2);
+    const c = Math.cos(h.yaw), sn = Math.sin(h.yaw);
+    for (const [cx, cy, cz] of HAM_CRATES) this.addBox(h.x + cx * c + cz * sn, h.z - cx * sn + cz * c, 0.45, 0.45, h.yaw, h.y + cy - 0.45, h.y + cy + 0.45);
     this.perches.push(new THREE.Vector3(h.x, h.y + 4.2, h.z));
+  }
+
+  // smashed pots come back once you've been away a while
+  updatePots(dt, pos) {
+    for (const so of this.pots || []) if (so.off && (so.offT += dt) > 40 && Math.hypot(pos.x - so.x, pos.z - so.z) > 30) { so.off = false; so.m.visible = true; }
   }
 
   takeSword() {

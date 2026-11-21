@@ -474,6 +474,10 @@ function sceneryHit(h) {
     sfx('thunk', { rate: 0.85 + Math.random() * 0.15 }); sfx('leaves', { rate: 0.9, vol: 0.6 });
     if (h.fell) { fx.shake = Math.max(fx.shake, 0.6); hud.toast('TIMBER!'); }
     else { G.hitstop = Math.max(G.hitstop, 0.04); player.hv.addScaledVector(player.F, -1.5); }
+  } else if (h.kind === 'pot') {   // a clay pot in the treehouse: smash, a gem or two, sometimes a heart
+    fx.shatter(h.p, [0xc0784a, 0x8a5030, 0xe0a070], 12, 3);
+    sfx('crumble', { rate: 1.6, vol: 0.7 }); sfx('thunk', { rate: 1.5, vol: 0.5 });
+    if (Math.random() < 0.35) spawnHeart(h.p.clone().add(V(0, 0.3, 0))); else dropGems(h.p.clone().add(V(0, 0.2, 0)), 1 + Math.floor(Math.random() * 3));
   } else if (ROCK[h.kind]) {
     fx.sparks(h.p, ROCK[h.kind], 10, 4);
     fx.sparks(h.p, 0xffffff, 3, 3);
@@ -907,7 +911,7 @@ function snapshot() {
     pos: player.pos.toArray(), facing: player.facing, checkpoint: G.checkpoint ? G.checkpoint.toArray() : null, keep: keep.snapshot(),
     throneDone: !!G.throneDone, huntOn: !!G.huntOn, skyOpen: !!G.skyOpen, inSky: !!G.inSky, hasBoots: !!G.hasBoots, hasHammer: !!G.hasHammer,
     wispDone: !!G.wispDone, shellDone: !!G.shellDone, sky: skyBase.snapshot(),
-    coins: G.coins, jars: G.jars.slice(), jarsBought: G.jarsBought, oskaIntro: !!G.oskaIntro, freeJar: !!G.freeJar, freeJarGot: !!G.freeJarGot, stinkers: G.stinkers || 0, metOllo: !!G.metOllo, bootsOn: G.bootsOn !== false,
+    coins: G.coins, jars: G.jars.slice(), jarsBought: G.jarsBought, oskaIntro: !!G.oskaIntro, freeJar: !!G.freeJar, freeJarGot: !!G.freeJarGot, hasMap: !!G.hasMap, mapPaid: !!G.mapPaid, tildaAsk: !!G.tildaAsk, tildaGiven: G.tildaGiven || 0, stinkers: G.stinkers || 0, metOllo: !!G.metOllo, bootsOn: G.bootsOn !== false,
     olloSpent: G.olloSpent || 0, fish: G.fishCaught || 0, fairies: G.fairiesJarred || 0, at: Date.now(),
     hasHorse: !!G.hasHorse, hasOcarina: !!G.hasOcarina, horse: G.hasHorse ? [steed.pos.x, steed.pos.y, steed.pos.z, steed.yaw] : null,
     hasPegasus: !!G.hasPegasus, pegasus: G.hasPegasus ? [pegasus.pos.x, pegasus.pos.y, pegasus.pos.z, pegasus.yaw] : null,
@@ -1244,6 +1248,7 @@ function bootFromSave(d) {
   G.stinkers = d.stinkers || 0;
   G.bootsOn = d.bootsOn !== false;
   G.oskaIntro = !!d.oskaIntro; G.freeJar = !!d.freeJar; G.freeJarGot = !!d.freeJarGot;
+  G.hasMap = !!d.hasMap; G.mapPaid = !!d.mapPaid; G.tildaAsk = !!d.tildaAsk; G.tildaGiven = d.tildaGiven || 0; villageFairies();
   G.metOllo = !!d.metOllo;
   G.olloSpent = d.olloSpent || 0;
   G.fishCaught = d.fish || 0;
@@ -1447,6 +1452,7 @@ function startHunt() {
 
 // a freed land's folk build by its shrine
 function buildVillage(k, instant = false) {
+  enemies.freeLand(k);
   const hm = world.buildHamlet(k, instant);
   npcs.addVillage(k, hm.folk);
   if (!instant) hud.toast(`${BIOMES[k].name.toUpperCase()} FOLK ARE BUILDING`);
@@ -1932,6 +1938,43 @@ const bootParts = [];
   }
 }
 function updateBootsLook() { const on = !!G.hasBoots && G.bootsOn !== false && !player.dead; for (const g of bootParts) g.visible = on; }
+// Tilda's fairies: one floats round each villager she has given one to (Kip first, round to her)
+const FAIRY_ROUND = ['kip', 'bram', 'wren', 'oska', 'ollo', 'tilda'];
+const villFairies = [];
+function villageFairies() {
+  for (let i = villFairies.length; i < Math.min(G.tildaGiven || 0, FAIRY_ROUND.length); i++) {
+    const key = FAIRY_ROUND[i], n = key === 'ollo' ? npcs.merchant : npcs.list.find((x) => x.f.key === key);
+    if (!n) continue;
+    const f = makeFairy(T, FAIRY_TINTS[i % FAIRY_TINTS.length]);
+    f.scale.setScalar(0.55);
+    scene.add(f);
+    villFairies.push({ n, f, ph: i * 1.3 });
+  }
+}
+function updateVillFairies(t) {
+  for (const v of villFairies) {
+    const a = t * 1.6 + v.ph;
+    v.f.position.set(v.n.pos.x + Math.cos(a) * 0.55, v.n.pos.y + v.n.f.h + 0.35 + Math.sin(t * 3 + v.ph) * 0.1, v.n.pos.z + Math.sin(a) * 0.55);
+    v.f.userData.wings?.forEach((w, i) => { w.rotation.y = (i ? -1 : 1) * (0.3 + Math.sin(t * 40) * 0.6); });
+    v.f.lookAt(camera.position);
+  }
+}
+// Wren's map as a thing to hold up: a sheet of parchment on two rods, the island inked on it
+function makeMapProp() {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d');
+  x.fillStyle = '#e8d6a6'; x.fillRect(0, 0, 64, 64);
+  x.strokeStyle = '#6a4a2a'; x.lineWidth = 2; x.beginPath(); x.arc(32, 32, 24, 0, Math.PI * 2); x.stroke();
+  ['#5aa04a', '#e0b060', '#bfe8ff'].forEach((col, k) => { x.fillStyle = col; x.beginPath(); x.moveTo(32, 32); x.arc(32, 32, 22, k * 2.09 - 1.6, (k + 1) * 2.09 - 1.6); x.fill(); });
+  x.fillStyle = '#c03020'; x.fillRect(30, 30, 4, 4);
+  const tex = new THREE.CanvasTexture(c); tex.magFilter = tex.minFilter = THREE.NearestFilter;
+  const g = new THREE.Group();
+  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.26), ps1Mat({ map: tex, side: THREE.DoubleSide }));
+  sheet.position.y = 0.15;
+  g.add(sheet);
+  for (const y of [0.02, 0.28]) { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.34, 6), ps1Mat({ color: 0x8a5a30 })); r.rotation.z = Math.PI / 2; r.position.y = y; g.add(r); }
+  return g;
+}
 // the hero holds a thing up over his head and the text says what it is
 function holdUp(kind, title, lines, after, model = null) {
   const jar = model || makeJar(kind);
@@ -2394,17 +2437,17 @@ skyBase.hooks.room = (r) => {
   if (r.type === 'wisp' && !G.wispDone && !G.wispOn) {
     G.wispOn = true;
     wisp.setup(r, SKY_Y);
-    startStory(wispBeats(ctx, wisp), () => { wisp.startFight(); hud.bossBar(true, 'STORM WISP', 1); hud.toast('FIRE ARROW (X / J) INTO ITS LANTERN'); });
+    startStory(wispBeats(ctx, wisp), () => { wisp.startFight(); faceToward(wisp.e?.pos || wisp.pos || player.pos); hud.bossBar(true, 'STORM WISP', 1); hud.toast('HOLD RT / K PAST A FULL DRAW: A FIRE ARROW INTO ITS LANTERN'); });
   }
   if (r.type === 'shell' && !G.shellDone && !G.shellOn) {
     G.shellOn = true;
     shell.setup(r, SKY_Y);
-    startStory(shellBeats(ctx, shell), () => { shell.startFight(); hud.bossBar(true, 'IRON SHELL', 1); if (player.item !== 'hammer') { player.setItem('hammer'); hud.item('hammer'); } });
+    startStory(shellBeats(ctx, shell), () => { shell.startFight(); faceToward(shell.e?.pos || shell.pos || player.pos); hud.bossBar(true, 'IRON SHELL', 1); if (player.item !== 'hammer') { player.setItem('hammer'); hud.item('hammer'); } });
   }
   if (r.type === 'shade' && !G.shadeOn) {
     G.shadeOn = true;
     shade.setup(r, SKY_Y, skyBase);
-    startStory(shadeBeats(ctx, shade), () => { shade.startFight(); hud.bossBar(true, 'SHADE', 1); });
+    startStory(shadeBeats(ctx, shade), () => { shade.startFight(); faceToward(shade.e?.pos || shade.pos || player.pos); hud.bossBar(true, 'SHADE', 1); });
   }
 };
 skyBase.hooks.leave = () => leaveSky();
@@ -2702,7 +2745,7 @@ keep.hooks.room = (r) => {
   }
   if (r.type === 'throne' && !G.throneOn) {
     G.throneOn = true;
-    startStory(throneBeats(ctx, throne, r, KEEP_Y), () => { throne.startFight(); hud.bossBar(true, 'LORD GHARN', 1); hud.toast('BLOCK HIS BOLTS (Q / LT) OR SHOOT HIS CROWN GEM'); });
+    startStory(throneBeats(ctx, throne, r, KEEP_Y), () => { throne.startFight(); faceToward(throne.e?.pos || throne.pos || player.pos); hud.bossBar(true, 'LORD GHARN', 1); hud.toast('BLOCK HIS BOLTS (Q / LT) OR SHOOT HIS CROWN GEM'); });
   }
 };
 
@@ -3001,6 +3044,37 @@ function updatePlay(dt, gdt, inp) {
     startStory(talkBeats(ctx, folk, first ? ['Welcome, welcome! Ollo\'s carpet: jars, potions...', '...and I buy stinkers and fish. Don\'t ask.'] : [(G.olloSpent || 0) >= 250 ? 'My best customer! Have a look!' : 'Back again? Have a look!']), openShop);
     return;
   }
+  // Wren, the first time you talk to her: a map she drew of the three lands (the first big find); finished, it pays
+  if (folk && (inp.roll || inp.use) && folk.f.key === 'wren' && !G.hasMap) {
+    startStory(talkBeats(ctx, folk, ['Off exploring? Take this. I drew it myself.', 'Every land and path I know. Fill in the rest, and I\'ll pay you well!']),
+      () => { G.hasMap = true; holdUp('map', 'MAP OF THE THREE LANDS', ['A map! Wren drew the lands she knows.', 'SELECT / M opens it big. Walk the blank parts and they fill in.', 'Map the whole island and she says she\'ll pay you well!'], () => hud.minimap?.(true), makeMapProp()); });
+    return;
+  }
+  if (folk && (inp.roll || inp.use) && folk.f.key === 'wren' && G.hasMap && !G.mapPaid && (G.mapPct || 0) >= 0.97) {
+    G.mapPaid = true;
+    startStory(talkBeats(ctx, folk, ['You mapped ALL of it? Every hole and hill!', 'I said I\'d pay you well. 500 gems, hero!']), () => { setCoins(G.coins + 500); sfx('gembig'); hud.toast('+500 GEMS'); });
+    return;
+  }
+  // Tilda: got a jar? Scoop fairies for the villagers (Kip first, round to her), or keep one to save yourself
+  if (folk && (inp.roll || inp.use) && folk.f.key === 'tilda' && G.jars.length && !G.tildaAsk) {
+    G.tildaAsk = true;
+    startStory(talkBeats(ctx, folk, ['A jar! Fairies love a jar.', 'Scoop one up (J / X by a fairy) and bring her to me. Every villager should have a fairy.', 'Or keep her for yourself: faint with a fairy in a jar and she brings you back!']));
+    return;
+  }
+  if (folk && (inp.roll || inp.use) && folk.f.key === 'tilda' && G.tildaAsk && G.jars.includes('pixie')) {
+    G.jars[G.jars.indexOf('pixie')] = 'empty'; hud.jars(G.jars);
+    const n = G.tildaGiven || 0;
+    if (n < FAIRY_ROUND.length) {
+      G.tildaGiven = n + 1;
+      villageFairies();
+      const who = FAIRY_ROUND[n], name = who === 'tilda' ? 'me' : (npcs.list.find((x) => x.f.key === who)?.f.name || who).toLowerCase().replace(/^\w|\s\w/g, (c) => c.toUpperCase());
+      const last = G.tildaGiven === FAIRY_ROUND.length;
+      startStory(talkBeats(ctx, folk, [`A fairy! This one's for ${name}.`, last ? 'That\'s everyone in Hollowmere, even me! From now on I\'ll buy every fairy you bring: 50 gems each.' : `${FAIRY_ROUND.length - G.tildaGiven} more to go. Thank you, hero!`]), () => sfx('fairy'));
+    } else {
+      startStory(talkBeats(ctx, folk, ['Another fairy! 50 gems, as promised.']), () => { setCoins(G.coins + 50); sfx('gem'); });
+    }
+    return;
+  }
   if (folk && (inp.roll || inp.use) && folk.f.key === 'oska' && !G.metOllo && !G.oskaIntro && npcs.merchant) {
     G.oskaIntro = true;
     G.freeJar = true;
@@ -3051,6 +3125,8 @@ function updatePlay(dt, gdt, inp) {
   G.wasFloat = player.floating;
   updateGold(dt);
   updateFace(dt);
+  updateVillFairies(G.time);
+  world.updatePots(dt, player.pos);
   if (G.summit) {
     warlord.update(gdt, player, G.time);
     if (player.pos.y < summit.c.y - 6) { player.spawn(summit.spawn.clone(), towardC(summit.spawn)); rig.snap = true; }   // (never off the edge for good)

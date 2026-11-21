@@ -1336,6 +1336,7 @@ export class Player {
     if (this.hover) { this.pos.y = this.hover.y; this.vy = 0; this.grounded = true; this.groundS = null; return; }
     this.vy -= GRAV * this.gravScale * dt;
     this.pos.y += this.vy * dt;
+    if (this.vy > 0 && world.ceil < Infinity && this.pos.y + 1.7 > world.ceil) { this.pos.y = Math.max(y0, world.ceil - 1.7); this.vy = 0; }
     const gs = world.groundSolid(this.pos.x, this.pos.z, Math.max(y0, this.pos.y));
     const g = gs.g;
     if (this.pos.y <= g) {
