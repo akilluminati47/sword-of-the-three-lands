@@ -181,6 +181,11 @@ export class Beast {
       this.clank(at);
       return;
     }
+    this.damage(dmg, at, nx, nz);
+  }
+
+  damage(dmg, at, nx = 0, nz = 0) {
+    const e = this.e;
     const half = this.hpMax / 2;
     if (!this.halved && e.hp - dmg <= half) {   // down to half: it recovers, you have to beat the trick again
       e.hp = half;

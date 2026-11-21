@@ -167,9 +167,10 @@ export class Grunts {
 
   endSquabble(c) { const m = c.mate; c.mate = null; if (m) { m.mate = null; if (m.state === 'squabble') this.go(m, 'idle'); } if (c.state === 'squabble') this.go(c, 'idle'); }
 
-  update(dt, player, t, canSee = () => true) {
+  update(dt, hero, t, canSee = () => true) {
     for (const c of this.list) {
       const e = c.e, K = c.K;
+      const player = c.state === 'gone' || !this.pick ? hero : this.pick(c, hero);   // (co-op: the nearest hero)
       c.t += dt; c.cool -= dt; c.dodgeT = (c.dodgeT || 0) - dt;
       e.flash = Math.max(0, e.flash - dt);
       if (c.state === 'gone') {   // a skeleton stands again a while later, when you're not right there

@@ -914,8 +914,22 @@ export class Player {
       const t = (this.bladeName === 'LegendSword' ? this.legendTip : this.bladeTip).clone().applyMatrix4(this.handBone.matrixWorld);
       this.hooks.blade(b, t, this.armed && (this.state === 'attack' || this.state === 'charge'));
     }
-    const blink = this.iframes > 0 && !['down', 'dodge', 'attack', 'roll'].includes(this.state);
+    // hurt: the hero flashes red (seen by everyone in co-op); other grace time blinks
+    this.hurtT = Math.max(0, (this.hurtT || 0) - dt);
+    this.redFlash(this.hurtT > 0 ? (Math.floor(this.hurtT * 14) % 2 ? 0.75 : 0.2) : 0);
+    const blink = this.hurtT <= 0 && this.iframes > 0 && !['down', 'dodge', 'attack', 'roll'].includes(this.state);
     this.model.visible = !blink || Math.floor(this.t * 22) % 2 === 0;
+  }
+
+  redFlash(f) {
+    if (f === this.redF) return;
+    this.redF = f;
+    if (!this.flashMats) {
+      this.flashMats = new Set();
+      this.model.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) if (m.uniforms?.uFlash) this.flashMats.add(m); });
+      for (const m of this.flashMats) m.uniforms.uFlashCol.value.setRGB(1, 0.08, 0.06);
+    }
+    for (const m of this.flashMats) m.uniforms.uFlash.value = f;
   }
 
   decel(dt, k) { this.hv.multiplyScalar(Math.exp(-dt * k)); }
@@ -1293,6 +1307,7 @@ export class Player {
       return 'blocked';
     }
     this.hearts = Math.max(0, this.hearts - dmg * 0.5);   // dmg 1 = half a heart
+    this.hurtT = 0.9;   // (flashes red a moment)
     this.mv = null;
     this.plunging = null;
     this.gravScale = 1;

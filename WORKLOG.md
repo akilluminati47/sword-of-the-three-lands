@@ -64,6 +64,19 @@ the keep sinks, dawn, THE END with stats).
 - [ ] nice-to-have: Bram's staff leans with his stoop; the boar's stumps are code lathes (bark texture from beasts.glb)
 
 ## Log
+- 2026-11-21 (asked): **co-op, part 2.** Boss health is the party's: each game still fights its own copy (the boss chases
+  that game's hero), but every `damage()` sends what it took and what's left (`bh`); the others take the larger of the two
+  (simultaneous blows both count, a guard or floor that held catches up), half-health stops happen in every game, and a
+  boss at 0 anywhere dies everywhere (the halving and window floors are skipped for that blow). A fight started late starts
+  where the party has it (`party[key]`, 2 min fresh; a beaten boss stays beaten until TRY AGAIN). Thief, beasts (and
+  their tree `selfHurt`), the horse fight, the throne, the ghost sisters (one key each), wisp, shell, shade, the summit
+  duel; boss.js / beasts.js / warlord.js got a `damage(n, at)` split out of onHit. "HERO n IS FIGHTING X" and "HERO n BEAT
+  X" toasts for those not in it. Keep and sky base grunts: an id by room and spawn turn (`k3.1`), hits and kills shared
+  (`gh`; the killer gets the drop), and they chase the nearest hero (`grunts.pick`). Places: heroes in the keep, sky base
+  or another grotto aren't drawn (pose `w`), with a toast when one goes into the keep or sky base. Pause menu: CO-OP page
+  (only in a lobby) with GO TO / GO HELP beside a hero in the same place. Hurt heroes flash red (player.js `hurtT`,
+  `redFlash`; others from their hearts dropping), and the name tags show hearts (DOWN when kneeling). Remote heroes' cloned
+  materials keep the world's shared uniforms (fog, light).
 - 2026-11-21 (asked): **co-op**, up to three heroes. The treehouse lamp (E / A): Pip's remark on your progress, then the
   CO-OP menu (host PUBLIC / PRIVATE with name + password, PROGRESSION HOST or SHARED, MASTER QUEST; or join from the public
   list / by name + password). Server: `lobby-worker/` (Cloudflare Worker `three-lands-lobby`, Durable Objects: Directory
@@ -75,7 +88,7 @@ the keep sinks, dawn, THE END with stats).
   only for the killer). HOST progression: only HERO 1 takes sigils, heart containers, chests. Foes chase the nearest hero.
   0 hearts with no fairy: kneel until someone holds E / A by you; all down: game over (TRY AGAIN keeps the lobby). Master
   quest: blows x(1 + 0.35 per extra hero), foes take 1 / (1 + 0.5 per extra hero), come back sooner. Not synced yet: boss
-  HP (each fights their own copy), keep grunts' targets, grotto rooms. Tested with 2 and 3 headless pages on the live Worker.
+  positions (each fights their own copy; health is shared since part 2), grotto rooms. Tested with 2 and 3 headless pages on the live Worker.
 - 2026-11-21 (asked): a theme for every fight and seamless loops. 11 boss themes (thief, boar, maw, yak, rider, ghosts,
   throne, wisp, shell, shade, summit) and the storm remixed per land (storm_forest/dunes/snow); audio.music picks
   storm_<land>. Loops: each track renders one period with wrapping reverb, opens on its own last bars, and

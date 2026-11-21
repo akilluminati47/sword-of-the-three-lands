@@ -4,9 +4,13 @@
 // on without them. Shared: the gem purse, items, keep chests and doors, hits on the island's foes. Progression: HOST (only
 // HERO 1 takes sigils, heart containers and chests) or SHARED (anyone does, for everyone). A hero at 0 hearts with no fairy
 // kneels until another holds E / A by them; all down is game over. Master quest: foes hit harder, take more and come back
-// sooner, by party size. Heroes never hurt or block each other.
+// sooner, by party size. Heroes never hurt or block each other. Bosses: every game fights its own copy, but the health is
+// the party's (a hit anywhere is a hit everywhere; one beaten is beaten for all). The keep's and the sky base's goblins and
+// skeletons share hits too. A hero somewhere else (the keep, the sky base, a grotto) isn't drawn; the pause menu's CO-OP
+// page goes to a hero in the same place. Hurt heroes flash red; name tags carry their hearts.
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { U } from './ps1.js';
 
 export const LOBBY = 'https://three-lands-lobby.akilluminati47.workers.dev';
 const WSS = LOBBY.replace(/^http/, 'ws');
@@ -18,6 +22,11 @@ const HUE = { 2: 2, 3: 218 };   // the tunic and cap, hue in degrees (HERO 1 kee
 const ITEMS = { hasChain: 'CHAINSHOT', hasMagic: 'FIRE ARROWS', hasBoots: 'FLOAT BOOTS', hasHammer: 'QUAKE HAMMER', hasMap: 'MAP', hasOcarina: 'OCARINA', coopBow: 'BOW' };
 const r2 = (v) => Math.round(v * 100) / 100;
 const r3 = (v) => Math.round(v * 1000) / 1000;
+const PLACE = { k: 'THE KEEP', s: 'THE SKY BASE', g: 'A GROTTO' };
+const placeName = (w) => PLACE[w?.[0]] || 'THE LANDS';
+const OFF = /^(dormant|sleep|intro|cine|emerge|idle|dying|dead|die|gone)$/;   // a boss not in its fight
+const FRESH = 120000;   // (a boss's party health this old is from a fight long over)
+const HEART = ['.XX.XX.', 'XXXXXXX', 'XXXXXXX', '.XXXXX.', '..XXX..', '...X...'];
 const wrap = (a) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
 // the story so far, as flags: a guest behind the host on any of them reloads into the host's world
 const story = (G) => [G.got[0], G.got[1], G.got[2], G.bossDone, G.swordDrawn, G.beasts[0], G.beasts[1], G.beasts[2], G.beastsDone,
@@ -57,28 +66,51 @@ function hsl2rgb(h, s, l) {
   return [Math.round(f(0) * 255), Math.round(f(8) * 255), Math.round(f(4) * 255)];
 }
 
-// a name over a hero's head: HERO n in its colour, seen through walls
+// a name over a hero's head: HERO n in its colour and their hearts under it (DOWN when they need a hand), seen through walls
 function label(slot) {
   const cv = document.createElement('canvas');
-  cv.width = 256; cv.height = 64;
+  cv.width = 256; cv.height = 96;
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.NoColorSpace;
   tex.magFilter = THREE.NearestFilter;
+  let st = [3, 3, false];
+  const heart = (g, x, y, fill, px) => {
+    for (const [ox, oy, col] of [[-1, 0, '#000'], [1, 0, '#000'], [0, -1, '#000'], [0, 1, '#000'], [0, 0, null]]) {
+      HEART.forEach((row, r) => [...row].forEach((ch, c) => {
+        if (ch !== 'X') return;
+        g.fillStyle = col || (c < fill * 7 ? '#ff3048' : '#4a1018');
+        g.fillRect(x + (c + ox) * px, y + (r + oy) * px, px, px);
+      }));
+    }
+  };
   const draw = () => {
-    const g = cv.getContext('2d');
-    g.clearRect(0, 0, 256, 64);
+    const [h, max, down] = st, g = cv.getContext('2d');
+    g.clearRect(0, 0, 256, 96);
     g.font = '22px "Press Start 2P", monospace';
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.lineWidth = 8; g.strokeStyle = '#000'; g.lineJoin = 'round';
-    g.strokeText(`HERO ${slot}`, 128, 34);
-    g.fillStyle = COL[slot]; g.fillText(`HERO ${slot}`, 128, 34);
+    g.strokeText(`HERO ${slot}`, 128, 30);
+    g.fillStyle = COL[slot]; g.fillText(`HERO ${slot}`, 128, 30);
+    if (down) {
+      g.font = '16px "Press Start 2P", monospace';
+      g.strokeText('DOWN', 128, 70);
+      g.fillStyle = '#ff5a5a'; g.fillText('DOWN', 128, 70);
+    } else {
+      const n = Math.max(1, Math.min(12, Math.ceil(max))), px = n > 8 ? 2 : 3, w = px * 7 + 3, x0 = Math.round(128 - (n * w) / 2 + 1.5);
+      for (let i = 0; i < n; i++) heart(g, x0 + i * w, 58, Math.max(0, Math.min(1, h - i)), px);
+    }
     tex.needsUpdate = true;
   };
   draw();
   document.fonts?.load('22px "Press Start 2P"').then(draw).catch(() => {});
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false }));
-  s.scale.set(1.15, 0.29, 1);
+  s.scale.set(1.15, 0.43, 1);
   s.renderOrder = 20;
+  s.userData.set = (h, max, down) => {
+    if (st[0] === h && st[1] === max && st[2] === down) return;
+    st = [h, max, down];
+    draw();
+  };
   return s;
 }
 
@@ -100,6 +132,10 @@ class Hero {
       const one = (m) => { if (!mats.has(m)) mats.set(m, co.matFor(m, slot)); return mats.get(m); };
       o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material);
     });
+    this.mats = [...mats.values()].filter((m) => m.uniforms?.uFlash);
+    for (const m of this.mats) m.uniforms.uFlashCol.value.setRGB(1, 0.08, 0.06);
+    this.hurtT = 0; this.redF = -1;
+    this.place = 'o';
     this.bones = co.boneNames.map((n) => this.model.getObjectByName(n));
     this.q = this.bones.map((b) => b?.quaternion.clone() || new THREE.Quaternion());
     this.props = {};
@@ -129,7 +165,7 @@ class Hero {
     this.ex = {};
     // what the island's foes chase when they pick this hero (blows land in that hero's own game, not here)
     const self = this;
-    this.proxy = { pos: this.pos, hv: V(0, 0, 0), state: 'free', blocking: false, iframes: 0, coop: slot,
+    this.proxy = { pos: this.pos, hv: V(0, 0, 0), state: 'free', blocking: false, iframes: 0, coop: slot, hero: this,
       get dead() { return self.down || self.dead; }, get F() { return V(Math.sin(self.f), 0, Math.cos(self.f)); }, hurt: () => false };
   }
 
@@ -145,11 +181,16 @@ class Hero {
     }
     if (m.hp) this.hipsGoal = V(m.hp[0] / 1000, m.hp[1] / 1000, m.hp[2] / 1000);
     if (m.rp) this.rootGoal = V(m.rp[0] / 1000, m.rp[1] / 1000, m.rp[2] / 1000);
-    const wasDown = this.down;
+    const wasDown = this.down, hh0 = this.hearts;
     this.down = !!m.dn;
     this.dead = m.st === 'd';
     this.hearts = (m.hh || 0) / 2;
     this.max = m.mh || 3;
+    if (this.seen && this.hearts < hh0) this.hurtT = 0.9;   // (took a hit: flashes red)
+    this.proxy.state = m.a ? 'attack' : 'free';
+    const w = m.w || 'o';
+    if (this.seen && w !== this.place && (w === 'k' || w === 's')) this.co.hud.toast(`HERO ${this.slot} WENT INTO ${placeName(w)}`);
+    this.place = w;
     this.ex = { bw: m.bw, nk: m.nk, ch: m.ch };
     if (!this.seen) for (let i = 0; i < this.bones.length; i++) this.bones[i]?.quaternion.copy(this.q[i]);
     this.seen = performance.now();
@@ -167,8 +208,18 @@ class Hero {
     }
   }
 
+  get here() { return this.place === this.co.place(); }
+
   update(dt, cam) {
     if (!this.seen) return;
+    if (!this.here) {   // somewhere else (the keep, the sky base, a grotto): not drawn here
+      this.root.visible = this.blob.visible = this.tag.visible = false;
+      for (const o of Object.values(this.extra)) o.visible = false;
+      return;
+    }
+    this.hurtT = Math.max(0, this.hurtT - dt);
+    const red = this.hurtT > 0 ? (Math.floor(this.hurtT * 14) % 2 ? 0.75 : 0.2) : 0;
+    if (red !== this.redF) { this.redF = red; for (const m of this.mats) m.uniforms.uFlash.value = red; }
     const k = 1 - Math.exp(-dt * 14), kb = 1 - Math.exp(-dt * 18);
     if (this.goal) this.pos.lerp(this.goal, k);
     this.f += wrap(this.fGoal - this.f) * k;
@@ -192,7 +243,8 @@ class Hero {
     this.tag.visible = far < 110;
     this.tag.position.set(this.pos.x, this.pos.y + (this.down ? 1.55 : 2.15), this.pos.z);
     const s = Math.max(1, far / 8);   // (stays readable far off)
-    this.tag.scale.set(1.15 * s, 0.29 * s, 1);
+    this.tag.scale.set(1.15 * s, 0.43 * s, 1);
+    this.tag.userData.set(this.hearts, this.max, this.down);
   }
 
   dispose() {
@@ -219,6 +271,7 @@ export class Coop {
     this.downed = false;
     this.revT = 0;
     this.gateT = 0;
+    this.party = {};          // boss key -> { hp, at }: the lowest another hero has it, this fight
     this.template();
     this.patch();
     this.fields();
@@ -264,6 +317,7 @@ export class Coop {
   // a hero's own copy of a material: HERO 2 and 3 get their tunic colour
   matFor(m, slot) {
     const c = m.clone();
+    if (c.uniforms) for (const k of Object.keys(U)) if (c.uniforms[k]) c.uniforms[k] = U[k];   // (fog, light and time stay the world's)
     const orig = this.tunic.get(m);
     if (orig && c.uniforms?.tMap) c.uniforms.tMap.value = slot > 1 ? this.hued(orig, slot) : orig;
     return c;
@@ -333,6 +387,108 @@ export class Coop {
       };
     }
     G.coopBow = false;
+    this.patchBosses();
+    this.patchGrunts();
+  }
+
+  // ---------------------------------------------------------------- bosses: each game fights its own copy, the health is the party's
+  // A hit sends what it took and what's left; the others take the larger of that and the gap to it (two blows at once both count,
+  // and a game whose boss couldn't take it, behind a guard or a floor, catches up). One beaten anywhere is beaten everywhere; a
+  // fight started late starts where the party has it.
+  patchBosses() {
+    this.bossAt = {};
+    const at = (e) => (e.center ? e.center.clone() : e.pos.clone().add(V(0, 1.4, 0)));
+    for (const [key, b] of Object.entries(this.bosses || {})) {
+      if (!b?.damage || !b.startFight) continue;
+      this.bossAt[key] = {
+        name: () => b.D?.name || b.e?.T?.name || key.toUpperCase(),
+        active: () => !!b.e && !b.e.dead && b.e.hp > 0 && !OFF.test(b.state),
+        hp: () => b.e?.hp ?? 0,
+        harm: (n, kill) => {
+          if (kill) { b.halved = true; if ('windows' in b) b.windows = Math.max(b.windows || 0, 3); }   // (no half-health stop, no floor)
+          b.damage(n, at(b.e));
+        },
+      };
+      for (const fn of ['damage', 'selfHurt']) {
+        if (!b[fn]) continue;
+        const f0 = b[fn].bind(b);
+        b[fn] = (n, ...r) => {
+          const e = b.e, hp0 = e?.hp;
+          const out = f0(n, ...r);
+          if (e && e.hp < hp0) this.bossHit(key, hp0 - e.hp, e.hp);
+          return out;
+        };
+      }
+      const sf0 = b.startFight.bind(b);
+      b.startFight = (...a) => { const out = sf0(...a); this.bossStart(key); return out; };
+    }
+    // the ghost sisters, one after another: each her own health
+    const gh = this.ghosts;
+    if (gh?.damage) {
+      for (const k of [0, 1, 2]) {
+        const sis = () => gh.list.find((s) => s.k === k);
+        this.bossAt[`g${k}`] = {
+          name: () => sis()?.D.name || 'THE SISTERS',
+          active: () => { const s = sis(); return !!(gh.active && s && s.state !== 'die' && s.hp > 0); },
+          hp: () => sis()?.hp ?? 0,
+          harm: (n, kill) => { const s = sis(); if (!s) return; if (kill) s.halved = true; gh.damage(s, n, s.pos.clone().add(V(0, 1.4, 0))); },
+        };
+      }
+      const d0 = gh.damage.bind(gh), sp0 = gh.spawnSister.bind(gh);
+      gh.damage = (s, n, ...r) => { const hp0 = s.hp; const out = d0(s, n, ...r); if (s.hp < hp0) this.bossHit(`g${s.k}`, hp0 - s.hp, s.hp); return out; };
+      gh.spawnSister = (k) => { const out = sp0(k); this.bossStart(`g${k}`); return out; };
+    }
+  }
+  bossHit(key, d, hp) {
+    if (this.applying || !this.live) return;
+    this.send({ t: 'bh', b: key, d: r2(d), hp: r2(Math.max(0, hp)) });
+  }
+  bossStart(key) {
+    const B = this.bossAt[key], rec = this.party[key];
+    if (!B || !this.on) return;
+    if (this.live) this.send({ t: 'bs', b: key });
+    // the others are already into it: start where they have it (a beaten one goes down at once)
+    if (rec && (rec.hp <= 0 || performance.now() - rec.at < FRESH) && rec.hp < B.hp()) this.bossApply(key, B.hp() - rec.hp, rec.hp);
+  }
+  bossApply(key, n, hp) {
+    const B = this.bossAt[key];
+    if (!B || n <= 0) return;
+    this.applying = true;
+    try { B.harm(n, hp <= 0); } finally { this.applying = false; }
+  }
+
+  // ---------------------------------------------------------------- the keep's goblins, the sky base's skeletons
+  // each by its room and its turn in it (the same in every game), so hits and kills land everywhere; they chase the nearest hero
+  patchGrunts() {
+    const R = this.grunts;
+    if (!R) return;
+    this.gruntN = new Map();
+    const spawn0 = R.spawn.bind(R), clear0 = R.clear.bind(R), hit0 = R.onHit.bind(R), dead0 = R.hooks.dead;
+    R.spawn = (kind, pos, o = {}) => {
+      const c = spawn0(kind, pos, o);
+      if (c && o.room) {
+        const w = this.keep?.rooms.includes(o.room) ? 'k' : 's', K = w === 'k' ? this.keep : this.skyBase;
+        const n = this.gruntN.get(o.room) || 0;
+        this.gruntN.set(o.room, n + 1);
+        c.cid = `${w}${K?.rooms.indexOf(o.room)}.${n}`;
+      }
+      return c;
+    };
+    R.clear = (...a) => { this.gruntN.clear(); return clear0(...a); };
+    R.onHit = (c, ...a) => {
+      const hp0 = c.e.hp;
+      const out = hit0(c, ...a);
+      if (this.live && c.cid && c.e.hp < hp0) this.send({ t: 'gh', i: c.cid, d: r2(hp0 - c.e.hp) });
+      return out;
+    };
+    R.hooks.dead = (c) => { if (c.remoteKill) { c.remoteKill = false; return; } dead0?.(c); };   // (the one who felled it gets the drop)
+    R.pick = (c, P0) => (this.live ? this.pick(c.e, P0) : P0);
+  }
+
+  // where this hero is: the lands, the keep, the sky base, or which grotto
+  place() {
+    const G = this.G;
+    return G.inSky ? 's' : G.inKeep ? 'k' : G.inGrotto ? `g${this.grottos?.holes?.indexOf(G.grottoHole) ?? 0}` : 'o';
   }
 
   pick(e, pl) {
@@ -340,7 +496,7 @@ export class Coop {
     if (e.coopTg && now - (e.coopAt || 0) < 1500 && !e.coopTg.dead) return e.coopTg;
     let best = pl.dead ? null : pl, bd = best ? Math.hypot(pl.pos.x - e.pos.x, pl.pos.z - e.pos.z) : 1e9;
     for (const h of this.peers.values()) {
-      if (!h.seen || h.down || h.dead || Math.abs(h.pos.y - e.pos.y) > 30) continue;
+      if (!h.seen || h.down || h.dead || !h.here || Math.abs(h.pos.y - e.pos.y) > 30) continue;
       const d = Math.hypot(h.pos.x - e.pos.x, h.pos.z - e.pos.z);
       if (d < bd - 0.5) { best = h.proxy; bd = d; }
     }
@@ -442,6 +598,7 @@ export class Coop {
   }
   back() {
     const M = this.MENU;
+    if (M.from === 'pause' && M.page === 'coop') { this.openMenu('main'); return; }   // (the pause menu's CO-OP page)
     if (M.page === 'coop') { this.close(); return; }
     this.openMenu(M.page === 'cooppriv' ? 'coopjoin' : 'coop');
   }
@@ -476,7 +633,13 @@ export class Coop {
     const S = this.settings;
     return [
       { t: `LOBBY &nbsp;${(this.lobbyName || '').toUpperCase()}`, dim: true, a: () => {} },
-      ...[1, 2, 3].map((s) => ({ t: `HERO ${s} &nbsp;${s === this.slot ? 'YOU' : this.peers.has(s) ? 'HERE' : 'OPEN'}`, dim: s !== this.slot && !this.peers.has(s), a: () => {} })),
+      ...[1, 2, 3].map((s) => {
+        const h = this.peers.get(s);
+        if (s === this.slot || !h) return { t: `HERO ${s} &nbsp;${s === this.slot ? 'YOU' : 'OPEN'}`, dim: s !== this.slot, a: () => {} };
+        if (!h.seen) return { t: `HERO ${s} &nbsp;HERE`, dim: true, a: () => {} };
+        if (!h.here) return { t: `HERO ${s} &nbsp;IN ${placeName(h.place)}`, dim: true, a: () => {} };
+        return { t: `HERO ${s} &nbsp;${h.down ? 'GO HELP' : 'GO TO'}`, a: () => this.warp(h) };   // (beside them)
+      }),
       { t: `PROGRESSION &nbsp;${S.shared ? 'SHARED' : 'HOST'}`, dim: true, a: () => {} },
       { t: `MASTER QUEST &nbsp;${S.master ? 'ON' : 'OFF'}`, dim: true, a: () => {} },
       { t: this.slot === 1 ? 'CLOSE LOBBY' : 'LEAVE LOBBY', a: () => { this.leave(); this.say(this.slot === 1 ? 'LOBBY CLOSED' : 'LEFT THE LOBBY'); } },
@@ -620,6 +783,26 @@ export class Coop {
 
   myItems() { return Object.keys(ITEMS).filter((f) => this.G[f] || (f === 'coopBow' && this.G.hasBow)); }
 
+  // the CO-OP page's GO TO: just behind another hero in the same place
+  warp(h) {
+    const P = this.player, G = this.G;
+    const busy = this.downed || P.dead || this.riding?.() || G.cine || !['free', 'hurt'].includes(P.state);
+    if (busy || !h.here || !h.seen) { this.sfx('deny'); this.say(busy ? 'NOT RIGHT NOW' : 'CAN\'T REACH THEM'); return; }
+    const F = V(Math.sin(h.f), 0, Math.cos(h.f)), R = V(-F.z, 0, F.x);
+    let to = null;
+    for (const [b, s] of [[-1.2, 0.8], [-1.2, -0.8], [0, 1.2], [0, -1.2], [1.2, 0], [0, 0]]) {
+      const p = h.pos.clone().addScaledVector(F, b).addScaledVector(R, s);
+      p.y = this.world.ground(p.x, p.z, h.pos.y + 1.2);
+      if ([p.x, p.y, p.z].every(Number.isFinite) && Math.abs(p.y - h.pos.y) < 1.5 && !this.world.pointSolid?.(p.clone().add(V(0, 0.9, 0)))) { to = p; break; }
+    }
+    if (!to) { this.sfx('deny'); this.say('CAN\'T REACH THEM'); return; }
+    if (G.state === 'pause') this.setPause(false); else if (G.state === 'lobby') this.close();
+    P.spawn(to, h.f);
+    this.snapCam?.();
+    this.sfx('beam', { rate: 1.3, vol: 0.6 });
+    this.fx.ring(to.clone(), parseInt(COL[this.slot].slice(1), 16), 2.2, 0.5);
+  }
+
   recv(m) {
     const G = this.G;
     switch (m.t) {
@@ -704,6 +887,29 @@ export class Coop {
         break;
       }
       case 'up': if (this.downed) this.revived(m.from); break;
+      case 'bh': {   // a boss hit in another hero's game
+        const B = this.bossAt?.[m.b];
+        if (!B || !Number.isFinite(m.hp)) break;
+        const rec = this.party[m.b], now = performance.now();
+        const lo = rec && (rec.hp <= 0 || now - rec.at < FRESH) ? Math.min(rec.hp, m.hp) : m.hp;
+        this.party[m.b] = { hp: lo, at: now, told: rec?.told };
+        if (B.active()) this.bossApply(m.b, Math.max(m.d || 0, B.hp() - m.hp), m.hp);
+        else if (m.hp <= 0 && !rec?.told) { this.party[m.b].told = true; this.hud.toast(`HERO ${m.from} BEAT ${B.name()}`); }
+        break;
+      }
+      case 'bs': {   // another hero started a boss fight
+        const B = this.bossAt?.[m.b];
+        if (B && !B.active()) this.hud.toast(`HERO ${m.from} IS FIGHTING ${B.name()}`);
+        break;
+      }
+      case 'gh': {   // a goblin or skeleton hit in another hero's game
+        const R = this.grunts, c = R?.list.find((x) => x.cid === m.i);
+        if (!c || ['dying', 'gone'].includes(c.state) || !Number.isFinite(m.d)) break;
+        c.e.hp -= m.d;
+        c.e.flash = 0.13;
+        if (c.e.hp <= 0) { c.remoteKill = true; R.go(c, 'dying'); c.g.play(c.kind === 'skeleton' ? 'Knockdown' : 'Faint', 0.06); }
+        break;
+      }
       default: break;
     }
   }
@@ -832,6 +1038,7 @@ export class Coop {
     const at = c && [c.x, c.y, c.z].every(Number.isFinite) ? c.clone() : P.pos.clone();
     P.revive(at, P.facing);
     P.hearts = P.maxHearts;
+    this.party = {};   // (everyone fell: the bosses start over)
     this.hud.hearts(P.hearts, P.maxHearts);
     document.getElementById('gameover')?.classList.add('hidden');
     G.state = 'play';
@@ -854,6 +1061,9 @@ export class Coop {
     if (rb) m.rp = rb.position.toArray().map((v) => Math.round(v * 1000));
     if (this.downed) m.dn = 1;
     if (P.state === 'dead') m.st = 'd';
+    if (P.state === 'attack') m.a = 1;
+    const w = this.place();
+    if (w !== 'o') m.w = w;
     for (const [k, o] of Object.entries(this.extraSrc)) {
       if (!o?.visible) continue;
       m[k] = [r3(o.position.x - P.pos.x), r3(o.position.y - P.pos.y), r3(o.position.z - P.pos.z), r3(o.quaternion.x), r3(o.quaternion.y), r3(o.quaternion.z), r3(o.quaternion.w)];
@@ -905,7 +1115,7 @@ export class Coop {
   // the others on Wren's map
   marks() {
     const out = [];
-    for (const h of this.peers.values()) if (h.seen) out.push({ x: h.pos.x, z: h.pos.z, kind: 'hero', color: COL[h.slot] });
+    for (const h of this.peers.values()) if (h.seen && h.here) out.push({ x: h.pos.x, z: h.pos.z, kind: 'hero', color: COL[h.slot] });
     return out;
   }
 }

@@ -115,7 +115,12 @@ export class Warlord {
         return;
       }
     }
-    e.hp -= move.dmg;
+    this.damage(move.dmg, at, nx, nz);
+  }
+
+  damage(n, at, nx = 0, nz = 0) {
+    const e = this.e;
+    e.hp -= n;
     e.flash = 0.16;
     this.pos.x += nx * 0.25; this.pos.z += nz * 0.25;
     this.hooks.hurt?.();

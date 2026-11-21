@@ -156,8 +156,13 @@ export class Boss {
       this.hooks.clank?.();
       return;
     }
+    this.damage(move.dmg, at, nx, nz);
+  }
+
+  damage(n, at, nx = 0, nz = 0) {
+    const e = this.e;
     const half = this.hpMax / 2;
-    if (!this.halved && e.hp - move.dmg <= half) {   // half: it leaps off to call its swarm; beat it again
+    if (!this.halved && e.hp - n <= half) {   // half: it leaps off to call its swarm; beat it again
       e.hp = half;
       this.halved = true;
       e.flash = 0.2;
@@ -170,7 +175,7 @@ export class Boss {
       this.hooks.recover?.();
       return;
     }
-    e.hp -= move.dmg;
+    e.hp -= n;
     e.flash = 0.14;
     e.vel.x += nx * 1.2; e.vel.z += nz * 1.2;
     this.fx.sparks(at, 0xc070ff, 10, 6);

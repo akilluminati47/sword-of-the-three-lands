@@ -1100,6 +1100,7 @@ function menuItems() {
   if (MENU.page.startsWith('coop')) return coop.items(MENU.page);   // the lamp's lobby menu (coop.js)
   if (MENU.page === 'main') return [
     { t: 'RESUME', a: () => setPause(false) },
+    ...(coop.on ? [{ t: 'CO-OP', a: () => openMenu('coop') }] : []),
     { t: 'SAVE GAME', a: () => openMenu('save') },
     { t: 'LOAD GAME', a: () => openMenu('load') },
     { t: 'SETTINGS', a: () => openMenu('settings') },
@@ -4031,7 +4032,9 @@ function updateSnow(dt) {
 
 // ---------------------------------------------------------------- co-op: the treehouse lamp's lobbies (coop.js, lobby-worker/)
 const coop = new Coop({ scene, world, player, gltf, G, hud, sfx, fx, enemies, keep, skyBase, seed, audio, MENU, MP_MAX, PIP,
-  snapshot, setCoins, setMP, startStory, shot, gameOver, lockPointer, openMenu, renderMenu, grab });
+  snapshot, setCoins, setMP, startStory, shot, gameOver, lockPointer, openMenu, renderMenu, grab, setPause, riding, grunts, grottos, ghosts,
+  bosses: { thief: boss, boar: beasts[0], maw: beasts[1], yak: beasts[2], rider, throne, wisp, shell, shade, warlord },
+  snapCam: () => { rig.yaw = player.facing + Math.PI; rig.snap = true; } });
 window.__game.coop = coop;
 
 // ---------------------------------------------------------------- loop
