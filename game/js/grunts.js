@@ -151,7 +151,11 @@ export class Grunts {
         continue;
       }
       const dx = player.pos.x - e.pos.x, dz = player.pos.z - e.pos.z, d = Math.hypot(dx, dz), toP = Math.atan2(dx, dz);
-      const sees = canSee(c) && d < 11 && Math.abs(player.pos.y - e.pos.y) < 3 && !player.dead;
+      const here = canSee(c) && (this.inRoom?.(c, player.pos) ?? true);
+      const clear = here && this.world.rayBlock(e.center, player.pos.clone().add(V(0, 1.0, 0)), 10) >= 1;
+      const sees = here && clear && d < 11 && Math.abs(player.pos.y - e.pos.y) < 3 && !player.dead;
+      // you've left its room (or it's been dragged out of it): back home, quietly
+      if (!here && ['chase', 'wind', 'emote', 'guard', 'hop', 'flip'].includes(c.state)) { this.go(c, 'home'); c.g.play('Run', 0.2); }
       let want = 0, face = null;
       switch (c.state) {
         case 'idle':
@@ -210,13 +214,20 @@ export class Grunts {
             c.done = true;
             this.sfx('swing', { rate: c.kind === 'goblin' ? 1.2 : 0.8, vol: 0.7 });
             const ang = Math.abs(wrap(toP - c.yaw));
-            if (d < K.reach + 0.2 && ang < 1.1 && Math.abs(player.pos.y - e.pos.y) < 1.4) player.hurt(1, e.pos.clone(), false);   // (half a heart)
+            if (clear && d < K.reach + 0.2 && ang < 1.1 && Math.abs(player.pos.y - e.pos.y) < 1.4) player.hurt(1, e.pos.clone(), false);   // (half a heart, and only with nothing between)
           }
           if (c.t > 0.95) { this.go(c, 'chase'); c.cool = rnd(0.9, 1.6); c.g.play('Run', 0.2); }
           break;
         case 'hurt':
           if (c.t > c.stun) { this.go(c, 'chase'); c.cool = Math.max(c.cool, 0.4); c.g.play('Run', 0.2); }
           break;
+        case 'home': {   // walking back to its spot
+          const hx = c.home.x - e.pos.x, hz = c.home.z - e.pos.z, hd = Math.hypot(hx, hz);
+          face = Math.atan2(hx, hz);
+          if (hd > 0.6) want = K.speed * 0.6; else { this.go(c, 'idle'); c.g.play('IdleRelaxed', 0.3); }
+          if (sees) { this.go(c, 'chase'); c.g.play('Run', 0.2); }
+          break;
+        }
         case 'guard':   // behind the buckler a moment
           face = toP;
           if (c.t > 0.7) { this.go(c, 'chase'); c.g.play('Run', 0.2); }

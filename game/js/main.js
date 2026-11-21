@@ -725,6 +725,7 @@ function gruntsFor(d, r, kind) {
   }
 }
 const gruntSees = (c) => !c.room || dun.cur === c.room;
+grunts.inRoom = (c, p) => !c.room || dun.roomAt(p) === c.room;
 const ALLY = { on: false };
 const FIGHTING = ['chase', 'swipe', 'slam', 'charge', 'stagger', 'wave', 'descend', 'retreatLeap'];
 function allyFight(dt) {
@@ -732,7 +733,7 @@ function allyFight(dt) {
   if (!fight) {
     if (ALLY.on) {   // over: everyone home
       ALLY.on = false;
-      if (oska) { oska.puppet = false; oska.pos.copy(oska.home); oska.strap(); npcs.play(oska, oska.f.idle, 0.3); }
+      if (oska) { oska.puppet = false; oska.pos.copy(oska.home); oska.root.position.copy(oska.home); oska.blob?.position.set(oska.home.x, oska.home.y + 0.03, oska.home.z); oska.yaw = oska.homeYaw; oska.strap(); npcs.play(oska, oska.f.idle, 0.3); }
       if (ollo) npcs.play(ollo, ollo.f.idle, 0.4);
       if (bram) npcs.play(bram, bram.f.idle, 0.4);
     }
@@ -943,12 +944,21 @@ function stageLabel() {
   return `SIGILS ${G.got.filter(Boolean).length}/3`;
 }
 
+// where a save may put you: here, if it's a real place on solid ground; else the last checkpoint; else the start
+function safePos() {
+  const p = player.pos, floorY = G.inKeep ? dun.Y : 0;
+  const ok = [p.x, p.y, p.z].every(Number.isFinite) && p.y > floorY - 6 && p.y < floorY + 400 && player.state !== 'dead';
+  if (ok && (player.grounded || player.state === 'ride')) return p.clone();
+  const c = G.checkpoint;
+  if (c && [c.x, c.y, c.z].every(Number.isFinite)) return c.clone();
+  return world.start.clone();
+}
 function snapshot() {
   return {
     v: 2, seed, stage: stageLabel(), time: G.time, kills: G.kills, got: G.got.slice(), bossDone: G.bossDone, swordDrawn: G.swordDrawn,
     beasts: G.beasts.slice(), beastsDone: G.beastsDone, hasBow: G.hasBow, hasChain: !!G.hasChain, hasMagic: !!G.hasMagic, mp: G.mp || 0, ghostsDone: !!G.ghostsDone, won: !!G.won,
     hearts: player.hearts, maxHearts: player.maxHearts, item: player.item, inKeep: !!G.inKeep,
-    pos: player.pos.toArray(), facing: player.facing, checkpoint: G.checkpoint ? G.checkpoint.toArray() : null, keep: keep.snapshot(),
+    pos: safePos().toArray(), facing: Number.isFinite(player.facing) ? player.facing : 0, checkpoint: G.checkpoint && G.checkpoint.toArray().every(Number.isFinite) ? G.checkpoint.toArray() : null, keep: keep.snapshot(),
     throneDone: !!G.throneDone, huntOn: !!G.huntOn, skyOpen: !!G.skyOpen, inSky: !!G.inSky, hasBoots: !!G.hasBoots, hasHammer: !!G.hasHammer,
     wispDone: !!G.wispDone, shellDone: !!G.shellDone, sky: skyBase.snapshot(),
     coins: G.coins, jars: G.jars.slice(), jarsBought: G.jarsBought, oskaIntro: !!G.oskaIntro, freeJar: !!G.freeJar, freeJarGot: !!G.freeJarGot, hasMap: !!G.hasMap, mapPaid: !!G.mapPaid, mapSeen: wmap.save(), holesFound: grottos.holes.map((h, i) => (h.found ? i : -1)).filter((i) => i >= 0), tildaAsk: !!G.tildaAsk, tildaGiven: G.tildaGiven || 0, stinkers: G.stinkers || 0, metOllo: !!G.metOllo, bootsOn: G.bootsOn !== false,
@@ -1240,6 +1250,18 @@ window.addEventListener('mousedown', (e) => {
 }, true);
 
 // start straight into a saved game (?seed=..&slot=..)
+// a save from an older build or a bad moment: every number checked, a place that's off in the void replaced
+function sanitizeSave(d) {
+  const num = (v, f) => (Number.isFinite(v) ? v : f);
+  const pt = (a) => (Array.isArray(a) && a.length === 3 && a.every(Number.isFinite) ? a : null);
+  d.got = Array.isArray(d.got) ? d.got : [false, false, false];
+  d.hearts = num(d.hearts, 3); d.maxHearts = num(d.maxHearts, 3); d.mp = num(d.mp, 0); d.time = num(d.time, 0); d.facing = num(d.facing, 0);
+  d.pos = pt(d.pos); d.checkpoint = pt(d.checkpoint);
+  const floor = d.inSky ? 800 : d.inKeep ? 400 : 0;
+  if (d.pos && (d.pos[1] < floor - 6 || d.pos[1] > floor + 400)) d.pos = null;
+  if (!d.pos) { d.inKeep = false; d.inSky = false; }   // (no good place inside: start outside by the sword)
+  return d;
+}
 function bootFromSave(d) {
   // a load reloads the page: start sound now (browsers that carry the click over let it play at once;
   // otherwise the first key, click or pad press below wakes it)
@@ -3183,7 +3205,16 @@ function region(dt) {
   }
 }
 
+function fallNet() {
+  const p = player.pos;
+  if (![p.x, p.y, p.z, player.vy].every(Number.isFinite)) { player.spawn((G.checkpoint || world.start).clone(), 0); rig.snap = true; return true; }
+  if (G.inKeep && p.y < dun.Y - 12 && !player.dead) { (dun.hooks.fell || keep.hooks.fell)(dun.respawnPoint()); return true; }
+  if (G.inGrotto && p.y < GROTTO_Y - 12) { player.spawn(G.inGrotto.entry.clone(), 0); rig.snap = true; return true; }
+  if (!G.inKeep && !G.inGrotto && p.y < -40) { player.spawn((G.checkpoint || world.start).clone(), 0); rig.snap = true; return true; }
+  return false;
+}
 function updatePlay(dt, gdt, inp) {
+  if (fallNet()) return;
   if (G.mapOpen) { updateBigMap(inp, dt); return; }
   if (inp.map && ['free', 'ride'].includes(player.state)) { openMap(); return; }
   if (inp.wheelHeld && !['cine', 'zip', 'climb'].includes(player.state) && !chain.busy) { updateWheel(inp); return; }
@@ -3870,6 +3901,14 @@ function tick(now) {
 }
 {   // ?slot=N: continue a saved game
   const sq = qs.get('slot'), d = sq !== null ? readSave(+sq) : null;
-  if (d && d.seed === seed) { G.slot = +sq; bootFromSave(d); }
+  if (d && d.seed === seed) {
+    G.slot = +sq;
+    try { bootFromSave(sanitizeSave(d)); }
+    catch (err) {
+      console.warn('[save] could not load slot', sq, err);
+      history.replaceState(null, '', `?seed=${seed}`);
+      setTimeout(() => location.reload(), 50);
+    }
+  }
 }
 requestAnimationFrame(frame);
