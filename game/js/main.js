@@ -27,6 +27,7 @@ import { Keep, KEEP_Y } from './dungeon.js';
 import { BIOME_MIX } from './enemies.js';
 import { Beast } from './beasts.js';
 import { Chainshot, segDist, CHAIN_RANGE } from './chainshot.js';
+import { Shadows } from './shadows.js';
 import { Intro } from './intro.js';
 import { SkyBase, Wisp, IronShell, Shade, SKY_Y } from './sky.js';
 import { ps1ify } from './puppet.js';
@@ -734,7 +735,8 @@ const oska = npcs.list.find((n) => n.f.key === 'oska'), bram = npcs.list.find((n
 }
 // ---------------------------------------------------------------- goblins in the keep, skeletons in the sky base (grunts.js)
 const grunts = new Grunts(scene, world, fx, enemies, sfx, { goblin: gobSrc, archer: archSrc, skeleton: npcs.pristine.skel }, gltf.animations, heroRest, XT);
-window.__game.grunts = grunts; window.__game.chain = chain; window.__game.XT = XT;
+const foeShadows = new Shadows(scene, world);
+window.__game.grunts = grunts; window.__game.chain = chain; window.__game.shadows = foeShadows; window.__game.XT = XT;
 grunts.hooks.dead = (c) => {
   const p = c.e.pos.clone().add(V(0, 0.4, 0));
   if (c.kind === 'skeleton') {   // a heart, or magic when the bar is low (the sky base runs on magic)
@@ -2522,6 +2524,21 @@ const RICHES = (() => {
   const list = [[30, 'CoinPile', at(0.95, 0.3)], [99, 'Vase', at(-0.95, 0.2)], [150, 'CoinPile', at(1.05, 1.15)], [150, 'CoinPile', at(-1.05, 1.2)], [250, 'Parasol', at(0.35, -0.45)]];
   return list.map(([need, k, p]) => { const m = XT[k].clone(); m.position.copy(p); m.rotation.y = yaw + need; m.visible = false; scene.add(m); return { need, m }; });
 })();
+// everything that casts a ground shadow besides the hero and the horses: the foes and bosses, the villagers (their
+// old flat blobs retire), Ollo's parasol
+const folkCast = new Map();
+const parasolCast = (() => { const r = RICHES.find((x) => x.m.name?.includes('Parasol')) || RICHES[RICHES.length - 1]; return { root: r.m, pos: r.m.position, isBoss: true, kind: 'parasol', T: {} }; })();
+function shadowCasters() {
+  const out = enemies.list.slice();
+  for (const n of npcs.list) {
+    let c = folkCast.get(n);
+    if (!c) { c = { root: n.root, isBoss: true, kind: n.f.kid ? 'kid' : n.f.key === 'ollo' || n.f.body === 'ollo' ? 'ollo' : 'folk', T: {} }; folkCast.set(n, c); if (n.blob) n.blob.visible = false; }
+    c.pos = n.pos;
+    out.push(c);
+  }
+  out.push(parasolCast);
+  return out;
+}
 const crown = XT.Crown.clone();
 crown.visible = false;
 if (ollo?.head) {
@@ -4243,6 +4260,7 @@ function tick(now) {
   updateWeather(dt);
   updateBits(gdt);
   updateSnow(dt);
+  if (G.state !== 'title') foeShadows.update(shadowCasters(), camera.position);   // (shadows under every foe, boss and villager)
   sky.position.copy(camera.position);
   pipe.render(scene, camera);
 }

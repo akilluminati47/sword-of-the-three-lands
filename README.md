@@ -43,6 +43,7 @@ Keyboard, pad or touch. To share a world, add `?seed=1234` to the link.
 | Item wheel (hold) | Tab | LB |
 | Boots, light, ocarina, Pip | B, N, O, T | D-pad |
 | Map | M | Back |
+| Winged horse: flap, dive | Space / Shift, E / C | Y / B, A / L3 |
 | Pause, save, load | Esc | Start |
 
 ---
