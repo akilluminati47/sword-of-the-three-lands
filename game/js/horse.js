@@ -61,6 +61,7 @@ export class HorseModel {
     this.shakeDir = prefix === 'Pegasus' ? -1 : 1;   // (the winged horse twists its head the other way)
     this.hb = { body: H('Body'), neck: H('Neck'), head: H('Head'), jaw: H('Jaw'), ears: [H('EarL'), H('EarR')], tail: H('Tail'), legs: [0, 1, 2, 3].map((i) => H('Leg' + i)), shins: [0, 1, 2, 3].map((i) => H('Shin' + i)) };
     this.seat = H('Seat')?.position.clone() || V(0, 2.4, 0);
+    this.seatNode = H('Seat');   // (on the body: it rises and tips as the horse rears)
     this.phase = 0;
     this.fx = fx;
     this.wings = [];

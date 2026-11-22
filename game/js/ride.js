@@ -279,6 +279,12 @@ export class Steed {
       this.mountT += dt;
       this.rideBob(player, dt);
       const seat = this.pos.clone().add(V(0, this.seatY - (this.hipsH || 0.95) + 0.06, 0)).addScaledVector(F, 0.05);
+      if (this.m.seatNode) {   // (the body's own lift and tip, as it rears or bucks, carries the rider with it)
+        this.m.root.updateMatrixWorld(true);
+        const now = this.m.seatNode.getWorldPosition(V(0, 0, 0));
+        if (!this.seatRest || rear < 0.01) this.seatRest = now.clone().sub(this.pos);
+        seat.add(now.sub(this.pos).sub(this.seatRest));
+      }
       if (this.mountT < 0.35) { const k = this.mountT / 0.35; player.pos.lerpVectors(this.from, seat, k); player.pos.y += Math.sin(k * Math.PI) * 0.6; }
       else player.pos.copy(seat);
       player.facing = this.yaw + (this.lean || 0);
@@ -308,6 +314,7 @@ export class Steed {
   // one carrot spent (a kick, a leap, a wing beat up); the last one winds it
   spend() {
     this.kicks = Math.max(0, Math.ceil(this.kicks - 1e-6) - 1); this.kickT = 0;   // (in the air: whatever is left of the fading one)
+    if (this.riding) this.urgeReq = this.flying ? 'pat' : 'urge';
     if (this.flying) { this.kickLegs(); if (this.kicks <= 0) { this.tire(); return; } }
     else if (this.kicks <= 0) this.winded = WINDED;
     this.hooks.kick?.(this.kicks);
@@ -336,17 +343,39 @@ export class Steed {
     L.ts = go;
     // stood still a while: the rider fidgets (scratches an ear, looks at his bracelet, tugs his belt, looks about);
     // any move puts the hand back on the reins
-    const still = go < 0.05 && !this.flying && !(this.munch > 0) && !(this.buckT < BUCK.time) && player.state === 'ride';
+    // a carrot spent: on the ground he leans in and reaches up the reins; in the air he pats the neck
+    if (this.urgeReq) {
+      const n = this.urgeReq === 'pat' ? 'RidePat' : 'RideUrge';
+      this.urgeReq = null;
+      if (player.actions[n] && player.state === 'ride') {
+        if (this.fidL && player.live(this.fidL)) player.endLayer(this.fidL, 0.1);
+        this.fidL = null;
+        if (this.urgeL && player.live(this.urgeL)) player.endLayer(this.urgeL, 0.06);
+        this.urgeL = player.layer(n, { mask: player.RIDE_UPPER, ts: 1, fadeIn: 0.08, auto: true, keep: true });
+      }
+    }
+    // a buck he stays on through: down on the neck, arms round it, head against the mane
+    if (this.buckT < BUCK.time && player.state === 'ride') {
+      if (!(this.holdL && player.live(this.holdL)) && player.actions.RideHold) this.holdL = player.layer('RideHold', { mask: player.RIDE_UPPER, ts: 1.1, fadeIn: 0.08, auto: true, keep: true });
+    }
+    // stood still a while: the rider fidgets (scratches an ear, looks at his bracelet, tugs his belt, looks about),
+    // the horse eating or not; at the hay (Hollowmere, home) he's easy, fidgeting more, his head swaying like the
+    // standing idle; away from it he's tense: after two, a long stretch sitting still. Any move puts the hand back
+    const still = go < 0.05 && !this.flying && !(this.buckT < BUCK.time) && player.state === 'ride' && !(this.urgeL && player.live(this.urgeL));
+    const home = !!this.hayNear?.(this.pos) || this.munch > 0;
     if (!still) {
       if (this.fidL && player.live(this.fidL)) player.endLayer(this.fidL, 0.2);
       this.fidL = null; this.fidT = rr(4, 7);
     } else {
-      if (this.fidL && !player.live(this.fidL)) { this.fidL = null; this.fidT = rr(5, 9); }
+      if (this.fidL && !player.live(this.fidL)) {
+        this.fidL = null; this.fidN = (this.fidN || 0) + 1;
+        if (!home && this.fidN >= 2) { this.fidN = 0; this.fidT = rr(14, 22); } else this.fidT = home ? rr(1.5, 3.5) : rr(5, 9);
+      }
       this.fidT = (this.fidT ?? rr(4, 7)) - dt;
       if (!this.fidL && this.fidT <= 0) {
-        const pool = ['RideScratch', 'RideBracelet', 'RideBelt', 'RideLook'].filter((n) => player.actions[n] && n !== this.lastFid);
+        const pool = ['RideScratch', 'RideBracelet', 'RideBelt', 'RideLook', ...(home ? ['LookAround', 'LookAround'] : [])].filter((n) => player.actions[n] && n !== this.lastFid);
         const n = pool[Math.floor(Math.random() * pool.length)];
-        if (n) { this.lastFid = n; this.fidL = player.layer(n, { mask: player.RIDE_IDLE, ts: 1, fadeIn: 0.35, auto: true, keep: true }); }
+        if (n) { this.lastFid = n; this.fidL = player.layer(n, { mask: n === 'LookAround' ? player.HEAD_ONLY : player.RIDE_IDLE, ts: 1, fadeIn: 0.35, auto: true, keep: true }); }
       }
     }
     if (go < 0.15) {   // nearly still: ease onto the calm frame (the short way round the loop)

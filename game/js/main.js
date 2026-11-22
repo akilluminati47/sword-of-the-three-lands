@@ -2533,6 +2533,7 @@ const RICHES = (() => {
   const yaw = Math.atan2(-olloAt.x, -olloAt.z), f = V(Math.sin(yaw), 0, Math.cos(yaw)), sd = V(f.z, 0, -f.x);
   const at = (u, w) => { const p = olloAt.clone().addScaledVector(sd, u).addScaledVector(f, w); p.y = world.ground(p.x, p.z, HUB_H + 4) + 0.04; return p; };
   const list = [[30, 'CoinPile', at(0.95, 0.3)], [99, 'Vase', at(-0.95, 0.2)], [150, 'CoinPile', at(1.05, 1.15)], [150, 'CoinPile', at(-1.05, 1.2)], [250, 'Parasol', at(0.35, -0.45)]];
+  XT.Parasol?.traverse((o) => { if (o.isMesh) for (const mt of [].concat(o.material)) mt.side = THREE.DoubleSide; });   // (the canopy seen from under it: its inside, not the sky)
   return list.map(([need, k, p]) => { const m = XT[k].clone(); m.position.copy(p); m.rotation.y = yaw + need; m.visible = false; scene.add(m); return { need, m }; });
 })();
 // everything that casts a ground shadow besides the hero and the horses: the foes and bosses, the villagers (their

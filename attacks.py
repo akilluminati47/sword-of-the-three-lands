@@ -705,6 +705,18 @@ MOTIONS.update({
                  K(16, R0, 'out', head=(16, 6), **dict(BELT, oa=(-16.0, 30.0, 42.0), of=-54.0)), K(20, R0, 'io', head=(16, 6), **BELT),
                  K(24, R0, 'out', head=(16, 6), **dict(BELT, oa=(-16.0, 30.0, 42.0), of=-54.0)), K(28, R0, 'io', head=(14, 4), **BELT),
                  K(42, R0, 'io')],
+    # holding on through a buck: right down on the neck, both arms forward round it, head in against the mane
+    "RideHold": [K(1, R0), K(5, R0, 'out', lean=42, hz=-0.08, sa=(-82, -28, 18), sf=-28, oa=(-82, 28, -18), of=-28, head=(26, 0), cap=-10),
+                 K(18, R0, 'lin', lean=44, hz=-0.08, sa=(-84, -30, 18), sf=-30, oa=(-84, 30, -18), of=-30, head=(28, 0), cap=-12),
+                 K(26, R0, 'io')],
+    # a carrot spent on the ground: a lean in, both hands reaching up the reins, back
+    "RideUrge": [K(1, R0), K(4, R0, 'out', lean=30, hz=-0.07, sa=(-78, -14, 10), sf=-42, oa=(-78, 14, -10), of=-42, head=(-10, 0)),
+                 K(8, R0, 'lin', lean=28, hz=-0.07, sa=(-76, -14, 10), sf=-44, oa=(-76, 14, -10), of=-44, head=(-8, 0)), K(16, R0, 'io')],
+    # in the air a carrot spent: the right hand pats the neck, three times, a word in its ear
+    "RidePat": [K(1, R0), K(6, R0, 'io', lean=20, oa=(-72, 22, 24), of=-38, head=(14, 10)),
+                K(9, R0, 'out', lean=20, oa=(-66, 22, 24), of=-52, head=(14, 10)), K(12, R0, 'io', lean=20, oa=(-72, 22, 24), of=-38, head=(14, 10)),
+                K(15, R0, 'out', lean=20, oa=(-66, 22, 24), of=-52, head=(14, 10)), K(18, R0, 'io', lean=20, oa=(-72, 22, 24), of=-38, head=(14, 10)),
+                K(21, R0, 'out', lean=20, oa=(-66, 22, 24), of=-52, head=(14, 10)), K(32, R0, 'io')],
     # the head wanders: a slow look one way, the other, home (the standing idle's sway, in the saddle)
     "RideLook": [K(1, R0), K(18, R0, 'io', head=(-2, 40)), K(30, R0, 'lin', head=(0, 42)), K(52, R0, 'io', head=(-4, -36)),
                  K(64, R0, 'lin', head=(-2, -38)), K(82, R0, 'io')],

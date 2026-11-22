@@ -16,6 +16,9 @@ const GRAV = 22, JUMP = 7.2, RADIUS = 0.28, STEP = 0.62;
 export const UPPER = new Set(['chest', 'neck', 'head', 'upperarmL', 'forearmL', 'handL', 'upperarmR', 'forearmR', 'handR', 'cap1', 'cap2', 'cap3']);
 // in the saddle: the right arm and the head only (the left hand keeps the reins)
 export const RIDE_IDLE = new Set(['neck', 'head', 'upperarmR', 'forearmR', 'handR', 'cap1', 'cap2', 'cap3']);
+// the head alone (the standing idle's look about, blended over the saddle); the whole upper body and the spine (holding on, urging)
+export const HEAD_ONLY = new Set(['neck', 'head', 'cap1', 'cap2', 'cap3']);
+export const RIDE_UPPER = new Set([...UPPER, 'spine']);
 const FIDGETS = ['LookAround', 'AdjustCap', 'Stretch', 'ShiftWeight', 'CheckSword'];
 
 export const STRINGS = {
@@ -282,7 +285,7 @@ export class Player {
     this.hooks = {};
     this.t = 0;
     this.UPPER = UPPER;
-    this.RIDE_IDLE = RIDE_IDLE;
+    this.RIDE_IDLE = RIDE_IDLE; this.HEAD_ONLY = HEAD_ONLY; this.RIDE_UPPER = RIDE_UPPER;
     this.item = 'sword';
     this.aiming = false; this.aimT = 0; this.draw = 0; this.bowHeld = false;
     this.aimDir = V(0, 0, 1);

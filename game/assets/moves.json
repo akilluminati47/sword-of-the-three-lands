@@ -1139,6 +1139,18 @@
    "frames": 42,
    "kind": "motion"
   },
+  "RideHold": {
+   "frames": 26,
+   "kind": "motion"
+  },
+  "RideUrge": {
+   "frames": 16,
+   "kind": "motion"
+  },
+  "RidePat": {
+   "frames": 32,
+   "kind": "motion"
+  },
   "RideLook": {
    "frames": 82,
    "kind": "motion"
