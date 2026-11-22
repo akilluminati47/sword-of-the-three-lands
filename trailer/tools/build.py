@@ -46,7 +46,7 @@ STYLE = """
   .flash { position: absolute; inset: 0; background: #fff; }
   .row { position: absolute; left: 0; right: 0; display: flex; justify-content: center; }
   .row .t3d { filter: drop-shadow(0 8px 10px rgba(0,0,0,.75)); }
-  .card { top: 470px; } .card2 { top: 600px; } .top { top: 120px; } .low { top: 860px; } .url { top: 820px; } .kick { top: 710px; } .tail { top: 930px; } .kickhi { top: 610px; } .lowcard { top: 830px; } .urlhi { top: 705px; }
+  .card { top: 470px; } .card2 { top: 600px; } .top { top: 120px; } .low { top: 860px; } .url { top: 820px; } .kick { top: 710px; } .tail { top: 930px; } .kickhi { top: 610px; } .lowcard { top: 830px; } .kickend { top: 830px; } .urlend { top: 925px; } .urlhi { top: 705px; }
   .plate { position: absolute; left: 0; right: 0; top: 300px; display: flex; justify-content: center; }
   .plate img { width: 1180px; height: auto; filter: drop-shadow(0 10px 14px rgba(0,0,0,.7)); }
   .box { position: absolute; left: 50%; bottom: 70px; width: 1520px; margin-left: -760px; box-sizing: border-box; padding: 46px 52px 42px;
@@ -128,11 +128,11 @@ def build_scene(act, bpm):
         t += du
     for kind, text, at, beats in act.get('texts', []):
         st, du = at * b, beats * b
-        h = {'card': 128, 'card2': 84, 'top': 92, 'low': 64, 'url': 52, 'kick': 70, 'tail': 60, 'kickhi': 70, 'urlhi': 52, 'lowcard': 116}[kind]
+        h = {'card': 128, 'card2': 84, 'top': 92, 'low': 64, 'url': 52, 'kick': 70, 'tail': 60, 'kickhi': 70, 'urlhi': 52, 'lowcard': 116, 'kickend': 70, 'urlend': 52}[kind]
         tid = S.nid('t')
         S.add(f'<div id="{tid}" class="clip row {kind}" data-start="{r3(st)}" data-duration="{r3(du)}" data-track-index="4" style="z-index:60">{t3d(text, h)}</div>')
         S.anim(f'tl.fromTo("#{tid} .t3d > *", {{opacity: 0}}, {{opacity: 1, duration: 0.01, stagger: {1 / FPS:.4f}}}, {r3(st)});')
-        if kind in ('card', 'top', 'kick', 'kickhi', 'lowcard'):   # it lands: a hit of scale, then still
+        if kind in ('card', 'top', 'kick', 'kickhi', 'lowcard', 'kickend'):   # it lands: a hit of scale, then still
             S.anim(f'tl.fromTo("#{tid} .t3d", {{scale: 1.4}}, {{scale: 1, duration: 0.22, ease: "expo.out"}}, {r3(st)});')
     for at, beats in act.get('blacks', []):   # the footage drops to black under a card
         st, du = at * b, beats * b

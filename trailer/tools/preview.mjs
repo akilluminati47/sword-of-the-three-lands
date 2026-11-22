@@ -17,8 +17,8 @@ if (/^\d+$/.test(args[0] || '')) every = +args.shift();
 const browser = await puppeteer.launch({
   executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe',
   headless: 'new',
-  args: ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--window-size=640,360'],
-  defaultViewport: { width: 640, height: 360, deviceScaleFactor: 1 },
+  args: ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', `--window-size=${process.env.PW || 640},${process.env.PH || 360}`],
+  defaultViewport: { width: +(process.env.PW || 640), height: +(process.env.PH || 360), deviceScaleFactor: 1 },
   protocolTimeout: 600000,
 });
 for (const shot of SHOTS) {

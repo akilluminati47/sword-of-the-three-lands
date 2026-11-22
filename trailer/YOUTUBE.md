@@ -1,7 +1,7 @@
 # YouTube
 
 **A. Sword of the Three Lands: Launch Trailer**
-**B. Sword of the Three Lands: Pip Won't Shut Up (Launch Trailer)**
+**B. Sword of the Three Lands: Pip's Briefing (Launch Trailer)**
 **C. Sword of the Three Lands: Three Heroes (Co-op Launch Trailer)**
 
 Description (all three):

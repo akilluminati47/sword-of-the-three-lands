@@ -11,13 +11,47 @@ export const HARNESS = `${BASE};
     st.textContent = '#hud, #lb, #dlg, #wheel, #cross, #card, #hurt, #flash, #gameover, #pause, #title, #focus, #bigmap, #kmap, #mmap { visibility: hidden !important; }';
     document.head.appendChild(st);
   };
+  // only the game's dialogue box (Pip's lines in B, in the game's own box and font), scaled up to read on a video
+  window.boxOnly = () => {
+    const st = document.createElement('style');
+    st.textContent = '#hud, #lb, #wheel, #cross, #card, #hurt, #flash, #gameover, #pause, #title, #focus, #bigmap, #kmap, #mmap, #dlghint { visibility: hidden !important; }'
+      + ' #dlg { zoom: 1.65; }';
+    document.head.appendChild(st);
+  };
+  // Pip says each line on its frames: [[from, to, text], ...] (typed by the game's own box, at its own pace)
+  window.pipLines = (lines) => { window.PL = lines; };
+  window.pipTick = (f) => {
+    for (const [f0, f1, text] of window.PL || []) {
+      if (f === f0) g.box.show('PIP', text, { color: '#9fd8ff', pitch: 1.35, silent: true });
+      if (f > f0 && f < f1 && g.box.open) g.box.update(1 / 30, false);
+      if (f === f1) g.box.hide();
+    }
+  };
+  // the fairy fountain with the hero out of sight: Pip hovers over the fountain, the fountain's fairies round her
+  window.atFountain = () => {
+    const h = g.grottos.holes.find((x) => x.fountain);
+    g.tp(h.p.x + 2.5, h.p.z); g.step(3);
+    for (let i = 0; i < 1200 && !(G.inGrotto && G.state === 'play'); i++) {
+      if (G.state === 'play' && !G.inGrotto) goTo(h.p.x, h.p.z, 0.5, 0.3); else hold.iy = 0;
+      hold.confirm = G.state === 'cine' && (i % 6) < 2;
+      g.step(1);
+    }
+    hold.iy = 0; hold.confirm = false;
+    const C = G.inGrotto.C;
+    P.spawn(C.clone().add(v3(0, 0, 7)), Math.PI); g.step(2);
+    P.model.scale.setScalar(0.0001); if (P.blob) P.blob.visible = false;
+    window.CC = C;
+    return C;
+  };
+  // Pip in front of the fountain (toward the camera), among the circling fairies
+  window.pipAt = (f, lift = 0) => { const C = window.CC, a = window.CA || 0; G.fairy = C.clone().add(v3(Math.sin(a) * 1.7 + Math.sin(f / 40) * 0.2, 1.8 + lift + Math.sin(f / 13) * 0.08, Math.cos(a) * 1.7 + Math.cos(f / 40) * 0.2)); };
   // co-op heroes for the trailer: HERO 2 and 3 (the game's own co-op heroes: the hero's model, red and blue tunics, names
   // overhead), posed from this hero's own recent poses, a few frames late and off to one side, like friends alongside
   window.HIST = [];
   window.mates = (list) => { window.MATES = list.map(([slot, delay, side, back]) => ({ h: g.coop.hero(slot), delay, side, back })); for (const m of MATES) m.h.gear(g.coop.gear()); };
   window.moveMates = () => {
     HIST.push(g.coop.pose());
-    if (HIST.length > 90) HIST.shift();
+    if (HIST.length > 120) HIST.shift();
     for (const m of window.MATES || []) {
       const p = HIST[Math.max(0, HIST.length - 1 - m.delay)], f = p.f, F = [Math.sin(f), Math.cos(f)], R = [Math.cos(f), -Math.sin(f)];
       const x = p.x + R[0] * m.side - F[0] * m.back, z = p.z + R[1] * m.side - F[1] * m.back;
@@ -33,6 +67,18 @@ const old = Object.fromEntries(OLD.map((s) => [s.name, s]));
 const re = (name, o = {}) => ({ ...old[name], name: `t_${name}`, ...o });
 
 export const SHOTS = [
+  {
+    // the splash screen as the game plays it: specks fly in and pile into the swirl, the title, the sword drops in, the
+    // town fades in behind (the menu, the prompt and the corner text hidden; the logo kept)
+    name: 't_splash', query: '?seed=4242', frames: 330, hud: true,
+    setup: () => {
+      const st = document.createElement('style');
+      st.textContent = '#tmenu, #tapkey, #loadhint, #seed, #akco, #hud, #focus, #pause, #lb, #dlg { visibility: hidden !important; }';
+      document.head.appendChild(st);
+      once.any = true; once.confirm = true;
+    },
+    tick: () => {},
+  },
   // ---------------------------------------------------------------- the world
   {
     // dawn on the sword in the stone: a low push in on the hilt as the hero walks up to it, Pip at his shoulder
@@ -131,7 +177,9 @@ export const SHOTS = [
       Object.assign(G, { bossStarted: true, bossDone: true, swordDrawn: true, hasBow: true, gateOpen: true, throneDone: true, huntOn: true });
       W.takeSword(); P.equipLegend(); g.fx.setTrail(true); g.hud.legend = true;
       g.rider.state = 'gone'; g.rider.root.visible = g.rider.rig.visible = false;
-      const b = g.beasts[${k}]; b.wake(); b.startFight(); g.step(5);
+      const b = g.beasts[${k}]; b.wake();
+      const st = W.shrines[${k}] && W.shrines[${k}].stone; if (st && !st.broken) W.smashRuin(st, 1, 0);   // (it rams its stone free in the intro)
+      b.startFight(); g.step(5);
       const p = b.e.pos; g.tp(p.x + 16, p.z); g.step(3);
       for (const e of g.enemies.list) if (!e.isBoss) { e.dead = true; e.root.visible = false; }
       window.bst = b;
@@ -209,7 +257,7 @@ export const SHOTS = [
       const o = openRun(0, 80, 50, 140, 3) || [...landPoint(0, 80), 0];
       const [x, z, yaw] = o; window.ryaw = yaw;
       g.tp(x, z); g.step(3); P.facing = yaw; g.rig.yaw = yaw + Math.PI; g.step(3);
-      mates([[2, 5, 2.1, 0.9], [3, 9, -2.1, 1.3]]);
+      mates([[2, 16, 2.1, 0.9], [3, 31, -2.1, 1.3]]);
       direct(() => { const F = v3(Math.sin(P.facing), 0, Math.cos(P.facing)), R = v3(Math.cos(P.facing), 0, -Math.sin(P.facing)); return [P.pos.clone().addScaledVector(F, 4.0).addScaledVector(R, 0.6).add(v3(0, 1.2, 0)), P.pos.clone().addScaledVector(F, -1.6).add(v3(0, 1.0, 0)), 12]; });
     },
     tick: (f) => { g.rig.yaw += wrapA(window.ryaw + Math.PI - g.rig.yaw) * 0.1; hold.iy = 1; hold.ix = 0; if (f === 120) once.jump = true; moveMates(); },
@@ -224,7 +272,7 @@ export const SHOTS = [
       g.tp(x, z); g.step(3);
       for (const [dx, dz, k] of [[3, 2, 'beetle'], [-3, 3, 'beetle'], [1, 5, 'wasp'], [4, -2, 'beetle'], [-4, -1, 'beetle'], [0, 7, 'beetle']]) g.enemies.spawn(k, x + dx, z + dz, {});
       g.step(10);
-      mates([[2, 6, 2.4, 0.4], [3, 11, -2.4, 0.8]]);
+      mates([[2, 19, 2.4, 0.4], [3, 37, -2.4, 0.8]]);
       direct(() => (P.target ? frame2(P.pos, P.target.pos, { side: 1, h: 3.0, min: 8.5, back: 0.5 }) : chase({ dist: 7, h: 3, side: 1.4 })(1 / 30)));
     },
     tick: (f) => {
@@ -244,11 +292,13 @@ export const SHOTS = [
       Object.assign(G, { bossStarted: true, bossDone: true, swordDrawn: true, hasBow: true, gateOpen: true, throneDone: true, huntOn: true });
       W.takeSword(); P.equipLegend(); g.fx.setTrail(true); g.hud.legend = true;
       g.rider.state = 'gone'; g.rider.root.visible = g.rider.rig.visible = false;
-      const b = g.beasts[0]; b.wake(); b.startFight(); g.step(5);
+      const b = g.beasts[0]; b.wake();
+      const st = W.shrines[0] && W.shrines[0].stone; if (st && !st.broken) W.smashRuin(st, 1, 0);
+      b.startFight(); g.step(5);
       const p = b.e.pos; g.tp(p.x + 16, p.z); g.step(3);
       for (const e of g.enemies.list) if (!e.isBoss) { e.dead = true; e.root.visible = false; }
       window.bst = b;
-      mates([[2, 5, 2.6, 0.6], [3, 10, -2.6, 1.0]]);
+      mates([[2, 17, 2.6, 0.6], [3, 34, -2.6, 1.0]]);
       direct(() => frame2(P.pos, window.bst.e.pos, { side: 1, h: 3.6, min: 11, back: 0.45, look: 1.5 }));
     },
     tick: (f) => {
@@ -269,7 +319,7 @@ export const SHOTS = [
       const L = g.coop.lampPos, th = W.treehouse;
       const a = Math.atan2(th.x - L.x, th.z - L.z), at = v3(L.x + Math.sin(a) * 1.5, th.top, L.z + Math.cos(a) * 1.5);
       P.spawn(at, Math.atan2(L.x - at.x, L.z - at.z)); g.step(5);
-      mates([[2, 0, 1.0, 0.7], [3, 0, -1.0, 0.7]]);
+      mates([[2, 27, 1.0, 0.7], [3, 58, -1.0, 0.7]]);
       window.tf = 0;
       direct((dt) => { window.tf += dt; const b = a + 0.9 - window.tf * 0.08; return [v3(L.x + Math.sin(b) * 3.6, th.top + 1.7, L.z + Math.cos(b) * 3.6), v3(at.x, th.top + 1.0, at.z), 3]; });
     },
@@ -303,3 +353,46 @@ export const SHOTS = [
     },
   })),
 ];
+
+// ---------------------------------------------------------------- B: Pip briefs the fountain's fairies before they go to their heroes.
+// Her lines are in the game's own dialogue box (its font, its typing), filmed in the game.
+const byName = Object.fromEntries(SHOTS.map((s) => [s.name, s]));
+const run = (fn) => (typeof fn === 'function' ? `(${fn.toString()})();` : fn ? `${fn};` : '');
+const pipShot = (src, name, lines, frames) => {
+  const s = byName[src];
+  return { ...s, name, hud: true, frames: frames || s.frames,
+    setup: `(() => { ${run(s.setup)} boxOnly(); pipLines(${JSON.stringify(lines)}); })()`,
+    tick: `(f, n) => { ${typeof s.tick === 'function' ? `(${s.tick.toString()})(f, n);` : ''} pipTick(f); }` };
+};
+const fountain = (name, frames, lines, a0, leaveAt = 0) => ({
+  name, frames, hud: true,
+  setup: `(() => {
+    g.begin(); g.step(5); runStory(); noFoes(); boxOnly();
+    const C = atFountain(); pipLines(${JSON.stringify(lines)}); window.tf = 0; window.LEAVE = ${leaveAt};
+    direct((dt) => { window.tf += dt; const a = ${a0} + window.tf * 0.06, up = window.LEAVE && window.tf * 30 > window.LEAVE ? Math.min(2.2, (window.tf * 30 - window.LEAVE) / 30 * 0.9) : 0;
+      window.CA = a;
+      return [C.clone().add(v3(Math.sin(a) * 3.5, 1.9, Math.cos(a) * 3.5)), C.clone().add(v3(Math.sin(a) * 1.4, 1.8 + up, Math.cos(a) * 1.4)), 3]; });
+  })()`,
+  tick: (f) => {
+    const L = window.LEAVE;
+    if (L && f === L) for (const x of g.fairies.list) if (x.fountain || x.home) { x.state = 'leave'; x.t = 0; }   // off to their heroes
+    pipAt(f, L && f > L + 20 ? Math.min(2.5, (f - L - 20) / 30 * 0.8) : 0);
+    pipTick(f);
+  },
+});
+SHOTS.push(
+  fountain('p_brief1', 330, [[12, 160, 'Gather round, everyone! A new hero is waking up.'], [172, 326, 'Each of you will fly to one. Here\'s what they\'ll need!']], 0.4),
+  pipShot('t_fly_forest', 'p_lands', [[6, 179, 'Three lands: Mossgrove, the Sunscar Dunes and Frostreach!']]),
+  pipShot('t_village', 'p_village', [[8, 199, 'Hollowmere is home. Everyone there could use a hand.']]),
+  pipShot('t_combat', 'p_combat', [[30, 205, 'Lock on and swing! Bushes and beetles drop gems.']]),
+  pipShot('t_thief', 'p_thief', [[6, 170, 'Something big will steal their shield. Hit it from behind!']]),
+  pipShot('t_beast', 'p_beast', [[50, 240, 'Three beasts sleep out in the lands. Each one has a trick!']]),
+  fountain('p_brief_mid', 180, [[10, 176, 'Still with me? Good. There\'s so much more!']], 2.2),
+  pipShot('t_grotto', 'p_grotto', [[20, 210, 'Holes lead down to grottos. Some hide a fountain like ours!']]),
+  pipShot('t_swing', 'p_swing', [[110, 300, 'In the keep, lanterns hang on chains. Swing across!']]),
+  pipShot('t_boots', 'p_boots', [[6, 188, 'There\'s even a base in the sky. Float boots hold you up!']]),
+  pipShot('t_ride', 'p_ride', [[10, 200, 'Ollo sells a horse. Give it a kick and gallop!']]),
+  pipShot('t_coop_run', 'p_coop', [[8, 209, 'Light the treehouse lamp, and up to three heroes go together!']]),
+  pipShot('t_summit', 'p_summit', [[420, 640, 'Then Gharn. Stay close to your hero. Always.']]),
+  fountain('p_brief2', 270, [[12, 140, 'Now go, all of you! Find your hero!']], 4.0, 150),
+);

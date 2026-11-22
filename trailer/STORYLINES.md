@@ -21,16 +21,15 @@ horse. At the drop three heroes, green, red and blue, run into frame together; t
 - Sound: the game's score: overworld to open, the storm for the threat, boss themes for the montage, the summit theme at
   the drop; the game's own sword, slam and roar on visible hits; one beat of silence before the title.
 
-## B. Pip Won't Shut Up
-Device: a character does the work (Pip narrates in her in-game dialogue box). Form: object-to-object chain (a sword trail
-becomes the next swing, a grotto hole becomes the next world).
-Pip bonks the hero awake and grudgingly sells the game, roasting each part while the footage proves her wrong, and ends on
-her lamp line about more heroes to hide behind.
-- First 2 s: dawn in the treehouse, Pip's bonk, her box pops up: "Up. There's a trailer."
-- Beats: wake → the lands → "fine, there are fights" → the beasts → down a grotto → the keep and the sky → "you'll need
-  friends" → co-op → Pip's last word → end card.
-- Look: full-bleed gameplay with the game's navy dialogue box and cream rim; Pip's glow carries the eye between shots.
-- Sound: the overworld theme under Pip's text ticks, boss themes for the fights, the game's effects.
+## B. Pip's Briefing (rebuilt from the user's notes)
+Device: a character does the work (Pip, in her own warm, helpful in-game voice). Form: a frame story with cut-aways.
+At the fairy fountain Pip briefs the fairies on what their heroes will need; cut-aways show each thing she names; at the end
+she sends them off, they rise and fade away to find their heroes, and the splash screen starts the viewer's adventure.
+Her lines are in the game's own dialogue box (its font, its typing), filmed in the game.
+- First 2 s: the fountain, fairies circling, Pip: "Gather round, everyone! A new hero is waking up."
+- Beats: the briefing → the lands, Hollowmere, fights, the thief, the beasts → back at the fountain → grottos, the keep,
+  the sky base, the horse, co-op, Gharn → "Now go!" and the fairies fly off → the splash screen → end card.
+- Sound: the fountain's own music (sky theme) at the fountain, the overworld and forest themes for the cut-aways.
 
 ## C. Three Heroes (the bold one)
 Device: alone, then together (co-op is the spine). Form: split screen to one.
