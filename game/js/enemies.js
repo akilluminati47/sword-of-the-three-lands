@@ -409,13 +409,24 @@ export class Enemies {
     e.hp -= move.dmg;
     e.flash = 0.13;
     e.stun = Math.max(e.stun, move.bash ? 1.4 : 0.38);   // (a shield bash staggers)
-    const kb = move.kb * (e.T.heavy ? 0.45 : 1);
+    const held = e.frozen > 0;   // (frozen by the Chainshot: it takes the hits where it stands)
+    const kb = move.kb * (e.T.heavy ? 0.45 : 1) * (held ? 0.15 : 1);
     e.vel.set(dx / d, 0, dz / d).multiplyScalar(kb);
-    if (move.up && !e.T.heavy) { e.vy = move.up; e.state = 'air'; e.spin = rnd(-12, 12); }
+    if (move.up && !e.T.heavy && !held) { e.vy = move.up; e.state = 'air'; e.spin = rnd(-12, 12); }
     else if (e.state !== 'air') e.state = 'hit';
     this.fx.sparks(at, BIOMES[e.T.biome].color, 9, 6);
     this.fx.sparks(at, 0xffffff, 4, 4);
     if (e.hp <= 0) this.kill(e, player);
+  }
+
+  // the Chainshot's knock: frozen where it stands for `secs`, pulsing its hurt flash, a shiver now and then
+  freeze(e, secs = 2.6) {
+    e.frozen = e.frozenT = secs;
+    e.shiver = Math.random() < 0.75;
+    e.guarding = false;
+    e.vel.set(0, 0, 0);
+    if (e.state !== 'air') { e.state = 'hit'; e.stun = Math.max(e.stun, secs); }
+    else e.stun = secs;
   }
 
   kill(e, player) {
@@ -453,7 +464,7 @@ export class Enemies {
         if (e.respawn <= 0 && Math.hypot(e.home.x - pp.x, e.home.z - pp.z) > 45) {
           if (this.darkWorld && Math.random() < 0.5) this.darken(e);
           e.dead = false; e.hp = e.T.hp; e.state = 'idle'; e.pos.copy(e.home); e.pos.y = e.home.y > 100 ? this.world.ground(e.home.x, e.home.z, e.home.y + 1) : this.world.terrain(e.home.x, e.home.z);
-          e.root.visible = true; e.flash = 0; e.vel.set(0, 0, 0); e.vy = 0;
+          e.root.visible = true; e.flash = 0; e.frozen = 0; e.vel.set(0, 0, 0); e.vy = 0;
         }
         continue;
       }
@@ -474,6 +485,7 @@ export class Enemies {
     e.t += dt;
     e.cool -= dt;
     e.flash = Math.max(0, e.flash - dt);
+    if (e.frozen > 0) e.frozen = Math.max(0, e.frozen - dt);
     const toYaw = Math.atan2(dx, dz);
     let want = 0, dirYaw = e.yaw, turn = 8;
     const alive = !player.dead;
@@ -585,7 +597,7 @@ export class Enemies {
       e.pos.y = g;
       if (e.state === 'air') {
         if (e.vy < -6) { e.vy = -e.vy * 0.3; this.fx.dust(e.pos.clone(), 3); }
-        else { e.vy = 0; e.state = 'hit'; e.stun = 0.25; }
+        else { e.vy = 0; e.state = 'hit'; e.stun = Math.max(0.25, e.frozen || 0); }
       } else e.vy = 0;
       e.grounded = e.vy <= 0;
     } else if (e.grounded && e.vy <= 0 && e.pos.y - g < 0.4) { e.pos.y = g; e.vy = 0; }
@@ -606,7 +618,12 @@ export class Enemies {
     const dying = e.state === 'dying', f = dying ? 0 : e.flash;   // (no squash while dying: it used to flatten them out of sight)
     const sw = dying ? 1 + e.t * 0.9 : 1;
     e.body.scale.set(sw * (1 + f * 1.2), sw * Math.max(0.3, 1 - f * 1.4), sw * (1 + f * 1.2));
-    const pulse = dying ? (Math.floor(e.t * 14) % 2 ? 1 : 0.15) : Math.min(1, f * 8);   // white pulses before the pop
+    let pulse = dying ? (Math.floor(e.t * 14) % 2 ? 1 : 0.15) : Math.min(1, f * 8);   // white pulses before the pop
+    if (e.frozen > 0 && !dying) {   // frozen by the Chainshot: the hurt flash pulses, and once or twice a shiver
+      const s = e.frozenT - e.frozen;
+      pulse = Math.max(pulse, s % 0.55 < 0.12 ? 1 : 0);
+      if (e.shiver && (s % 1.2) > 0.3 && (s % 1.2) < 0.55) { e.root.position.x += rnd(-0.06, 0.06); e.root.position.z += rnd(-0.06, 0.06); }
+    }
     for (const mat of e.mats) mat.uniforms.uFlash.value = pulse;
     // telegraph: eyes blaze red during wind-up
     if (e.eyeMat) e.eyeMat.uniforms.uColor.value.set(e.state === 'windup' ? 0xff2020 : T.eye);

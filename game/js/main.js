@@ -161,9 +161,15 @@ const CHAIN_HIT = { dmg: 1, kb: -5, up: 1, arc: 360, range: 1, tech: true };
 const MP_MAX = 32, MP_COST = 4;
 player.canFire = () => !!G.hasMagic && G.mp >= MP_COST;
 function setMP(v) { G.mp = Math.max(0, Math.min(MP_MAX, v)); hud.mp(G.mp, MP_MAX, !!G.hasMagic); }
-chain.hooks.foe = (a, b) => {   // a foe on the line takes a knock and gets dragged in
+// a small foe on the line takes a knock and freezes where it stands, pulsing, for the hero to beat on; an archer
+// loses its bow to the claw (no harm done) and draws a sword. Bosses shrug it off.
+chain.hooks.foe = (a, b) => {
   for (const e of enemies.alive()) {
-    if (e.isBoss || segDist(a, b, e.center) > e.T.r * e.T.scale + 0.3) continue;
+    if (segDist(a, b, e.center) > e.T.r * e.T.scale + 0.3) continue;
+    const g = e.isBoss ? grunts.own(e) : null;
+    if (e.isBoss && !g) continue;
+    if (g?.kind === 'archer' && !g.sword) { chain.carry(grunts.chainHit(g)); fx.sparks(e.center, 0xffd870, 10, 5); return true; }
+    if (g) grunts.chainHit(g); else enemies.freeze(e);
     enemies.hit(e, { pos: player.pos.clone(), facing: 0 }, CHAIN_HIT, 0);
     onPlayerHit(e, CHAIN_HIT);
     return true;
@@ -728,7 +734,7 @@ const oska = npcs.list.find((n) => n.f.key === 'oska'), bram = npcs.list.find((n
 }
 // ---------------------------------------------------------------- goblins in the keep, skeletons in the sky base (grunts.js)
 const grunts = new Grunts(scene, world, fx, enemies, sfx, { goblin: gobSrc, archer: archSrc, skeleton: npcs.pristine.skel }, gltf.animations, heroRest, XT);
-window.__game.grunts = grunts;
+window.__game.grunts = grunts; window.__game.chain = chain;
 grunts.hooks.dead = (c) => {
   const p = c.e.pos.clone().add(V(0, 0.4, 0));
   if (c.kind === 'skeleton') {   // a heart, or magic when the bar is low (the sky base runs on magic)
@@ -910,7 +916,7 @@ function lockPointer() { if (input.device !== 'touch') canvas.requestPointerLock
 canvas.addEventListener('click', () => { audio.init(); if (G.state === 'play') lockPointer(); else if (G.state === 'pause') setPause(false); else if (G.state === 'cine') G.click = true; else if (G.state === 'title') G.click = true; });
 npcs.onHail = (n) => { hud.toast(`${n.f.name}: "IT'S THE HERO!"`); sfx('blip', { rate: n.f.voice }); };
 document.addEventListener('pointerlockchange', () => {
-  if (G.state === 'play' && document.pointerLockElement !== canvas && G.hadLock) setPause(true);
+  if (G.state === 'play' && document.pointerLockElement !== canvas && G.hadLock && !G.mapOpen) setPause(true);   // (the map frees the mouse itself)
   G.hadLock = document.pointerLockElement === canvas;
 });
 
@@ -1657,10 +1663,27 @@ proj.onArrowHit = (e, p) => {
   if (p?.fire) { fx.sparks(e.center, 0xff7020, 14, 5); fx.sparks(e.center, 0xffd040, 6, 3); sfx('fire', { rate: 1.5, vol: 0.3 + 0.7 * earVol(e.center) }); }
 };
 // the Chainshot: a held shot flies down the aim; a tap bites the ringed thing in front, if there is one
+// locked on: straight at the target; from the saddle: at whatever sits under the middle of the screen
+function chainCenter(hand) {
+  const cf = V(0, 0, -1).applyQuaternion(camera.quaternion), from = camera.position.clone();
+  const pt = chain.best(from, cf, 0.11);
+  if (pt && pt.p.distanceTo(hand) < CHAIN_RANGE) return pt.p.clone().sub(hand).normalize();
+  let tHit = from.distanceTo(hand) + CHAIN_RANGE, best = null;
+  for (const e of enemies.alive()) {
+    const to = e.center.sub(from), t = to.dot(cf);
+    if (t < 0.5 || t > tHit) continue;
+    if (to.addScaledVector(cf, -t).length() < e.T.r * e.T.scale + 0.6) { tHit = t; best = e; }
+  }
+  return (best ? best.center : from.addScaledVector(cf, tHit)).sub(hand).normalize();
+}
+const lockedOn = () => { const t = player.target; return t && !t.dead && t.state !== 'dying' ? t : null; };
 player.hooks.chain = (power, quick) => {
   const hand = chain.muzzle();
   let dir = player.aimDir.clone();
-  if (quick) {
+  const t = lockedOn();
+  if (t) dir = t.center.sub(hand).normalize();
+  else if (riding()) dir = chainCenter(hand);
+  else if (quick) {
     const F = V(Math.sin(player.facing), 0.25, Math.cos(player.facing)).normalize();
     const pt = chain.best(hand, F, 0.6);
     dir = pt ? pt.p.clone().sub(hand).normalize() : V(Math.sin(player.facing), 0.05, Math.cos(player.facing));
@@ -1679,7 +1702,7 @@ function updateAim() {
     const inReach = pt && pt.p.distanceTo(hand) < CHAIN_RANGE;
     const point = inReach ? pt.p.clone() : from.clone().addScaledVector(cf, CHAIN_RANGE);
     player.aimDir.copy(point.sub(hand).normalize());
-    hud.cross(player.aiming, false, inReach);
+    hud.cross(player.aiming || (!!riding() && !lockedOn()), false, inReach);   // (from the saddle the shot goes under the sight)
     return;
   }
   // the line under the crosshair: a body on it (the nearest), else a wall, else 45 m out. The arrow flies at that
@@ -1741,7 +1764,7 @@ function updateWheel(inp) {
 // a cut from the saddle to one side (-1 left, 1 right): the hammer pounds there instead, its weight turning the horse
 function rideSwing(steed, sideSign) {
   const item = player.item, F = V(Math.sin(steed.yaw), 0, Math.cos(steed.yaw)), side = V(Math.cos(steed.yaw), 0, -Math.sin(steed.yaw)).multiplyScalar(-sideSign);
-  player.layer(sideSign < 0 ? 'RideSwing' : 'Backhand', { mask: sideSign < 0 ? null : player.UPPER, fadeIn: 0.05, auto: true, keep: true, ts: 1.4 });
+  player.layer(sideSign > 0 ? 'RideSwing' : 'Backhand', { mask: sideSign > 0 ? null : player.UPPER, fadeIn: 0.05, auto: true, keep: true, ts: 1.4 });
   sfx('swing', { rate: item === 'hammer' ? 0.6 : 0.9, vol: 1.1 });
   setTimeout(() => {
     if (!steed.riding) return;
@@ -2185,7 +2208,7 @@ function updateBangs(dt) {
     if (show) { b.position.set(n.pos.x, n.pos.y + n.f.h + 0.45 + Math.sin(G.time * 3 + n.pos.x) * 0.06, n.pos.z); b.rotation.y += dt * 2; }
   }
 }
-// Tilda's fairies: one floats round each villager she has given one to (Kip first, round to her)
+// Wren's fairies: one floats round each villager she has given one to (Kip first, round to her)
 const FAIRY_ROUND = ['kip', 'bram', 'tilda', 'oska', 'ollo', 'wren'];   // (Wren's fairy quest; saved under the old tildaAsk / tildaGiven keys)
 const villFairies = [];
 function villageFairies() {
@@ -3538,7 +3561,7 @@ function updatePlay(dt, gdt, inp) {
     if (n < FAIRY_ROUND.length) {
       G.tildaGiven = n + 1;
       villageFairies();
-      const who = FAIRY_ROUND[n], name = who === 'tilda' ? 'me' : (npcs.list.find((x) => x.f.key === who)?.f.name || who).toLowerCase().replace(/^\w|\s\w/g, (c) => c.toUpperCase());
+      const who = FAIRY_ROUND[n], name = who === 'wren' ? 'me' : (npcs.list.find((x) => x.f.key === who)?.f.name || who).toLowerCase().replace(/^\w|\s\w/g, (c) => c.toUpperCase());
       const last = G.tildaGiven === FAIRY_ROUND.length;
       startStory(talkBeats(ctx, folk, [`A fairy! This one's for ${name}.`, last ? 'That\'s everyone in Hollowmere, even me! From now on I\'ll buy every fairy you bring: 50 gems each.' : `${FAIRY_ROUND.length - G.tildaGiven} more to go. Thank you, hero!`]), () => sfx('fairy'));
     } else {

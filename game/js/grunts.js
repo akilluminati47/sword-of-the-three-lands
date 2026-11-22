@@ -142,11 +142,54 @@ export class Grunts {
 
   go(c, s) { c.state = s; c.t = 0; c.done = false; c.e.state = s === 'dying' ? 'dying' : s; }
 
+  own(e) { return this.list.find((c) => c.e === e) || null; }
+
+  // the Chainshot's claw: a goblin or skeleton freezes where it stands (pulsing, a shiver now and then) for the
+  // hero to beat on; an archer has its bow torn away instead (returned: the claw carries it home) and draws a sword
+  chainHit(c, secs = 2.6) {
+    if (['dying', 'gone'].includes(c.state)) return null;
+    if (c.kind === 'archer' && !c.sword) return this.disarm(c);
+    if (c.mate) this.endSquabble(c);
+    this.go(c, 'stunned');
+    c.stun = secs; c.shiver = Math.random() < 0.75;
+    c.e.vel.set(0, 0, 0);
+    c.g.play('Hurt', 0.05);
+    this.sfx(c.kind === 'skeleton' ? 'clank' : 'gob_hurt', { rate: c.kind === 'skeleton' ? 0.6 : 1.7, vol: 0.6 });
+    return null;
+  }
+
+  // an archer without its bow: a rusty sword in the other hand, and it fights the skeletons' way (turns light blows,
+  // hops aside)
+  disarm(c) {
+    const bow = c.weapon;
+    bow?.parent?.remove(bow);
+    c.weapon = this.armSword(c);
+    c.sword = true;
+    c.K = { ...c.K, speed: 2.9, reach: 1.9, hand: 'handL' };
+    this.go(c, 'emote');
+    c.g.play('Taunt', 0.1);
+    this.sfx('gob_grunt', { rate: 1.3, vol: 0.7 });
+    return bow;
+  }
+
+  armSword(c) {
+    const hand = c.g.bones.handL;
+    if (!hand || !this.xt.Longsword) return null;
+    c.root.updateMatrixWorld(true);
+    const ws = hand.getWorldScale(V(0, 0, 0)).x || 1;
+    const w = this.xt.Longsword.clone();
+    w.traverse((m) => { if (m.isMesh) { m.material = m.material.clone(); m.material.uniforms?.uColor?.value.multiply(new THREE.Color(0.75, 0.6, 0.5)); } });
+    w.scale.setScalar(0.72 * c.K.scale / ws);
+    this.grip(w, ws);
+    hand.add(w);
+    return w;
+  }
+
   onHit(c, move, front, breaker, at, nx, nz) {
     const e = c.e;
     if (['dying', 'gone'].includes(c.state)) return;
     // a skeleton sometimes turns a light blow with its blade
-    if (c.kind === 'skeleton' && front && !breaker && c.state !== 'hurt' && Math.random() < (c.buckler ? 0.6 : 0.3)) {
+    if ((c.kind === 'skeleton' || c.sword) && front && !breaker && c.state !== 'hurt' && c.state !== 'stunned' && Math.random() < (c.buckler ? 0.6 : 0.3)) {
       this.fx.sparks(at, 0xffffff, 8, 4); this.sfx(c.buckler ? 'block' : 'clank', { rate: c.buckler ? 1.1 : 1.3 }); e.vel.set(nx, 0, nz).multiplyScalar(1.5);
       if (c.buckler) { this.go(c, 'guard'); c.g.play('ShieldHold', 0.05); } else c.g.play('Backhand', 0.06);
       c.cool = Math.min(c.cool, 0.25);
@@ -160,6 +203,7 @@ export class Grunts {
     if (move.up) e.vy = Math.min(6, move.up * 0.6);
     if (c.mate) this.endSquabble(c);
     if (e.hp <= 0) { this.go(c, 'dying'); c.g.play(c.kind === 'skeleton' ? 'Knockdown' : 'Faint', 0.06); this.sfx(c.kind === 'skeleton' ? 'crumble' : 'gob_hurt', { rate: c.kind === 'skeleton' ? 1.3 : 1.2 }); return; }
+    if (c.state === 'stunned') { e.vel.multiplyScalar(0.15); e.vy = 0; return; }   // (frozen: it takes the blow where it stands)
     this.go(c, 'hurt');
     c.stun = move.bash ? 1.4 : 0.45;
     c.g.play('Hurt', 0.05);
@@ -187,7 +231,7 @@ export class Grunts {
       let want = 0, face = null;
       switch (c.state) {
         case 'idle':
-          if (c.kind === 'archer') {
+          if (c.kind === 'archer' && !c.sword) {
             face = toP;
             if (sees || (canSee(c) && d < 26 && this.world.rayBlock(e.center, player.pos.clone().add(V(0, 1, 0)), 14) >= 1)) { this.go(c, 'draw'); c.g.play('Point', 0.15); }
             break;
@@ -234,10 +278,11 @@ export class Grunts {
         case 'chase':
           face = toP;
           // your swing coming: skeletons hop aside, the bone-club goblins flip back
-          if (player.state === 'attack' && d < 2.8 && (c.dodgeT || 0) <= 0 && (c.kind === 'skeleton' || c.flip)) {
-            c.dodgeT = c.kind === 'skeleton' ? rnd(1.6, 3) : rnd(2.5, 4);
-            if (Math.random() < (c.kind === 'skeleton' ? (c.buckler ? 0.5 : 0.35) : 0.45)) {
-              if (c.kind === 'skeleton') {
+          const sk = c.kind === 'skeleton' || c.sword;
+          if (player.state === 'attack' && d < 2.8 && (c.dodgeT || 0) <= 0 && (sk || c.flip)) {
+            c.dodgeT = sk ? rnd(1.6, 3) : rnd(2.5, 4);
+            if (Math.random() < (sk ? (c.buckler ? 0.5 : 0.35) : 0.45)) {
+              if (sk) {
                 const sd = Math.random() < 0.5 ? 1 : -1;
                 this.go(c, 'hop'); c.g.play(sd > 0 ? 'SideHopR' : 'SideHopL', 0.06);
                 e.vel.set(Math.cos(c.yaw) * sd * 5, 0, -Math.sin(c.yaw) * sd * 5); e.vy = 3.5;
@@ -266,6 +311,10 @@ export class Grunts {
           break;
         case 'hurt':
           if (c.t > c.stun) { this.go(c, 'chase'); c.cool = Math.max(c.cool, 0.4); c.g.play('Run', 0.2); }
+          break;
+        case 'stunned':   // the Chainshot's freeze: the hurt flash pulses until it shakes it off
+          if (c.t % 0.55 < 0.12) e.flash = Math.max(e.flash, 0.02);
+          if (c.t > c.stun) { this.go(c, 'chase'); c.cool = Math.max(c.cool, 0.5); c.g.play('Run', 0.2); }
           break;
         case 'home': {   // walking back to its spot
           const hx = c.home.x - e.pos.x, hz = c.home.z - e.pos.z, hd = Math.hypot(hx, hz);
@@ -314,9 +363,11 @@ export class Grunts {
       e.yaw = c.yaw;
       c.root.position.copy(e.pos);
       if (c.sink) c.root.position.y -= c.sink;
+      const frozen = c.state === 'stunned';
+      if (frozen && c.shiver && c.t % 1.2 > 0.3 && c.t % 1.2 < 0.55) { c.root.position.x += rnd(-0.05, 0.05); c.root.position.z += rnd(-0.05, 0.05); }
       c.root.rotation.y = c.yaw;
       for (const m of c.mats) if (m.uniforms?.uFlash) m.uniforms.uFlash.value = e.flash > 0 ? 1 : 0;
-      c.g.mixer.update(dt);
+      if (!frozen || c.t < 0.12) c.g.mixer.update(dt);   // (frozen: the pose holds)
     }
   }
 
@@ -324,6 +375,13 @@ export class Grunts {
     const e = c.e, K = c.K;
     e.dead = false; e.hp = K.hp; e.pos.copy(c.home); e.vel.set(0, 0, 0); e.vy = 0;
     c.root.visible = true; c.root.scale.setScalar(K.scale); c.sink = 0; e.flash = 0;
+    if (c.sword && c.kind === 'archer' && this.bow) {   // an archer stands again with a bow
+      c.weapon?.parent?.remove(c.weapon);
+      const hand = c.g.bones.handR, ws = hand.getWorldScale(V(0, 0, 0)).x || 1;
+      c.weapon = this.bow.clone(); c.weapon.scale.setScalar(1.1 / ws); c.weapon.rotation.set(0, 0, 0);
+      hand.add(c.weapon);
+      c.sword = false; c.K = KIND.archer;
+    }
     this.go(c, 'idle');
     c.g.play('IdleRelaxed', 0.01);
     if (!this.enemies.list.includes(e)) this.enemies.list.push(e);

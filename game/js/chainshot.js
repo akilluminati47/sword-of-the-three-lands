@@ -68,6 +68,17 @@ export class Chainshot {
     return true;
   }
 
+  // something torn loose rides home in the claw (an archer's bow)
+  carry(obj) {
+    if (!obj) return;
+    obj.matrixAutoUpdate = true;
+    obj.position.set(0, -0.05, 0.12);
+    obj.rotation.set(0, Math.PI / 2, 0);
+    obj.scale.setScalar(1.1 / 1.5);   // (the claw is drawn at 1.5)
+    this.head.add(obj);
+    this.held = obj;
+  }
+
   cancel() { if (this.state === 'out' || this.state === 'pull') this.state = 'back'; }
 
   update(dt, player, world) {
@@ -79,6 +90,12 @@ export class Chainshot {
       const m = this.muzzle(), to = m.sub(this.pos), d = to.length();
       if (d < BACK * dt + 0.3) {
         this.state = 'idle';
+        if (this.held) {   // home with a prize: it's yours (gone in a glint)
+          this.head.remove(this.held);
+          this.held = null;
+          this.fx.sparks(this.pos.clone(), 0xffe8a0, 10, 3);
+          this.sfx('chest', { vol: 0.5, rate: 1.3 });
+        }
         this.head.visible = false;
         this.gunHook && (this.gunHook.visible = true);
         this.links.count = 0;
