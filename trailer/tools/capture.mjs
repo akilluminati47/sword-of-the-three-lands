@@ -44,7 +44,7 @@ for (const shot of SHOTS) {
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
   for (let i = 0; i < shot.frames; i++) {
-    await page.evaluate(`${shot.tick ? `(${shot.tick.toString()})(${i}, ${shot.frames});` : ''} window.__game.step(window.__steps ?? 2);`);
+    await page.evaluate(`${shot.tick ? `(${shot.tick.toString()})(${i}, ${shot.frames});` : ''} if (window.__pipNear) window.__pipNear(); window.__game.step(window.__steps ?? 2);`);
     await page.screenshot({ path: path.join(dir, `${String(i).padStart(4, '0')}.jpg`), type: 'jpeg', quality: 90 });
   }
   await page.close();

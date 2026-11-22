@@ -11,6 +11,12 @@ export const HARNESS = `${BASE};
     st.textContent = '#hud, #lb, #dlg, #wheel, #cross, #card, #hurt, #flash, #gameover, #pause, #title, #focus, #bigmap, #kmap, #mmap { visibility: hidden !important; }';
     document.head.appendChild(st);
   };
+  // Pip stays at the hero's shoulder in play (the game sends her over a locked-on foe, out of frame): called each frame
+  window.__pipNear = () => {
+    if (window.NOPIPNEAR || G.state !== 'play' || G.cine) return;
+    const f = P.facing, t = G.time || 0;
+    G.fairy = P.pos.clone().add(v3(Math.cos(f) * -0.45 + Math.sin(t * 0.9) * 0.08, 1.25 + Math.sin(t * 2.3) * 0.08, -Math.sin(f) * -0.45 - Math.cos(f) * 0.1));
+  };
   // only the game's dialogue box (Pip's lines in B, in the game's own box and font), scaled up to read on a video
   window.boxOnly = () => {
     const st = document.createElement('style');
@@ -23,6 +29,7 @@ export const HARNESS = `${BASE};
   window.pipTick = (f) => {
     for (const [f0, f1, text] of window.PL || []) {
       if (f === f0) g.box.show('PIP', text, { color: '#9fd8ff', pitch: 1.35, silent: true });
+      if (f > f0 && f < f1 && !g.box.open) { g.box.show('PIP', text, { color: '#9fd8ff', pitch: 1.35, silent: true }); g.box.update(0, true); }   // (a cutscene closed it: back, whole)
       if (f > f0 && f < f1 && g.box.open) g.box.update(1 / 30, false);
       if (f === f1) g.box.hide();
     }
@@ -40,7 +47,7 @@ export const HARNESS = `${BASE};
     const C = G.inGrotto.C;
     P.spawn(C.clone().add(v3(0, 0, 7)), Math.PI); g.step(2);
     P.model.scale.setScalar(0.0001); if (P.blob) P.blob.visible = false;
-    window.CC = C;
+    window.CC = C; window.NOPIPNEAR = true;   // (here Pip is flown by pipAt)
     return C;
   };
   // Pip in front of the fountain (toward the camera), among the circling fairies
@@ -388,7 +395,7 @@ SHOTS.push(
   pipShot('t_thief', 'p_thief', [[6, 170, 'Something big will steal their shield. Hit it from behind!']]),
   pipShot('t_beast', 'p_beast', [[50, 240, 'Three beasts sleep out in the lands. Each one has a trick!']]),
   fountain('p_brief_mid', 180, [[10, 176, 'Still with me? Good. There\'s so much more!']], 2.2),
-  pipShot('t_grotto', 'p_grotto', [[20, 210, 'Holes lead down to grottos. Some hide a fountain like ours!']]),
+  pipShot('t_grotto', 'p_grotto', [[20, 76, 'Holes in the ground lead down to grottos.'], [140, 300, 'Some even hide a fountain like ours!']]),   // (the drop's own cutscene closes the box: one line each side)
   pipShot('t_swing', 'p_swing', [[110, 300, 'In the keep, lanterns hang on chains. Swing across!']]),
   pipShot('t_boots', 'p_boots', [[6, 188, 'There\'s even a base in the sky. Float boots hold you up!']]),
   pipShot('t_ride', 'p_ride', [[10, 200, 'Ollo sells a horse. Give it a kick and gallop!']]),
