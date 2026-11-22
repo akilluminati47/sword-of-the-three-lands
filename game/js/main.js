@@ -10,7 +10,7 @@ import { Projectiles } from './projectiles.js';
 import { Boss } from './boss.js';
 import { Castle } from './castle.js';
 import { Fx } from './fx.js';
-import { Hud, DEV, devText, t3d } from './hud.js';
+import { Hud, DEV, devText, t3d, keyCaps } from './hud.js';
 import { audio, sfx } from './audio.js';
 import { TextBox, Story } from './story.js';
 import { NPCs } from './npcs.js';
@@ -1289,6 +1289,7 @@ function titleInput(dt, inp) {
 // controls: one organized page, from the title or the pause menu
 function openControls() {
   $('ctltitle').innerHTML = hud.plate('CONTROLS') || 'CONTROLS';
+  for (const td of document.querySelectorAll('#ctlgrid td:nth-child(2)')) { td.dataset.qw ??= td.textContent; td.textContent = keyCaps(td.dataset.qw); }   // (the keys as printed on this keyboard)
   G.ctlPrev = G.state;
   G.state = 'controls';
   $('ctl').classList.remove('hidden');

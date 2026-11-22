@@ -13,6 +13,11 @@ const CYC = Object.keys(STRIDE);
 const IDLES = ['Idle', 'IdleRelaxed', 'SneakIdle', 'TiredIdle'];
 const LOCO = [...IDLES, 'LockIdle', ...CYC];
 const GRAV = 22, JUMP = 7.2, RADIUS = 0.28, STEP = 0.62;
+// any standard 101-key (ANSI) or 102-key (ISO) board: keys are read by where they sit (e.code), not what's printed on
+// them, so WASD is under the same fingers on QWERTY, AZERTY or QWERTZ; the ISO board's extra key (left of Z) sneaks
+// like C; the numpad works the menus
+const NO_DEFAULT = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'Slash', 'Quote', 'Backquote', 'IntlBackslash',
+  'PageUp', 'PageDown', 'Home', 'End', 'Backspace', 'NumpadDivide', 'NumpadMultiply']);
 export const UPPER = new Set(['chest', 'neck', 'head', 'upperarmL', 'forearmL', 'handL', 'upperarmR', 'forearmR', 'handR', 'cap1', 'cap2', 'cap3']);
 // in the saddle: the right arm and the head only (the left hand keeps the reins)
 export const RIDE_IDLE = new Set(['neck', 'head', 'upperarmR', 'forearmR', 'handR', 'cap1', 'cap2', 'cap3']);
@@ -79,10 +84,12 @@ export class Input {
       this.setDevice('kb');
       if (!this.keys.has(e.code)) this.pressed.add(e.code);
       this.keys.add(e.code);
-      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
+      // keys the browser would act on (scroll the page, Firefox's quick find on / and ', the ISO board's extra key)
+      if (!e.ctrlKey && !e.metaKey && NO_DEFAULT.has(e.code)) e.preventDefault();
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => { this.keys.clear(); this.mouse.clear(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.keys.clear(); this.mouse.clear(); } });   // (no key stuck down after alt-tab)
     addEventListener('mousemove', (e) => {
       if (document.pointerLockElement === canvas) { this.mdx += e.movementX; this.mdy += e.movementY; }
     });
@@ -146,15 +153,15 @@ export class Input {
       ix, iy,
       jump: p.has('Space'), jumpHeld: k.has('Space'),
       roll: p.has('ShiftLeft') || p.has('ShiftRight'), rollHeld: shift,
-      sneak: k.has('KeyC'),
+      sneak: k.has('KeyC') || k.has('IntlBackslash'),
       sword: p.has('KeyJ') || p.has('Mouse0'), swordHeld: k.has('KeyJ') || m.has(0),
       tech: p.has('KeyK') || p.has('Mouse1'), techHeld: k.has('KeyK') || m.has(1),
       lockHeld: k.has('KeyQ') || m.has(2), lockPressed: p.has('KeyQ') || p.has('Mouse2'),
       use: p.has('KeyE') || p.has('KeyF'), useHeld: k.has('KeyE') || k.has('KeyF'), pause: p.has('Escape') || p.has('KeyP'), wheelHeld: k.has('Tab'),
-      left: p.has('KeyA') || p.has('ArrowLeft'), right: p.has('KeyD') || p.has('ArrowRight'),
-      confirm: p.has('Enter') || p.has('NumpadEnter'), again: p.has('KeyR'), load: p.has('KeyL'), drink: p.has('KeyR'), tip: p.has('KeyT'),
+      left: p.has('KeyA') || p.has('ArrowLeft') || p.has('Numpad4'), right: p.has('KeyD') || p.has('ArrowRight') || p.has('Numpad6'),
+      confirm: p.has('Enter') || p.has('NumpadEnter') || p.has('Numpad5'), again: p.has('KeyR'), load: p.has('KeyL'), drink: p.has('KeyR'), tip: p.has('KeyT'),
       boots: p.has('KeyB'), light: p.has('KeyN'), ocarina: p.has('KeyO'), map: p.has('KeyM'),
-      up: p.has('ArrowUp') || p.has('KeyW'), down: p.has('ArrowDown') || p.has('KeyS'), back: p.has('Escape') || p.has('Backspace'),
+      up: p.has('ArrowUp') || p.has('KeyW') || p.has('Numpad8'), down: p.has('ArrowDown') || p.has('KeyS') || p.has('Numpad2'), back: p.has('Escape') || p.has('Backspace') || p.has('NumpadDecimal'),
       camX: this.mdx * 0.0028, camY: this.mdy * 0.0022,
       camKeys: (k.has('ArrowRight') ? 1 : 0) - (k.has('ArrowLeft') ? 1 : 0),
       camKeysY: (k.has('ArrowDown') ? 1 : 0) - (k.has('ArrowUp') ? 1 : 0),

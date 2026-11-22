@@ -12,6 +12,12 @@ const ICON = { sword: img('sword'), legend: img('legend'), bow: img('bow'), chai
 const KB = new Set(['E', 'F', 'SHIFT', 'Q', 'K', 'J', 'R', 'T', 'TAB', 'SPACE', 'ESC', 'ENTER', 'C', 'L', 'P', 'CLICK', 'WASD', 'MOUSE']);
 const PAD = new Set(['A', 'B', 'X', 'Y', 'LT', 'RT', 'LB', 'RB', 'START', '▼', '◀', '▲', '▶', 'L3', 'R3']);
 export const DEV = { mode: 'kb' };
+// the player's own keyboard layout (Chromium: navigator.keyboard): a key named in text by its QWERTY letter reads as
+// what's printed on that key here (AZERTY's Z for W, A for Q...). Elsewhere the QWERTY letters stand
+const LAYOUT = new Map();
+navigator.keyboard?.getLayoutMap?.().then((m) => { for (const [code, ch] of m) LAYOUT.set(code, ch); }).catch(() => {});
+export const keyCap = (letter) => (LAYOUT.get(`Key${letter}`) || letter).toUpperCase();
+export const keyCaps = (s) => String(s).replace(/\bWASD\b/g, () => ['W', 'A', 'S', 'D'].map(keyCap).join('')).replace(/\b[A-Z]\b/g, (c) => keyCap(c));
 // on touch, a pad button reads as the on-screen button that does the same (touch.js)
 const TOUCH = { A: 'USE', B: 'ROLL', X: 'SWORD', Y: 'JUMP', LT: 'LOCK', RT: 'ITEM', LB: 'ITEMS', RB: 'ITEMS', START: 'PAUSE', '▼': 'BOOTS', '◀': 'TIP', '▲': 'LIGHT', '▶': 'SONG', L3: 'SNEAK', R3: 'CAMERA' };
 
@@ -37,7 +43,7 @@ export function devText(s) {
   return String(s).replace(/([A-Z▼◀▲▶][A-Z0-9▼◀▲▶]*)((?: \/ [A-Z▼◀▲▶][A-Z0-9▼◀▲▶]*)+)/g, (all) => {
     const toks = all.split(' / '), want = DEV.mode === 'kb' ? KB : PAD;
     if (!toks.some((t) => KB.has(t) || PAD.has(t))) return all;
-    const keep = toks.filter((t) => want.has(t)).map((t) => (DEV.mode === 'touch' ? TOUCH[t] || t : t));
+    const keep = toks.filter((t) => want.has(t)).map((t) => (DEV.mode === 'touch' ? TOUCH[t] || t : DEV.mode === 'kb' && (t.length === 1 || t === 'WASD') ? keyCaps(t) : t));
     return keep.length ? [...new Set(keep)].join(' / ') : all;
   });
 }
