@@ -2181,17 +2181,21 @@ function riverFishStruck(pos, facing, reach) {
 G.heard = {};
 function newsOf(n) {
   const k = n.f.key, st = npcs.stage(G);
-  if (k === 'ollo') return G.freeJar && !G.freeJarGot ? 'freejar' : pegasusForSale() ? 'pegasus' : !G.metOllo ? 'hello' : '';
+  // Ollo: only once Oska has sent you for the free jar (or the winged horse is for sale)
+  if (k === 'ollo') return G.freeJar && !G.freeJarGot ? 'freejar' : pegasusForSale() ? 'pegasus' : '';
   if (k === 'oska' && !G.oskaIntro && (G.bossDone || !G.metOllo)) return 'owes';
+  // Tilda and Wren mark only their jobs: Tilda's fish and Wren's fairies once you own a jar, Wren's map
   if (k === 'tilda') {
     if (G.jars.length && !G.tildaFish) return 'fish?';
-    if (G.tildaFish === 1) return G.jars.includes('fish') ? 'fish!' : '';
+    if (G.tildaFish === 1 && G.jars.includes('fish')) return 'fish!';
+    return '';
   }
   if (k === 'wren') {   // the map and the fairies run side by side: either can be turned in first
     if (!G.hasMap) return 'map';
     if (!G.mapPaid && (G.mapPct || 0) >= 0.97) return 'mapped';
     if (G.jars.length && !G.tildaAsk) return 'fairies?';
     if (G.tildaAsk && G.jars.includes('pixie')) return 'pixie';
+    return '';
   }
   if (k === 'bram') { if (G.toBram) return 'gharn'; if (G.swordDrawn && G.huntOn && !G.beastsDone && !G.bramHunt) return 'hunt'; }
   if (n.f.lines || k === 'ollo' || G.won) return '';
