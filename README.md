@@ -18,7 +18,7 @@ an ocarina, jars, potions, Wren's map, gems, heart containers and boss keys.
 
 **Ride** your horse (a jump leaps on a carrot; save the last one), then a white winged horse.
 
-**Save the Three Lands:** bring Elder Bram the sigils and draw the sword.
+**Save the Three Lands:** Elder Bram tells how Lord Gharn cursed the sword and how the sigils sealed it. Bring them home and draw it.
 
 **Co-op:** up to three heroes online (light the treehouse lamp). Progress follows the host, or is shared.
 
