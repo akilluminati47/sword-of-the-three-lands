@@ -32,6 +32,7 @@ import { Intro } from './intro.js';
 import { SkyBase, Wisp, IronShell, Shade, SKY_Y } from './sky.js';
 import { ps1ify } from './puppet.js';
 import { GharnHall } from './hall.js';
+import { SquarePast, PAST } from './past.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { Coop } from './coop.js';
 import { setupTouch } from './touch.js';
@@ -119,7 +120,8 @@ const npcs = new NPCs(scene, world, folkGltf, gltf.animations, heroRest);
 const beasts = [0, 1, 2].map((k) => new Beast(k, scene, world, fx, enemies, proj, sfx, beastGltf));
 const gharnSrc2 = SkeletonUtils.clone(gharnGltf.scene);   // (a second Gharn and horse for the summit, before the first takes his)
 const gharnSrc3 = SkeletonUtils.clone(gharnGltf.scene);
-const gharnSrcHall = SkeletonUtils.clone(gharnGltf.scene);   // (Gharn in his hall, in Bram's telling)   // (and a horse for the hero, from Ollo)
+const gharnSrcHall = SkeletonUtils.clone(gharnGltf.scene);
+const gharnSrcPast = SkeletonUtils.clone(gharnGltf.scene);   // (Gharn and his winged horse in the square, long ago)   // (Gharn in his hall, in Bram's telling)   // (and a horse for the hero, from Ollo)
 const gobScene = SkeletonUtils.clone(gharnGltf.scene);
 const gobSrc = gobScene.getObjectByName('Rig_grunt') || gobScene.getObjectByName('Rig_gharn');   // the club goblins: bare-chested grunts
 const archSrc = SkeletonUtils.clone(gharnGltf.scene).getObjectByName('Rig_gharn');                // the archers: the minion armour (his body)
@@ -739,7 +741,8 @@ const oska = npcs.list.find((n) => n.f.key === 'oska'), bram = npcs.list.find((n
 const grunts = new Grunts(scene, world, fx, enemies, sfx, { goblin: gobSrc, archer: archSrc, skeleton: npcs.pristine.skel }, gltf.animations, heroRest, XT);
 const foeShadows = new Shadows(scene, world);
 const hall = new GharnHall(scene, fx, grunts, gharnSrcHall, gltf.animations, heroRest, glowSprite);   // (Bram's telling: Gharn in his hall)
-window.__game.grunts = grunts; window.__game.hall = hall; window.__game.chain = chain; window.__game.shadows = foeShadows; window.__game.XT = XT;
+const past = new SquarePast({ scene, world, fx, sfx, npcs, gharnScene: gharnSrcPast, clips: gltf.animations, heroRest, xt: XT, colors: BIOMES.map((b) => b.color), ground: (x, z) => world.ground(x, z, HUB_H + 4) });
+window.__game.grunts = grunts; window.__game.hall = hall; window.__game.past = past; window.__game.chain = chain; window.__game.shadows = foeShadows; window.__game.XT = XT;
 grunts.hooks.dead = (c) => {
   const p = c.e.pos.clone().add(V(0, 0.4, 0));
   if (c.kind === 'skeleton') {   // a heart, or magic when the bar is low (the sky base runs on magic)
@@ -1478,60 +1481,63 @@ const syncHeld = () => { G.sigilHeld = heldSigils().length; };
 // hand but the hero's can ever draw it. Then the task.
 function bramLoreBeats(bram) {
   const say = (text, tick, enter) => ({ say: 'ELDER BRAM', text, color: bram.f.color, pitch: bram.f.voice, tick, enter });
+  const vo = (text, secs, tick, enter) => ({ say: 'ELDER BRAM', text, color: bram.f.color, pitch: bram.f.voice, auto: secs, tick, enter });
   const gy = world.ground(0, 0, HUB_H + 4), stone = V(0, gy, 0);
   const onStone = (k0) => (dt, t) => { const u = Math.min(1, t / 7); shot(V(1.5 - u * 0.35, gy + 1.45 - u * 0.1, 1.8 - u * 0.4), stone.clone().add(V(0, 1.05, 0)), dt, k0 || 3); };
   const folk = npcs.list.filter((n) => ['wren', 'oska', 'tilda', 'kip', 'ollo'].includes(n.f.key) && n.root.visible);
-  let look = 0;
   const villagers = (dt, t) => {   // over the hero's shoulder, his head turning from one villager to the next
     const n = folk[Math.floor(t / 1.6) % Math.max(1, folk.length)];
     if (n) player.faceTo(n.pos.x, n.pos.z, 3, dt);
     const F = V(Math.sin(player.facing), 0, Math.cos(player.facing)), R = V(F.z, 0, -F.x);
-    look += dt;
     shot(player.pos.clone().addScaledVector(F, -2.6).addScaledVector(R, -0.9).add(V(0, 1.9, 0)), player.pos.clone().addScaledVector(F, 6).add(V(0, 1.2, 0)), dt, 2.5);
   };
   const inHall = (cam, lookAt) => (dt, t) => { hall.update(dt, G.time + t); shot(hall.at(...cam), hall.at(...lookAt), dt, 3); };
-  const smoke = (n = 1) => { for (let i = 0; i < n; i++) fx.sprite(stone.clone().add(V(rnd(-0.6, 0.6), 1.4 + rnd(0, 1.6), rnd(-0.6, 0.6))), Math.random() < 0.7 ? 0x2a1838 : 0x5a2a78, { v: V(rnd(-0.3, 0.3), 0.9, rnd(-0.3, 0.3)), life: 1.1, size: 0.7, add: false }); };
-  const top = stone.clone().add(V(0, 2.6, 0));
-  const bolts = world.shrines.map((sh) => { const d = V(sh.x, 0, sh.z).normalize(); return { to: top.clone().addScaledVector(d, 70).add(V(0, 26, 0)), c: BIOMES[sh.k].color }; });
+  // the square long ago: the film runs on its own clock while the lines go by
+  const hidden = [];
+  const intoPast = () => {
+    hall.teardown(); hud.flash('flash', 0.5);
+    hidden.length = 0;
+    for (const n of npcs.list) if (n.root.visible) { hidden.push(n); n.root.visible = false; if (n.blob) n.blob.visible = false; }
+    player.root.visible = false; fairy.visible = false; G.fairy = null;
+    past.build();
+    const [cp, cl] = horseCam(); camera.position.copy(cp); G.camLook = cl.clone(); camera.lookAt(cl);
+  };
+  const outOfPast = () => {
+    past.teardown(); hud.flash('flash', 0.5);
+    for (const n of hidden) { n.root.visible = true; }
+    player.root.visible = true; fairy.visible = true;
+  };
+  const film = (cam) => (dt) => { past.tick(dt); const [p, l, k] = cam(); shot(p, l, dt, k || 3); };
+  const horseCam = () => { const h = past.horse.root.position; return [h.clone().add(V(-9, 4, 12)), h.clone().add(V(0, 1.5, 0)), 6]; };
+  const walkCam = () => { const g = past.gharnAt(), d = g.clone().sub(stone).setY(0).normalize(); return [stone.clone().addScaledVector(d, -2.8).add(V(-d.z * 1.6, 1.7, d.x * 1.6)), g.clone().add(V(0, -0.2, 0)), 3]; };
+  const burnCam = () => { const g = past.gharnAt(), d = g.clone().sub(stone).setY(0).normalize(), side = V(-d.z, 0, d.x); const mid = stone.clone().add(V(0, 1.4, 0)).lerp(g, 0.45); return [mid.clone().addScaledVector(side, 3.2).add(V(0, 0.4, 0)), mid, 3]; };
+  const bramCam = () => { const b = past.bram?.pos || stone; return past.T < PAST.sigils + 0.3 ? [b.clone().add(V(2.4, 1.3, 2.8)), b.clone().add(V(0, 1.8, 0)), 3] : [stone.clone().add(V(7, 2.5, 9)), stone.clone().add(V(0, 9, 0)), 2]; };
+  const shrineCam = () => { const sh = world.shrines[0]; return [V(sh.x + 11, sh.y + 6, sh.z + 11), V(sh.x, sh.y + 1.5, sh.z), 4]; };
+  const sealCam = () => [stone.clone().add(V(12, 5, 14)), stone.clone().add(V(0, 3.5, 0)).lerp(past.horse.root.position, past.T > PAST.mount + 1 ? 0.25 : 0), 2];
   return [
     ...talkBeats(ctx, bram, ["Ah, you're awake! Come, child. There's something you must see."]),
     say('The Sword of the Three Lands. A hundred years it has slept in that stone.', onStone(), () => { G.talking = null; }),
     say("No ordinary blade. It's the one thing in all the lands a goblin king fears.", onStone()),
     say('And now the bugs. They pour out of the earth in every land, chewing fields and roofs.', villagers),
     say('Our folk hardly dare leave the square.', villagers),
-    // the flashback: Gharn's hall
+    // Gharn in his hall
     say("That's Lord Gharn's doing. The goblin king, in his hall past the mountains.", inHall([2.6, 3.4, 6.5], [0, 2.4, -6]),
       () => { hall.build(); hud.flash('flash', 0.6); sfx('magic', { rate: 0.6, vol: 0.7 }); }),
     { say: 'LORD GHARN', text: 'Bugs! Into every land! Chew it all to dust!', ...GHARN,
       enter: () => { hall.gh.play('Point', 0.1); hall.cheer(); sfx('gob_grunt', { rate: 1.3, vol: 0.9 }); setTimeout(() => sfx('ghost_laugh', { rate: 1.5, vol: 0.5 }), 400); },
       tick: inHall([1.6, 2.4, -2.2], [0, 2.5, -6]) },
-    { say: 'LORD GHARN', text: "And the old man's sword... no hand will ever draw it. Not one.", ...GHARN,
-      enter: () => { hall.gh.play('Overhead', 0.1); sfx('magic', { rate: 0.45, vol: 0.9 }); },
-      tick: (dt, t) => { inHall([-1.2, 2.2, -3], [0, 2.6, -6])(dt, t); if (Math.random() < dt * 30) fx.sprite(hall.gharnHead().add(V(rnd(-0.5, 0.5), rnd(0, 0.8), rnd(-0.3, 0.3))), Math.random() < 0.5 ? 0x9a40ff : 0x2a1838, { v: V(0, 1, 0), life: 0.6, size: 0.25 }); } },
-    // his spell lands on the sword
-    { until: (t) => t > 2.2,
-      enter: () => { hall.teardown(); hud.flash('flash', 0.5); sfx('thunder', { vol: 0.6 }); fx.shake = Math.max(fx.shake, 0.4); smoke(30); },
-      tick: (dt, t) => { smoke(Math.random() < dt * 40 ? 1 : 0); shot(V(4.2, gy + 2.4, 5.2), stone.clone().add(V(0, 2, 0)), dt, 3); } },
-    say('He laid a dark spell on it. Any hand that grabs that sword, it rots.', (dt) => { if (Math.random() < dt * 20) smoke(); shot(V(4.2, gy + 2.4, 5.2), stone.clone().add(V(0, 2, 0)), dt, 3); }),
-    // Bram's staff: the sigil spell, three sigils thrown out to the three lands
-    { until: (t) => t > 3.8,
-      enter: () => { npcs.once(bram, 'Raise'); bram.faceTo = stone.clone(); sfx('fairy', { rate: 0.6, vol: 0.9 }); },
-      tick: (dt, t) => {
-        const hand = bram.pos.clone().add(V(0, 2.05, 0));
-        if (Math.random() < dt * 40) fx.sprite(hand.clone().add(V(rnd(-0.3, 0.3), rnd(0, 0.3), rnd(-0.3, 0.3))), 0xc9a8ff, { v: V(0, 1.4, 0), life: 0.5, size: 0.16 });
-        bolts.forEach((b, k) => {
-          const t0 = 1.0 + k * 0.35, u = (t - t0) / 1.8;
-          if (u < 0 || u > 1) return;
-          if (!b.went) { b.went = true; sfx('whoosh', { rate: 1.2, vol: 0.7 }); fx.ring(top.clone(), b.c, 2.2, 0.35); }
-          const out = b.to.clone().sub(top).setY(0), p = top.clone().addScaledVector(out, u * u).add(V(0, 15 * Math.sin(Math.min(1, u * 1.7) * Math.PI / 2) + u * u * 10, 0));
-          fx.sprite(p, b.c, { v: V(0, 0, 0), life: 0.6, size: 1.3 }); fx.sprite(p, 0xffffff, { v: V(0, 0, 0), life: 0.25, size: 0.6 });
-        });
-        if (t < 1) shot(bram.pos.clone().add(V(2.2, 1.0, 2.2)), bram.pos.clone().add(V(0, 1.9, 0)), dt, 4);
-        else shot(stone.clone().add(V(7, 2.5, 9)), stone.clone().add(V(0, 9, 0)), dt, 2);
-      } },
-    say('So I cast the sigil spell. Three sigils seal the sword, and I flung one to each land.', (dt) => shot(stone.clone().add(V(7, 2.5, 9)), stone.clone().add(V(0, 9, 0)), dt, 2),
-      () => { bram.faceTo = null; }),
-    ...talkBeats(ctx, bram, ['The seal lets no hand through but the true hero\'s. Only you can carry them home.']),
+    { say: 'LORD GHARN', text: "And the old man's sword? It was always going to be mine.", ...GHARN,
+      enter: () => { hall.gh.play('Taunt', 0.1); sfx('gob_grunt', { rate: 0.9 }); },
+      tick: inHall([-1.2, 2.2, -3], [0, 2.6, -6]) },
+    // the square, long ago
+    vo('Once, he came for it himself. The three sigils burned right here then, round the stone.', PAST.off, film(horseCam), intoPast),
+    { say: 'LORD GHARN', text: 'Out of my way, you sheep!', ...GHARN, auto: PAST.grab - PAST.off, tick: film(walkCam) },
+    { say: 'LORD GHARN', text: 'Rrgh! It BURNS!', ...GHARN, auto: PAST.cast - PAST.grab, tick: film(burnCam), enter: () => { fx.shake = Math.max(fx.shake, 0.3); } },
+    vo('The sword would not have him. His own darkness poured out over it, and stayed. So I sent the sigils away.', PAST.shrine - PAST.cast, film(bramCam)),
+    vo('One to each land, where shrines rose out of the earth to keep them.', PAST.seal - PAST.shrine, film(shrineCam)),
+    vo('And the seal went up round the sword. Gharn fled. No hand has drawn it since.', PAST.gone - PAST.seal, film(sealCam), () => sfx('gate', { vol: 0.6 })),
+    { until: (t) => t > 0.05, enter: outOfPast },
+    ...talkBeats(ctx, bram, ['The seal lets no hand through but the true hero\'s. Only you can carry the sigils home.']),
   ];
 }
 
@@ -3905,7 +3911,7 @@ function updatePlay(dt, gdt, inp) {
           : n === 2 ? ['Two already! You didn\'t wait for an old man, did you?', 'Let my magic set these two in their braziers. Watch.']
             : ['And you carry all three already? Before an old man said a word?', 'The old songs said the true hero would find the way alone. Stand by me, child. Watch.'];
     const lore = first ? bramLoreBeats(folk) : [];
-    startStory([...lore, ...talkBeats(ctx, folk, lines), ...(held.length ? sigilSpellBeats(folk, held) : [])], () => { hall.teardown(); G.heard.bram = newsOf(folk); });
+    startStory([...lore, ...talkBeats(ctx, folk, lines), ...(held.length ? sigilSpellBeats(folk, held) : [])], () => { hall.teardown(); if (past.on) { past.teardown(); for (const n of npcs.list) n.root.visible = true; player.root.visible = true; fairy.visible = true; } G.heard.bram = newsOf(folk); });
     return;
   }
   if (folk && (inp.roll || inp.use) && folk.f.key === 'kip' && G.hasHorse && G.hasPegasus && !G.kipHay && !riding()) {
