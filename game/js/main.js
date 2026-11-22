@@ -3048,12 +3048,13 @@ for (const m of [steed, pegasus]) {
   m.hooks.hoof = (kind, sp) => sfx('hoof_' + kind, { vol: Math.min(1, 0.3 + sp / 14) });
   m.hooks.kick = (n) => { fx.dust(m.pos.clone(), 8); if (n === 0) hud.toast('WINDED! SAVE THE LAST CARROT'); };
   m.hooks.noKick = () => sfx('deny', { vol: 0.5 });
+  m.hooks.hardLand = () => { fx.shake = Math.max(fx.shake, 0.7); G.hitstop = Math.max(G.hitstop, 0.08); };
   // a jump from a standstill: it bucks, and now and then throws you (half a heart for the thud)
-  m.hooks.buck = (toss) => {
+  m.hooks.buck = (toss, why) => {
     sfx('snort', { rate: 0.75, vol: 1.2 }); fx.dust(m.pos.clone(), 8); fx.shake = Math.max(fx.shake, 0.3);
     if (!toss || player.state !== 'ride') return;
     const F = V(Math.sin(m.yaw), 0, Math.cos(m.yaw));
-    if (player.hurt(1, player.pos.clone().addScaledVector(F, 2), true)) { sfx('land', { rate: 0.6, vol: 1.2 }); hud.toast('THROWN! GET UP TO SPEED BEFORE YOU JUMP'); }
+    if (player.hurt(1, player.pos.clone().addScaledVector(F, 2), true)) { sfx('land', { rate: 0.6, vol: 1.2 }); hud.toast(why === 'fall' ? 'TOO FAR A DROP! SHE THREW YOU' : 'THROWN! GET UP TO SPEED BEFORE YOU JUMP'); }
   };
   m.hooks.bump = () => { sfx('snort', { rate: 0.9 }); fx.shake = Math.max(fx.shake, 0.3); };
 }
