@@ -1,0 +1,16 @@
+# big or rebuilt: the filmed frames and clips (tools/capture.mjs), copies of the game's audio, renders, checks
+footage/
+assets/clips/
+assets/audio/
+assets/labels/
+renders/
+sheets/
+_ref/
+*.log
+**/.hyperframes/
+**/.check.json
+# each project's assets is a junction to ../assets
+legend/assets
+pip/assets
+heroes/assets
+**/.transcode-cache/

@@ -1,0 +1,47 @@
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #000; }
+  .v { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; object-fit: cover; }
+  .t3d { display: inline-flex; align-items: flex-end; white-space: nowrap; line-height: 1; }
+  .t3d i.g { display: inline-block; background-image: url(assets/font3d/atlas.png); background-repeat: no-repeat; }
+  .t3d i.sp { display: inline-block; }
+  .t3d b.gt { color: #ffd060; font-family: 'Archivo Black', sans-serif; align-self: center; }
+  .blk { position: absolute; inset: 0; background: #000; }
+  .flash { position: absolute; inset: 0; background: #fff; }
+  .row { position: absolute; left: 0; right: 0; display: flex; justify-content: center; }
+  .row .t3d { filter: drop-shadow(0 8px 10px rgba(0,0,0,.75)); }
+  .card { top: 470px; } .card2 { top: 600px; } .top { top: 120px; } .low { top: 860px; } .url { top: 820px; } .kick { top: 710px; } .tail { top: 930px; } .kickhi { top: 610px; } .lowcard { top: 830px; } .urlhi { top: 705px; }
+  .plate { position: absolute; left: 0; right: 0; top: 300px; display: flex; justify-content: center; }
+  .plate img { width: 1180px; height: auto; filter: drop-shadow(0 10px 14px rgba(0,0,0,.7)); }
+  .box { position: absolute; left: 50%; bottom: 70px; width: 1520px; margin-left: -760px; box-sizing: border-box; padding: 46px 52px 42px;
+    background: linear-gradient(rgba(16, 20, 56, .93), rgba(8, 10, 30, .93)); border: 6px solid #e8dcc0; border-radius: 18px;
+    box-shadow: 0 0 0 6px #000, 12px 12px 0 rgba(0,0,0,.5); min-height: 188px; }
+  .box .tag { position: absolute; left: 30px; top: -36px; background: #1a1030; border: 6px solid #e8dcc0; border-radius: 12px; padding: 8px 18px; box-shadow: 0 0 0 4px #000; }
+  .box .line { display: flex; flex-wrap: wrap; row-gap: 14px; }
+  .pane { position: absolute; top: 0; width: 640px; height: 1080px; overflow: hidden; }
+  .pane .in { position: absolute; inset: 0; overflow: hidden; transform-origin: 50% 50%; }
+  .pane video { position: absolute; top: 0; width: 1920px; height: 1080px; object-fit: cover; }
+  .pane .edge { position: absolute; inset: 0; border: 8px solid; box-sizing: border-box; }
+  .pane .dim { position: absolute; inset: 0; background: #000; }
+  .pane .lab { position: absolute; left: 0; right: 0; top: 70px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .pane .lab .bar { width: 180px; height: 10px; border: 3px solid #000; }
+  .pane .down { position: absolute; left: 0; right: 0; top: 500px; display: flex; justify-content: center; }
+</style>
+<div id="root" data-composition-id="threat" data-width="1920" data-height="1080" data-start="0" data-duration="13.714">
+  <video id="threat-v1" class="clip v" src="assets/clips/t_keep.mp4" muted playsinline data-start="0.0" data-duration="5.143" data-media-start="0.4" data-track-index="1" style="z-index:1"></video>
+  <video id="threat-v2" class="clip v" src="assets/clips/t_thief.mp4" muted playsinline data-start="5.143" data-duration="3.429" data-media-start="0.3" data-track-index="1" style="z-index:2"></video>
+  <video id="threat-v3" class="clip v" src="assets/clips/t_summit.mp4" muted playsinline data-start="8.571" data-duration="5.143" data-media-start="5.2" data-track-index="1" style="z-index:3"></video>
+  <div id="threat-t4" class="clip row lowcard" data-start="1.286" data-duration="3.686" data-track-index="4" style="z-index:60"><span class="t3d "><i class="g" style="width:100.6px;height:116px;background-size:6383.4px 116px;background-position:-0.0px 0;margin:0 -5.8px"></i><i class="sp" style="width:34.8px"></i><i class="g" style="width:100.6px;height:116px;background-size:6383.4px 116px;background-position:-892.2px 0;margin:0 -5.8px"></i><i class="g" style="width:85.3px;height:116px;background-size:6383.4px 116px;background-position:-378.7px 0;margin:0 -5.8px"></i><i class="g" style="width:85.3px;height:116px;background-size:6383.4px 116px;background-position:-378.7px 0;margin:0 -5.8px"></i><i class="g" style="width:85.3px;height:116px;background-size:6383.4px 116px;background-position:-1397.1px 0;margin:0 -5.8px"></i><i class="sp" style="width:34.8px"></i><i class="g" style="width:98.9px;height:116px;background-size:6383.4px 116px;background-position:-1579.6px 0;margin:0 -5.8px"></i><i class="g" style="width:58.0px;height:116px;background-size:6383.4px 116px;background-position:-754.0px 0;margin:0 -5.8px"></i><i class="g" style="width:78.5px;height:116px;background-size:6383.4px 116px;background-position:-1680.3px 0;margin:0 -5.8px"></i><i class="g" style="width:85.3px;height:116px;background-size:6383.4px 116px;background-position:-378.7px 0;margin:0 -5.8px"></i><i class="g" style="width:78.5px;height:116px;background-size:6383.4px 116px;background-position:-1680.3px 0;margin:0 -5.8px"></i></span></div>
+  <div id="threat-t5" class="clip row top" data-start="9.429" data-duration="4.114" data-track-index="4" style="z-index:60"><span class="t3d "><i class="g" style="width:79.8px;height:92px;background-size:5062.7px 92px;background-position:-0.0px 0;margin:0 -4.6px"></i><i class="sp" style="width:27.6px"></i><i class="g" style="width:75.8px;height:92px;background-size:5062.7px 92px;background-position:-435.6px 0;margin:0 -4.6px"></i><i class="g" style="width:74.4px;height:92px;background-size:5062.7px 92px;background-position:-1032.3px 0;margin:0 -4.6px"></i><i class="g" style="width:70.4px;height:92px;background-size:5062.7px 92px;background-position:-81.2px 0;margin:0 -4.6px"></i><i class="g" style="width:67.6px;height:92px;background-size:5062.7px 92px;background-position:-788.8px 0;margin:0 -4.6px"></i><i class="g" style="width:46.0px;height:92px;background-size:5062.7px 92px;background-position:-598.0px 0;margin:0 -4.6px"></i><i class="g" style="width:79.8px;height:92px;background-size:5062.7px 92px;background-position:-951.1px 0;margin:0 -4.6px"></i><i class="sp" style="width:27.6px"></i><i class="g" style="width:79.8px;height:92px;background-size:5062.7px 92px;background-position:-707.6px 0;margin:0 -4.6px"></i><i class="g" style="width:46.0px;height:92px;background-size:5062.7px 92px;background-position:-598.0px 0;margin:0 -4.6px"></i><i class="g" style="width:79.8px;height:92px;background-size:5062.7px 92px;background-position:-951.1px 0;margin:0 -4.6px"></i><i class="g" style="width:75.8px;height:92px;background-size:5062.7px 92px;background-position:-435.6px 0;margin:0 -4.6px"></i></span></div>
+</div>
+<script>
+    window.__timelines = window.__timelines || {};
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#threat-t4 .t3d > *", {opacity: 0}, {opacity: 1, duration: 0.01, stagger: 0.0333}, 1.286);
+    tl.fromTo("#threat-t4 .t3d", {scale: 1.4}, {scale: 1, duration: 0.22, ease: "expo.out"}, 1.286);
+    tl.fromTo("#threat-t5 .t3d > *", {opacity: 0}, {opacity: 1, duration: 0.01, stagger: 0.0333}, 9.429);
+    tl.fromTo("#threat-t5 .t3d", {scale: 1.4}, {scale: 1, duration: 0.22, ease: "expo.out"}, 9.429);
+    tl.to({}, { duration: 13.714 }, 0);
+    window.__timelines["threat"] = tl;
+</script>
+</template>
