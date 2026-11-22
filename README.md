@@ -16,9 +16,9 @@ Frosthorn, the Supper Sisters (Wick, Tallow, Ember), Storm Wisp, Iron Shell, Sha
 **Use** a sword and shield, a bow with fire arrows, the Chainshot, the Quake Hammer, Float Boots, a night light,
 an ocarina, jars, potions, Wren's map, gems, heart containers and boss keys.
 
-**Ride** your horse, then a white winged horse.
+**Ride** your horse (a jump leaps on a carrot; save the last one), then a white winged horse.
 
-**Save the Three Lands.**
+**Save the Three Lands:** bring Elder Bram the sigils and draw the sword.
 
 **Co-op:** up to three heroes online (light the treehouse lamp). Progress follows the host, or is shared.
 

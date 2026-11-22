@@ -2043,7 +2043,7 @@ function showOutdoors(on) {
   sky.visible = on || G.inSky || !!G.summit;
   for (const n of npcs.list) n.root.visible = on;
   keep.group.visible = !on && !G.inSky && !G.inGrotto;
-  for (const m of MOUNTS) m.root.visible = on && m.owned;
+  for (const m of MOUNTS) m.root.visible = m.blob.visible = on && m.owned;
   skyBase.group.visible = !on && !!G.inSky;
   isle.place(on);
 }
@@ -3527,13 +3527,13 @@ function updatePlay(dt, gdt, inp) {
       hp = m.update(dt, G.time, player, m.riding ? inp : null, rig.yaw) || hp;
       if (m.riding) G.lastMount = m === pegasus ? 'pegasus' : 'horse';
     }
-    { const rm = riding(); hud.carrots(rm ? rm.kicks : 0, rm ? rm.o.stamina : 0, !!rm, rm?.winded > 0); }
+    { const rm = riding(); hud.carrots(rm ? rm.kicks : 0, rm ? rm.o.stamina : 0, !!rm, rm?.winded > 0); player.blob.visible = !rm; for (const m of MOUNTS) m.blob.visible = m.root.visible && !(m.awayT > 0); }
     if (riding()) {
       rideAttack(inp, dt);
       inp = { ...inp, sword: false, tech: false, swordHeld: false, techHeld: false, jump: false, roll: false };
     }
     G.horsePrompt = hp;
-  } else G.horsePrompt = '';
+  } else { G.horsePrompt = ''; player.blob.visible = true; }
   // Pip: a tip on whatever you're locked on to, or what to do next
   if (inp.tip && ['free', 'attack', 'guard'].includes(player.state) && !G.swarm) {
     const text = player.target ? tipFor(player.target) : hintFor(G, world.unlocked);

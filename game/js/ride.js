@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { HorseModel } from './horse.js';
 import { HALF } from './world.js';
+import { ps1Mat } from './ps1.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const wrap = (a) => (Number.isFinite(a) ? a - Math.PI * 2 * Math.round(a / (Math.PI * 2)) : 0);
@@ -43,6 +44,19 @@ export class Steed {
     this.root = this.m.root;
     this.root.visible = false;
     scene.add(this.root);
+    // its shadow: a pill under the whole horse (the rider's own blob hides in the saddle, this one covers both)
+    const size = new THREE.Box3().setFromObject(this.root).getSize(V(0, 0, 0));
+    const L = Math.max(1.7, size.z * 1.0), Wd = Math.max(0.95, Math.min(L * 0.45, size.x)), r = Wd / 2, h = (L - Wd) / 2;
+    const pill = new THREE.Shape();
+    pill.absarc(0, h, r, 0, Math.PI, false);
+    pill.absarc(0, -h, r, Math.PI, Math.PI * 2, false);
+    this.blob = new THREE.Mesh(new THREE.ShapeGeometry(pill, 8).rotateX(-Math.PI / 2), ps1Mat({ color: 0x000000, transparent: true, opacity: 0.45, fog: false }));
+    this.blob.material.polygonOffset = true;
+    this.blob.material.polygonOffsetFactor = -3;
+    this.blob.renderOrder = 3;
+    this.blob.visible = false;
+    scene.add(this.blob);
+    this._qy = new THREE.Quaternion();
     this.seatY = this.m.seat.y * this.o.scale;
     this.pos = V(0, 0, 0); this.yaw = 0; this.speed = 0; this.vy = 0;
     this.kicks = this.o.stamina; this.kickT = 0; this.burst = 0; this.flapT = 0;
@@ -207,5 +221,13 @@ export class Steed {
   // the hammer's weight turns the horse a little toward the side it lands
   nudge(a) { this.yaw += a; }
 
-  sync() { this.root.position.copy(this.pos); this.root.rotation.y = this.yaw; }
+  sync() {
+    this.root.position.copy(this.pos); this.root.rotation.y = this.yaw;
+    // the shadow lies on whatever is under it, along the horse, shrinking as it leaves the ground
+    const W = this.world, { g, s } = W.groundSolid(this.pos.x, this.pos.z, this.pos.y + 0.05), n = W.normalAt(this.pos.x, this.pos.z, s);
+    this.blob.visible = this.root.visible;
+    this.blob.position.set(this.pos.x, g, this.pos.z).addScaledVector(n, 0.025);
+    this.blob.quaternion.setFromUnitVectors(V(0, 1, 0), n).multiply(this._qy.setFromAxisAngle(V(0, 1, 0), this.yaw));
+    this.blob.scale.setScalar(Math.min(1, Math.max(0.35, 1 - (this.pos.y - g) * 0.12)));
+  }
 }
