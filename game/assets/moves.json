@@ -1126,6 +1126,22 @@
   "LeverPull": {
    "frames": 28,
    "kind": "motion"
+  },
+  "RideScratch": {
+   "frames": 48,
+   "kind": "motion"
+  },
+  "RideBracelet": {
+   "frames": 58,
+   "kind": "motion"
+  },
+  "RideBelt": {
+   "frames": 42,
+   "kind": "motion"
+  },
+  "RideLook": {
+   "frames": 82,
+   "kind": "motion"
   }
  }
 }

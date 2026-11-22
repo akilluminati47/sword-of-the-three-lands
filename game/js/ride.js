@@ -334,6 +334,21 @@ export class Steed {
     }
     const go = this.flying ? 0 : Math.min(1.7, this.speed / 6.8);
     L.ts = go;
+    // stood still a while: the rider fidgets (scratches an ear, looks at his bracelet, tugs his belt, looks about);
+    // any move puts the hand back on the reins
+    const still = go < 0.05 && !this.flying && !(this.munch > 0) && !(this.buckT < BUCK.time) && player.state === 'ride';
+    if (!still) {
+      if (this.fidL && player.live(this.fidL)) player.endLayer(this.fidL, 0.2);
+      this.fidL = null; this.fidT = rr(4, 7);
+    } else {
+      if (this.fidL && !player.live(this.fidL)) { this.fidL = null; this.fidT = rr(5, 9); }
+      this.fidT = (this.fidT ?? rr(4, 7)) - dt;
+      if (!this.fidL && this.fidT <= 0) {
+        const pool = ['RideScratch', 'RideBracelet', 'RideBelt', 'RideLook'].filter((n) => player.actions[n] && n !== this.lastFid);
+        const n = pool[Math.floor(Math.random() * pool.length)];
+        if (n) { this.lastFid = n; this.fidL = player.layer(n, { mask: player.RIDE_IDLE, ts: 1, fadeIn: 0.35, auto: true, keep: true }); }
+      }
+    }
     if (go < 0.15) {   // nearly still: ease onto the calm frame (the short way round the loop)
       let d = this.rideRest - L.t;
       d -= L.dur * Math.round(d / L.dur);

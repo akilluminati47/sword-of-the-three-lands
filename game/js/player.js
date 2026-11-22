@@ -14,6 +14,8 @@ const IDLES = ['Idle', 'IdleRelaxed', 'SneakIdle', 'TiredIdle'];
 const LOCO = [...IDLES, 'LockIdle', ...CYC];
 const GRAV = 22, JUMP = 7.2, RADIUS = 0.28, STEP = 0.62;
 export const UPPER = new Set(['chest', 'neck', 'head', 'upperarmL', 'forearmL', 'handL', 'upperarmR', 'forearmR', 'handR', 'cap1', 'cap2', 'cap3']);
+// in the saddle: the right arm and the head only (the left hand keeps the reins)
+export const RIDE_IDLE = new Set(['neck', 'head', 'upperarmR', 'forearmR', 'handR', 'cap1', 'cap2', 'cap3']);
 const FIDGETS = ['LookAround', 'AdjustCap', 'Stretch', 'ShiftWeight', 'CheckSword'];
 
 export const STRINGS = {
@@ -280,6 +282,7 @@ export class Player {
     this.hooks = {};
     this.t = 0;
     this.UPPER = UPPER;
+    this.RIDE_IDLE = RIDE_IDLE;
     this.item = 'sword';
     this.aiming = false; this.aimT = 0; this.draw = 0; this.bowHeld = false;
     this.aimDir = V(0, 0, 1);

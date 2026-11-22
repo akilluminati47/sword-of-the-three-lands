@@ -686,6 +686,31 @@ MOTIONS = {
 }
 
 
+# in the saddle, the horse standing: the right hand leaves the reins for a moment (played over Ride on the right arm and
+# the head only: player.js RIDE_IDLE), starting and ending on the riding pose
+EAR = dict(oa=(-152.0, 45.0, -28.0), of=-135.0)
+CUFF = dict(oa=(-62.0, 8.0, 30.0), of=-125.0)
+BELT = dict(oa=(-25.0, 30.0, 42.0), of=-62.0)
+MOTIONS.update({
+    # an itch behind the ear: up, a few quick scratches, back to the reins
+    "RideScratch": [K(1, R0), K(12, R0, 'io', head=(6, 0), **EAR),
+                    K(16, R0, 'io', head=(6, 0), **dict(EAR, of=-120.0)), K(20, R0, 'io', head=(6, 0), **dict(EAR, of=-132.0)),
+                    K(24, R0, 'io', head=(6, 0), **dict(EAR, of=-120.0)), K(28, R0, 'io', head=(6, 0), **dict(EAR, of=-132.0)),
+                    K(34, R0, 'io', head=(4, 0), **EAR), K(48, R0, 'io')],
+    # a look at the bracelet: the forearm comes up, the head bows to it, a turn of the wrist, back
+    "RideBracelet": [K(1, R0), K(14, R0, 'io', head=(22, 12), **CUFF), K(22, R0, 'io', head=(24, 14), **dict(CUFF, oa=(-62.0, 8.0, 38.0))),
+                     K(38, R0, 'lin', head=(24, 16), **dict(CUFF, oa=(-62.0, 8.0, 38.0))), K(44, R0, 'io', head=(20, 10), **CUFF), K(58, R0, 'io')],
+    # a tug at the belt: the hand down to the buckle, two pulls, back
+    "RideBelt": [K(1, R0), K(12, R0, 'io', head=(16, 6), **BELT),
+                 K(16, R0, 'out', head=(16, 6), **dict(BELT, oa=(-16.0, 30.0, 42.0), of=-54.0)), K(20, R0, 'io', head=(16, 6), **BELT),
+                 K(24, R0, 'out', head=(16, 6), **dict(BELT, oa=(-16.0, 30.0, 42.0), of=-54.0)), K(28, R0, 'io', head=(14, 4), **BELT),
+                 K(42, R0, 'io')],
+    # the head wanders: a slow look one way, the other, home (the standing idle's sway, in the saddle)
+    "RideLook": [K(1, R0), K(18, R0, 'io', head=(-2, 40)), K(30, R0, 'lin', head=(0, 42)), K(52, R0, 'io', head=(-4, -36)),
+                 K(64, R0, 'lin', head=(-2, -38)), K(82, R0, 'io')],
+})
+
+
 def build_attacks():
     acts, meta = {}, {}
     for name, keys, m in MOVES:
