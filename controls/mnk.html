@@ -123,6 +123,10 @@ kbd {
 @media (max-width: 760px) { .notes { grid-template-columns: 1fr; } }
 .notes li { padding-left: 14px; border-left: 2px solid rgba(232, 220, 192, .3); font-size: 14px; }
 .notes b { color: var(--ink); }
+.fbrow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 0; }
+.btn { display: inline-block; padding: 10px 16px; background: var(--gold); color: #1a1206; font: 10px/1.4 var(--f-pixel); text-decoration: none; border: 2px solid #000; box-shadow: 0 3px 0 #000; }
+.btn:hover { filter: brightness(1.08); }
+.fbnote { color: var(--muted); font-size: 13px; }
 footer { color: var(--muted); font-size: 12.5px; display: flex; flex-wrap: wrap; gap: 6px 16px; justify-content: space-between; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
@@ -329,6 +333,12 @@ footer { color: var(--muted); font-size: 12.5px; display: flex; flex-wrap: wrap;
       <li><b>No stuck keys.</b> Switching windows lets go of every held key and button.</li>
       <li><b>The mouse.</b> Click the game to capture it. Esc frees it and pauses. Camera speed and invert are in Settings.</li>
     </ul>
+  </section>
+
+  <section class="panel feedback" aria-labelledby="t-fb">
+    <h2 id="t-fb">Suggest a change</h2>
+    <p class="sub">The game is built controller-first. If a key feels wrong on mouse and keyboard, say which and what you'd rather have.</p>
+    <p class="fbrow"><a class="btn" href="https://gitlab.com/akilluminati247/sword-of-the-three-lands/-/issues/new?issuable_template=MnK-layout">Suggest a layout change</a><span class="fbnote">Opens a short form on GitLab (a free account is needed).</span></p>
   </section>
 
   <footer>

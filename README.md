@@ -46,6 +46,9 @@ Keyboard, pad or touch. To share a world, add `?seed=1234` to the link.
 | Winged horse: flap, dive | Space / Shift, E / C | Y / B, A / L3 |
 | Pause, save, load | Esc | Start |
 
+Every mouse and keyboard control, on a keyboard map: **[sword-of-the-three-lands.pages.dev/mnk](https://sword-of-the-three-lands.pages.dev/mnk/)**.
+The game is built controller-first, so mouse and keyboard feedback is welcome: [suggest a layout change](https://gitlab.com/akilluminati247/sword-of-the-three-lands/-/issues/new?issuable_template=MnK-layout).
+
 ---
 
 *A free, unofficial tribute. Not affiliated with Nintendo or The Legend of Zelda.*
