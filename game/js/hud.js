@@ -211,7 +211,7 @@ export class Hud {
     el.classList.toggle('hidden', !show || !this.icons?.carrot);
     if (!show || !this.icons?.carrot) return;
     if (el.children.length !== max) el.innerHTML = Array.from({ length: max }, () => `<img src="${this.icons.carrot}" alt="">`).join('');
-    [...el.children].forEach((c, i) => c.classList.toggle('used', i >= n));
+    [...el.children].forEach((c, i) => { const f = n - i; c.classList.toggle('used', f <= 0.001); c.style.opacity = f > 0.001 && f < 0.999 ? (0.2 + 0.8 * f).toFixed(2) : ''; });   // (a carrot fading in the air)
   }
   item(key) { const k = key + this.legend; if (this.itemKey !== k) { this.itemKey = k; $('item').innerHTML = this.icon(key); } }
 

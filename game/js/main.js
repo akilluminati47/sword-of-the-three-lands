@@ -734,7 +734,7 @@ const oska = npcs.list.find((n) => n.f.key === 'oska'), bram = npcs.list.find((n
 }
 // ---------------------------------------------------------------- goblins in the keep, skeletons in the sky base (grunts.js)
 const grunts = new Grunts(scene, world, fx, enemies, sfx, { goblin: gobSrc, archer: archSrc, skeleton: npcs.pristine.skel }, gltf.animations, heroRest, XT);
-window.__game.grunts = grunts; window.__game.chain = chain;
+window.__game.grunts = grunts; window.__game.chain = chain; window.__game.XT = XT;
 grunts.hooks.dead = (c) => {
   const p = c.e.pos.clone().add(V(0, 0.4, 0));
   if (c.kind === 'skeleton') {   // a heart, or magic when the bar is low (the sky base runs on magic)
@@ -2159,6 +2159,7 @@ function makeJar(kind) {
   hud.icons = { gem: fit(gem, 0.28, 0.35, 0, 64), key: fit(keep.tpl.Key, 0, 0.5, 0.75), bossKey: fit(XT.BossKey, 0.15, 0.45, 0.6) };
   { const hv = steed.root.visible; steed.root.visible = true; hud.icons.horse = fit(steed.root, 0.1, -0.9, 0, 72); steed.root.visible = hv; }
   hud.icons.ocarina = fit(XT.Ocarina, 0.55, 0.5, 0.25, 72);
+  if (XT.OcarinaGold) hud.icons.ocarinaGold = fit(XT.OcarinaGold, 0.55, 0.5, 0.25, 72);
   hud.icons.carrot = fit(XT.Carrot, 0, 0, -Math.PI / 4, 48);
   hud.icons.bow = fit(rider.bow, 0.2, 1.2, 0.5, 72);   // (the item slot's bow: drawn from the model in your hands)
   { const hv = pegasus.root.visible; pegasus.root.visible = true; hud.icons.pegasus = fit(pegasus.root, 0.1, -0.9, 0, 72); pegasus.root.visible = hv; }
@@ -2573,14 +2574,12 @@ function shopItems() {
   return list;
 }
 // Ollo's last and best: the winged horse, once the three lands are free
-// a gold band round the ocarina once the winged horse is yours (on the template, so every copy has it)
+// once the winged horse is yours, the ocarina is the one it came with: a gold ring round the soundhole end
+// (extras.glb Extra_OcarinaGold; every copy after this is cloned from it)
 function goldBand() {
-  if (XT.Ocarina.getObjectByName('GoldBand')) return;
-  const b = new THREE.Mesh(new THREE.TorusGeometry(0.043, 0.008, 4, 10), ps1Mat({ color: 0xf0c040 }));
-  b.name = 'GoldBand';
-  b.rotation.y = Math.PI / 2;
-  b.position.set(0.035, 0, 0.012);
-  XT.Ocarina.add(b);
+  if (!XT.OcarinaGold || XT.Ocarina === XT.OcarinaGold) return;
+  XT.Ocarina = XT.OcarinaGold;
+  if (hud.icons?.ocarinaGold) hud.icons.ocarina = hud.icons.ocarinaGold;
 }
 function pegasusForSale() { return !!G.won && !G.hasPegasus && !!G.hasHorse; }   // (the first horse first)
 function buyPegasus() {
@@ -3031,7 +3030,8 @@ for (const m of [steed, pegasus]) {
   m.hooks.bump = () => { sfx('snort', { rate: 0.9 }); fx.shake = Math.max(fx.shake, 0.3); };
 }
 steed.hooks.mount = () => { if (!G.rideTip) { G.rideTip = true; hud.toast('SHIFT / B  KICK \u00b7 SPACE / Y  JUMP'); } };
-pegasus.hooks.mount = () => { if (!G.flyTip) { G.flyTip = true; hud.toast('SPACE / Y  FLY \u00b7 HOLD IT TO CLIMB'); } };
+pegasus.hooks.mount = () => { if (!G.flyTip) { G.flyTip = true; hud.toast('SPACE / Y  FLY \u00b7 Y / B IN THE AIR  FLAP \u00b7 HOLD E / A, C / L3  DIVE'); } };
+pegasus.hooks.flap = (p) => { sfx('wingbeat', { vol: 1.0, rate: 0.95 + Math.random() * 0.1 }); fx.shake = Math.max(fx.shake, 0.15); fx.ring(p.add(V(0, 1.2, 0)), 0xe8ecff, 2.4, 0.35); };   // (a flap in the air)
 pegasus.hooks.gust = (i, p) => { sfx('wingbeat', { vol: 1.1, rate: i ? 0.92 : 1 }); fx.shake = Math.max(fx.shake, 0.2 + i * 0.08); const g = p.clone(); g.y = world.ground(p.x, p.z, p.y + 0.5); fx.dust(g, 14, 0xd8d8e8); fx.ring(g.add(V(0, 0.1, 0)), 0xe8ecff, 3 + i, 0.5); };
 pegasus.hooks.landed = () => { fx.shake = Math.max(fx.shake, 0.25); };
 window.__game.steed = steed; window.__game.pegasus = pegasus;
@@ -3527,7 +3527,7 @@ function updatePlay(dt, gdt, inp) {
       hp = m.update(dt, G.time, player, m.riding ? inp : null, rig.yaw) || hp;
       if (m.riding) G.lastMount = m === pegasus ? 'pegasus' : 'horse';
     }
-    { const rm = riding(); hud.carrots(rm ? rm.kicks : 0, rm ? rm.o.stamina : 0, !!rm, rm?.winded > 0); player.blob.visible = !rm; for (const m of MOUNTS) m.blob.visible = m.root.visible && !(m.awayT > 0); }
+    { const rm = riding(); hud.carrots(rm ? rm.kicks : 0, rm ? rm.o.stamina : 0, !!rm, rm?.winded > 0 || !!rm?.exhausted); player.blob.visible = !rm; for (const m of MOUNTS) m.blob.visible = m.root.visible && !(m.awayT > 0); }
     if (riding()) {
       rideAttack(inp, dt);
       inp = { ...inp, sword: false, tech: false, swordHeld: false, techHeld: false, jump: false, roll: false };

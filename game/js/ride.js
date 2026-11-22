@@ -7,8 +7,10 @@
 //   fight    - the sword slashes to the side you face; the bow shoots ahead (aim helps); the hammer pounds beside
 //              you and its weight turns the horse a little
 // Hit while riding and you're knocked off. The horse waits where you leave it; the item wheel can call it.
-// The winged horse (opts.fly): faster, and Space / Y on the ground takes off on two great wing beats; in the air
-// hold Space / Y to climb, let go to glide down; it lands where the ground comes up to meet it.
+// The winged horse (opts.fly): faster, and Space / Y on the ground leaps off on two great wing beats (a carrot); in
+// the air the current carrot fades away; hold Space / Y to climb, Shift / B to speed on, either one using up what is
+// left of it; hold E / A or C / L3 to dive (both: steeper). Out of carrots it's exhausted: it sinks to the ground and bucks as it lands.
+// Each carrot spent kicks its legs, slowly, the kicks adding up.
 import * as THREE from 'three';
 import { HorseModel } from './horse.js';
 import { HALF } from './world.js';
@@ -20,6 +22,7 @@ const SCALE = 0.572, TROT = 6.8, GALLOP = 13.5, KICKS = 6;   // (sized to the he
 const LIFT = { down: 0.42, up: 0.3, gains: [4.2, 5.6] };   // a takeoff: two downstrokes, each a push up (m/s)
 const LEAP = { vy: 8.4, grav: 30 };   // a leap: ~1.2 m up, ~0.56 s in the air
 const BUCK = { slow: 4, time: 0.95, at: 0.38, toss: 0.25 };   // jump under `slow` m/s: a buck; `toss` the chance it throws you
+const FLY = { drain: 0.2, climbEvery: 0.5, fall: -4.5, dive: -7.5 };   // in the air: carrots fade (per s), a carrot per climb beat, exhausted fall, dive
 const WINDED = 3;   // seconds without a carrot coming back after the last one is spent
 
 // value noise for the white patches
@@ -115,17 +118,34 @@ export class Steed {
       mx = rx * inp.ix + fx * inp.iy; mz = rz * inp.ix + fz * inp.iy;
       mag = Math.min(1, Math.hypot(mx, mz));
       // a kick: a burst to a gallop. Spend the last carrot and it's winded: none come back for WINDED seconds
-      const climbing = this.flying && this.liftT > 1.5 && !!inp.jumpHeld && this.kicks > 0;
+      const air = this.flying && this.liftT > 1.5;
+      const climbing = air && !!inp.jumpHeld && this.kicks > 0 && !this.exhausted;
       this.kickT += dt;
       if (this.winded > 0) { this.winded = Math.max(0, this.winded - dt); this.kickT = 0; }
-      else if (!climbing && this.kickT > 1.4 && this.kicks < this.o.stamina) { this.kicks++; this.kickT = 1.1; this.hooks.kick?.(this.kicks); }   // (one every 0.3 s)
-      if (climbing) { this.flapT += dt; if (this.flapT > 0.5) { this.flapT = 0; this.spend(); } }
+      else if (!this.flying && this.kickT > 1.4 && this.kicks < this.o.stamina) { this.kicks = Math.min(this.o.stamina, this.kicks + 1); this.kickT = 1.1; this.hooks.kick?.(this.kicks); }   // (one every 0.3 s, on the ground)
+      if (air && !this.exhausted) {   // the carrot in use fades away; at nothing it's exhausted
+        this.kicks = Math.max(0, this.kicks - FLY.drain * dt);
+        if (this.kicks <= 0) this.tire();
+      }
+      // in the air Y and B each spend a carrot on a wing flap and a slow kick of the legs: Y lifts (held, it flaps again
+      // and again), B drives on
+      if (air && inp.jump) { this.flapT = 0; this.flap(4.2, 0); }
+      else if (climbing) { this.flapT += dt; if (this.flapT > FLY.climbEvery) { this.flapT = 0; this.flap(4.2, 0); } }
+      this.dive = air ? (inp.useHeld ? 1 : 0) + (inp.sneak ? 1 : 0) : 0;   // (A / E or L3 / C dives; both together, twice as steep)
       if (inp.roll) {
-        if (this.kicks > 0) { this.spend(); this.burst = 1.6; this.sfx('snort', { rate: 1.3 }); this.sfx('whoosh', { rate: 0.7, vol: 0.6 }); }
+        if (air) this.flap(1.2, 1.6);
+        else if (this.kicks > 0 && !this.exhausted) { this.spend(); this.burst = 1.6; this.sfx('snort', { rate: 1.3 }); this.sfx('whoosh', { rate: 0.7, vol: 0.6 }); }
         else this.hooks.noKick?.();
       }
       if (inp.jump && this.grounded) {
-        if (this.o.fly) { this.flying = true; this.liftT = 0; this.lifted = []; this.grounded = false; this.vy = 1.5; this.sfx('snort', { rate: 1.15 }); }
+        if (this.o.fly) {   // the takeoff: a leap forward on a carrot, the wings beating it up off the ground
+          if (this.kicks >= 1 && !(this.buckT < BUCK.time)) {
+            this.spend();
+            this.flying = true; this.liftT = 0; this.lifted = []; this.grounded = false; this.vy = 3.2;
+            this.speed = Math.max(this.speed, this.o.gallop * 0.85); this.burst = Math.max(this.burst, 1.2);
+            this.sfx('snort', { rate: 1.15 }); this.sfx('jump', { rate: 0.7 }); this.fx.dust(this.pos.clone(), 8);
+          } else this.hooks.noKick?.();
+        }
         else if (this.speed < BUCK.slow) {   // too slow to leap: it bucks, and might throw you
           if (!(this.buckT < BUCK.time)) { this.buckT = 0; this.bucked = false; this.burst = 0; this.sfx('snort', { rate: 0.8, vol: 1.1 }); }
         } else if (this.kicks > 0) {   // a leap: a long stride forward on a carrot, landing in a gallop
@@ -136,9 +156,10 @@ export class Steed {
           this.fx.dust(this.pos.clone(), 6);
         } else this.hooks.noKick?.();
       }
-      this.climb = !!inp.jumpHeld && (!this.flying || this.liftT < 1.5 || this.kicks > 0);   // (no stamina: a glide)
+      this.climb = !!inp.jumpHeld && !this.exhausted && (!this.flying || this.liftT < 1.5 || this.kicks > 0);
     }
     this.burst = Math.max(0, this.burst - dt);
+    this.legKick = Math.max(0, (this.legKick || 0) - dt * 0.6);
     let rear = 0;
     if (this.buckT < BUCK.time) {
       this.buckT += dt; mag = 0;
@@ -174,11 +195,17 @@ export class Steed {
       if (this.liftT < P * 2) {
         const i = Math.floor(this.liftT / P), tl = this.liftT - i * P;
         beat = tl < LIFT.down ? (tl / LIFT.down) * 0.58 : 0.58 + ((tl - LIFT.down) / LIFT.up) * 0.42;
-        if (!this.lifted[i]) { this.lifted[i] = true; this.vy = Math.max(this.vy, 0) + LIFT.gains[i]; this.hooks.gust?.(i, this.pos.clone()); }
+        if (!this.lifted[i]) { this.lifted[i] = true; this.vy = Math.max(this.vy, 0) + LIFT.gains[i]; this.hooks.gust?.(i, this.pos.clone()); if (i === 1) this.kickLegs(); }
         this.vy -= (tl < LIFT.down ? 4 : 14) * dt;
       } else {
-        const want = this.climb ? 4.6 : -1.7;
-        this.vy += (want - this.vy) * (1 - Math.exp(-dt * 2.5));
+        if (this.flapAnim < P) {   // a flap: one full driving downstroke and the upstroke, by hand
+          const tl = this.flapAnim;
+          beat = tl < LIFT.down ? (tl / LIFT.down) * 0.58 : 0.58 + ((tl - LIFT.down) / LIFT.up) * 0.42;
+          this.flapAnim += dt;
+        }
+        const want = this.dive ? FLY.dive * this.dive : this.exhausted ? FLY.fall : this.climb ? 4.6 : -1.7;
+        this.vy += (want - this.vy) * (1 - Math.exp(-dt * (this.dive ? 4.5 : this.exhausted ? 3 : 2.5)));
+        if (this.dive) this.speed = Math.max(this.speed, this.o.gallop * (1 + 0.15 * this.dive));   // (a dive picks up speed)
       }
       const top = Math.max(W.terrain(this.pos.x, this.pos.z), 0) + 46;   // (a ceiling: it won't climb out of the world)
       if (this.pos.y > top && this.vy > 0) this.vy *= 0.8;
@@ -187,7 +214,11 @@ export class Steed {
     if (this.leapT != null) this.leapT += dt;
     this.pos.y += this.vy * dt;
     if (this.pos.y <= g) {
-      if (this.flying && this.liftT > 0.6) { this.flying = false; this.sfx('land', { rate: 0.6, vol: 1.2 }); this.fx.dust(this.pos.clone(), 12); this.hooks.landed?.(); }
+      if (this.flying && this.liftT > 0.6) {
+        this.flying = false; this.dive = 0; this.sfx('land', { rate: 0.6, vol: 1.2 }); this.fx.dust(this.pos.clone(), 12); this.hooks.landed?.();
+        this.kicks = Math.floor(this.kicks + 1e-6); this.kickT = 0;   // (the faded carrot is gone)
+        if (this.exhausted) { this.exhausted = false; this.winded = WINDED; this.buckT = 0; this.bucked = false; this.burst = 0; this.sfx('snort', { rate: 0.8, vol: 1.1 }); }   // spent: it lands bucking
+      }
       else if (!this.grounded && this.vy < -4) { this.sfx('land', { rate: 0.7 }); this.fx.dust(this.pos.clone(), this.leapT != null ? 12 : 6); }
       if (!this.flying) this.leapT = null;
       if (!this.flying) { this.pos.y = g; this.vy = 0; this.grounded = true; } else { this.pos.y = g; this.vy = Math.max(this.vy, 0); }
@@ -195,11 +226,13 @@ export class Steed {
     void g0;
     this.sync();
     const leap = this.leapT != null ? Math.min(1, Math.max(0.001, 0.5 - this.vy / (2 * LEAP.vy))) : 0;   // (0 takeoff .. 0.5 top .. 1 landing)
-    this.m.animate(dt, this.flying ? 0 : this.speed, t, { fly: this.flying ? 1 : 0, beat, flap: this.flying && this.climb ? 1.25 : 1, rear, leap });
+    const lift = this.flying && this.liftT < 0.55 ? 0.05 + (this.liftT / 0.55) * 0.45 : 0;   // (the takeoff leap's pose, up to the tuck)
+    this.m.animate(dt, this.flying ? 0 : this.speed, t, { fly: this.flying ? 1 : 0, beat, flap: this.flying && this.climb ? 1.25 : 1, rear, leap: leap || lift, kick: Math.min(1, this.legKick) });
     if (this.speed > 9 && Math.random() < dt * 14) this.fx.dust(this.pos.clone().addScaledVector(F, -0.8), 1);
     // the hero in the saddle
     if (this.riding) {
       this.mountT += dt;
+      this.rideBob(player, dt);
       const seat = this.pos.clone().add(V(0, this.seatY - (this.hipsH || 0.95) + 0.06, 0)).addScaledVector(F, 0.05);
       if (this.mountT < 0.35) { const k = this.mountT / 0.35; player.pos.lerpVectors(this.from, seat, k); player.pos.y += Math.sin(k * Math.PI) * 0.6; }
       else player.pos.copy(seat);
@@ -213,10 +246,52 @@ export class Steed {
 
   // one carrot spent (a kick, a leap, a wing beat up); the last one winds it
   spend() {
-    this.kicks--; this.kickT = 0;
-    if (this.kicks <= 0) { this.kicks = 0; this.winded = WINDED; }
+    this.kicks = Math.max(0, Math.ceil(this.kicks - 1e-6) - 1); this.kickT = 0;   // (in the air: whatever is left of the fading one)
+    if (this.flying) { this.kickLegs(); if (this.kicks <= 0) { this.tire(); return; } }
+    else if (this.kicks <= 0) this.winded = WINDED;
     this.hooks.kick?.(this.kicks);
   }
+  // out of carrots in the air: it can't climb or kick, and sinks to the ground
+  tire() {
+    if (this.exhausted) return;
+    this.kicks = 0; this.exhausted = true;
+    this.hooks.kick?.(0);
+  }
+  // the rider's bounce follows the horse: the Ride loop runs with its speed (faster at a gallop), and standing still it
+  // settles on its calmest frame (hips at their middle height) instead of hopping on the spot; in the air it's still
+  rideBob(player, dt) {
+    const L = player.layers.find((x) => x.name === 'Ride' && x.state !== 'out');
+    if (!L) return;
+    if (this.rideRest == null) {   // (once: the frame where the hips sit at their average height)
+      const tr = L.a.getClip().tracks.find((k) => /hips.*\.position$/i.test(k.name));
+      this.rideRest = 0;
+      if (tr) {
+        const n = tr.times.length, ys = Array.from({ length: n }, (_, i) => tr.values[i * 3 + 1]), mean = ys.reduce((a, b) => a + b, 0) / n;
+        let best = 1e9;
+        ys.forEach((y, i) => { if (Math.abs(y - mean) < best) { best = Math.abs(y - mean); this.rideRest = tr.times[i]; } });
+      }
+    }
+    const go = this.flying ? 0 : Math.min(1.7, this.speed / 6.8);
+    L.ts = go;
+    if (go < 0.15) {   // nearly still: ease onto the calm frame (the short way round the loop)
+      let d = this.rideRest - L.t;
+      d -= L.dur * Math.round(d / L.dur);
+      L.t = (L.t + d * (1 - Math.exp(-dt * 5)) + L.dur) % L.dur;
+    }
+  }
+
+  // a wing flap in the air on a carrot: `up` m/s up, `burst` s of drive forward; the wings beat once, the legs kick
+  flap(up, burst) {
+    if (this.exhausted || this.kicks <= 0) { this.hooks.noKick?.(); return; }
+    this.spend();
+    this.vy = Math.max(this.vy, 0) + up;
+    if (burst) { this.burst = Math.max(this.burst, burst); this.speed = Math.max(this.speed, this.o.gallop); this.sfx('whoosh', { rate: 0.7, vol: 0.6 }); }
+    this.flapAnim = 0;
+    this.hooks.flap?.(this.pos.clone());
+  }
+
+  // the legs kick in slow motion; kicks close together add up
+  kickLegs() { this.legKick = Math.min(1.8, (this.legKick || 0) + 0.9); }
 
   // the hammer's weight turns the horse a little toward the side it lands
   nudge(a) { this.yaw += a; }

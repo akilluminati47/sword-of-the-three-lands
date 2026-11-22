@@ -72,8 +72,8 @@ export class HorseModel {
   }
 
   // sp: ground speed (m/s); fly: 0..1 (wings beat, legs tuck); low: 0..1 (head hung low); rear: 0..1 (up on the hind legs);
-  // leap: 0 off (else 0 takeoff .. 0.5 top .. 1 landing)
-  animate(dt, sp, t, { fly = 0, low = 0, flap = 1, rear = 0, beat = null, leap = 0 } = {}) {   // beat: the wings' phase by hand (0 top .. dn bottom .. 1)
+  // leap: 0 off (else 0 takeoff .. 0.5 top .. 1 landing); kick: 0..1 the legs galloping slowly in the air
+  animate(dt, sp, t, { fly = 0, low = 0, flap = 1, rear = 0, beat = null, leap = 0, kick = 0 } = {}) {   // beat: the wings' phase by hand (0 top .. dn bottom .. 1)
     const hb = this.hb;
     this.phase = (this.phase + dt * Math.max(sp, 0.001) / 3.0) % 1;
     const amp = Math.min(1, sp / 6) * (1 - fly), off = [0, 0.12, 0.55, 0.68];
@@ -85,6 +85,15 @@ export class HorseModel {
       if (down && !this['f' + i] && sp > 2 && !fly) this.onHoof?.(sp);
       this['f' + i] = down;
     });
+    if (fly > 0 && kick > 0.001) {   // in the air, a carrot spent: the tucked legs run a slow-motion gallop
+      this.kickPh = ((this.kickPh || 0) + dt * 0.75) % 1;
+      const s = kick * kick * (3 - 2 * kick);
+      hb.legs.forEach((l, i) => {
+        const ph = (this.kickPh + off[i]) * TAU;
+        l.rotation.x += (Math.sin(ph) * 0.75 - l.rotation.x - fly * (i < 2 ? 0.25 : -0.2)) * s;
+        hb.shins[i].rotation.x += (Math.max(0, Math.sin(ph + 1.3)) * 1.2 * (i < 2 ? 1 : -0.7) - hb.shins[i].rotation.x) * s;
+      });
+    }
     if (hb.body) { this.bodyZ0 ??= hb.body.position.z; hb.body.position.y = Math.abs(Math.sin(this.phase * TAU)) * 0.12 * amp; hb.body.position.z = this.bodyZ0; hb.body.rotation.x = Math.sin(this.phase * TAU) * 0.05 * amp; }   // (z set, not nudged: rearing used to walk the body away)
     if (hb.neck) hb.neck.rotation.x = Math.sin(this.phase * TAU + 0.6) * 0.12 * amp + Math.sin(t * 1.3) * 0.03 + low * 0.55;
     if (hb.head) hb.head.rotation.x = Math.sin(t * 2.1) * 0.05 + low * 0.35;
