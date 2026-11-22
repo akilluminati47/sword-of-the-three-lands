@@ -47,6 +47,9 @@ export function vivid(r, g, b) {
   return [r, g, b].map((v) => Math.max(0, Math.min(255, (l + (v - l) * s) * k)));
 }
 
+const SHAKE = { dur: 1.0, hz: 5.2, amp: 0.55, decay: 3.2 };
+const FACE = new THREE.Vector3(0, -0.47, 0.88).normalize(), _qr = new THREE.Quaternion();   // (the head's length, in its own frame)
+
 export class HorseModel {
   constructor(horseRoot, { wings = null, fx = null, prefix = 'Horse' } = {}) {
     this.horse = horseRoot;
@@ -55,7 +58,8 @@ export class HorseModel {
     this.root = new THREE.Group();
     this.root.add(this.horse);
     const H = (n) => this.horse.getObjectByName(`${prefix}_${n}`);
-    this.hb = { body: H('Body'), neck: H('Neck'), head: H('Head'), jaw: H('Jaw'), tail: H('Tail'), legs: [0, 1, 2, 3].map((i) => H('Leg' + i)), shins: [0, 1, 2, 3].map((i) => H('Shin' + i)) };
+    this.shakeDir = prefix === 'Pegasus' ? -1 : 1;   // (the winged horse twists its head the other way)
+    this.hb = { body: H('Body'), neck: H('Neck'), head: H('Head'), jaw: H('Jaw'), ears: [H('EarL'), H('EarR')], tail: H('Tail'), legs: [0, 1, 2, 3].map((i) => H('Leg' + i)), shins: [0, 1, 2, 3].map((i) => H('Shin' + i)) };
     this.seat = H('Seat')?.position.clone() || V(0, 2.4, 0);
     this.phase = 0;
     this.fx = fx;
@@ -70,6 +74,9 @@ export class HorseModel {
       this.wings.push({ pivot, s, hand: w.getObjectByName('X_WingHand') });
     }
   }
+
+  shakeHead() { this.shT = 0; }
+  flickEar(i) { (this.flk ||= [null, null])[i] = 0; }
 
   // sp: ground speed (m/s); fly: 0..1 (wings beat, legs tuck); low: 0..1 (head hung low); rear: 0..1 (up on the hind legs);
   // leap: 0 off (else 0 takeoff .. 0.5 top .. 1 landing); kick: 0..1 the legs galloping slowly in the air;
@@ -98,12 +105,28 @@ export class HorseModel {
     if (hb.body) { this.bodyZ0 ??= hb.body.position.z; hb.body.position.y = Math.abs(Math.sin(this.phase * TAU)) * 0.12 * amp; hb.body.position.z = this.bodyZ0; hb.body.rotation.x = Math.sin(this.phase * TAU) * 0.05 * amp; }   // (z set, not nudged: rearing used to walk the body away)
     if (hb.neck) hb.neck.rotation.x = Math.sin(this.phase * TAU + 0.6) * 0.12 * amp + Math.sin(t * 1.3) * 0.03 + low * 0.55;
     if (hb.head) hb.head.rotation.x = Math.sin(t * 2.1) * 0.05 + low * 0.35;
-    this.shakeK = (this.shakeK || 0) + ((shake ? 1 : 0) - (this.shakeK || 0)) * (1 - Math.exp(-dt * 8));
-    if (this.shakeK > 0.01) {   // a shake of the head: the neck twists, the head rolls, quick and loose
-      const k = this.shakeK, w = Math.sin(t * 15);
-      if (hb.neck) hb.neck.rotation.z = w * 0.16 * k;
-      if (hb.head) { hb.head.rotation.z = -w * 0.32 * k; hb.head.rotation.x += 0.12 * k; }
-    } else { if (hb.neck) hb.neck.rotation.z = 0; if (hb.head) hb.head.rotation.z = 0; }
+    // a head shake, the way a horse does it: the skull twists back and forth about its own length, quick, dying away
+    // (the neck barely moves)
+    if (shake && !(this.shT < SHAKE.dur)) this.shakeHead();
+    let roll = 0;
+    if (this.shT < SHAKE.dur) {
+      this.shT += dt;
+      const u = this.shT, env = Math.exp(-u * SHAKE.decay) * Math.min(1, u * 14);
+      roll = Math.sin(u * Math.PI * 2 * SHAKE.hz) * SHAKE.amp * env * this.shakeDir;
+    }
+    if (hb.neck) hb.neck.rotation.z = roll * 0.12;
+    if (hb.head) {
+      hb.head.rotation.set(hb.head.rotation.x, 0, 0);
+      if (roll) hb.head.quaternion.multiply(_qr.setFromAxisAngle(FACE, roll));
+    }
+    // an ear flicks back and round, and comes forward again
+    hb.ears?.forEach((ear, i) => {
+      if (!ear) return;
+      const f = this.flk?.[i];
+      let a = 0;
+      if (f != null && f < 0.4) { this.flk[i] = f + dt; a = Math.sin(Math.PI * Math.min(1, f / 0.4)); }
+      ear.rotation.set(-0.75 * a, 0, (i ? 1 : -1) * 0.35 * a);
+    });
     if (hb.jaw) {   // the lower lip and chin, hinged under the cheek: shut at rest, working as it chews, dropped for a bite
       const want = Math.max(bite * 0.3, chew * (0.03 + 0.12 * Math.max(0, Math.sin(t * 6.5))));
       this.jawA = (this.jawA || 0) + (want - (this.jawA || 0)) * (1 - Math.exp(-dt * 18));

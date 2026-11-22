@@ -513,9 +513,11 @@ def steed(coll, prefix="Steed", bulk=False, pal=None):
                                               [0.06, 0.055, 0.036, 0.008], 5), 0) for dx in (-0.04, 0.0, 0.04)]),
            [M["mane"]], head, pivot=hb)
     # the ears: thick leaves rooted down in the poll (no gap behind them), pricked up and a little forward
-    ears = [tube([hb + Vector((s * 0.085, 0.1, 0.1)), hb + Vector((s * 0.105, 0.075, 0.22)), hb + Vector((s * 0.12, 0.045, 0.31)), hb + Vector((s * 0.125, 0.03, 0.355))],
-                 [0.052, 0.046, 0.026, 0.0], 6, ref=(0, 1, 0)) for s in (1, -1)]
-    k.part("Ears", withmat(combine(*ears), 0), [M["coat"]], head, pivot=hb)
+    # (each its own part, pivoting at its root, so horse.js can flick one: EarL, EarR)
+    for s, nm in ((1, "EarL"), (-1, "EarR")):
+        eb = hb + Vector((s * 0.085, 0.1, 0.1))
+        k.part(nm, withmat(tube([eb, hb + Vector((s * 0.105, 0.075, 0.22)), hb + Vector((s * 0.12, 0.045, 0.31)), hb + Vector((s * 0.125, 0.03, 0.355))],
+                                [0.052, 0.046, 0.026, 0.0], 6, ref=(0, 1, 0)), 0), [M["coat"]], head, pivot=eb)
     k.part("Eyes", combine(*[sphere(tuple(hb + Vector((s * 0.135, -0.19, -0.1))), 0.042, sides=6, rings=4) for s in (1, -1)]), [M["eye"]], head, pivot=hb)
     k.part("Reins", combine(*[tube([hb + Vector((s * 0.1, -0.56, -0.34)), hb + Vector((s * 0.2, 0.4, -0.45)), Vector((s * 0.14, -0.55, 2.22 + L))], [0.012, 0.012, 0.012], 3) for s in (1, -1)]),
            [M["leather"]], head, pivot=hb)

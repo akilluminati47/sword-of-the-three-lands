@@ -25,6 +25,7 @@ const BUCK = { slow: 4, time: 0.95, at: 0.38, toss: 0.25 };   // jump under `slo
 const FLY = { drain: 0.2, climbEvery: 0.5, fall: -4.5, dive: -7.5 };   // in the air: carrots fade (per s), a carrot per climb beat, exhausted fall, dive
 const WINDED = 3;
 const MUNCH = 2.9;
+const rr = (a, b) => a + Math.random() * (b - a);
 const HARD_FALL = 6;   // a drop (m) the legs can't take: it lands spent, bucks you off, half a heart   // a mouthful of hay from the saddle: head down, a bite, the chewing (you wait)   // seconds without a carrot coming back after the last one is spent
 
 // value noise for the white patches
@@ -182,13 +183,20 @@ export class Steed {
         mag = this.homeLeg === 1 ? 0.3 : d > 8 ? 0.75 : 0.42;
       }
     }
-    if (this.atHay && !this.riding && this.homeTo) {   // at the hay: graze a while, shake the head, stand, graze again
+    if (this.atHay && !this.riding && this.homeTo) {   // at the hay: a long graze, a stand (the ears busy), now and then a shake
       this.yaw += wrap(this.homeTo.face - this.yaw) * (1 - Math.exp(-dt * 4));
-      this.idleT = (this.idleT || 0) + dt;
-      const c = this.idleT % 13;
-      this.hayMood = c < 6.5 ? 'graze' : c < 7.6 ? 'shake' : 'stand';
-      if (this.hayMood === 'shake' && this.lastMood !== 'shake') this.hooks.shake?.(this);
-      this.lastMood = this.hayMood;
+      this.moodT = (this.moodT ?? 0) - dt;
+      if (this.moodT <= 0) {
+        if (this.hayMood === 'graze') { this.hayMood = 'stand'; this.moodT = rr(4, 7); }
+        else if (this.hayMood === 'stand' && Math.random() < 0.35) { this.hayMood = 'shake'; this.moodT = 1.4; this.m.shakeHead(); this.hooks.shake?.(this); }
+        else { this.hayMood = 'graze'; this.moodT = rr(7, 12); }
+      }
+    }
+    // the ears: now and then one flicks, sometimes the other straight after
+    if (this.root.visible && !this.flying) {
+      this.earT = (this.earT ?? rr(2, 5)) - dt * (this.hayMood === 'stand' || (!this.riding && !this.atHay) ? 1.6 : 1);
+      if (this.earT <= 0) { this.earT = rr(3, 7); const i = Math.random() < 0.5 ? 0 : 1; this.m.flickEar(i); if (Math.random() < 0.4) this.ear2 = { i: 1 - i, t: rr(0.25, 0.5) }; }
+      if (this.ear2 && (this.ear2.t -= dt) <= 0) { this.m.flickEar(this.ear2.i); this.ear2 = null; }
     }
     this.burst = Math.max(0, this.burst - dt);
     this.legKick = Math.max(0, (this.legKick || 0) - dt * 0.6);
@@ -290,7 +298,6 @@ export class Steed {
     }
     if (this.riding || !(this.atHay || this.graze)) return {};
     if (this.graze || this.hayMood === 'graze') return { low: 0.85 + 0.15 * Math.sin(t * 2.6), chew: 1 };
-    if (this.hayMood === 'shake') return { shake: 1 };
     return {};
   }
 
