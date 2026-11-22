@@ -1001,12 +1001,17 @@ export class World {
     return out;
   }
 
-  collect(k) {
+  // a sigil: taken from its shrine, then set in its brazier at the stone (Elder Bram's magic); the seal opens with all three set
+  collect(k) { this.take(k); this.place(k); }
+  take(k) {
     const s = this.shrines[k];
     s.collected = true;
     s.sigil.visible = s.glow.visible = s.beam.visible = false;
+  }
+  place(k) {
+    this.shrines[k].placed = true;
     this.braziers[k].flame.visible = this.braziers[k].glow.visible = true;
-    if (this.shrines.every((x) => x.collected)) this.unlocked = true;
+    if (this.shrines.every((x) => x.placed)) this.unlocked = true;
   }
 
   // the ruin pillar by a shrine, knocked down to a stub and a few chunks

@@ -503,6 +503,7 @@ export function tipFor(e) {
 }
 export function hintFor(G, unlocked) {
   const n = G.got.filter(Boolean).length;
+  if (!G.metBram && !G.bossDone) return n ? 'Show your sigils to Elder Bram in the village!' : 'Elder Bram in the village wants a word. Look for the "!".';
   if (n < 3) return `Find the three sigils (${n}/3). The compass marks them.`;
   if (!G.bossDone) return unlocked ? 'The seal is open! Head to the middle of the village.' : 'Bring the sigils home to the village.';
   if (!G.swordDrawn) return 'Draw the sword from the stone in the village!';

@@ -373,11 +373,11 @@ const atm = { fog: new THREE.Color(...HUB.fog), zen: new THREE.Color(...HUB.zen)
   sun: new THREE.Color(...HUB.sun), amb: new THREE.Color(...HUB.amb), snow: 0 };
 const NIGHT = { fog: [0.07, 0.08, 0.13], zen: [0.02, 0.02, 0.05], near: 10, far: 70, sun: [0.28, 0.3, 0.45], amb: [0.17, 0.18, 0.28] };
 window.__game = { G, world, player, rig, enemies, boss, castle, proj, fx, seed, npcs, box, beasts, rider, keep, camera, ghosts, throne, skyBase, wisp, shell, shade,
-  tp: (x, z) => player.spawn(V(x, world.ground(x, z, world.terrain(x, z) + 3), z), player.facing), grab: (k) => grab(k), hud, input, begin: () => start(),
+  tp: (x, z) => player.spawn(V(x, world.ground(x, z, world.terrain(x, z) + 3), z), player.facing), grab: (k, held) => { if (!held) G.metBram = true; grab(k); }, hud, input, begin: () => start(),
   story: (n) => ({ onBeastsDone, afterSword, giveBow, enterKeep, leaveKeep, afterThrone, startHunt, enterSky, leaveSky })[n]?.(),
   // jump to Act 2 with everything Act 1 gives (debug)
   act2: (opts = {}) => {
-    Object.assign(G, { bossStarted: true, bossDone: true, swordDrawn: true, hasBow: true, gateOpen: true, hasChain: true, hasMagic: true, throneDone: true, huntOn: true, ghostsDone: true });
+    Object.assign(G, { metBram: true, bossStarted: true, bossDone: true, swordDrawn: true, hasBow: true, gateOpen: true, hasChain: true, hasMagic: true, throneDone: true, huntOn: true, ghostsDone: true });
     world.takeSword(); player.equipLegend(); fx.setTrail(true); hud.legend = true; setMP(MP_MAX);
     rider.state = 'gone'; rider.root.visible = rider.rig.visible = false;
     G.beasts = [true, true, true]; [0, 1, 2].forEach((k) => buildVillage(k, true));
@@ -1002,7 +1002,7 @@ function safePos() {
 }
 function snapshot() {
   return {
-    v: 2, seed, stage: stageLabel(), time: G.time, kills: G.kills, got: G.got.slice(), bossDone: G.bossDone, swordDrawn: G.swordDrawn,
+    v: 2, seed, stage: stageLabel(), time: G.time, kills: G.kills, got: G.got.slice(), metBram: !!G.metBram, bossDone: G.bossDone, swordDrawn: G.swordDrawn,
     beasts: G.beasts.slice(), beastsDone: G.beastsDone, hasBow: G.hasBow, hasChain: !!G.hasChain, hasMagic: !!G.hasMagic, mp: G.mp || 0, ghostsDone: !!G.ghostsDone, won: !!G.won,
     hearts: player.hearts, maxHearts: player.maxHearts, item: player.item, inKeep: !!G.inKeep,
     pos: safePos().toArray(), facing: Number.isFinite(player.facing) ? player.facing : 0, checkpoint: G.checkpoint && G.checkpoint.toArray().every(Number.isFinite) ? G.checkpoint.toArray() : null, keep: keep.snapshot(),
@@ -1328,7 +1328,8 @@ function bootFromSave(d) {
   G.state = 'play';
   G.time = d.time || 0;
   G.kills = d.kills || 0;
-  d.got.forEach((on, k) => { if (on) { G.got[k] = true; world.collect(k); hud.setSigil(k, true); } });
+  G.metBram = d.metBram ?? (d.got.some(Boolean) || !!d.bossDone);   // (older saves: sigils found were already set)
+  d.got.forEach((on, k) => { if (on) { G.got[k] = true; world.take(k); if (G.metBram) world.place(k); hud.setSigil(k, true); } });
   if (d.bossDone) {
     G.bossStarted = G.bossDone = true;
     castle.start();
@@ -1444,14 +1445,25 @@ function grab(k) {
   if (G.got[k] || coop.gate('sigil')) return;   // (a guest in a HOST lobby leaves sigils to HERO 1)
   coop.did('sigil', k);
   G.got[k] = true;
-  world.collect(k);
+  world.take(k);
+  if (G.metBram) placeSigil(k);   // (Bram's magic sets it in its brazier at once; before you've met him it waits with you)
   hud.setSigil(k, true);
   const n = G.got.filter(Boolean).length;
-  hud.banner(BIOMES[k].sigil, n === 3 ? 'The seal is broken. Go home.' : `${n} / 3`);
+  hud.banner(BIOMES[k].sigil, !G.metBram ? 'Show Elder Bram' : n === 3 ? 'The seal is broken. Go home.' : `${n} / 3`);
   hud.flash();
   sfx('sigil');
   player.hearts = player.maxHearts;
   hud.hearts(player.hearts, player.maxHearts);
+}
+
+// a sigil set in its brazier by Elder Bram's magic: a flare at the stone
+function placeSigil(k, quiet) {
+  if (world.shrines[k].placed) return;
+  world.place(k);
+  const b = world.braziers[k], p = (b.flame || b.glow).getWorldPosition(V(0, 0, 0));
+  fx.ring(p.clone(), 0xc9a8ff, 1.8, 0.4);
+  fx.sparks(p, 0xe0c8ff, 18, 5);
+  if (!quiet) sfx('sigil', { vol: 0.7, rate: 1.2 });
 }
 
 // ---------------------------------------------------------------- cutscenes
@@ -2197,7 +2209,8 @@ function newsOf(n) {
     if (G.tildaAsk && G.jars.includes('pixie')) return 'pixie';
     return '';
   }
-  if (k === 'bram') { if (G.toBram) return 'gharn'; if (G.swordDrawn && G.huntOn && !G.beastsDone && !G.bramHunt) return 'hunt'; }
+  if (k === 'kip') return '';   // (a tip, no news)
+  if (k === 'bram') { if (!G.metBram && !G.bossDone) return 'sigils'; if (G.toBram) return 'gharn'; if (G.swordDrawn && G.huntOn && !G.beastsDone && !G.bramHunt) return 'hunt'; }
   if (n.f.lines || k === 'ollo' || G.won) return '';
   return 'st:' + st + (st === 'hunt' && G.beastsDone ? '+' : '');   // (their chapter's lines)
 }
@@ -2585,7 +2598,7 @@ function exploreTick(dt) {
 // where the story wants you next (the compass's fourth mark, the map's star)
 function objectivePoint() {
   const bram = npcs.list.find((n) => n.f.key === 'bram');
-  if (bram && (G.toBram || (G.swordDrawn && G.huntOn && !G.beastsDone && !G.bramHunt))) return [bram.pos.x, bram.pos.z];
+  if (bram && ((!G.metBram && !G.bossDone && G.got.some(Boolean)) || G.toBram || (G.swordDrawn && G.huntOn && !G.beastsDone && !G.bramHunt))) return [bram.pos.x, bram.pos.z];
   return !G.swordDrawn ? (world.unlocked ? [0, 0] : null)
     : G.beastsDone && !G.throneDone ? [castle.c.x, castle.c.z]
       : G.throneDone && !G.huntOn && bram ? [bram.pos.x, bram.pos.z] : G.skyOpen && !G.skyDone ? [castle.c.x, castle.c.z] : null;
@@ -3597,6 +3610,25 @@ function updatePlay(dt, gdt, inp) {
     ], () => { osk.faceTo = null; ollo.faceTo = null; });
     return;
   }
+  // Elder Bram first: the sigils. Find all three; his magic sets each in its brazier (any you found before meeting
+  // him wait with you until now)
+  if (folk && (inp.roll || inp.use) && folk.f.key === 'bram' && !G.metBram && !G.bossDone) {
+    G.metBram = true;
+    const held = [0, 1, 2].filter((k) => G.got[k]), n = held.length;
+    const lines = [
+      ['Ah, you\'re awake! The sword in the stone has slept a hundred years.', 'Three sigils seal it, one in each land. Find them all.', 'As you find each one, my magic will set it in its brazier. With all three, the Sword of the Three Lands is free.'],
+      ['A sigil! You found one before you even came to see me.', 'Three seal the sword, one in each land. Two more to find.', 'Let my magic set this one in its brazier. The rest I\'ll set the moment you find them.'],
+      ['Two sigils already! You didn\'t wait for an old man, did you?', 'One more, in the last land.', 'Let my magic set these two in their braziers. The last I\'ll set the moment you find it.'],
+      ['All three sigils! Before I said a word!', 'Then watch. My magic sets each in its brazier...', 'The Sword of the Three Lands is free. Go to the stone, child.'],
+    ][n];
+    startStory(talkBeats(ctx, folk, lines), () => {
+      if (!n) return;
+      npcs.once(folk, 'Raise');
+      held.forEach((k, i) => setTimeout(() => placeSigil(k), 350 + i * 450));
+      setTimeout(() => hud.banner('ELDER BRAM', n === 3 ? 'The seal is broken' : `${n} / 3 sigils set`), 350 + n * 450);
+    });
+    return;
+  }
   if (folk && (inp.roll || inp.use) && folk.f.key === 'bram' && G.toBram) {
     G.toBram = false;
     startStory([...talkBeats(ctx, folk, ['All three beasts... gone! You did it, child.', 'But listen. That grinding, from the keep... the gate!', 'Gharn is riding out. Go, quickly!']), ...gateBeats(ctx, rider)], startGharn);
@@ -3719,7 +3751,7 @@ function updatePlay(dt, gdt, inp) {
       player.pos.x *= k; player.pos.z *= k;
       const rm = riding(); if (rm) { rm.pos.x *= k; rm.pos.z *= k; rm.speed = 0; }
       player.pos.y = Math.max(player.pos.y, world.ground(player.pos.x, player.pos.z, player.pos.y));
-      if (G.time - G.denyT > 2) { G.denyT = G.time; hud.toast('SEALED. BRING THE 3 SIGILS'); sfx('deny'); }
+      if (G.time - G.denyT > 2) { G.denyT = G.time; hud.toast(G.metBram ? 'SEALED. FIND THE 3 SIGILS' : 'SEALED. TALK TO ELDER BRAM'); sfx('deny'); }
     }
   } else if (!G.bossStarted && Math.hypot(player.pos.x, player.pos.z) < 13) {
     G.bossStarted = true;

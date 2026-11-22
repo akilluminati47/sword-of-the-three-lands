@@ -42,7 +42,7 @@ const AFTER = {
 // short lines; the story stage picks the set
 const LORE = {
   bram: {
-    seal: ['The sword in the stone has slept a hundred years.', 'Three sigils seal it, one in each land.', 'Bring them home and the seal will break.'],
+    seal: ['Three sigils seal the sword, one in each land.', 'Find them all. My magic sets each one in its brazier.'],
     open: ['The seal is broken! Something stirs at the stone...', 'Go, child. Take what is yours.'],
     castle: ['That keep rose from the old goblin pits! And the beasts woke with it.', 'The light on the stone calls you. Draw the sword, child!'],
     rider: ['The sword chose you! And now Lord Gharn rides against us.', 'His horse is black as pitch. Block his arrows and send them back!'],
@@ -165,7 +165,7 @@ export class NPCs {
     if (G.swordDrawn && G.beastsDone) return 'rider';
     if (G.swordDrawn) return 'hunt';
     if (G.bossDone) return 'castle';
-    if (G.got.every(Boolean)) return 'open';
+    if (G.got.every(Boolean) && G.metBram) return 'open';
     return 'seal';
   }
 
