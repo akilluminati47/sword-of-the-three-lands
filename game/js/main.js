@@ -32,6 +32,7 @@ import { SkyBase, Wisp, IronShell, Shade, SKY_Y } from './sky.js';
 import { ps1ify } from './puppet.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { Coop } from './coop.js';
+import { setupTouch } from './touch.js';
 
 const $ = (id) => document.getElementById(id);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -48,10 +49,13 @@ renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
 const pipe = new PS1Pipeline(renderer);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 420);
+let baseFov = 55;   // 55 degrees up and down on a wide screen; a tall one opens it up so the sides aren't lost
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
   pipe.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight;
+  baseFov = camera.aspect >= 1.3 ? 55 : 55 + (1.3 - Math.max(0.45, camera.aspect)) / 0.85 * 30;
+  camera.fov = baseFov;
   camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize);
@@ -179,7 +183,12 @@ function refreshHints() {
   if (['pause', 'titlemenu', 'shop'].includes(G?.state)) renderMenu();
   if (G?.state === 'gameover' && G.goStage === 'menu') renderGO();
 }
-input.onDevice = (d) => { DEV.mode = d; refreshHints(); };
+input.onDevice = (d) => {
+  DEV.mode = d;
+  document.body.classList.toggle('touchmode', d === 'touch');
+  $('tapkey').textContent = d === 'touch' ? 'TAP TO START' : 'PRESS ANY KEY OR BUTTON';
+  refreshHints();
+};
 hud.hearts(player.hearts, player.maxHearts);
 
 // fairy companion
@@ -897,7 +906,7 @@ function updateLock(inp) {
 }
 
 // ---------------------------------------------------------------- flow
-function lockPointer() { canvas.requestPointerLock?.()?.catch?.(() => {}); }
+function lockPointer() { if (input.device !== 'touch') canvas.requestPointerLock?.()?.catch?.(() => {}); }   // (touch has no pointer to lock)
 canvas.addEventListener('click', () => { audio.init(); if (G.state === 'play') lockPointer(); else if (G.state === 'pause') setPause(false); else if (G.state === 'cine') G.click = true; else if (G.state === 'title') G.click = true; });
 npcs.onHail = (n) => { hud.toast(`${n.f.name}: "IT'S THE HERO!"`); sfx('blip', { rate: n.f.voice }); };
 document.addEventListener('pointerlockchange', () => {
@@ -3870,7 +3879,7 @@ function twistView(dt) {
   G.twistW = (G.twistW || 0) + ((dun.twist || 0) - (G.twistW || 0)) * (1 - Math.exp(-dt * 2));
   const w = G.twistW, t = G.time;
   if (w > 0.01) camera.rotateZ(Math.sin(t * 0.75) * 0.38 * w);
-  const fov = 55 + Math.sin(t * 1.3) * 7 * w;
+  const fov = baseFov + Math.sin(t * 1.3) * 7 * w;
   if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
 }
 
@@ -4036,6 +4045,9 @@ const coop = new Coop({ scene, world, player, gltf, G, hud, sfx, fx, enemies, ke
   bosses: { thief: boss, boar: beasts[0], maw: beasts[1], yak: beasts[2], rider, throne, wisp, shell, shade, warlord },
   snapCam: () => { rig.yaw = player.facing + Math.PI; rig.snap = true; } });
 window.__game.coop = coop;
+// touch: BLINGO-style stick and buttons on phones and tablets (touch.js)
+const touch = setupTouch(input, { G });
+window.__game.touch = touch;
 
 // ---------------------------------------------------------------- loop
 let last = performance.now();
@@ -4112,6 +4124,7 @@ function tick(now) {
   npcs.update(dt, t, player, G, G.talking, box.typing);
   updateFlights(dt);
   coop.update(dt, camera);   // the other heroes, and what this one sends them
+  touch.update();
   // wherever the screen shakes, the pad in use rumbles with it (even with screen shake off)
   if (fx.shake > (G.lastShake || 0) + 0.05) { const k = Math.min(1, fx.shake); input.rumble(0.25 + k * 0.5, k * 0.9, 90 + k * 280); }
   if (!SET.shake) fx.shake = 0;

@@ -64,6 +64,18 @@ the keep sinks, dawn, THE END with stats).
 - [ ] nice-to-have: Bram's staff leans with his stoop; the boar's stumps are code lathes (bark texture from beasts.glb)
 
 ## Log
+- 2026-11-21 (asked): **touch screens**, laid out like BLINGO's (its web index.html `#touchlayer`, game.js "touch (Roblox
+  mobile style)"). game/js/touch.js: a floating stick in the bottom-left that glides back to a faded home; drag
+  anywhere else to turn the camera, two fingers pinch to zoom (the wheel's steps), a quick tap confirms (Enter); round
+  buttons in three sizes on the safe-area corners: SWORD, JUMP / USE, ROLL / ITEM (wears the item in hand, the HUD's
+  item box hides), LOCK, ITEMS; a small d-pad cross above the stick (LIGHT, TIP, BOOTS and SONG once owned); MAP and
+  pause top right (the minimap drops below them). Every button presses the keyboard's key (Input.touchKey), so holds,
+  prompts and menus work unchanged; Input.stick feeds the movement. The first touch makes touch the device
+  (body.touchmode; a keyboard or mouse switches back, phones' pretend mouse after a tap is ignored); the layer shows
+  only in play. Prompts name the touch buttons ("E / A" reads USE; hud.js TOUCH). The HUD unit is now
+  `min(100vw / 980, 100vh / 550)` (1920x1080 unchanged at ~1.96 px), so phones keep desktop's one top line (portrait:
+  the compass 38vw, the magic bar shorter); on touch the boss bar sits under the compass and prompts rise above the
+  thumbs. Tall screens see wider: the vertical view opens from 55 to ~85 degrees at phone portrait (main.js baseFov).
 - 2026-11-21 (asked, from a reference video): the hero's horse restyled (build_gharn.py steed()): a deep red-brown coat,
   dark lower legs (`points`), a thick cream roll of mane on the crest with short locks both ways, a fuller three-lock
   forelock, a long all-cream three-strand tail, heavy white feathering (a flared skirt + tufts) over the hooves. The winged

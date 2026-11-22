@@ -63,8 +63,13 @@ export class Input {
     // what the player is using right now (keyboard and mouse, or a pad): prompts show only those buttons
     this.device = 'kb';
     this.onDevice = null;
-    addEventListener('mousedown', () => this.setDevice('kb'));
-    addEventListener('mousemove', (e) => { if (Math.abs(e.movementX) + Math.abs(e.movementY) > 8) this.setDevice('kb'); });
+    // touch (touch.js): the on-screen stick, and buttons that press the same keys a keyboard would
+    this.stick = { x: 0, y: 0 };
+    this.lastTouch = -1e9;
+    const real = () => performance.now() - this.lastTouch > 1000;   // (phones send a pretend mouse after every tap)
+    addEventListener('touchstart', () => { this.lastTouch = performance.now(); this.setDevice('touch'); }, { capture: true, passive: true });
+    addEventListener('mousedown', () => { if (real()) this.setDevice('kb'); });
+    addEventListener('mousemove', (e) => { if (real() && Math.abs(e.movementX) + Math.abs(e.movementY) > 8) this.setDevice('kb'); });
     addEventListener('keydown', (e) => {
       this.setDevice('kb');
       if (!this.keys.has(e.code)) this.pressed.add(e.code);
@@ -85,6 +90,11 @@ export class Input {
     addEventListener('mouseup', (e) => this.mouse.delete(e.button));
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('wheel', (e) => { this.wheel += Math.sign(e.deltaY); }, { passive: true });
+  }
+
+  // an on-screen button: down presses the key (once) and holds it, up lets go
+  touchKey(code, down) {
+    if (down) { if (!this.keys.has(code)) this.pressed.add(code); this.keys.add(code); } else this.keys.delete(code);
   }
 
   setDevice(d) {
@@ -146,6 +156,7 @@ export class Input {
       padCamX: 0, padCamY: 0, wheel: this.wheel,
     };
     out.any = mag > 0 || k.size > 0 || m.size > 0 || p.size > 0 || this.mdx !== 0 || this.mdy !== 0;
+    if (this.stick.x || this.stick.y) { out.ix = this.stick.x; out.iy = -this.stick.y; out.any = true; }   // (the touch stick)
     // (a pad counts as touched on a fresh press or a stick that moved: some pads rest an axis at -1)
     this.padAx ||= [];
     const pads = this.pads(), live = (g) => {

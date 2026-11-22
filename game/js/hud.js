@@ -12,6 +12,8 @@ const ICON = { sword: img('sword'), legend: img('legend'), bow: img('bow'), chai
 const KB = new Set(['E', 'F', 'SHIFT', 'Q', 'K', 'J', 'R', 'T', 'TAB', 'SPACE', 'ESC', 'ENTER', 'C', 'L', 'P', 'CLICK', 'WASD', 'MOUSE']);
 const PAD = new Set(['A', 'B', 'X', 'Y', 'LT', 'RT', 'LB', 'RB', 'START', '▼', '◀', '▲', '▶', 'L3', 'R3']);
 export const DEV = { mode: 'kb' };
+// on touch, a pad button reads as the on-screen button that does the same (touch.js)
+const TOUCH = { A: 'USE', B: 'ROLL', X: 'SWORD', Y: 'JUMP', LT: 'LOCK', RT: 'ITEM', LB: 'ITEMS', RB: 'ITEMS', START: 'PAUSE', '▼': 'BOOTS', '◀': 'TIP', '▲': 'LIGHT', '▶': 'SONG', L3: 'SNEAK', R3: 'CAMERA' };
 
 // the 3D font (build_font3d.py): any text set in the logo's extruded gold, glyph by glyph. Size follows font-size.
 let FONT = null;
@@ -33,10 +35,10 @@ export function t3d(s) {
 export function devText(s) {
   if (!s) return s;
   return String(s).replace(/([A-Z▼◀▲▶][A-Z0-9▼◀▲▶]*)((?: \/ [A-Z▼◀▲▶][A-Z0-9▼◀▲▶]*)+)/g, (all) => {
-    const toks = all.split(' / '), want = DEV.mode === 'pad' ? PAD : KB;
+    const toks = all.split(' / '), want = DEV.mode === 'kb' ? KB : PAD;
     if (!toks.some((t) => KB.has(t) || PAD.has(t))) return all;
-    const keep = toks.filter((t) => want.has(t));
-    return keep.length ? keep.join(' / ') : all;
+    const keep = toks.filter((t) => want.has(t)).map((t) => (DEV.mode === 'touch' ? TOUCH[t] || t : t));
+    return keep.length ? [...new Set(keep)].join(' / ') : all;
   });
 }
 
