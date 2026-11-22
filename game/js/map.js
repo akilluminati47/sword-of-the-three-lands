@@ -125,7 +125,11 @@ export class WorldMap {
     } else if (m.kind === 'hole') {
       ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(0, 0, r * 0.8, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = m.color || '#bfefff'; ctx.stroke();
-    } else if (m.kind === 'hero') {   // another hero in a lobby: a dot in their colour
+    } else if (m.kind === 'hero') {   // another hero in a lobby: a dot in their colour; a soft ring while their fairy's light is on
+      if (m.light) {
+        ctx.save(); ctx.globalAlpha = 0.45; ctx.fillStyle = '#d8ecff';
+        ctx.beginPath(); ctx.arc(0, 0, r * 1.6, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      }
       ctx.beginPath(); ctx.arc(0, 0, r * 0.75, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     } else if (m.kind === 'home' || m.kind === 'shop') {
       ctx.fillRect(-r * 0.7, -r * 0.2, r * 1.4, r); ctx.strokeRect(-r * 0.7, -r * 0.2, r * 1.4, r);

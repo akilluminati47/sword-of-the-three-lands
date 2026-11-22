@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { U } from './ps1.js';
+import { makeFairy } from './grotto.js';
 
 export const LOBBY = 'https://three-lands-lobby.akilluminati47.workers.dev';
 const WSS = LOBBY.replace(/^http/, 'ws');
@@ -199,6 +200,12 @@ class Hero {
     this.tag = label(slot);
     this.tag.visible = false;
     co.scene.add(this.tag);
+    // their own fairy: Pip's look, following them on its own bob (never in step with yours), its light as they have it
+    const T = (typeof window !== 'undefined' && window.__game?.fairies?.T) || null;
+    this.fairy = T ? makeFairy(T, 0x9fd8ff) : null;
+    if (this.fairy) { this.fairy.visible = false; co.scene.add(this.fairy); }
+    this.light = false;
+    this.fph = slot * 1.9 + Math.random() * 3;
     this.blob = new THREE.Mesh(co.player.blob.geometry, co.player.blob.material);   // (the round shadow underfoot)
     this.blob.renderOrder = co.player.blob.renderOrder;
     this.blob.visible = false;
@@ -246,6 +253,7 @@ class Hero {
     if (this.seen && w !== this.place && (w === 'k' || w === 's')) this.co.hud.toast(`HERO ${this.slot} WENT INTO ${placeName(w)}`);
     this.place = w;
     this.ex = { bw: m.bw, nk: m.nk, ch: m.ch };
+    this.light = !!m.lt;
     if (!this.seen) for (let i = 0; i < this.bones.length; i++) this.bones[i]?.quaternion.copy(this.q[i]);
     this.seen = performance.now();
     if (this.down !== wasDown) this.co.downChanged(this);
@@ -268,6 +276,7 @@ class Hero {
     if (!this.seen) return;
     if (!this.here) {   // somewhere else (the keep, the sky base, a grotto): not drawn here
       this.root.visible = this.blob.visible = this.tag.visible = false;
+      if (this.fairy) this.fairy.visible = false;
       for (const o of Object.values(this.extra)) o.visible = false;
       return;
     }
@@ -299,10 +308,29 @@ class Hero {
     const s = Math.max(1, far / 8);   // (stays readable far off)
     this.tag.scale.set(1.15 * s, 0.43 * s, 1);
     this.tag.userData.set(this.hearts, this.max, this.down);
+    this.fairyFollow(dt, cam);
+  }
+
+  // the fairy keeps to their shoulder (behind, a little to one side), bobbing on its own clock; brighter with the light on
+  fairyFollow(dt, cam) {
+    const fy = this.fairy;
+    if (!fy) return;
+    this.ft = (this.ft || 0) + dt;
+    const t = this.ft + this.fph, f = this.f;
+    const want = this.pos.clone().add(V(Math.cos(f) * -0.45 + Math.sin(t * 0.9) * 0.12, (this.down ? 0.9 : 1.25) + Math.sin(t * 2.3) * 0.08, -Math.sin(f) * -0.45 - Math.cos(f) * 0.1 + Math.cos(t * 0.7) * 0.12));
+    if (!fy.visible) fy.position.copy(want);
+    fy.position.lerp(want, 1 - Math.exp(-dt * 5));
+    fy.visible = true;
+    fy.userData.wings.forEach((w, i) => { w.rotation.y = (i ? -1 : 1) * (0.3 + Math.sin(t * 40) * 0.6); });
+    if (cam) fy.lookAt(cam.position);
+    const h = fy.userData.halo, want2 = this.light ? 1.5 : 0.55;
+    h.scale.setScalar(h.scale.x + (want2 - h.scale.x) * (1 - Math.exp(-dt * 4)));
+    h.material.opacity = this.light ? 1 : 0.85;
   }
 
   dispose() {
     this.co.scene.remove(this.root, this.tag, this.blob);
+    if (this.fairy) this.co.scene.remove(this.fairy);
     for (const o of Object.values(this.extra)) this.co.scene.remove(o);
   }
 }
@@ -1450,6 +1478,7 @@ export class Coop {
     if (this.downed) m.dn = 1;
     if (P.state === 'dead') m.st = 'd';
     if (P.state === 'attack') m.a = 1;
+    if (this.G.nightLight) m.lt = 1;   // (your fairy's light, for the others to see and to show on their map)
     if (!P.grounded) m.air = 1;
     const bf = this.bossFight();
     if (bf) m.bf = bf;
@@ -1507,7 +1536,7 @@ export class Coop {
   // the others on Wren's map
   marks() {
     const out = [];
-    for (const h of this.peers.values()) if (h.seen && h.here) out.push({ x: h.pos.x, z: h.pos.z, kind: 'hero', color: COL[h.slot] });
+    for (const h of this.peers.values()) if (h.seen && h.here) out.push({ x: h.pos.x, z: h.pos.z, kind: 'hero', color: COL[h.slot], light: h.light });
     return out;
   }
 }
