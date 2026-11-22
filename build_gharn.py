@@ -273,14 +273,13 @@ def horse(coll):
     k.part("Mane", withmat(combine(*tufts), 0), [M["mane"]], neck, pivot=nb)
     hb = nb + Vector((0, -0.58, 1.08))
     head = k.empty("Head", at=hb, parent=neck)
-    k.part("Skull", combine(tube([hb + Vector((0, 0.1, 0.05)), hb + Vector((0, -0.3, -0.12)), hb + Vector((0, -0.64, -0.44))], [0.2, 0.17, 0.13], 8, ref=(1, 0, 0)),
-                            sphere(tuple(hb + Vector((0, -0.08, -0.13))), 0.18, sides=8, rings=5, zs=1.0, sx=1.05, sy=1.2),
-                            *[sphere(tuple(hb + Vector((s * 0.08, -0.66, -0.42))), 0.07, sides=6, rings=4) for s in (1, -1)]), [M["coat"]], head, pivot=hb)
-    k.part("Chamfron", combine(prism([(-0.13, 0), (0.13, 0), (0.08, 0.45), (-0.08, 0.45)], 0.03, frame(hb + Vector((0, -0.08, 0.17)), (1, 0, 0), (0, -0.85, -0.5), (0, -0.5, 0.85))),
-                               cone_at(hb + Vector((0, -0.1, 0.22)), hb + Vector((0, -0.18, 0.5)), 0.05, 4)), [M["iron"]], head, pivot=hb)
-    ears = [prism([(0, 0), (0.06, 0.18), (-0.05, 0.12)], 0.03, frame(hb + Vector((s * 0.12, 0.08, 0.15)), (1, 0, 0), (s * 0.3, 0.2, 1), (0, -1, 0))) for s in (1, -1)]
+    horse_head(k, head, hb, [M["coat"]], sc=1.08, hinge=False, faces=560)
+    k.part("Chamfron", combine(prism([(-0.13, 0), (0.13, 0), (0.08, 0.45), (-0.08, 0.45)], 0.03, frame(hb + Vector((0, -0.05, 0.08)), (1, 0, 0), (0, -0.88, -0.47), (0, -0.47, 0.88))),
+                               cone_at(hb + Vector((0, -0.08, 0.12)), hb + Vector((0, -0.17, 0.4)), 0.05, 4)), [M["iron"]], head, pivot=hb)   # (down on the new face line)
+    ears = [tube([hb + Vector((s * 0.09, 0.1, 0.1)), hb + Vector((s * 0.115, 0.08, 0.24)), hb + Vector((s * 0.14, 0.055, 0.34)), hb + Vector((s * 0.15, 0.04, 0.39))],
+                 [0.058, 0.05, 0.03, 0.0], 5, ref=(0, 1, 0)) for s in (1, -1)]   # (pinned back a touch: he's angry)
     k.part("Ears", withmat(combine(*ears), 0), [M["coat"]], head, pivot=hb)
-    k.part("Eyes", combine(*[sphere(tuple(hb + Vector((s * 0.15, -0.22, 0.02))), 0.05, sides=5, rings=3) for s in (1, -1)]), [M["eye"]], head, pivot=hb, smooth=False)
+    k.part("Eyes", combine(*[sphere(tuple(hb + Vector((s * 0.145, -0.2, -0.1))), 0.05, sides=5, rings=3) for s in (1, -1)]), [M["eye"]], head, pivot=hb, smooth=False)
     k.part("Reins", combine(*[tube([hb + Vector((s * 0.12, -0.55, -0.32)), hb + Vector((s * 0.22, 0.4, -0.45)), Vector((s * 0.14, -0.55, 2.34 + L))], [0.012, 0.012, 0.012], 3) for s in (1, -1)]),
            [M["leather"]], head, pivot=hb)
     tb = Vector((0, 1.2, 2.03 + L))
@@ -336,6 +335,59 @@ def loft(spine, secs, sides=12, caps=(True, True), side=(1, 0, 0)):
         b = (n - 1) * sides
         F.append(tuple(b + i for i in range(sides))); U.append([cuv(i) for i in range(sides)])
     return V, F, U, [0] * len(F)
+
+
+def horse_head(k, head, hb, mats, sc=1.0, hinge=True, faces=640):
+    """A horse's head, one smooth skin lofted through tall narrow sections (no creases, no seam down the side): the
+    poll, the deep round jowl under big flat cheeks, the face narrowing under the eye to the nose, the muzzle swelling
+    at the end. On it: the cheek muscles (masseters) over the jaw, the facial crest from below the eye toward the
+    nose, flared nostrils. The lower lip and chin are their own part, hinged back under the cheek
+    (Jaw: horse.js opens it to bite and chew; at rest it's shut, a short mouth line at the lips only).
+    mats: [coat] or [coat, muzzle] (the front of the face goes the second colour). Returns the head's parts."""
+    P0, P1 = hb + Vector((0, 0.12, 0.02)) * sc, hb + Vector((0, -0.7, -0.42)) * sc
+    d = (P1 - P0).normalized()
+    down = Vector((1, 0, 0)).cross(d).normalized()
+    L = (P1 - P0).length
+    P = lambda t, o=0.0: P0 + d * (L * t) + down * (o * sc)
+    # (t along the head, half-width, half-height, how far the section's middle drops below the face line)
+    st = [(0.0, 0.13, 0.16, 0.0), (0.1, 0.155, 0.22, 0.06), (0.22, 0.16, 0.25, 0.09), (0.34, 0.145, 0.21, 0.065), (0.48, 0.118, 0.158, 0.025),
+          (0.62, 0.104, 0.126, 0.012), (0.76, 0.108, 0.12, 0.012), (0.88, 0.122, 0.126, 0.016), (0.96, 0.116, 0.11, 0.02), (1.0, 0.075, 0.07, 0.025)]
+    hull = loft([tuple(P(t, o)) for t, w, h, o in st], [(w * sc, h * sc) for t, w, h, o in st], 14)
+    two = len(mats) > 1
+    bits = [withmat(hull, 0),
+            sphere(tuple(hb + Vector((0, 0.12, 0.1)) * sc), 0.15 * sc, sides=8, rings=5, zs=0.9, sx=0.85, sy=1.0)]   # the poll, into the crest
+    for s in (1, -1):
+        bits += [sphere(tuple(P(0.2, 0.12) + Vector((s * 0.1 * sc, 0, 0))), 0.14 * sc, sides=10, rings=6, zs=1.05, sx=0.42, sy=1.05),   # the cheek muscle
+                 tube([P(0.36, 0.02) + Vector((s * 0.13 * sc, 0, 0)), P(0.5, 0.03) + Vector((s * 0.112 * sc, 0, 0)), P(0.6, 0.03) + Vector((s * 0.098 * sc, 0, 0))],
+                      [0.028 * sc, 0.022 * sc, 0.0], 6, ref=(0, 0, 1)),   # the facial crest
+                 sphere(tuple(P(0.93, -0.02) + Vector((s * 0.075 * sc, 0, 0))), 0.06 * sc, sides=8, rings=5, zs=0.95, sx=0.9, sy=1.1)]   # the nostril's flare
+    sk = fuse(k.part("Skull", combine(*bits), mats, head, pivot=hb), 0.014 * sc, faces)
+    if two:
+        if len(sk.data.materials) < 2:
+            sk.data.materials.append(mats[1])
+        for poly in sk.data.polygons:   # (local to the head: it points down -y)
+            if poly.center.y < -0.47 * sc:
+                poly.material_index = 1
+    out = [sk]
+    # the lower lip and chin: tucked under the upper lip, the mouth's corner a little way back along the muzzle
+    lip = [sphere(tuple(P(0.9, 0.12)), 0.072 * sc, sides=8, rings=5, zs=0.75, sx=1.35, sy=1.6),
+           sphere(tuple(P(0.72, 0.13)), 0.06 * sc, sides=8, rings=5, zs=0.7, sx=1.5, sy=1.8)]
+    if hinge:
+        # the inside of the mouth, dark, only seen when the lip drops
+        out.append(k.part("Mouth", sphere(tuple(P(0.84, 0.11)), 0.06 * sc, sides=8, rings=5, zs=0.7, sx=1.3, sy=1.8), [pmat(f"{k.prefix} Mouth", (0.12, 0.03, 0.04))], head, pivot=hb))
+        jh = P(0.66, 0.14)   # (the mouth's corner: the lip swings from here)
+        jaw = k.empty("Jaw", at=jh, parent=head)
+        jm = fuse(k.part("JawMesh", combine(*lip), mats, jaw, pivot=jh), 0.014 * sc, 220)
+        if two:
+            if len(jm.data.materials) < 2:
+                jm.data.materials.append(mats[1])
+            for poly in jm.data.polygons:
+                if poly.center.y + jh.y - hb.y < -0.5 * sc:
+                    poly.material_index = 1
+        out.append(jm)
+    else:
+        out.append(k.part("Chin", combine(*lip), mats[:1], head, pivot=hb))
+    return out
 
 
 def fuse(ob, voxel, faces, smooth=3, uv=True):
@@ -455,23 +507,16 @@ def steed(coll, prefix="Steed", bulk=False, pal=None):
     # the head: a lean taper from the jowl to the muzzle; the muzzle black; the forelock over the brow
     hb = nb + Vector((0, -0.58, 1.08))
     head = k.empty("Head", at=hb, parent=neck)
-    # the warhorse's head (skull, jowl, nostrils), a touch finer, fused; the front of the face goes black
-    sk = fuse(k.part("Skull", combine(tube([hb + Vector((0, 0.1, 0.05)), hb + Vector((0, -0.3, -0.12)), hb + Vector((0, -0.64, -0.44))], [0.185, 0.155, 0.12], 10, ref=(1, 0, 0)),
-                                       sphere(tuple(hb + Vector((0, -0.08, -0.13))), 0.165, sides=10, rings=6, zs=1.0, sx=1.0, sy=1.2),
-                                       *[sphere(tuple(hb + Vector((s * 0.075, -0.65, -0.42))), 0.065, sides=8, rings=5) for s in (1, -1)]),
-                      [M["coat"], M["muzzle"]], head, pivot=hb), 0.016, 420)
-    if len(sk.data.materials) < 2:
-        sk.data.materials.append(M["muzzle"])
-    for poly in sk.data.polygons:   # (local space: the head points down -y)
-        if poly.center.y < -0.47:
-            poly.material_index = 1
+    horse_head(k, head, hb, [M["coat"], M["muzzle"]])   # (the whole head: see horse_head)
     fl = hb + Vector((0, 0.06, 0.2))
     k.part("Forelock", combine(*[withmat(tube([fl + Vector((dx, 0, 0)), fl + Vector((dx * 1.4 + 0.02, -0.1, 0.02)), fl + Vector((dx * 1.8 + 0.03, -0.19, -0.1)), fl + Vector((dx * 1.6 + 0.02, -0.23, -0.26))],
                                               [0.06, 0.055, 0.036, 0.008], 5), 0) for dx in (-0.04, 0.0, 0.04)]),
            [M["mane"]], head, pivot=hb)
-    ears = [prism([(0, 0), (0.05, 0.17), (-0.04, 0.11)], 0.03, frame(hb + Vector((s * 0.1, 0.08, 0.15)), (1, 0, 0), (s * 0.25, 0.2, 1), (0, -1, 0))) for s in (1, -1)]
+    # the ears: thick leaves rooted down in the poll (no gap behind them), pricked up and a little forward
+    ears = [tube([hb + Vector((s * 0.085, 0.1, 0.1)), hb + Vector((s * 0.105, 0.075, 0.22)), hb + Vector((s * 0.12, 0.045, 0.31)), hb + Vector((s * 0.125, 0.03, 0.355))],
+                 [0.052, 0.046, 0.026, 0.0], 6, ref=(0, 1, 0)) for s in (1, -1)]
     k.part("Ears", withmat(combine(*ears), 0), [M["coat"]], head, pivot=hb)
-    k.part("Eyes", combine(*[sphere(tuple(hb + Vector((s * 0.15, -0.2, 0.03))), 0.04, sides=6, rings=4) for s in (1, -1)]), [M["eye"]], head, pivot=hb)
+    k.part("Eyes", combine(*[sphere(tuple(hb + Vector((s * 0.135, -0.19, -0.1))), 0.042, sides=6, rings=4) for s in (1, -1)]), [M["eye"]], head, pivot=hb)
     k.part("Reins", combine(*[tube([hb + Vector((s * 0.1, -0.56, -0.34)), hb + Vector((s * 0.2, 0.4, -0.45)), Vector((s * 0.14, -0.55, 2.22 + L))], [0.012, 0.012, 0.012], 3) for s in (1, -1)]),
            [M["leather"]], head, pivot=hb)
     # the tail: long and full (three strands round a dock), in a soft curve; it streams out behind at a gallop (horse.js)

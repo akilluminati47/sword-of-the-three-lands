@@ -23,7 +23,8 @@ const LIFT = { down: 0.42, up: 0.3, gains: [4.2, 5.6] };   // a takeoff: two dow
 const LEAP = { vy: 8.4, grav: 30 };   // a leap: ~1.2 m up, ~0.56 s in the air
 const BUCK = { slow: 4, time: 0.95, at: 0.38, toss: 0.25 };   // jump under `slow` m/s: a buck; `toss` the chance it throws you
 const FLY = { drain: 0.2, climbEvery: 0.5, fall: -4.5, dive: -7.5 };   // in the air: carrots fade (per s), a carrot per climb beat, exhausted fall, dive
-const WINDED = 3;   // seconds without a carrot coming back after the last one is spent
+const WINDED = 3;
+const MUNCH = 2.9;   // a mouthful of hay from the saddle: head down, a bite, the chewing (you wait)   // seconds without a carrot coming back after the last one is spent
 
 // value noise for the white patches
 const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -78,6 +79,7 @@ export class Steed {
   mount(player) {
     this.riding = true;
     this.graze = false;
+    this.leaveHay();
     this.mountT = 0;
     this.from = player.pos.clone();
     player.state = 'ride';
@@ -114,6 +116,7 @@ export class Steed {
     const W = this.world;
     if (this.riding && player.state !== 'ride') { this.dismount(player, true); }   // knocked off
     let mx = 0, mz = 0, mag = 0;
+    if (this.munch > 0 && inp) inp = { ...inp, ix: 0, iy: 0, jump: false, jumpHeld: false, roll: false, sneak: false, useHeld: false };   // (chewing: it won't budge)
     if (this.riding && inp) {
       const fx = -Math.sin(camYaw), fz = -Math.cos(camYaw), rx = Math.cos(camYaw), rz = -Math.sin(camYaw);
       mx = rx * inp.ix + fx * inp.iy; mz = rz * inp.ix + fz * inp.iy;
@@ -159,6 +162,33 @@ export class Steed {
       }
       this.climb = !!inp.jumpHeld && !this.exhausted && (!this.flying || this.liftT < 1.5 || this.kicks > 0);
     }
+    // at the hay in the saddle: stand a moment and it takes a mouthful; it won't move till it's chewed it
+    if (this.munch > 0) this.munch = Math.max(0, this.munch - dt);
+    else if (this.riding && !this.flying && this.grounded && this.speed < 0.6 && mag < 0.15 && this.hayNear?.(this.pos)) {
+      this.hayT = (this.hayT || 0) + dt;
+      if (this.hayT > 1.4) { this.hayT = 0; this.munch = MUNCH; this.hooks.munch?.(this); }
+    } else this.hayT = 0;
+    // left in Hollowmere: it walks itself to a free place at the hay (the lead-in point straight out from the bale
+    // first, then in on a clean line), edging round anything in the way
+    if (!this.riding && this.homeTo && !this.atHay && !this.flying && !(this.buckT < BUCK.time)) {
+      const s = this.homeTo, tgt = this.homeLeg === 1 ? s.at : s.app, to = tgt.clone().sub(this.pos).setY(0), d = to.length();
+      if (this.homeLeg !== 1 && d < 0.7) this.homeLeg = 1;
+      else if (this.homeLeg === 1 && d < 0.25) { this.atHay = true; this.idleT = 0; this.speed = 0; }
+      else {
+        let a = Math.atan2(to.x, to.z);
+        if (this.detourT > 0) { this.detourT -= dt; a += this.detour; }
+        mx = Math.sin(a); mz = Math.cos(a);
+        mag = this.homeLeg === 1 ? 0.3 : d > 8 ? 0.75 : 0.42;
+      }
+    }
+    if (this.atHay && !this.riding && this.homeTo) {   // at the hay: graze a while, shake the head, stand, graze again
+      this.yaw += wrap(this.homeTo.face - this.yaw) * (1 - Math.exp(-dt * 4));
+      this.idleT = (this.idleT || 0) + dt;
+      const c = this.idleT % 13;
+      this.hayMood = c < 6.5 ? 'graze' : c < 7.6 ? 'shake' : 'stand';
+      if (this.hayMood === 'shake' && this.lastMood !== 'shake') this.hooks.shake?.(this);
+      this.lastMood = this.hayMood;
+    }
     this.burst = Math.max(0, this.burst - dt);
     this.legKick = Math.max(0, (this.legKick || 0) - dt * 0.6);
     let rear = 0;
@@ -176,7 +206,7 @@ export class Steed {
       else { this.yaw += Math.sign(diff) * Math.min(Math.abs(diff), rate * dt); want = (this.burst > 0 || this.flying ? this.o.gallop : this.o.trot) * mag * (Math.abs(diff) > 1.2 ? 0.5 : 1); }
     } else if (this.burst > 0 && this.riding) want = this.o.gallop;
     if (this.flying) want = Math.max(want, 5);   // (wings keep it moving)
-    if (!this.riding) want = 0;
+    if (!this.riding && !(this.homeTo && !this.atHay)) want = 0;
     const acc = want > this.speed ? (this.burst > 0 ? 9 : 5) : 7;
     this.speed += (want - this.speed) * (1 - Math.exp(-dt * acc * 0.5));
     // move, keep to walkable ground (no climbing walls, no swimming)
@@ -185,7 +215,7 @@ export class Steed {
     const g0 = W.ground(this.pos.x, this.pos.z, this.pos.y + 1.2), g1 = W.ground(nx, nz, this.pos.y + 1.2), t1 = W.terrain(nx, nz);
     const edge = HALF - 8, out = Math.abs(nx) > edge || Math.abs(nz) > edge;
     const blocked = out || (this.flying ? g1 - this.pos.y > 0.2 : (g1 - this.pos.y > 0.75 && this.grounded) || t1 < 0.2);
-    if (!blocked) { this.pos.x = nx; this.pos.z = nz; } else { this.speed *= 0.3; if (this.speed > 3) this.hooks.bump?.(); }
+    if (!blocked) { this.pos.x = nx; this.pos.z = nz; } else { this.speed *= 0.3; if (this.speed > 3) this.hooks.bump?.(); if (this.homeTo && !this.riding && !(this.detourT > 0)) { this.detour = (Math.random() < 0.5 ? 1 : -1) * 1.1; this.detourT = 0.9; } }
     W.resolve(this.pos, 0.8, this.pos.y, 1.6);
     let g = W.ground(this.pos.x, this.pos.z, this.pos.y + 1.2);
     let beat = null;
@@ -228,7 +258,7 @@ export class Steed {
     this.sync();
     const leap = this.leapT != null ? Math.min(1, Math.max(0.001, 0.5 - this.vy / (2 * LEAP.vy))) : 0;   // (0 takeoff .. 0.5 top .. 1 landing)
     const lift = this.flying && this.liftT < 0.55 ? 0.05 + (this.liftT / 0.55) * 0.45 : 0;   // (the takeoff leap's pose, up to the tuck)
-    this.m.animate(dt, this.flying ? 0 : this.speed, t, { fly: this.flying ? 1 : 0, beat, flap: this.flying && this.climb ? 1.25 : 1, rear, leap: leap || lift, kick: Math.min(1, this.legKick), low: this.graze && !this.riding ? 0.85 + 0.15 * Math.sin(t * 2.6) : 0 });   // (grazing at Kip's bales: head down, nibbling)
+    this.m.animate(dt, this.flying ? 0 : this.speed, t, { fly: this.flying ? 1 : 0, beat, flap: this.flying && this.climb ? 1.25 : 1, rear, leap: leap || lift, kick: Math.min(1, this.legKick), ...this.hayPose(t) });   // (at the hay: grazing, a shake of the head; a mouthful from the saddle)
     if (this.speed > 9 && Math.random() < dt * 14) this.fx.dust(this.pos.clone().addScaledVector(F, -0.8), 1);
     // the hero in the saddle
     if (this.riding) {
@@ -244,6 +274,23 @@ export class Steed {
     }
     return this.near(player.pos) && player.state === 'free' ? 'E / A  RIDE' : '';
   }
+
+  // the head and jaw at the hay: grazing (head down, chewing), a shake, a mouthful from the saddle (down, the bite,
+  // then chewing with the head coming up)
+  hayPose(t) {
+    if (this.munch > 0) {
+      const u = MUNCH - this.munch;
+      return { low: u < 0.5 ? u / 0.5 : 1 - Math.max(0, u - 1.0) * 0.35, bite: u > 0.35 && u < 0.7 ? 1 : 0, chew: u >= 0.7 ? 1 : 0 };
+    }
+    if (this.riding || !(this.atHay || this.graze)) return {};
+    if (this.graze || this.hayMood === 'graze') return { low: 0.85 + 0.15 * Math.sin(t * 2.6), chew: 1 };
+    if (this.hayMood === 'shake') return { shake: 1 };
+    return {};
+  }
+
+  // a place at the hay: claimed, walked to; let go when ridden away
+  goToHay(slot) { this.leaveHay(); this.homeTo = slot; slot.taken = this; this.homeLeg = 0; this.atHay = false; this.graze = false; }
+  leaveHay() { if (this.homeTo?.taken === this) this.homeTo.taken = null; this.homeTo = null; this.atHay = false; this.homeLeg = 0; }
 
   // one carrot spent (a kick, a leap, a wing beat up); the last one winds it
   spend() {

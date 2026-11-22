@@ -3087,14 +3087,33 @@ function buildHay(pop = false) {
   HAY.eatAt = p.clone().addScaledVector(R, 0.66).addScaledVector(F, 1.55);
   HAY.eatAt.y = world.ground(HAY.eatAt.x, HAY.eatAt.z, p.y + 2);
   HAY.face = Math.atan2(-F.x, -F.z);
+  // three places to eat at the green bale (its front, its back, its open end), each with a lead-in point straight out
+  // from it so a horse comes in on a clean line; on the ground at each
+  const c = p.clone().addScaledVector(R, 0.66);
+  const slot = (dir, d) => { const at = c.clone().addScaledVector(dir, d), app = c.clone().addScaledVector(dir, d + 2.8);
+    for (const q of [at, app]) q.y = world.ground(q.x, q.z, p.y + 2);
+    return { at, app, face: Math.atan2(-dir.x, -dir.z), taken: null }; };
+  HAY.slots = [slot(F, 1.55), slot(F.clone().negate(), 1.55), slot(R, 1.95)];
   if (pop) { fx.dust(p.clone(), 14, 0xd8c070); sfx('thunk', { rate: 0.8 }); }
   return HAY;
 }
 // the brown horse at the bales, head down, grazing
 function steedToHay() {
   if (!HAY.g || !G.hasHorse) return;
-  steed.place(HAY.eatAt.clone(), HAY.face);
-  steed.graze = true;
+  const s = HAY.slots[0];
+  steed.place(s.at.clone(), s.face);
+  steed.goToHay(s); steed.homeLeg = 1; steed.atHay = true; steed.idleT = 0;
+}
+// a free place at the hay for a horse: the nearest one not taken
+function haySlotFor(m) {
+  if (!HAY.slots) return null;
+  return HAY.slots.filter((s) => !s.taken || s.taken === m).sort((a, b) => a.app.distanceTo(m.pos) - b.app.distanceTo(m.pos))[0] || null;
+}
+const inHollowmere = (p) => Math.hypot(p.x, p.z) < 42 && Math.abs(p.y - world.ground(0, 0, HUB_H + 4)) < 8;
+for (const m of [steed, pegasus]) {
+  m.hayNear = (p) => !!HAY.slots && HAY.slots.some((s) => Math.hypot(s.at.x - p.x, s.at.z - p.z) < 1.5);   // (in the saddle, stood at the hay)
+  m.hooks.munch = (h) => { setTimeout(() => { if (!h.riding) return; sfx('leaves', { rate: 0.8, vol: 0.8 }); sfx('chip', { rate: 0.55, vol: 0.5 }); const F = V(Math.sin(h.yaw), 0, Math.cos(h.yaw)); for (let i = 0; i < 6; i++) fx.sprite(h.pos.clone().addScaledVector(F, 1.1).add(V(rnd(-0.15, 0.15), 0.5, rnd(-0.15, 0.15))), 0x9ad050, { v: V(rnd(-0.8, 0.8), rnd(0.8, 1.6), rnd(-0.8, 0.8)), life: 0.5, size: 0.1, add: false }); }, 500); };
+  m.hooks.shake = (h) => { if (h.pos.distanceTo(player.pos) < 22) sfx('snort', { rate: 0.9 + Math.random() * 0.2, vol: 0.7 * earVol(h.pos) }); };
 }
 rider.linger = () => !G.darkCleared;   // (Gharn's horse is long gone; its smoke hangs over the stone till then)
 function clearDark(at) {
@@ -3129,7 +3148,7 @@ function kipHayBeats(kip) {
         steed.pos.copy(p);
         if (k >= 1) steed.yaw += wrapA(HAY.face - steed.yaw) * (1 - Math.exp(-dt * 6));
         steed.sync();
-        steed.m.animate(dt, k < 1 ? (2 * from.distanceTo(HAY.eatAt) * (1 - k)) / 2.2 : 0, G.time, { low: k < 1 ? 0 : Math.min(1, (t - 2.2) * 2) });
+        steed.m.animate(dt, k < 1 ? (2 * from.distanceTo(HAY.eatAt) * (1 - k)) / 2.2 : 0, G.time, { low: k < 1 ? 0 : Math.min(1, (t - 2.2) * 2), bite: t > 2.45 && t < 2.75 ? 1 : 0, chew: t > 2.75 ? 1 : 0 });   // (mouth open, the bite, then chewing)
         if (t > 2.7 && !G.darkCleared) {   // the first bite
           sfx('leaves', { rate: 0.8, vol: 0.9 }); sfx('chip', { rate: 0.55, vol: 0.6 });
           for (let i = 0; i < 8; i++) fx.sprite(HAY.eatAt.clone().addScaledVector(F, -0.9).add(V(rnd(-0.2, 0.2), 0.6, rnd(-0.2, 0.2))), 0x9ad050, { v: V(rnd(-1, 1), rnd(1, 2), rnd(-1, 1)), life: 0.6, size: 0.12, add: false });
@@ -3138,7 +3157,7 @@ function kipHayBeats(kip) {
         shot(HAY.eatAt.clone().addScaledVector(R, 3.6).addScaledVector(F, 1.2).add(V(0, 1.4, 0)), steed.pos.clone().lerp(HAY.eatAt, 0.5).add(V(0, 0.7, 0)), dt, 3);
       } },
     { say: 'PIP', text: 'Hero, look! The dark smoke over the stone... it\'s gone!', ...PIP,
-      tick: (dt) => { steed.m.animate(dt, 0, G.time, { low: 0.85 + 0.15 * Math.sin(G.time * 2.6) }); shot(stone.clone().add(V(7, 4, 7)), stone.clone().add(V(0, 2, 0)), dt, 2.5); } },
+      tick: (dt) => { steed.m.animate(dt, 0, G.time, { low: 0.85 + 0.15 * Math.sin(G.time * 2.6), chew: 1 }); shot(stone.clone().add(V(7, 4, 7)), stone.clone().add(V(0, 2, 0)), dt, 2.5); } },
     ...talkBeats(ctx, kip, ['She LOVES it! Ride the white one any time. She\'ll be right here.']),
   ];
 }
@@ -3620,17 +3639,12 @@ function updatePlay(dt, gdt, inp) {
     const on = riding();
     for (const m of MOUNTS) {
       if (!m.owned) continue;
-      if (m.awayT > 0 && m === steed && G.kipHay && HAY.g) {   // off to Kip's bales at a canter; there it grazes
-        const to = HAY.eatAt.clone().sub(m.pos).setY(0), d = to.length();
-        if (d < 0.5) { m.awayT = 0; steedToHay(); continue; }
-        to.normalize();
-        m.yaw += wrapA(Math.atan2(to.x, to.z) - m.yaw) * (1 - Math.exp(-dt * 5));
-        m.pos.addScaledVector(V(Math.sin(m.yaw), 0, Math.cos(m.yaw)), Math.min(11, d * 3 + 2) * dt);
-        m.pos.y = world.ground(m.pos.x, m.pos.z, m.pos.y + 1.5);
-        m.sync(); m.m.animate(dt, Math.min(11, d * 3 + 2), G.time, {});
-        m.awayT = 99;
-        continue;
-      }
+      if (m.awayT > 0 && m === steed && G.kipHay && HAY.g) { m.awayT = 0; const s = haySlotFor(m); if (s) m.goToHay(s); }   // (sent off: back to Kip's bales)
+      // left standing in Hollowmere a moment: off to a free place at the hay on its own
+      if (G.kipHay && HAY.slots && !m.riding && !m.homeTo && m.root.visible && !(m.awayT > 0) && !m.flying && inHollowmere(m.pos)) {
+        m.idleHome = (m.idleHome || 0) + dt;
+        if (m.idleHome > 2) { m.idleHome = 0; const s = haySlotFor(m); if (s) m.goToHay(s); }
+      } else m.idleHome = 0;
       if (m.awayT > 0) {
         m.awayT -= dt;
         m.pos.addScaledVector(m.awayDir, (m.o.fly ? 10 : 12) * dt);
