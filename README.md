@@ -8,8 +8,20 @@ A PS1-style sword game in the browser.
 |---|---|---|
 | [![The Legend](https://img.youtube.com/vi/17qJvbGbqcA/mqdefault.jpg)](https://youtu.be/17qJvbGbqcA) | [![Pip's Briefing](https://img.youtube.com/vi/G8QiBiVJlkY/mqdefault.jpg)](https://youtu.be/G8QiBiVJlkY) | [![Online co-op](https://img.youtube.com/vi/KKa9eE-kaOk/mqdefault.jpg)](https://youtu.be/KKa9eE-kaOk) |
 
-Wake up in the treehouse, find the sigil in each land, beat the Carapace Thief, draw the sword, hunt three beasts,
-then face Lord Gharn in his keep and his sky base. Light the treehouse lamp to play with up to three heroes online.
+**Something stinks in the Three Lands.** Grab a sword, bring a fairy who won't stop talking, and have a stinking good time.
+
+**Fight** goblins, goblin archers, skeletons, beetles, wasps, scarabs, stingers, crabs, ice crabs and mites, then the bosses: the Carapace Thief, Barkback, Dunemaw,
+Frosthorn, the Supper Sisters (Wick, Tallow, Ember), Storm Wisp, Iron Shell, Shade and Lord Gharn.
+
+**Use** a sword and shield, a bow with fire arrows, the Chainshot, the Quake Hammer, Float Boots, a night light,
+an ocarina, jars, potions, Wren's map, gems, heart containers and boss keys.
+
+**Ride** your horse, then a white winged horse.
+
+**Save the Three Lands.**
+
+**Co-op:** up to three heroes online (light the treehouse lamp). Progress follows the host, or is shared.
+
 Keyboard, pad or touch. To share a world, add `?seed=1234` to the link.
 
 **Saving:** pause, pick SAVE GAME and one of 3 slots (kept in your browser). To carry on, pick LOAD GAME on the title screen.
@@ -33,22 +45,6 @@ Keyboard, pad or touch. To share a world, add `?seed=1234` to the link.
 | Map | M | Back |
 | Pause, save, load | Esc | Start |
 
-## Run locally
+---
 
-```bash
-python serve.py
-```
-
-Then open http://127.0.0.1:8361
-
-## Rebuild
-
-- `build_hero_ps1.py`, `render_ps1.py`: the hero and its render (Blender 5.1).
-- `rig_hero.py` + `attacks.py`: rig and animations (the folk and Gharn play them too), `game/assets/hero.glb`.
-- `build_folk.py`, `build_beasts.py`, `build_gharn.py`: villagers, beasts, Gharn, his horse and the bow.
-- `gen_audio.py`: music and sounds into `game/assets/audio` (numpy, ffmpeg).
-- `trailer/`: the three trailers (HyperFrames).
-
-```bash
-blender -b --python rig_hero.py
-```
+*A free, unofficial tribute. Not affiliated with Nintendo or The Legend of Zelda.*
