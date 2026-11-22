@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Three Lands Keyboard Controls</title>
+<meta name="description" content="Every mouse and keyboard control in Sword of the Three Lands, on a keyboard map and by situation.">
+<meta name="theme-color" content="#e0b040">
+<link rel="canonical" href="https://sword-of-the-three-lands.pages.dev/mnk/">
+<link rel="icon" type="image/png" href="/favicon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Sword of the Three Lands">
+<meta property="og:title" content="Keyboard &amp; Mouse Controls">
+<meta property="og:description" content="Every mouse and keyboard control in Sword of the Three Lands, on a keyboard map and by situation.">
+<meta property="og:url" content="https://sword-of-the-three-lands.pages.dev/mnk/">
+<meta property="og:image" content="https://sword-of-the-three-lands.pages.dev/og.gif?v=20261122">
+<meta property="og:image:type" content="image/gif">
+<meta property="og:image:width" content="800">
+<meta property="og:image:height" content="420">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://sword-of-the-three-lands.pages.dev/og.gif?v=20261122">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:wght@700&family=IBM+Plex+Sans:wght@400;500;600&family=Press+Start+2P&display=swap">
+<style>
+/* Layout: one column like the in-game controls page, a full keyboard diagram up top, the tables by context below,
+   the panels in the game's own frame (navy, parchment border, black keyline) */
+:root {
+  --night: #070a1c;
+  --panel: #0e1430;
+  --panel-2: #131b3e;
+  --parch: #e8dcc0;
+  --ink: #f4ead2;
+  --muted: #a9a2c2;
+  --gold: #ffd060;
+  --key: #9fd0ff;
+  --c-move: #7fd1ff;
+  --c-fight: #ff8f7e;
+  --c-items: #ffd060;
+  --c-quick: #b9a8ff;
+  --c-horse: #8fe388;
+  --f-display: "Libre Baskerville", Georgia, "Times New Roman", serif;
+  --f-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-pixel: "Press Start 2P", ui-monospace, "Consolas", monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--night);
+  color: var(--ink);
+  font: 15px/1.6 var(--f-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 56px;
+}
+.wrap { max-width: 1080px; margin: 0 auto; display: grid; gap: 22px; }
+a { color: var(--key); }
+a:focus-visible, button:focus-visible, .k:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+/* the header: the game's name in its gold serif, the page's subject under it */
+header { display: grid; gap: 10px; }
+.eyebrow { font: 10px/1.6 var(--f-pixel); letter-spacing: .08em; color: var(--muted); text-transform: uppercase; }
+h1 { margin: 0; font: 700 clamp(28px, 5vw, 46px)/1.1 var(--f-display); color: var(--gold); text-shadow: 0 2px 0 #3a1a08, 0 0 18px rgba(255, 208, 96, .18); text-wrap: balance; }
+.lede { margin: 0; max-width: 66ch; color: var(--ink); }
+.meta { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 13px; color: var(--muted); }
+.meta b { color: var(--ink); font-weight: 600; }
+
+/* a panel, framed the way the game frames its controls */
+.panel { background: var(--panel); border: 3px solid var(--parch); box-shadow: 0 0 0 3px #000; padding: 18px 18px 20px; min-width: 0; }
+.panel > h2 { margin: 0 0 4px; font: 700 20px/1.25 var(--f-display); color: var(--gold); }
+.panel > .sub { margin: 0 0 14px; color: var(--muted); font-size: 13.5px; max-width: 70ch; }
+
+/* the legend: five colours, one per kind of job */
+.legend { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; padding: 0; list-style: none; }
+.legend li { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 4px 10px; border: 1px solid rgba(232, 220, 192, .25); background: var(--panel-2); }
+.sw { width: 12px; height: 12px; border: 1px solid #000; }
+.move { --c: var(--c-move); } .fight { --c: var(--c-fight); } .items { --c: var(--c-items); } .quick { --c: var(--c-quick); } .horse { --c: var(--c-horse); }
+.sw { background: var(--c); }
+
+/* the keyboard: real proportions (1u keys), main block, the arrows and the numpad; scrolls sideways on a phone */
+.kbscroll { overflow-x: auto; padding-bottom: 6px; }
+.kb { display: flex; gap: 14px; align-items: flex-start; width: max-content; --u: 40px; }
+.padgrid { display: grid; grid-template-columns: repeat(4, var(--u)); grid-auto-rows: var(--u); gap: 5px; margin-top: calc(var(--u) + 5px); }
+.padgrid .k { width: auto; height: auto; }
+.padgrid .k.tall { grid-row: span 2; }
+.padgrid .k.wide { grid-column: span 2; }
+.block { display: grid; gap: 5px; }
+.row { display: flex; gap: 5px; }
+.k {
+  width: calc(var(--w, 1) * var(--u) + (var(--w, 1) - 1) * 5px); height: var(--u);
+  display: flex; flex-direction: column; justify-content: space-between; padding: 5px 6px 5px;
+  background: #1a2148; border: 1px solid #2c3566; border-bottom-width: 4px; border-radius: 4px;
+  color: #6f7aa8; font: 9px/1.2 var(--f-pixel); text-align: left; cursor: default; position: relative;
+}
+.k.gap { visibility: hidden; }
+.k.bound { color: #0b0f24; background: var(--c); border-color: color-mix(in srgb, var(--c) 60%, #000); cursor: pointer; }
+.k.bound .lab { font-weight: 400; }
+.k .dots { display: flex; gap: 3px; }
+.k .dots i { width: 6px; height: 6px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, .55); }
+.k.iso { outline: 2px dashed var(--c-move); outline-offset: -6px; }
+.k[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--gold), 0 0 16px rgba(255, 208, 96, .5); }
+.tall { height: calc(var(--u) * 2 + 5px); }
+.blocklabel { font: 8px/1 var(--f-pixel); color: var(--muted); letter-spacing: .06em; margin: 0 0 4px; }
+
+/* what the chosen key does, and the mouse beside it */
+.under { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 16px; margin-top: 16px; }
+@media (max-width: 760px) { .under { grid-template-columns: 1fr; } }
+.detail { background: var(--panel-2); border: 1px solid rgba(232, 220, 192, .25); padding: 14px 16px; min-width: 0; }
+.detail h3 { margin: 0 0 8px; font: 12px/1.4 var(--f-pixel); color: var(--gold); }
+.detail ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.detail li { display: grid; grid-template-columns: 12px minmax(0, 1fr); gap: 10px; align-items: baseline; }
+.detail li .sw { transform: translateY(1px); }
+.detail .ctx { color: var(--muted); font-size: 12.5px; }
+.mouse { background: var(--panel-2); border: 1px solid rgba(232, 220, 192, .25); padding: 12px; display: grid; gap: 8px; justify-items: center; }
+.mouse svg { width: 120px; height: auto; }
+.mouse p { margin: 0; font-size: 12.5px; color: var(--muted); text-align: center; }
+
+/* the tables: action, key, how; two to a row where there's room */
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; }
+@media (max-width: 860px) { .grid2 { grid-template-columns: 1fr; } }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.tw { overflow-x: auto; }
+@media (max-width: 600px) { td.keys { white-space: normal; } td, th { padding-left: 6px; padding-right: 6px; } }
+th { text-align: left; font: 9px/1.4 var(--f-pixel); color: var(--muted); letter-spacing: .06em; padding: 0 8px 8px; border-bottom: 1px solid rgba(232, 220, 192, .3); }
+td { padding: 8px; vertical-align: top; border-bottom: 1px solid rgba(232, 220, 192, .1); }
+tr:nth-child(even) td { background: rgba(232, 220, 192, .035); }
+td.act { color: var(--ink); }
+td.how { color: var(--muted); font-size: 13px; }
+td.keys { white-space: nowrap; }
+kbd {
+  display: inline-block; min-width: 22px; padding: 3px 6px 2px; margin: 0 2px 2px 0; text-align: center;
+  font: 9px/1.5 var(--f-pixel); color: var(--key); background: #0a0f26; border: 1px solid #34407a; border-bottom-width: 3px; border-radius: 3px;
+}
+.or { color: var(--muted); font-size: 12px; margin: 0 3px; }
+.panel.h-move { border-left: 8px solid var(--c-move); } .panel.h-fight { border-left: 8px solid var(--c-fight); }
+.panel.h-items { border-left: 8px solid var(--c-items); } .panel.h-quick { border-left: 8px solid var(--c-quick); }
+.panel.h-horse { border-left: 8px solid var(--c-horse); }
+
+/* notes: short facts, two columns */
+.notes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 26px; margin: 0; padding: 0; list-style: none; }
+@media (max-width: 760px) { .notes { grid-template-columns: 1fr; } }
+.notes li { padding-left: 14px; border-left: 2px solid rgba(232, 220, 192, .3); font-size: 14px; }
+.notes b { color: var(--ink); }
+footer { color: var(--muted); font-size: 12.5px; display: flex; flex-wrap: wrap; gap: 6px 16px; justify-content: space-between; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Sword of the Three Lands &middot; Mouse &amp; keyboard</div>
+    <h1>Keyboard &amp; Mouse Controls</h1>
+    <p class="lede">Every key and button in the game, by what it does and where. Hover or tap a key on the board to see all of its jobs. Keys are read by their position, so the layout sits under the same fingers on any standard 101-key or 102-key keyboard.</p>
+    <div class="meta"><span>Build <b>22 Nov 2026</b></span><span>Play free: <a href="https://sword-of-the-three-lands.pages.dev/">sword-of-the-three-lands.pages.dev</a></span><span>In game: Pause &rarr; <b>Controls</b></span></div>
+  </header>
+
+  <section class="panel" aria-labelledby="board-h">
+    <h2 id="board-h">The board</h2>
+    <p class="sub">Coloured keys are used. A key that does more than one kind of job carries a dot for each. Shown on a US (ANSI) board, with the ISO board's extra key dashed.</p>
+    <ul class="legend" aria-label="Colour key">
+      <li class="move"><span class="sw"></span>Move &amp; act</li>
+      <li class="fight"><span class="sw"></span>Fight</li>
+      <li class="items"><span class="sw"></span>Items</li>
+      <li class="quick"><span class="sw"></span>Quick keys &amp; menus</li>
+      <li class="horse"><span class="sw"></span>Horses</li>
+    </ul>
+    <div class="kbscroll"><div class="kb" id="kb"></div></div>
+    <div class="under">
+      <div class="detail" aria-live="polite" id="detail"></div>
+      <div class="mouse">
+        <svg viewBox="0 0 120 170" role="img" aria-label="Mouse: left button sword, middle button and wheel kick and camera zoom, right button lock on">
+          <path d="M60 8 C24 8 10 34 10 70 L10 112 C10 146 32 162 60 162 C88 162 110 146 110 112 L110 70 C110 34 96 8 60 8 Z" fill="#1a2148" stroke="#e8dcc0" stroke-width="3"/>
+          <path d="M60 8 C24 8 10 34 10 70 L56 70 L56 8 Z" fill="#ff8f7e" stroke="#000" stroke-width="1.5"/>
+          <path d="M64 8 L64 70 L110 70 C110 34 96 8 64 8 Z" fill="#ff8f7e" stroke="#000" stroke-width="1.5"/>
+          <rect x="52" y="22" width="16" height="30" rx="8" fill="#ff8f7e" stroke="#000" stroke-width="1.5"/>
+          <text x="33" y="48" text-anchor="middle" font-family="'Press Start 2P', monospace" font-size="9" fill="#0b0f24">L</text>
+          <text x="87" y="48" text-anchor="middle" font-family="'Press Start 2P', monospace" font-size="9" fill="#0b0f24">R</text>
+          <text x="60" y="41" text-anchor="middle" font-family="'Press Start 2P', monospace" font-size="7" fill="#0b0f24">M</text>
+          <text x="60" y="112" text-anchor="middle" font-family="'Press Start 2P', monospace" font-size="8" fill="#7fd1ff">MOVE</text>
+          <text x="60" y="126" text-anchor="middle" font-family="'Press Start 2P', monospace" font-size="7" fill="#a9a2c2">CAMERA</text>
+        </svg>
+        <p><b>L</b> sword &middot; <b>M</b> kick, bow &middot; <b>R</b> lock on &middot; <b>wheel</b> camera zoom &middot; <b>move</b> camera</p>
+      </div>
+    </div>
+  </section>
+
+  <div class="grid2">
+    <section class="panel h-move" aria-labelledby="t-move">
+      <h2 id="t-move">On foot</h2>
+      <p class="sub">Getting about the three lands.</p>
+      <div class="tw"><table>
+        <thead><tr><th>Action</th><th>Keys</th><th>How</th></tr></thead>
+        <tbody>
+          <tr><td class="act">Move</td><td class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></td><td class="how">Camera-relative</td></tr>
+          <tr><td class="act">Look around</td><td class="keys"><kbd>Mouse</kbd><span class="or">or</span><kbd>&larr;</kbd><kbd>&rarr;</kbd><kbd>&uarr;</kbd><kbd>&darr;</kbd></td><td class="how">Click the game to capture the mouse</td></tr>
+          <tr><td class="act">Camera zoom</td><td class="keys"><kbd>Wheel</kbd></td><td class="how">In and out</td></tr>
+          <tr><td class="act">Jump</td><td class="keys"><kbd>Space</kbd></td><td class="how"></td></tr>
+          <tr><td class="act">Roll</td><td class="keys"><kbd>Shift</kbd></td><td class="how">Tap</td></tr>
+          <tr><td class="act">Sprint</td><td class="keys"><kbd>Shift</kbd></td><td class="how">Hold while moving</td></tr>
+          <tr><td class="act">Sneak</td><td class="keys"><kbd>C</kbd><span class="or">or</span><kbd>\ ISO</kbd></td><td class="how">Hold</td></tr>
+          <tr><td class="act">Use, open, climb</td><td class="keys"><kbd>E</kbd><span class="or">or</span><kbd>F</kbd></td><td class="how">Doors, chests, ladders, people</td></tr>
+          <tr><td class="act">Talk, next line</td><td class="keys"><kbd>Shift</kbd></td><td class="how">In a conversation</td></tr>
+          <tr><td class="act">Skip a line</td><td class="keys"><kbd>E</kbd></td><td class="how">Hold to rush through</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <section class="panel h-fight" aria-labelledby="t-fight">
+      <h2 id="t-fight">Fight</h2>
+      <p class="sub">Sword, shield and feet. What K does depends on whether the sword is out.</p>
+      <div class="tw"><table>
+        <thead><tr><th>Action</th><th>Keys</th><th>How</th></tr></thead>
+        <tbody>
+          <tr><td class="act">Sword</td><td class="keys"><kbd>J</kbd><span class="or">or</span><kbd>L-click</kbd></td><td class="how">Hold to charge, let go to swing</td></tr>
+          <tr><td class="act">Kick</td><td class="keys"><kbd>K</kbd><span class="or">or</span><kbd>M-click</kbd></td><td class="how">Sword out</td></tr>
+          <tr><td class="act">Shield bash</td><td class="keys"><kbd>K</kbd><span class="or">or</span><kbd>M-click</kbd></td><td class="how">Sword away, on the move. Breaks snow crystals</td></tr>
+          <tr><td class="act">Run behind the shield</td><td class="keys"><kbd>K</kbd></td><td class="how">Hold while moving, sword away</td></tr>
+          <tr><td class="act">Duck under the shield</td><td class="keys"><kbd>K</kbd></td><td class="how">Hold standing still, sword away</td></tr>
+          <tr><td class="act">Lock on</td><td class="keys"><kbd>Q</kbd><span class="or">or</span><kbd>R-click</kbd></td><td class="how">Hold</td></tr>
+          <tr><td class="act">Shield up</td><td class="keys"><kbd>Q</kbd></td><td class="how">Hold, sword away</td></tr>
+          <tr><td class="act">Put the sword away</td><td class="keys"><kbd>E</kbd></td><td class="how">Again to draw it</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <section class="panel h-items" aria-labelledby="t-items">
+      <h2 id="t-items">Items</h2>
+      <p class="sub">Pick an item from the wheel; the attack keys then use it.</p>
+      <div class="tw"><table>
+        <thead><tr><th>Action</th><th>Keys</th><th>How</th></tr></thead>
+        <tbody>
+          <tr><td class="act">Item wheel</td><td class="keys"><kbd>Tab</kbd></td><td class="how">Hold, point with the mouse or WASD, let go to switch</td></tr>
+          <tr><td class="act">Bow: draw, loose</td><td class="keys"><kbd>K</kbd><span class="or">or</span><kbd>M-click</kbd></td><td class="how">Hold to aim, let go to shoot</td></tr>
+          <tr><td class="act">Fire arrow</td><td class="keys"><kbd>K</kbd></td><td class="how">Keep holding past a full draw (uses magic). Melts snow crystals</td></tr>
+          <tr><td class="act">Chainshot</td><td class="keys"><kbd>K</kbd></td><td class="how">Hold to aim, let go to fire. Tap to bite gold rings ahead. Locked on, it flies at the target</td></tr>
+          <tr><td class="act">Quake Hammer</td><td class="keys"><kbd>J</kbd></td><td class="how">Pound. Tap twice to slam</td></tr>
+          <tr><td class="act">Punch</td><td class="keys"><kbd>J</kbd></td><td class="how">With the bow or Chainshot out</td></tr>
+          <tr><td class="act">Jar: drink, catch a fairy</td><td class="keys"><kbd>J</kbd><span class="or">or</span><kbd>R</kbd></td><td class="how">With the jar in hand; R drinks any time</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <section class="panel h-quick" aria-labelledby="t-quick">
+      <h2 id="t-quick">Quick keys</h2>
+      <p class="sub">One press, any time you're free to move.</p>
+      <div class="tw"><table>
+        <thead><tr><th>Action</th><th>Keys</th><th>How</th></tr></thead>
+        <tbody>
+          <tr><td class="act">Float boots</td><td class="keys"><kbd>B</kbd></td><td class="how">On and off</td></tr>
+          <tr><td class="act">Night light</td><td class="keys"><kbd>N</kbd></td><td class="how">Pip glows bright</td></tr>
+          <tr><td class="act">Ocarina</td><td class="keys"><kbd>O</kbd></td><td class="how">Calls your horse (the other one goes home)</td></tr>
+          <tr><td class="act">Ask Pip</td><td class="keys"><kbd>T</kbd></td><td class="how">A tip on what's next, or on your target</td></tr>
+          <tr><td class="act">Wren's map</td><td class="keys"><kbd>M</kbd></td><td class="how">Opens and closes</td></tr>
+          <tr><td class="act">Pause, save, load</td><td class="keys"><kbd>Esc</kbd><span class="or">or</span><kbd>P</kbd></td><td class="how">Also frees the mouse</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+  </div>
+
+  <section class="panel h-horse" aria-labelledby="t-horse">
+    <h2 id="t-horse">Horses</h2>
+    <p class="sub">Carrots are stamina: they come back on the ground. Spend the last one and the horse is winded for 3 seconds.</p>
+    <div class="grid2">
+      <div class="tw"><table>
+        <thead><tr><th>In the saddle</th><th>Keys</th><th>How</th></tr></thead>
+        <tbody>
+          <tr><td class="act">Get on, get off</td><td class="keys"><kbd>E</kbd></td><td class="how">Beside the horse</td></tr>
+          <tr><td class="act">Kick to a gallop</td><td class="keys"><kbd>Shift</kbd></td><td class="how">One carrot</td></tr>
+          <tr><td class="act">Leap</td><td class="keys"><kbd>Space</kbd></td><td class="how">One carrot, lands in a gallop. Too slow and it bucks (it can throw you)</td></tr>
+          <tr><td class="act">Sword: cut left, cut right</td><td class="keys"><kbd>J</kbd><kbd>K</kbd></td><td class="how">Hammer pounds that side instead</td></tr>
+          <tr><td class="act">Bow from the saddle</td><td class="keys"><kbd>J</kbd><span class="or">/ hold</span><kbd>K</kbd></td><td class="how">J shoots; hold K a moment for a fire arrow</td></tr>
+          <tr><td class="act">Eat at Kip's hay</td><td class="keys">&mdash;</td><td class="how">Stand still at the bales; it chews before moving on</td></tr>
+        </tbody>
+      </table></div>
+      <div class="tw"><table>
+        <thead><tr><th>The winged horse</th><th>Keys</th><th>How</th></tr></thead>
+        <tbody>
+          <tr><td class="act">Take off</td><td class="keys"><kbd>Space</kbd></td><td class="how">One carrot: a leap and two wing beats</td></tr>
+          <tr><td class="act">Flap up</td><td class="keys"><kbd>Space</kbd></td><td class="how">In the air; hold to keep flapping</td></tr>
+          <tr><td class="act">Flap on (speed)</td><td class="keys"><kbd>Shift</kbd></td><td class="how">In the air</td></tr>
+          <tr><td class="act">Dive</td><td class="keys"><kbd>E</kbd><span class="or">or</span><kbd>C</kbd></td><td class="how">Hold. Both together dive twice as steep</td></tr>
+          <tr><td class="act">Out of carrots</td><td class="keys">&mdash;</td><td class="how">It sinks to the ground and lands bucking</td></tr>
+          <tr><td class="act">A drop over 6 m</td><td class="keys">&mdash;</td><td class="how">Either horse lands spent and throws you (half a heart)</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <div class="grid2">
+    <section class="panel h-quick" aria-labelledby="t-menus">
+      <h2 id="t-menus">Menus &amp; screens</h2>
+      <p class="sub">Pause, settings, the shop and the title screen.</p>
+      <div class="tw"><table>
+        <thead><tr><th>Action</th><th>Keys</th><th>How</th></tr></thead>
+        <tbody>
+          <tr><td class="act">Move the cursor</td><td class="keys"><kbd>W</kbd><kbd>S</kbd><span class="or">or</span><kbd>&uarr;</kbd><kbd>&darr;</kbd><span class="or">or</span><kbd>8</kbd><kbd>2</kbd></td><td class="how">Numpad works too</td></tr>
+          <tr><td class="act">Change a setting</td><td class="keys"><kbd>A</kbd><kbd>D</kbd><span class="or">or</span><kbd>&larr;</kbd><kbd>&rarr;</kbd></td><td class="how">Sliders and switches</td></tr>
+          <tr><td class="act">Choose</td><td class="keys"><kbd>Enter</kbd><span class="or">or</span><kbd>E</kbd><span class="or">or</span><kbd>5</kbd></td><td class="how">Or click it</td></tr>
+          <tr><td class="act">Back</td><td class="keys"><kbd>Esc</kbd><span class="or">or</span><kbd>Bksp</kbd><span class="or">or</span><kbd>.</kbd></td><td class="how"></td></tr>
+          <tr><td class="act">Title: start</td><td class="keys"><kbd>Any key</kbd></td><td class="how"><kbd>L</kbd> opens Load Game</td></tr>
+          <tr><td class="act">The end</td><td class="keys"><kbd>Enter</kbd><kbd>R</kbd><kbd>Esc</kbd></td><td class="how">New world, same world, keep playing</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <section class="panel h-quick" aria-labelledby="t-map">
+      <h2 id="t-map">Wren's map</h2>
+      <p class="sub">The big map, once Wren has drawn it.</p>
+      <div class="tw"><table>
+        <thead><tr><th>Action</th><th>Keys</th><th>How</th></tr></thead>
+        <tbody>
+          <tr><td class="act">Pan</td><td class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span class="or">or</span><kbd>Drag</kbd></td><td class="how">Arrows too</td></tr>
+          <tr><td class="act">Zoom</td><td class="keys"><kbd>Wheel</kbd></td><td class="how"></td></tr>
+          <tr><td class="act">Back to you</td><td class="keys"><kbd>M-click</kbd></td><td class="how">Centres on the hero</td></tr>
+          <tr><td class="act">Close</td><td class="keys"><kbd>M</kbd><span class="or">or</span><kbd>Esc</kbd></td><td class="how">Shift closes it too</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+  </div>
+
+  <section class="panel" aria-labelledby="t-many">
+    <h2 id="t-many">One key, many jobs</h2>
+    <p class="sub">The keys whose job changes with what you hold or where you are. The game always picks by context, so these never clash.</p>
+    <div class="tw"><table>
+      <thead><tr><th>Key</th><th>On foot</th><th>Holding an item</th><th>In the saddle</th></tr></thead>
+      <tbody>
+        <tr><td class="keys"><kbd>K</kbd></td><td class="act">Kick (sword out) &middot; shield bash, run behind, duck (sword away)</td><td class="act">Bow, fire arrow, Chainshot</td><td class="act">Cut right &middot; fire arrow</td></tr>
+        <tr><td class="keys"><kbd>J</kbd></td><td class="act">Sword</td><td class="act">Hammer &middot; punch &middot; jar</td><td class="act">Cut left &middot; shoot</td></tr>
+        <tr><td class="keys"><kbd>E</kbd></td><td class="act">Use, open, climb &middot; sword away &middot; skip a line</td><td class="act">Put the item away</td><td class="act">Get off &middot; dive (winged, in the air)</td></tr>
+        <tr><td class="keys"><kbd>Shift</kbd></td><td class="act">Roll &middot; sprint &middot; next line</td><td class="act">Roll</td><td class="act">Kick a carrot &middot; flap on (in the air)</td></tr>
+        <tr><td class="keys"><kbd>Space</kbd></td><td class="act">Jump</td><td class="act">Jump</td><td class="act">Leap &middot; take off &middot; flap up</td></tr>
+        <tr><td class="keys"><kbd>Q</kbd></td><td class="act">Lock on &middot; shield (sword away)</td><td class="act">Lock on</td><td class="act">Lock on</td></tr>
+        <tr><td class="keys"><kbd>C</kbd></td><td class="act">Sneak</td><td class="act">Sneak</td><td class="act">Dive (winged, in the air)</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section class="panel" aria-labelledby="t-kb">
+    <h2 id="t-kb">Any keyboard</h2>
+    <p class="sub">Works on every standard 101-key (ANSI) and 102-key (ISO) board, full-size or tenkeyless.</p>
+    <ul class="notes">
+      <li><b>By position, not letter.</b> Keys are read by where they sit, so the WASD block stays under the same fingers on QWERTY, AZERTY, QWERTZ or Dvorak.</li>
+      <li><b>Your own keycaps.</b> In Chrome and Edge, the in-game prompts and Controls page name the keys as printed on your board (AZERTY shows Z Q S D). Other browsers show the QWERTY letters.</li>
+      <li><b>ISO extra key.</b> The key left of Z on 102-key boards sneaks, the same as C.</li>
+      <li><b>Numpad.</b> Works the menus: 8 and 2 move, 4 and 6 change, 5 or Enter chooses, the decimal point goes back.</li>
+      <li><b>No page jumps.</b> While you play, Space, the arrows, Tab, Page Up/Down, Home, End and the quick-find keys (/ and ') stay in the game.</li>
+      <li><b>Browser shortcuts kept.</b> Ctrl and Cmd shortcuts pass through. No key in the game needs Ctrl, Alt or Win.</li>
+      <li><b>No stuck keys.</b> Switching windows lets go of every held key and button.</li>
+      <li><b>The mouse.</b> Click the game to capture it. Esc frees it and pauses. Camera speed and invert are in Settings.</li>
+    </ul>
+  </section>
+
+  <footer>
+    <span>Sword of the Three Lands &middot; a free, unofficial tribute. Not affiliated with Nintendo.</span>
+    <span>Pad and touch controls are in the game's own Controls page.</span>
+  </footer>
+</div>
+
+<script>
+// the board: each key's job(s); the colour is its first job, a dot for every kind it has
+const JOBS = {
+  Escape: [['quick', 'Pause, save, load', 'any time'], ['quick', 'Back', 'menus; closes the map']],
+  Tab: [['items', 'Item wheel', 'hold']],
+  KeyQ: [['fight', 'Lock on', 'hold'], ['fight', 'Shield up', 'hold, sword away']],
+  KeyW: [['move', 'Move forward', ''], ['quick', 'Menu up', 'menus']],
+  KeyE: [['move', 'Use, open, climb', ''], ['fight', 'Put sword away / draw', ''], ['horse', 'Get on, get off', 'beside the horse'], ['horse', 'Dive', 'winged horse, in the air, hold']],
+  KeyR: [['items', 'Drink from a jar', ''], ['quick', 'Same world', 'at THE END']],
+  KeyT: [['quick', 'Ask Pip', '']],
+  KeyP: [['quick', 'Pause', '']],
+  KeyA: [['move', 'Move left', ''], ['quick', 'Change a setting', 'menus']],
+  KeyS: [['move', 'Move back', ''], ['quick', 'Menu down', 'menus']],
+  KeyD: [['move', 'Move right', ''], ['quick', 'Change a setting', 'menus']],
+  KeyF: [['move', 'Use, open, climb', 'same as E']],
+  KeyJ: [['fight', 'Sword', 'hold to charge'], ['items', 'Hammer, punch, jar', 'with that item out'], ['horse', 'Cut left / shoot', 'in the saddle']],
+  KeyK: [['fight', 'Kick / shield bash', 'sword out / away'], ['items', 'Bow, fire arrow, Chainshot', 'hold to aim'], ['horse', 'Cut right / fire arrow', 'in the saddle']],
+  KeyL: [['quick', 'Load Game', 'title screen']],
+  ShiftLeft: [['move', 'Roll (tap), sprint (hold)', ''], ['move', 'Talk, next line', 'conversation'], ['horse', 'Kick to a gallop', 'one carrot'], ['horse', 'Flap on', 'winged, in the air']],
+  ShiftRight: [['move', 'Roll (tap), sprint (hold)', ''], ['horse', 'Kick to a gallop', 'one carrot']],
+  IntlBackslash: [['move', 'Sneak', 'ISO boards; same as C']],
+  KeyC: [['move', 'Sneak', 'hold'], ['horse', 'Dive', 'winged horse, in the air, hold']],
+  KeyB: [['quick', 'Float boots', 'on / off']],
+  KeyN: [['quick', 'Night light', '']],
+  KeyM: [['quick', "Wren's map", 'open / close']],
+  KeyO: [['quick', 'Ocarina: call your horse', '']],
+  Space: [['move', 'Jump', ''], ['horse', 'Leap / take off / flap up', 'in the saddle']],
+  Enter: [['quick', 'Choose', 'menus; New world at THE END']],
+  Backspace: [['quick', 'Back', 'menus']],
+  ArrowUp: [['move', 'Camera / menu up', '']], ArrowDown: [['move', 'Camera / menu down', '']],
+  ArrowLeft: [['move', 'Camera / menu left', '']], ArrowRight: [['move', 'Camera / menu right', '']],
+  Numpad8: [['quick', 'Menu up', '']], Numpad2: [['quick', 'Menu down', '']], Numpad4: [['quick', 'Menu left', '']], Numpad6: [['quick', 'Menu right', '']],
+  Numpad5: [['quick', 'Choose', 'menus']], NumpadEnter: [['quick', 'Choose', 'menus']], NumpadDecimal: [['quick', 'Back', 'menus']],
+};
+const NAMES = { move: 'Move & act', fight: 'Fight', items: 'Items', quick: 'Quick keys & menus', horse: 'Horses' };
+// rows: [code, label, width in u]; null code = a gap
+const MAIN = [
+  [['Escape', 'Esc', 1], [null, '', 1], ['F1', 'F1', 1], ['F2', 'F2', 1], ['F3', 'F3', 1], ['F4', 'F4', 1], [null, '', .5], ['F5', 'F5', 1], ['F6', 'F6', 1], ['F7', 'F7', 1], ['F8', 'F8', 1], [null, '', .5], ['F9', 'F9', 1], ['F10', 'F10', 1], ['F11', 'F11', 1], ['F12', 'F12', 1]],
+  [['Backquote', '`', 1], ['Digit1', '1', 1], ['Digit2', '2', 1], ['Digit3', '3', 1], ['Digit4', '4', 1], ['Digit5', '5', 1], ['Digit6', '6', 1], ['Digit7', '7', 1], ['Digit8', '8', 1], ['Digit9', '9', 1], ['Digit0', '0', 1], ['Minus', '-', 1], ['Equal', '=', 1], ['Backspace', 'Bksp', 2]],
+  [['Tab', 'Tab', 1.5], ['KeyQ', 'Q', 1], ['KeyW', 'W', 1], ['KeyE', 'E', 1], ['KeyR', 'R', 1], ['KeyT', 'T', 1], ['KeyY', 'Y', 1], ['KeyU', 'U', 1], ['KeyI', 'I', 1], ['KeyO', 'O', 1], ['KeyP', 'P', 1], ['BracketLeft', '[', 1], ['BracketRight', ']', 1], ['Backslash', '\\', 1.5]],
+  [['CapsLock', 'Caps', 1.75], ['KeyA', 'A', 1], ['KeyS', 'S', 1], ['KeyD', 'D', 1], ['KeyF', 'F', 1], ['KeyG', 'G', 1], ['KeyH', 'H', 1], ['KeyJ', 'J', 1], ['KeyK', 'K', 1], ['KeyL', 'L', 1], ['Semicolon', ';', 1], ['Quote', "'", 1], ['Enter', 'Enter', 2.25]],
+  [['ShiftLeft', 'Shift', 1.25], ['IntlBackslash', '\\ ISO', 1], ['KeyZ', 'Z', 1], ['KeyX', 'X', 1], ['KeyC', 'C', 1], ['KeyV', 'V', 1], ['KeyB', 'B', 1], ['KeyN', 'N', 1], ['KeyM', 'M', 1], ['Comma', ',', 1], ['Period', '.', 1], ['Slash', '/', 1], ['ShiftRight', 'Shift', 2.75]],
+  [['ControlLeft', 'Ctrl', 1.25], ['MetaLeft', 'Win', 1.25], ['AltLeft', 'Alt', 1.25], ['Space', 'Space', 6.25], ['AltRight', 'Alt', 1.25], ['MetaRight', 'Win', 1.25], ['ContextMenu', 'Menu', 1.25], ['ControlRight', 'Ctrl', 1.25]],
+];
+const NAV = [
+  [['PrintScreen', 'Prt', 1], ['ScrollLock', 'Scr', 1], ['Pause', 'Brk', 1]],
+  [['Insert', 'Ins', 1], ['Home', 'Home', 1], ['PageUp', 'PgUp', 1]],
+  [['Delete', 'Del', 1], ['End', 'End', 1], ['PageDown', 'PgDn', 1]],
+  [[null, '', 1]], [[null, '', 1], ['ArrowUp', '↑', 1], [null, '', 1]],
+  [['ArrowLeft', '←', 1], ['ArrowDown', '↓', 1], ['ArrowRight', '→', 1]],
+];
+const PAD = [
+  [[null, '', 1]],
+  [['NumLock', 'Num', 1], ['NumpadDivide', '/', 1], ['NumpadMultiply', '*', 1], ['NumpadSubtract', '-', 1]],
+  [['Numpad7', '7', 1], ['Numpad8', '8', 1], ['Numpad9', '9', 1], ['NumpadAdd', '+', 1, 'tall']],
+  [['Numpad4', '4', 1], ['Numpad5', '5', 1], ['Numpad6', '6', 1]],
+  [['Numpad1', '1', 1], ['Numpad2', '2', 1], ['Numpad3', '3', 1], ['NumpadEnter', 'Ent', 1, 'tall']],
+  [['Numpad0', '0', 2], ['NumpadDecimal', '.', 1]],
+];
+const kb = document.getElementById('kb'), detail = document.getElementById('detail');
+let chosen = null;
+function show(code) {
+  const jobs = JOBS[code], btn = kb.querySelector(`[data-code="${code}"]`);
+  if (chosen) chosen.setAttribute('aria-pressed', 'false');
+  chosen = btn; if (btn) btn.setAttribute('aria-pressed', 'true');
+  detail.innerHTML = `<h3>${btn ? btn.dataset.label : code}</h3><ul>${jobs.map(([c, what, ctx]) => `<li class="${c}"><span class="sw" title="${NAMES[c]}"></span><span>${what}${ctx ? ` <span class="ctx">(${ctx})</span>` : ''}</span></li>`).join('')}</ul>`;
+}
+function block(rows, label) {
+  const b = document.createElement('div'); b.className = 'block';
+  if (label) { const l = document.createElement('div'); l.className = 'blocklabel'; l.textContent = label; b.appendChild(l); }
+  for (const row of rows) {
+    const r = document.createElement('div'); r.className = 'row';
+    for (const [code, lab, w, extra] of row) r.appendChild(keyEl(code, lab, w, extra));
+    b.appendChild(r);
+  }
+  kb.appendChild(b);
+}
+function keyEl(code, lab, w, extra) {
+      const k = document.createElement(code && JOBS[code] ? 'button' : 'div');
+      k.className = 'k' + (code ? '' : ' gap') + (extra === 'tall' ? ' tall' : '') + (extra === 'wide' ? ' wide' : '') + (code === 'IntlBackslash' ? ' iso' : '');
+      k.style.setProperty('--w', w);
+      if (code && JOBS[code]) {
+        const jobs = JOBS[code], kinds = [...new Set(jobs.map((j) => j[0]))];
+        k.classList.add('bound', kinds[0]); k.dataset.code = code; k.dataset.label = lab; k.type = 'button';
+        k.setAttribute('aria-pressed', 'false');
+        k.setAttribute('aria-label', `${lab}: ${jobs.map((j) => j[1]).join('; ')}`);
+        k.innerHTML = `<span class="lab">${lab}</span><span class="dots">${kinds.map((c) => `<i class="${c}" style="background:var(--c)"></i>`).join('')}</span>`;
+        k.addEventListener('mouseenter', () => show(code)); k.addEventListener('focus', () => show(code)); k.addEventListener('click', () => show(code));
+      } else k.innerHTML = `<span class="lab">${lab}</span>`;
+      return k;
+}
+block(MAIN); block(NAV);
+{
+  const g = document.createElement('div'); g.className = 'padgrid';
+  const cells = [['NumLock', 'Num'], ['NumpadDivide', '/'], ['NumpadMultiply', '*'], ['NumpadSubtract', '-'],
+    ['Numpad7', '7'], ['Numpad8', '8'], ['Numpad9', '9'], ['NumpadAdd', '+', 'tall'],
+    ['Numpad4', '4'], ['Numpad5', '5'], ['Numpad6', '6'],
+    ['Numpad1', '1'], ['Numpad2', '2'], ['Numpad3', '3'], ['NumpadEnter', 'Ent', 'tall'],
+    ['Numpad0', '0', 'wide'], ['NumpadDecimal', '.']];
+  for (const [code, lab, x] of cells) g.appendChild(keyEl(code, lab, 1, x));
+  kb.appendChild(g);
+}
+show('KeyK');
+</script>
+</body>
+</html>
