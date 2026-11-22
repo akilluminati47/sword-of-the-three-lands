@@ -77,6 +77,7 @@ export class Steed {
 
   mount(player) {
     this.riding = true;
+    this.graze = false;
     this.mountT = 0;
     this.from = player.pos.clone();
     player.state = 'ride';
@@ -227,7 +228,7 @@ export class Steed {
     this.sync();
     const leap = this.leapT != null ? Math.min(1, Math.max(0.001, 0.5 - this.vy / (2 * LEAP.vy))) : 0;   // (0 takeoff .. 0.5 top .. 1 landing)
     const lift = this.flying && this.liftT < 0.55 ? 0.05 + (this.liftT / 0.55) * 0.45 : 0;   // (the takeoff leap's pose, up to the tuck)
-    this.m.animate(dt, this.flying ? 0 : this.speed, t, { fly: this.flying ? 1 : 0, beat, flap: this.flying && this.climb ? 1.25 : 1, rear, leap: leap || lift, kick: Math.min(1, this.legKick) });
+    this.m.animate(dt, this.flying ? 0 : this.speed, t, { fly: this.flying ? 1 : 0, beat, flap: this.flying && this.climb ? 1.25 : 1, rear, leap: leap || lift, kick: Math.min(1, this.legKick), low: this.graze && !this.riding ? 0.85 + 0.15 * Math.sin(t * 2.6) : 0 });   // (grazing at Kip's bales: head down, nibbling)
     if (this.speed > 9 && Math.random() < dt * 14) this.fx.dust(this.pos.clone().addScaledVector(F, -0.8), 1);
     // the hero in the saddle
     if (this.riding) {

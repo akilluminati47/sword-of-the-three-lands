@@ -158,7 +158,7 @@ LABELS = ([("HOLLOWMERE", "hub"), ("MOSSGROVE", "moss"), ("SUNSCAR DUNES", "sand
            ("WICK", "wick"), ("TALLOW", "tallow"), ("EMBER", "ember"), ("STORM WISP", "wisp"), ("IRON SHELL", "shell"),
            ("SHADE", "shade"), ("GAME OVER", "over"), ("WINGED HORSE", "sky")]
           + [(n, "logo") for n in ["PAUSED", "SAVE GAME", "LOAD GAME", "SETTINGS", "CONTROLS", "OLLO'S CARPET", "CONTINUE?"]]
-          + [(n, "hub") for n in ["MOVE", "FIGHT", "ITEMS", "QUICK & MENUS"]]   # the controls page's panel heads, in Hollowmere's gold
+          + [(n, "hub") for n in ["MOVE", "FIGHT", "ITEMS", "QUICK & MENUS", "HORSES"]]   # the controls page's panel heads, in Hollowmere's gold
           + [(n, "combo") for n in list("0123456789") + ["HITS"]]
           + [(n, "keep") for n in KEEP_ROOMS] + [(n, "sky") for n in SKY_ROOMS])
 

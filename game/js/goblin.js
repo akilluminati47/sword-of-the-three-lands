@@ -391,7 +391,9 @@ export class Rider {
     hb.tail.rotation.x = -0.5 * amp + Math.sin(t * 3) * 0.08;
     hb.tail.rotation.z = Math.sin(t * 2.3) * 0.15;
     if (sp > 6 && Math.random() < dt * 12) this.fx.dust(this.hpos.clone(), 1, 0x3a3040);
-    if (Math.random() < dt * 4) this.fx.sprite(this.hpos.clone().add(V(rnd(-0.6, 0.6), 1.2 + rnd(0, 1), rnd(-0.8, 0.8))), 0x2a1838, { v: V(0, 0.8, 0), life: 0.9, size: 0.6, add: false });
+    // black smoke off the horse; gone, it hangs over the sword's stone (a lingering curse) until something clears it
+    const smoke = this.root.visible ? this.hpos : this.state === 'gone' && this.linger?.() ? (this.stoneAt ||= V(0, this.world.ground(0, 0, 40), 0)) : null;
+    if (smoke && Math.random() < dt * 4) this.fx.sprite(smoke.clone().add(V(rnd(-0.6, 0.6), 1.2 + rnd(0, 1), rnd(-0.8, 0.8))), 0x2a1838, { v: V(0, 0.8, 0), life: 0.9, size: 0.6, add: false });
     this.g.mixer.update(dt);
     const f = Math.min(1, this.e.flash * 8);
     for (const m of this.mats) if (m.uniforms?.uFlash) m.uniforms.uFlash.value = f;

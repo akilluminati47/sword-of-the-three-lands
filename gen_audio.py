@@ -1913,12 +1913,104 @@ def storm_land(kind):
     return piece(76, 64, [head, weather, thunder, low], wet=0.5, hall=True)
 
 
+# ---------------------------------------------------------------- Ollo's carpet: a sitar over tabla and a tanpura drone
+def jawari(x, amt=3.0):
+    """the sitar's flat bridge: the string grazes it, a bright nasal buzz on top of the tone"""
+    buzz = np.tanh(x * amt) - x * 0.55
+    return x * 0.55 + hp(buzz, 1100) * 0.55
+
+
+def sitar(m, d, slide=0.0):
+    """a plucked sitar string: Karplus-Strong, the jawari buzz, a meend (a slide up into the note from `slide`
+    semitones below), the sympathetic strings shimmering after it"""
+    dur = d + 1.4
+    x = ks(midi(m), dur, bright=0.88, decay=0.9978)
+    if slide:   # the meend: read the string slower at first, gliding up to pitch
+        n = len(x)
+        t = np.arange(n) / SR
+        r = 2 ** (-slide / 12 * np.clip(1 - t / 0.16, 0, 1))
+        idx = np.cumsum(r)
+        idx = idx[idx < n - 1]
+        x = pad(np.interp(idx, np.arange(n), x), dur)
+    y = jawari(x)
+    y += hp(np.roll(y, n_(0.017)), 2600) * 0.22   # (the tarab strings ring along)
+    return y * 0.42
+
+
+def tanpura(m, d):
+    """the drone's slow pluck: long, soft, buzzing"""
+    return jawari(ks(midi(m), d + 2.5, bright=0.6, decay=0.9993), 2.0) * 0.2
+
+
+def bayan(d=0.6, glide=0.6):
+    """the low tabla: a booming stroke whose pitch the heel of the hand pushes up (the ge)"""
+    t = tt(d)
+    f = 82 * (1 + glide * (1 - np.exp(-t / 0.18)))
+    body = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / (d * 0.4))
+    return (body + lp(noise(d), 700) * np.exp(-t / 0.02) * 0.25) * 0.8
+
+
+def dayan(kind='na'):
+    """the high tabla: na (a ringing rim stroke), tin (open, longer), te (a damped slap), ka (flat, dead)"""
+    if kind in ('te', 'ka'):
+        d = 0.07
+        s = bp(noise(d), 2400 if kind == 'te' else 900, 900) * np.exp(-tt(d) / 0.012)
+        return s * (0.5 if kind == 'te' else 0.6)
+    d = 0.55 if kind == 'tin' else 0.32
+    tone = modal(523, d, [(1, 1, 0.16), (2, 0.65, 0.12), (3, 0.45, 0.08), (4, 0.3, 0.06), (5.03, 0.18, 0.04)], 1.0 if kind == 'tin' else 0.6)
+    return mix(tone * 0.33, bp(noise(0.04), 3000, 1200) * np.exp(-tt(0.04) / 0.006) * 0.3)
+
+
+def ollo_theme():
+    """Ollo's carpet, in Hollowmere's D with a bazaar colour (D Eb F# G A Bb C): the sitar sings phrases with slides,
+    tabla runs a quick bol pattern under it, a tanpura drones, finger cymbals mark the bar"""
+    P1 = [(62, .5, 0), (66, .5, 0), (67, .5, 0), (69, 1.5, 2), (70, .5, 0), (69, .5, 0), (67, .5, 0), (66, .5, 1), (63, 1, 0), (62, 2, 1)]
+    P2 = [(69, .5, 0), (70, .5, 0), (72, .5, 0), (74, 1.5, 2), (72, .5, 0), (70, .5, 0), (69, 1, 1), (67, .5, 0), (66, .5, 0), (69, 2, 0)]
+    P3 = [(m, .25, 0) for m in (74, 72, 70, 69) * 2] + [(70, 1, 1), (69, 1, 0)] + [(m, .25, 0) for m in (67, 66, 63, 62) * 2] + [(63, 1, 1), (62, 1, 0)]
+    P4 = [(62, 1, 0), (None, .5, 0), (62, .5, 0), (63, .5, 0), (66, .5, 0), (67, 1, 1), (66, .5, 0), (63, .5, 0), (62, 3, 2)]
+    song_ = [(P1, 0), (P2, 0), (P3, 0), (P4, 0), (P1, 12), (P2, 0), (P3, 12), (P4, 0)]
+
+    def melody(buf, b):
+        t = 0
+        for ph, up in song_:
+            for m, d, sl in ph:
+                if m: at(buf, sitar(m + (up if m < 70 else 0), d * b, sl), t * b, 1.0)
+                t += d
+
+    # the bols, one bar in sixteenths: dha te na te | dhin na ge na | dha te te na | dhin ge na ka
+    BOL = ['dha', 'te', 'na', 'te', 'dhin', 'na', 'ge', 'na', 'dha', 'te', 'te', 'na', 'dhin', 'ge', 'na', 'ka']
+
+    def tabla(buf, b):
+        for bar in range(16):
+            for i, bol in enumerate(BOL):
+                t0 = (bar * 4 + i * 0.25) * b
+                if bol in ('dha', 'dhin', 'ge'): at(buf, bayan(0.6, 0.7 if bol == 'ge' else 0.4), t0, 0.9 if bol != 'ge' else 0.7)
+                if bol in ('dha', 'na'): at(buf, dayan('na'), t0, 0.9)
+                elif bol in ('dhin',): at(buf, dayan('tin'), t0, 0.85)
+                elif bol in ('te', 'ka'): at(buf, dayan(bol), t0, 0.8)
+            if bar % 4 == 3:   # a tihai-ish flourish into the next phrase
+                for k in range(3): at(buf, dayan('na'), (bar * 4 + 3 + k / 3) * b, 0.6)
+
+    def drone(buf, b):
+        for bar in range(16):
+            for i, m in enumerate((45, 50, 50, 38)):   # Pa Sa Sa Sa, the tanpura's cycle
+                at(buf, tanpura(m, b), (bar * 4 + i) * b, 0.9)
+        at(buf, loop_drone([38, 45], piece.L, 4) * 0.5, 0)
+
+    def cymbals(buf, b):
+        for bar in range(16):
+            at(buf, bell(1760, 1.2, 0.5) * 0.12, bar * 4 * b)
+            at(buf, bell(1760, 0.6, 0.3) * 0.07, (bar * 4 + 2) * b)
+
+    return piece(104, 64, [melody, tabla, drone, cymbals], wet=0.28)
+
+
 def score2_bank():
     for name, fn in (("music_thief", thief_theme), ("music_boar", boar_theme), ("music_maw", maw_theme), ("music_yak", yak_theme),
                      ("music_rider", rider_theme), ("music_ghosts", ghosts_theme), ("music_throne", throne_theme),
                      ("music_wisp", wisp_theme), ("music_shell", shell_theme), ("music_shade", shade_theme), ("music_summit", summit_theme),
                      ("music_storm_forest", lambda: storm_land('forest')), ("music_storm_dunes", lambda: storm_land('dunes')),
-                     ("music_storm_snow", lambda: storm_land('snow'))):
+                     ("music_storm_snow", lambda: storm_land("snow")), ("music_ollo", ollo_theme)):
         x = fn()
         LOOPS[name[6:]] = round(piece.pre / SR, 6)
         pk = float(np.abs(x).max() + 1e-9); rms = float(np.sqrt(np.mean(x ** 2)) + 1e-9)
@@ -1938,6 +2030,13 @@ def save_loops():
 if __name__ == "__main__":
     if "score2" in sys.argv:
         score2_bank()
+        raise SystemExit
+    if "ollo" in sys.argv:   # Ollo's carpet: sitar, tabla, tanpura
+        x = ollo_theme()
+        LOOPS["ollo"] = round(piece.pre / SR, 6)
+        pk = float(np.abs(x).max() + 1e-9); rms = float(np.sqrt(np.mean(x ** 2)) + 1e-9)
+        save("music_ollo", x, min(0.97, 0.15 * pk / rms))
+        save_loops()
         raise SystemExit
     if "score" in sys.argv:
         score_bank()

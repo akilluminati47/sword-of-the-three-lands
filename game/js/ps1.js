@@ -264,6 +264,11 @@ export function makeTextures() {
   T.plaster = tex(32, 32, (x, y) => (x % 16 === 0 || y % 16 === 0) ? [0.38, 0.27, 0.16, 1] : sh([0.86, 0.8, 0.68], 0.92 + 0.1 * N()));
   T.roof = tex(32, 32, (x, y) => sh([0.55, 0.26, 0.17], (y % 6 === 0 ? 0.62 : ((x + 4 * ((y / 6 | 0) % 2)) % 8 === 0) ? 0.7 : 0.88 + 0.1 * N())));
   T.wood = tex(32, 32, (x, y) => sh([0.47, 0.32, 0.18], 0.88 + 0.12 * Math.sin(y * 1.1 + 1.5 * Math.sin(x * 0.35)) + 0.08 * N()));
+  // hay: packed straw in streaks, two twine bands round the bale; the fresh green inside of a torn one, same weave
+  const straw = (c) => (x, y) => ((x >= 9 && x <= 10) || (x >= 21 && x <= 22) ? [0.36, 0.25, 0.12, 1]
+    : sh(c, 0.82 + 0.16 * Math.sin(y * 0.9 + x * 2.3 + 2 * Math.sin(x * 0.7)) + 0.12 * N()));
+  T.hay = tex(32, 32, straw([0.86, 0.72, 0.36]));
+  T.hayFresh = tex(32, 32, (x, y) => sh([0.55, 0.72, 0.28], 0.8 + 0.18 * Math.sin(y * 0.9 + x * 2.3 + 2 * Math.sin(x * 0.7)) + 0.12 * N()));
   T.water = tex(32, 32, (x, y) => { const c = sh([0.2, 0.45, 0.64], 0.9 + 0.22 * Math.sin(x * 0.6 + Math.sin(y * 0.4) * 2) + 0.06 * N()); c[3] = 0.85; return c; });
   T.shroom = tex(16, 16, () => r() < 0.1 ? [0.97, 0.95, 0.9, 1] : sh([0.82, 0.12, 0.1], 0.9 + 0.15 * N()));
   T.white = tex(4, 4, () => [1, 1, 1, 1]);

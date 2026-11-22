@@ -1014,7 +1014,7 @@ function snapshot() {
     coins: G.coins, jars: G.jars.slice(), jarsBought: G.jarsBought, oskaIntro: !!G.oskaIntro, freeJar: !!G.freeJar, freeJarGot: !!G.freeJarGot, hasMap: !!G.hasMap, mapPaid: !!G.mapPaid, heard: G.heard, toBram: !!G.toBram, bramHunt: !!G.bramHunt, tildaFish: G.tildaFish || 0, tildaFishN: G.tildaFishN || 0, stinkersSold: G.stinkersSold || 0, potionJar: !!G.potionJar, mapSeen: wmap.save(), holesFound: grottos.holes.map((h, i) => (h.found ? i : -1)).filter((i) => i >= 0), tildaAsk: !!G.tildaAsk, tildaGiven: G.tildaGiven || 0, stinkers: G.stinkers || 0, metOllo: !!G.metOllo, bootsOn: G.bootsOn !== false,
     olloSpent: G.olloSpent || 0, fish: G.fishCaught || 0, fairies: G.fairiesJarred || 0, at: Date.now(),
     hasHorse: !!G.hasHorse, hasOcarina: !!G.hasOcarina, horse: G.hasHorse ? [steed.pos.x, steed.pos.y, steed.pos.z, steed.yaw] : null,
-    hasPegasus: !!G.hasPegasus, pegasus: G.hasPegasus ? [pegasus.pos.x, pegasus.pos.y, pegasus.pos.z, pegasus.yaw] : null,
+    kipHay: !!G.kipHay, darkCleared: !!G.darkCleared, hasPegasus: !!G.hasPegasus, pegasus: G.hasPegasus ? [pegasus.pos.x, pegasus.pos.y, pegasus.pos.z, pegasus.yaw] : null,
     // (saved inside a grotto: you'll be standing beside its hole)
     ...(G.inGrotto ? { pos: grottos.exitOf(G.grottoHole).toArray() } : {}),
     ...(G.summit ? { checkpoint: null } : {}),   // (saved on the summit: back at the sky landing)
@@ -1404,6 +1404,7 @@ function bootFromSave(d) {
   updateRiches(true);
   G.hasOcarina = !!(d.hasOcarina ?? d.hasHorse);
   if (d.hasPegasus) { goldBand(); G.hasPegasus = pegasus.owned = true; const h = d.pegasus || [olloAt.x - 3, HUB_H, olloAt.z, 0]; pegasus.place(V(h[0], Math.min(h[1], HUB_H + 60), h[2]), h[3]); }
+  G.kipHay = !!d.kipHay; G.darkCleared = !!d.darkCleared || G.kipHay; if (G.kipHay) buildHay();
   if (d.hasHorse) { G.hasHorse = steed.owned = true; const h = d.horse || [olloAt.x + 3, HUB_H, olloAt.z, 0]; steed.place(V(h[0], Math.min(h[1], HUB_H + 60), h[2]), h[3]); }
   hud.jars(G.jars);
   hud.item(player.item);
@@ -2259,7 +2260,7 @@ function newsOf(n) {
     if (G.tildaAsk && G.jars.includes('pixie')) return 'pixie';
     return '';
   }
-  if (k === 'kip') return '';   // (a tip, no news)
+  if (k === 'kip') return G.hasHorse && G.hasPegasus && !G.kipHay ? 'hay' : '';   // (just tips; then his ask to mind the brown horse)
   if (k === 'bram') { if (!G.metBram && !G.bossDone) return 'sigils'; if (G.sigilHeld && !G.bossDone) return 'handin'; if (G.toBram) return 'gharn'; if (G.swordDrawn && G.huntOn && !G.beastsDone && !G.bramHunt) return 'hunt'; }
   if (n.f.lines || k === 'ollo' || G.won) return '';
   return 'st:' + st + (st === 'hunt' && G.beastsDone ? '+' : '');   // (their chapter's lines)
@@ -2642,7 +2643,7 @@ function buyHorse() {
     holdUp('ocarina', 'OCARINA', ['An ocarina! Pick it in the item wheel to play its tune.', 'Your horse hears it from anywhere outside the dungeons.'], undefined, o);
   });
 }
-function closeShop() { $('pause').classList.add('hidden'); G.state = 'play'; lockPointer(); }
+function closeShop() { $('pause').classList.add('hidden'); G.state = 'play'; lockPointer(); if (G.state === 'play') audio.music(G.won || G.throneDone ? 'overworld' : G.bossDone ? 'storm' : 'overworld', 1.8); }
 
 // ---------------------------------------------------------------- holes, grottos and the fairy fountain (grotto.js)
 const grottos = new Grottos(scene, world, fx, T, XT, seed, [{ x: castle.c.x, z: castle.c.z, r: 50 }, { x: world.treehouse.x, z: world.treehouse.z, r: 14 }, { x: olloAt.x, z: olloAt.z, r: 8 }]);
@@ -3052,6 +3053,95 @@ pegasus.hooks.flap = (p) => { sfx('wingbeat', { vol: 1.0, rate: 0.95 + Math.rand
 pegasus.hooks.gust = (i, p) => { sfx('wingbeat', { vol: 1.1, rate: i ? 0.92 : 1 }); fx.shake = Math.max(fx.shake, 0.2 + i * 0.08); const g = p.clone(); g.y = world.ground(p.x, p.z, p.y + 0.5); fx.dust(g, 14, 0xd8d8e8); fx.ring(g.add(V(0, 0.1, 0)), 0xe8ecff, 3 + i, 0.5); };
 pegasus.hooks.landed = () => { fx.shake = Math.max(fx.shake, 0.25); };
 window.__game.steed = steed; window.__game.pegasus = pegasus;
+
+// ---------------------------------------------------------------- Kip's hay: once you own both horses, Kip asks to mind
+// the brown one. He sets up two bales (straw blocks, one torn open on top: Hollowmere's finest, green inside); when you
+// ride the white horse the brown one runs to them and grazes. Its first bite clears the dark smoke over the stone.
+const HAY = { g: null, eatAt: null, face: 0 };
+function haySpot() {
+  const kip = npcs.list.find((n) => n.f.key === 'kip'), c = (kip?.home || V(4, 0, 12)).clone();
+  for (const [a, d] of [[0.9, 3.4], [-0.9, 3.4], [2.2, 3.6], [-2.2, 3.6], [0, 4], [Math.PI, 4]]) {
+    const p = c.clone().add(V(Math.sin(a) * d, 0, Math.cos(a) * d));
+    const ys = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dz]) => world.ground(p.x + dx, p.z + dz, HUB_H + 4));
+    if (Math.max(...ys) - Math.min(...ys) < 0.35 && !world.pointSolid(p.clone().setY(ys[0] + 0.5))) { p.y = ys[0]; return { p, yaw: Math.atan2(c.x - p.x, c.z - p.z) }; }
+  }
+  const p = c.clone().add(V(3, 0, 0)); p.y = world.ground(p.x, p.z, HUB_H + 4);
+  return { p, yaw: 0 };
+}
+function buildHay(pop = false) {
+  if (HAY.g) return HAY;
+  const { p, yaw } = haySpot();
+  const g = new THREE.Group(), hay = ps1Mat({ map: T.hay }), fresh = ps1Mat({ map: T.hayFresh });
+  const box = (w, h, d, m, x, y, z, ry = 0) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.rotation.y = ry; g.add(b); return b; };
+  box(1.2, 0.6, 0.62, hay, -0.66, 0.3, 0, 0.04);   // the whole bale
+  box(1.2, 0.48, 0.62, hay, 0.66, 0.24, 0.02, -0.05);   // the torn one: its top layer ripped off...
+  box(1.06, 0.1, 0.5, fresh, 0.66, 0.52, 0.02, -0.05);   // ...the green inside showing
+  for (const [x, z, s] of [[0.2, 0.26, 0.2], [1.12, -0.24, 0.16], [0.38, -0.27, 0.13], [1.02, 0.25, 0.14]]) box(s, 0.12, s * 0.8, hay, x, 0.55, z, x * 3);   // (torn straw clumps at the rim)
+  for (const [x, z] of [[0.5, 0.7], [-0.2, 0.75], [1.3, 0.6]]) box(0.22, 0.03, 0.14, fresh, x, 0.015, z, x * 5);   // (wisps fallen on the ground)
+  g.position.copy(p); g.rotation.y = yaw;
+  scene.add(g);
+  world.addCyl?.(p.x, p.z, 1.0, p.y - 1, p.y + 0.6);   // (solid: walk round it)
+  HAY.g = g;
+  HAY.face = yaw + Math.PI;   // the horse faces the torn bale from the front
+  const F = V(Math.sin(yaw), 0, Math.cos(yaw)), R = V(F.z, 0, -F.x);
+  HAY.eatAt = p.clone().addScaledVector(R, 0.66).addScaledVector(F, 1.55);
+  HAY.eatAt.y = world.ground(HAY.eatAt.x, HAY.eatAt.z, p.y + 2);
+  HAY.face = Math.atan2(-F.x, -F.z);
+  if (pop) { fx.dust(p.clone(), 14, 0xd8c070); sfx('thunk', { rate: 0.8 }); }
+  return HAY;
+}
+// the brown horse at the bales, head down, grazing
+function steedToHay() {
+  if (!HAY.g || !G.hasHorse) return;
+  steed.place(HAY.eatAt.clone(), HAY.face);
+  steed.graze = true;
+}
+rider.linger = () => !G.darkCleared;   // (Gharn's horse is long gone; its smoke hangs over the stone till then)
+function clearDark(at) {
+  G.darkCleared = true;
+  const p = V(0, world.ground(0, 0, HUB_H + 4), 0);
+  fx.ring(p.clone().add(V(0, 0.4, 0)), 0xfff2c0, 4.5, 0.7);
+  fx.sparks(p.clone().add(V(0, 1.6, 0)), 0xfff2c0, 30, 6);
+  fx.motes(p.clone().add(V(0, 1, 0)), () => p.clone().add(V(0, 8, 0)), 10, 0xfff2c0);
+  sfx('sigil', { rate: 0.85, vol: 0.8 });
+  void at;
+}
+function kipHayBeats(kip) {
+  const spot = haySpot(), sp = spot.p, F = V(Math.sin(spot.yaw), 0, Math.cos(spot.yaw)), R = V(F.z, 0, -F.x);
+  const onHay = (dt, k = 3) => shot(sp.clone().addScaledVector(F, 4.4).addScaledVector(R, -2.8).add(V(0, 2.2, 0)), sp.clone().add(V(0, 0.5, 0)), dt, k);
+  let from = null;
+  const stone = V(0, world.ground(0, 0, HUB_H + 4), 0);
+  return [
+    ...talkBeats(ctx, kip, ['TWO horses?! And the white one FLIES!', 'Can I look after your brown one while you ride the white one? I\'ll feed her every day!']),
+    { until: (t) => t > 1.8,   // the bales go up
+      enter: () => { G.talking = null; kip.faceTo = sp.clone(); npcs.once(kip, 'Cheer'); },
+      tick: (dt, t) => { onHay(dt); if (t > 0.5 && !HAY.g) { buildHay(true); HAY.g.scale.setScalar(0.01); } if (HAY.g) HAY.g.scale.setScalar(Math.min(1, HAY.g.scale.x + dt * 3.5)); } },
+    { say: 'KIP', text: 'Hollowmere\'s finest! Here, girl!', color: kip.f.color, pitch: kip.f.voice, enter: () => { G.talking = kip; }, tick: (dt) => onHay(dt) },
+    { until: (t) => t > 3.6,   // she trots in, and takes her first bite of the green
+      enter: () => {
+        G.talking = null; kip.faceTo = null;
+        from = HAY.eatAt.clone().addScaledVector(F, 11).addScaledVector(R, -4); from.y = world.ground(from.x, from.z, HUB_H + 4);
+        steed.graze = false; steed.root.visible = true; steed.place(from.clone(), Math.atan2(HAY.eatAt.x - from.x, HAY.eatAt.z - from.z)); sfx('snort', { rate: 1.1 });
+      },
+      tick: (dt, t) => {
+        const k = Math.min(1, t / 2.2), e = 1 - (1 - k) ** 2, p = from.clone().lerp(HAY.eatAt, e);
+        p.y = world.ground(p.x, p.z, HAY.eatAt.y + 2);
+        steed.pos.copy(p);
+        if (k >= 1) steed.yaw += wrapA(HAY.face - steed.yaw) * (1 - Math.exp(-dt * 6));
+        steed.sync();
+        steed.m.animate(dt, k < 1 ? (2 * from.distanceTo(HAY.eatAt) * (1 - k)) / 2.2 : 0, G.time, { low: k < 1 ? 0 : Math.min(1, (t - 2.2) * 2) });
+        if (t > 2.7 && !G.darkCleared) {   // the first bite
+          sfx('leaves', { rate: 0.8, vol: 0.9 }); sfx('chip', { rate: 0.55, vol: 0.6 });
+          for (let i = 0; i < 8; i++) fx.sprite(HAY.eatAt.clone().addScaledVector(F, -0.9).add(V(rnd(-0.2, 0.2), 0.6, rnd(-0.2, 0.2))), 0x9ad050, { v: V(rnd(-1, 1), rnd(1, 2), rnd(-1, 1)), life: 0.6, size: 0.12, add: false });
+          clearDark(stone);
+        }
+        shot(HAY.eatAt.clone().addScaledVector(R, 3.6).addScaledVector(F, 1.2).add(V(0, 1.4, 0)), steed.pos.clone().lerp(HAY.eatAt, 0.5).add(V(0, 0.7, 0)), dt, 3);
+      } },
+    { say: 'PIP', text: 'Hero, look! The dark smoke over the stone... it\'s gone!', ...PIP,
+      tick: (dt) => { steed.m.animate(dt, 0, G.time, { low: 0.85 + 0.15 * Math.sin(G.time * 2.6) }); shot(stone.clone().add(V(7, 4, 7)), stone.clone().add(V(0, 2, 0)), dt, 2.5); } },
+    ...talkBeats(ctx, kip, ['She LOVES it! Ride the white one any time. She\'ll be right here.']),
+  ];
+}
 // ---------------------------------------------------------------- the summit: Gharn comes back for the last duel
 // an open stone ring high over the sky base, a low wall of boulders round the edge, clouds below
 const summit = (() => {
@@ -3530,10 +3620,21 @@ function updatePlay(dt, gdt, inp) {
     const on = riding();
     for (const m of MOUNTS) {
       if (!m.owned) continue;
+      if (m.awayT > 0 && m === steed && G.kipHay && HAY.g) {   // off to Kip's bales at a canter; there it grazes
+        const to = HAY.eatAt.clone().sub(m.pos).setY(0), d = to.length();
+        if (d < 0.5) { m.awayT = 0; steedToHay(); continue; }
+        to.normalize();
+        m.yaw += wrapA(Math.atan2(to.x, to.z) - m.yaw) * (1 - Math.exp(-dt * 5));
+        m.pos.addScaledVector(V(Math.sin(m.yaw), 0, Math.cos(m.yaw)), Math.min(11, d * 3 + 2) * dt);
+        m.pos.y = world.ground(m.pos.x, m.pos.z, m.pos.y + 1.5);
+        m.sync(); m.m.animate(dt, Math.min(11, d * 3 + 2), G.time, {});
+        m.awayT = 99;
+        continue;
+      }
       if (m.awayT > 0) {
         m.awayT -= dt;
         m.pos.addScaledVector(m.awayDir, (m.o.fly ? 10 : 12) * dt);
-        if (m.o.fly) m.pos.y += 5 * dt; else m.pos.y = world.ground(m.pos.x, m.pos.z, m.pos.y + 1.5);
+        if (m.o.fly) m.pos.y += 9 * dt; else m.pos.y = world.ground(m.pos.x, m.pos.z, m.pos.y + 1.5);
         m.yaw = Math.atan2(m.awayDir.x, m.awayDir.z);
         m.sync(); m.m.animate(dt, m.o.fly ? 0 : 12, G.time, { fly: m.o.fly ? 1 : 0, flap: 1.2 });
         if (m.awayT <= 0) m.root.visible = false;
@@ -3602,6 +3703,7 @@ function updatePlay(dt, gdt, inp) {
   if (folk && (inp.roll || inp.use) && folk.f.shop) {
     const first = !G.metOllo;
     G.metOllo = true;
+    audio.music('ollo', 1.2);   // (his carpet's own tune: sitar and tabla)
     const hint = G.won && !G.hasHorse && (G.stinkersSold || 0) < 5 ? ['Psst, hero. Bring me five stinkers and I\'ll do you a stinking good deal on that horse.'] : null;
     startStory(talkBeats(ctx, folk, first ? ['Welcome, welcome! Ollo\'s carpet: jars, potions...', '...and I buy stinkers and fish. Don\'t ask.'] : hint || [(G.olloSpent || 0) >= 250 ? 'My best customer! Have a look!' : 'Back again? Have a look!']), openShop);
     return;
@@ -3693,6 +3795,10 @@ function updatePlay(dt, gdt, inp) {
           : n === 2 ? ['Two sigils already! You didn\'t wait for an old man, did you?', 'One more, in the last land. Bring it to me.', 'Now let my magic set these two in their braziers. Watch.']
             : ['All three sigils! Before I said a word!', 'Stand by me, child. Watch.'];
     startStory(held.length ? [...talkBeats(ctx, folk, lines), ...sigilSpellBeats(folk, held)] : talkBeats(ctx, folk, lines));
+    return;
+  }
+  if (folk && (inp.roll || inp.use) && folk.f.key === 'kip' && G.hasHorse && G.hasPegasus && !G.kipHay && !riding()) {
+    startStory(kipHayBeats(folk), () => { G.kipHay = true; buildHay(); steedToHay(); hud.banner("KIP'S HAY", 'Ride the white horse, the brown one grazes here'); });
     return;
   }
   if (folk && (inp.roll || inp.use) && folk.f.key === 'bram' && G.toBram) {
@@ -4209,6 +4315,10 @@ function tick(now) {
     if (inp.pause) setPause(true); else updatePlay(dt, gdt, inp);
   } else if (G.state === 'controls') {
     if (inp.back || inp.pause || inp.confirm || inp.use) closeControls();
+    else {   // the page scrolls: up / down (d-pad, stick, keys) or the right stick
+      const el = $('ctl'), dy = (inp.down ? 90 : 0) - (inp.up ? 90 : 0) + (inp.padCamY || 0) * 900 * dt;
+      if (dy) el.scrollTop += dy;
+    }
     if (G.ctlPrev === 'title') { const a = t * 0.08; camera.position.set(Math.sin(a) * 20, HUB_H + 7, Math.cos(a) * 20); camera.lookAt(0, HUB_H + 2, 0); }
   } else if (G.state === 'pause' || G.state === 'titlemenu' || G.state === 'shop' || G.state === 'lobby') {
     menuInput(inp);
