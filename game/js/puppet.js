@@ -10,6 +10,7 @@ export function ps1ify(root) {
     o.frustumCulled = false;
     const list = Array.isArray(o.material) ? o.material : [o.material];
     const out = list.map((src) => {
+      if (src.uniforms) return src;   // (already a PS1 material: a copy of something done before)
       if (!cache.has(src)) {
         if (src.map) {
           src.map.colorSpace = THREE.NoColorSpace;
