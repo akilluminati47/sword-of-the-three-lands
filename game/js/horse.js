@@ -74,7 +74,7 @@ export class HorseModel {
   // sp: ground speed (m/s); fly: 0..1 (wings beat, legs tuck); low: 0..1 (head hung low); rear: 0..1 (up on the hind legs);
   // leap: 0 off (else 0 takeoff .. 0.5 top .. 1 landing); kick: 0..1 the legs galloping slowly in the air;
   // chew: 0..1 the lower jaw working (grazing), bite: 0..1 the jaw dropped open; shake: 0..1 a toss of the head
-  animate(dt, sp, t, { fly = 0, low = 0, flap = 1, rear = 0, beat = null, leap = 0, kick = 0, chew = 0, bite = 0, shake = 0 } = {}) {   // beat: the wings' phase by hand (0 top .. dn bottom .. 1)
+  animate(dt, sp, t, { fly = 0, low = 0, flap = 1, rear = 0, beat = null, leap = 0, kick = 0, chew = 0, bite = 0, shake = 0, air = 0 } = {}) {   // air: its speed through the air (the tail streams on it)   // beat: the wings' phase by hand (0 top .. dn bottom .. 1)
     const hb = this.hb;
     this.phase = (this.phase + dt * Math.max(sp, 0.001) / 3.0) % 1;
     const amp = Math.min(1, sp / 6) * (1 - fly), off = [0, 0.12, 0.55, 0.68];
@@ -83,7 +83,7 @@ export class HorseModel {
       l.rotation.x = Math.sin(ph) * 0.65 * amp - fly * (i < 2 ? 0.7 : -0.6);
       hb.shins[i].rotation.x = Math.max(0, Math.sin(ph + 1.3)) * 1.1 * amp * (i < 2 ? 1 : -0.7) + fly * (i < 2 ? 1.2 : -0.9);
       const down = Math.sin(ph) > 0.85;
-      if (down && !this['f' + i] && sp > 2 && !fly) this.onHoof?.(sp);
+      if (down && !this['f' + i] && sp > 2 && !fly && !leap) this.onHoof?.(sp);   // (no hoofbeats in the air: a leap lands with its own thud)
       this['f' + i] = down;
     });
     if (fly > 0 && kick > 0.001) {   // in the air, a carrot spent: the tucked legs run a slow-motion gallop
@@ -110,7 +110,8 @@ export class HorseModel {
       hb.jaw.rotation.x = this.jawA;
     }
     if (hb.tail) {   // it lifts with speed and streams out behind at a gallop, rippling
-      const gal = Math.min(1, Math.max(0, (sp - 6) / 6)) * (1 - fly);
+      const tsp = Math.max(sp, air), tamp = Math.min(1, tsp / 6);   // (in the air its airspeed: the same tail as on the ground)
+      const gal = Math.min(1, Math.max(0, (tsp - 6) / 6));
       // faux physics: the ripple runs on its own phase (a rate that follows the speed, never sin(time x rate), which
       // jumped the wave about whenever the speed wobbled), the gallop lift is smoothed, and the pose eases to its target
       const k = 1 - Math.exp(-dt * 4);
@@ -118,7 +119,7 @@ export class HorseModel {
       const g2 = this.tGal;
       this.tPhX = ((this.tPhX || 0) + dt * (3 + g2 * 9)) % TAU;
       this.tPhZ = ((this.tPhZ || 0) + dt * (2.3 + g2 * 6)) % TAU;
-      let wx = 0.35 * amp + 0.75 * g2 + Math.sin(this.tPhX) * (0.08 + g2 * 0.06) - low * 0.2;   // (+x lifts it out behind)
+      let wx = 0.35 * tamp + 0.75 * g2 + Math.sin(this.tPhX) * (0.08 + g2 * 0.06) - low * 0.2;   // (+x lifts it out behind)
       const wz = Math.sin(this.tPhZ) * (0.15 - g2 * 0.05);
       if (leap > 0) wx = 0.9 + 0.3 * Math.sin(Math.PI * leap);   // (streams up behind over the leap)
       const e = 1 - Math.exp(-dt * 14);

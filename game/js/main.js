@@ -451,9 +451,9 @@ player.hooks.hit = (m, i, set) => {
   if (G.inGrotto) for (const h of grottos.strike(player.pos, player.facing, m.range || 1.9)) grottoHit(h, m);
   if (!G.inKeep && !G.inGrotto) {
     const legend = player.bladeName === 'LegendSword' && (!m.tech || m.blade);
-    const hits = world.strike(player.pos, player.facing, (m.range || 1.9) + (legend ? 0.55 : 0), legend, set.scen ||= new Set());
+    const hits = world.strike(player.pos, player.facing, (m.range || 1.9) + (legend ? 0.55 : 0), legend, set.scen ||= new Set(), !!m.bash);
     if (!set.fish) { set.fish = true; for (const p of riverFishStruck(player.pos, player.facing, m.range || 1.9)) grottoHit({ kind: 'fish', p }); }
-    for (const h of hits) sceneryHit(h);
+    for (const h of hits) { if (h.kind === 'ice' && h.res === 'gone') poundHit(h); else sceneryHit(h); }   // (a bashed crystal shatters: a fairy inside, often)
     if (m.jar && hits.some((h) => ROCK[h.kind])) breakJar();
   }
   if (m.fist && !set.thud && enemies.alive().some((e) => e.center.distanceTo(player.pos) < (m.range || 1.4) + 0.9)) { set.thud = true; sfx('punch', { rate: 0.9 + Math.random() * 0.25 }); }
@@ -1719,6 +1719,16 @@ player.hooks.fullDraw = () => { sfx('bowdraw', { rate: 2.2, vol: 0.25 }); if (pl
 player.hooks.ignite = () => { sfx('firehum', { vol: 0.75 }); sfx('fire', { rate: 1.4, vol: 0.5 }); if (player.nock) { fx.sparks(player.nock.position.clone(), 0xff9030, 10, 2.5); fx.sparks(player.nock.position.clone(), 0xffd040, 5, 1.5); } };
 // how loud a thing is from where the camera hears it (falls off with the distance)
 const earVol = (p, near = 4, far = 34) => Math.max(0, Math.min(1, 1 - (p.distanceTo(camera.position) - near) / (far - near)));
+// a fire arrow into a snow crystal: it bursts (a fairy inside, often), like the hammer's shock or a shield bash
+proj.onSolid = (p) => {
+  if (!p.fire || G.inKeep || G.inGrotto) return;
+  const so = world.iceAt(p.pos);
+  if (!so) return;
+  const at = V(so.x, p.pos.y, so.z);
+  world.shatterIce(so, at);
+  fx.sparks(at, 0xff7020, 12, 4);
+  poundHit({ kind: 'ice', p: at, res: 'gone' });
+};
 proj.onArrowHit = (e, p) => {
   onPlayerHit(e, { dmg: p?.dmg || 2 });
   sfx('arrowhit');

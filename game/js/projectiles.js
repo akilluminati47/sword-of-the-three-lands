@@ -92,7 +92,7 @@ export class Projectiles {
       if (p.fire && Math.random() < dt * 45) this.fx.sprite(p.pos.clone(), Math.random() < 0.5 ? 0xff7020 : 0xffc040, { v: new THREE.Vector3(0, 1.2, 0), life: 0.3, size: 0.32 });
       if (p.life <= 0) { this.pop(p, false); continue; }
       if (p.friendly && this.onArrow?.(p)) { this.pop(p); continue; }   // the keep's eye switches, torches, ghosts
-      if (p.pos.y < w.ground(p.pos.x, p.pos.z, p.pos.y + 0.3) || w.pointSolid(p.pos)) { this.pop(p); continue; }
+      if (p.pos.y < w.ground(p.pos.x, p.pos.z, p.pos.y + 0.3) || w.pointSolid(p.pos)) { if (p.friendly) this.onSolid?.(p); this.pop(p); continue; }   // (onSolid: a fire arrow into a crystal)
       if (!p.reflected && !p.friendly) {
         const c = player.pos.clone().add(new THREE.Vector3(0, 0.6, 0));
         if (!player.dead && p.pos.distanceTo(c) < 0.45 + p.r) {

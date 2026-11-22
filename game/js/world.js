@@ -950,7 +950,7 @@ export class World {
   // a sword swing meets the scenery in front: bushes and cacti come apart; trees, rocks and ice only shed a little
   // (the sword from the stone fells trees). done: one set per swing, so each thing is struck once.
   // Returns [{ kind, p, cut, fell, s }]
-  strike(pos, facing, reach, legend, done) {
+  strike(pos, facing, reach, legend, done, bash = false) {   // (bash: a shield bash, which shatters crystals)
     const fx = Math.sin(facing), fz = Math.cos(facing), out = [], R = reach + 2;
     const zero = new THREE.Matrix4().makeScale(0, 0, 0);
     for (let gx = Math.floor((pos.x - R) / 8); gx <= Math.floor((pos.x + R) / 8); gx++) for (let gz = Math.floor((pos.z - R) / 8); gz <= Math.floor((pos.z + R) / 8); gz++) {
@@ -972,6 +972,9 @@ export class World {
         } else if (so.kind === 'pot') {
           so.off = true; so.m.visible = false; so.offT = 0;
           out.push({ kind: 'pot', p: new THREE.Vector3(so.x, so.y0 + 0.2, so.z), s: so });
+        } else if (so.kind === 'ice' && bash) {
+          this.shatterIce(so, new THREE.Vector3(so.x, pos.y + 0.6, so.z));
+          out.push({ kind: 'ice', p: new THREE.Vector3(so.x, pos.y + 0.6, so.z), res: 'gone', s: so });
         } else if ((so.kind === 'tree' || so.kind === 'pine') && legend) {
           this.fell(so, dx, dz);
           out.push({ kind: so.kind, p, fell: true, s: so });
@@ -1173,6 +1176,25 @@ export class World {
     }
   }
 
+  // the crystal at a point, if there is one standing (for a fire arrow that struck something)
+  iceAt(p) {
+    for (let gx = Math.floor((p.x - 3) / 8); gx <= Math.floor((p.x + 3) / 8); gx++) for (let gz = Math.floor((p.z - 3) / 8); gz <= Math.floor((p.z + 3) / 8); gz++) {
+      for (const so of this.grid.get(gx * 4096 + gz) || []) {
+        if (so.kind !== 'ice' || so.off) continue;
+        if (Math.hypot(so.x - p.x, so.z - p.z) < so.r + 0.35 && p.y > so.y0 - 0.3 && p.y < so.y1 + 0.4) return so;
+      }
+    }
+    return null;
+  }
+
+  // a crystal comes apart (the hammer's shock, a shield bash, a fire arrow): gone, in chunks
+  shatterIce(so, at) {
+    so.off = true;
+    so.im.setMatrixAt(so.idx, new THREE.Matrix4().makeScale(0, 0, 0));
+    so.im.instanceMatrix.needsUpdate = true;
+    for (let i = 0; i < 6; i++) this.chunk('ice', at.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.6, Math.random() * 0.8, (Math.random() - 0.5) * 0.6)), new THREE.Vector3((Math.random() - 0.5) * 6, 3 + Math.random() * 3, (Math.random() - 0.5) * 6), 0.6 + Math.random() * 0.5);
+  }
+
   // the Quake Hammer's shock: trees go over, rocks crack (a piece at a time), crystals shatter, bushes and cacti
   // come apart. Returns [{ kind, p, res }]
   pound(p, reach) {
@@ -1187,10 +1209,7 @@ export class World {
         const at = new THREE.Vector3(so.x, p.y + 0.6, so.z);
         if (so.kind === 'tree' || so.kind === 'pine') { this.fell(so, dx, dz); out.push({ kind: so.kind, p: at, res: 'fell' }); }
         else if (so.kind === 'ice') {
-          so.off = true;
-          so.im.setMatrixAt(so.idx, new THREE.Matrix4().makeScale(0, 0, 0));
-          so.im.instanceMatrix.needsUpdate = true;
-          for (let i = 0; i < 6; i++) this.chunk('ice', at.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.6, Math.random() * 0.8, (Math.random() - 0.5) * 0.6)), new THREE.Vector3((Math.random() - 0.5) * 6, 3 + Math.random() * 3, (Math.random() - 0.5) * 6), 0.6 + Math.random() * 0.5);
+          this.shatterIce(so, at);
           out.push({ kind: 'ice', p: at, res: 'gone' });
         } else if (so.kind === 'bush') {
           so.off = true;
