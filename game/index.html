@@ -35,6 +35,11 @@
   #carrots { position: absolute; left: 50%; bottom: calc(var(--u) * 92); transform: translateX(-50%); display: flex; gap: calc(var(--u) * 2); pointer-events: none; }
   #carrots img { width: calc(var(--u) * 22); height: calc(var(--u) * 22); image-rendering: pixelated; filter: drop-shadow(0 0 2px #000) drop-shadow(1px 2px 0 #000); transition: filter .2s, opacity .2s; }
   #carrots img.used { filter: grayscale(1) brightness(.45) drop-shadow(0 0 2px #000); opacity: .6; }
+  /* winded: the hurt-flash pulse the stunned foes have, and a shiver now and then */
+  #carrots.winded { animation: windShiver 1.2s infinite; }
+  #carrots.winded img { animation: windFlash .55s steps(1) infinite; }
+  @keyframes windFlash { 0% { filter: brightness(0) invert(1) drop-shadow(0 0 3px #fff); opacity: 1; } 22% { filter: grayscale(1) brightness(.45) drop-shadow(0 0 2px #000); opacity: .6; } }
+  @keyframes windShiver { 0%, 24%, 46%, 100% { transform: translateX(-50%); } 28% { transform: translate(calc(-50% - 3px), 1px); } 33% { transform: translate(calc(-50% + 3px), -1px); } 38% { transform: translate(calc(-50% - 2px), 0); } 42% { transform: translate(calc(-50% + 2px), 1px); } }
   /* the HUD: sized to the screen (--u), every number extruded like the logo (gold face, brown body, black edge) */
   :root { --u: clamp(0.78px, min(calc(100vw / 980), calc(100vh / 550)), 2.4px);
     --x3d: 0 1px 0 #c88a20, 0 2px 0 #9a6210, 0 3px 0 #6a3e08, 0 4px 0 #3a2004, 1px 5px 0 #000, 0 6px 8px rgba(0, 0, 0, .7); }

@@ -71,8 +71,9 @@ export class HorseModel {
     }
   }
 
-  // sp: ground speed (m/s); fly: 0..1 (wings beat, legs tuck); low: 0..1 (head hung low); rear: 0..1 (up on the hind legs)
-  animate(dt, sp, t, { fly = 0, low = 0, flap = 1, rear = 0, beat = null } = {}) {   // beat: the wings' phase by hand (0 top .. dn bottom .. 1)
+  // sp: ground speed (m/s); fly: 0..1 (wings beat, legs tuck); low: 0..1 (head hung low); rear: 0..1 (up on the hind legs);
+  // leap: 0 off (else 0 takeoff .. 0.5 top .. 1 landing)
+  animate(dt, sp, t, { fly = 0, low = 0, flap = 1, rear = 0, beat = null, leap = 0 } = {}) {   // beat: the wings' phase by hand (0 top .. dn bottom .. 1)
     const hb = this.hb;
     this.phase = (this.phase + dt * Math.max(sp, 0.001) / 3.0) % 1;
     const amp = Math.min(1, sp / 6) * (1 - fly), off = [0, 0.12, 0.55, 0.68];
@@ -89,8 +90,29 @@ export class HorseModel {
     if (hb.head) hb.head.rotation.x = Math.sin(t * 2.1) * 0.05 + low * 0.35;
     if (hb.tail) {   // it lifts with speed and streams out behind at a gallop, rippling
       const gal = Math.min(1, Math.max(0, (sp - 6) / 6)) * (1 - fly);
-      hb.tail.rotation.x = 0.35 * amp + 0.75 * gal + Math.sin(t * (3 + gal * 9)) * (0.08 + gal * 0.06) - low * 0.2;   // (+x lifts it out behind)
-      hb.tail.rotation.z = Math.sin(t * (2.3 + gal * 6)) * (0.15 - gal * 0.05);
+      // faux physics: the ripple runs on its own phase (a rate that follows the speed, never sin(time x rate), which
+      // jumped the wave about whenever the speed wobbled), the gallop lift is smoothed, and the pose eases to its target
+      const k = 1 - Math.exp(-dt * 4);
+      this.tGal = (this.tGal ?? gal) + (gal - (this.tGal ?? gal)) * k;
+      const g2 = this.tGal;
+      this.tPhX = ((this.tPhX || 0) + dt * (3 + g2 * 9)) % TAU;
+      this.tPhZ = ((this.tPhZ || 0) + dt * (2.3 + g2 * 6)) % TAU;
+      let wx = 0.35 * amp + 0.75 * g2 + Math.sin(this.tPhX) * (0.08 + g2 * 0.06) - low * 0.2;   // (+x lifts it out behind)
+      const wz = Math.sin(this.tPhZ) * (0.15 - g2 * 0.05);
+      if (leap > 0) wx = 0.9 + 0.3 * Math.sin(Math.PI * leap);   // (streams up behind over the leap)
+      const e = 1 - Math.exp(-dt * 14);
+      this.tX = (this.tX ?? wx) + (wx - (this.tX ?? wx)) * e;
+      this.tZ = (this.tZ ?? wz) + (wz - (this.tZ ?? wz)) * e;
+      hb.tail.rotation.x = this.tX;
+      hb.tail.rotation.z = this.tZ;
+    }
+    if (leap > 0 && hb.body) {   // a leap: hind legs push off, all four fold up over the top, forelegs reach for the landing
+      const tuck = Math.sin(Math.PI * leap), push = Math.max(0, 1 - leap * 2.5), land = Math.max(0, (leap - 0.6) / 0.4);
+      [0, 1].forEach((i) => { hb.legs[i].rotation.x = -0.8 * tuck - 0.55 * land - i * 0.08; hb.shins[i].rotation.x = 1.5 * tuck * (1 - land); });
+      [2, 3].forEach((i) => { hb.legs[i].rotation.x = 0.55 * tuck - 0.75 * push + (i - 2) * 0.08; hb.shins[i].rotation.x = -1.0 * tuck; });
+      hb.body.position.y = 0.08 * tuck;
+      hb.body.rotation.x = -0.26 * (1 - 2 * leap);   // (nose up off the ground, down for the landing)
+      if (hb.neck) hb.neck.rotation.x += -0.15 * push + 0.2 * land;
     }
     if (rear > 0.01 && hb.body) {   // up on the hind legs, forelegs pawing the air
       hb.body.position.y += rear * 0.7; hb.body.position.z -= rear * 0.35; hb.body.rotation.x -= rear * 0.55;

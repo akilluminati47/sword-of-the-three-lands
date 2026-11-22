@@ -204,9 +204,10 @@ export class Hud {
 
   icon(key) { if (key?.startsWith?.('jar:')) return this.jarIcons?.[key.slice(4)] ? `<img src="${this.jarIcons[key.slice(4)]}" alt="">` : ''; return (key === 'bow' && this.icons?.bow ? `<img src="${this.icons.bow}" alt="">` : key === 'sword' && this.legend ? ICON.legend : ICON[key]) || (this.icons?.[key] ? `<img src="${this.icons[key]}" alt="">` : ''); }
   // the horse's stamina: n of max carrots lit (spent from the right)
-  carrots(n, max, show) {
+  carrots(n, max, show, winded) {
     const el = document.getElementById('carrots');
     if (!el) return;
+    el.classList.toggle('winded', !!(show && winded));   // (the last carrot spent: they flash and shiver until they come back)
     el.classList.toggle('hidden', !show || !this.icons?.carrot);
     if (!show || !this.icons?.carrot) return;
     if (el.children.length !== max) el.innerHTML = Array.from({ length: max }, () => `<img src="${this.icons.carrot}" alt="">`).join('');
