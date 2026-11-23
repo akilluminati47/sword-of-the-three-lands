@@ -1358,6 +1358,10 @@ export class World {
     return so;
   }
 
+  // a pot at a point (a chain's claw, an arrow), or the pots within r of one (a roll)
+  potAt(p) { return (this.pots || []).find((s) => !s.off && Math.hypot(s.x - p.x, s.z - p.z) < s.r + 0.15 && p.y > s.y0 - 0.1 && p.y < s.y1 + 0.15) || null; }
+  potsNear(p, r) { return (this.pots || []).filter((s) => !s.off && Math.hypot(s.x - p.x, s.z - p.z) < s.r + r && p.y > s.y0 - 1 && p.y < s.y1 + 0.5); }
+
   // smashed pots come back once you've been away a while
   updatePots(dt, pos) {
     for (const so of this.pots || []) if (so.off && (so.offT += dt) > 40 && Math.hypot(pos.x - so.x, pos.z - so.z) > 30) { so.off = false; so.m.visible = true; }

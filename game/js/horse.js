@@ -62,6 +62,17 @@ export class HorseModel {
     this.hb = { body: H('Body'), neck: H('Neck'), head: H('Head'), jaw: H('Jaw'), ears: [H('EarL'), H('EarR')], tail: H('Tail'), legs: [0, 1, 2, 3].map((i) => H('Leg' + i)), shins: [0, 1, 2, 3].map((i) => H('Shin' + i)) };
     this.seat = H('Seat')?.position.clone() || V(0, 2.4, 0);
     this.seatNode = H('Seat');   // (on the body: it rises and tips as the horse rears)
+    // the reins: live straps from the bits (the modelled pair, stiff on the head, stays hidden; its leather is borrowed)
+    const old = H('Reins'), bits = [H('BitL'), H('BitR')];
+    this.pommel = H('Pommel');
+    this.reins = [];
+    this.reinHands = null;   // () => [left, right]: where a rider's hands hold them (else they rest at the pommel)
+    if (old && bits[0] && bits[1] && this.pommel) {
+      let mat = null;
+      old.traverse((o) => { if (o.isMesh && !mat) mat = Array.isArray(o.material) ? o.material[0] : o.material; });
+      old.visible = false;
+      this.reins = bits.map((bit) => { const r = new Rope(mat); this.root.add(r.mesh); return { bit, r }; });
+    }
     this.phase = 0;
     this.fx = fx;
     this.wings = [];
@@ -77,6 +88,18 @@ export class HorseModel {
   }
 
   shakeHead() { this.shT = 0; }
+
+  // the reins, each frame after the pose: from the bit to the rider's hand (or the pommel), hanging and swinging
+  stepReins(dt) {
+    if (!this.reins.length || !this.root.visible) return;
+    this.root.updateMatrixWorld(true);
+    const hands = this.reinHands?.(), inv = this.root.matrixWorld.clone().invert(), k = this.root.matrixWorld.getMaxScaleOnAxis();
+    this.reins.forEach(({ bit, r }, i) => {
+      const a = bit.getWorldPosition(V(0, 0, 0)), b = hands?.[i] || this.pommel.getWorldPosition(V(0, 0, 0)).add(V((i ? -1 : 1) * 0.06 * k, 0, 0).applyQuaternion(this.root.quaternion));
+      r.step(Math.min(dt, 1 / 30), a, b, k);
+      r.draw(inv, 0.016);
+    });
+  }
   flickEar(i) { (this.flk ||= [null, null])[i] = 0; }
 
   // sp: ground speed (m/s); fly: 0..1 (wings beat, legs tuck); low: 0..1 (head hung low); rear: 0..1 (up on the hind legs);
@@ -169,6 +192,7 @@ export class HorseModel {
       }
       if (hb.neck) hb.neck.rotation.x -= rear * 0.3;
     }
+    this.stepReins(dt);
     if (!this.wings.length) return;
     // in the air: a long driving downstroke (the leading edge tips down, the hand trails up), then a quick upstroke
     // with the wrist folded back so the hand slips up through the air. On the ground: folded along the flanks.
@@ -184,6 +208,74 @@ export class HorseModel {
       w.pivot.quaternion.slerpQuaternions(qFold, qFly, f);
       if (w.hand) w.hand.quaternion.copy(Q(AY, C.wrist + (wristFly - C.wrist) * f)).multiply(Q(AZ, droop * f));
     }
+  }
+}
+
+// a strap that hangs: a few points under gravity held to their spacing (Verlet), pinned at both ends; drawn as a thin
+// four-sided tube in the horse's own space. Its length is set the first time, a little longer than the straight line,
+// so it sags; a big jump of an end (the horse placed somewhere) starts it straight again
+const ROPE = { n: 9, sides: 4, slack: 1.18, damp: 0.96, iters: 6 };
+class Rope {
+  constructor(mat) {
+    const n = ROPE.n, m = ROPE.sides;
+    this.p = Array.from({ length: n }, () => V(0, 0, 0));
+    this.o = this.p.map((v) => v.clone());
+    this.len = 0;
+    this.geo = new THREE.BufferGeometry();
+    this.geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * m * 3), 3));
+    this.geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * m * 3), 3));
+    const uv = new Float32Array(n * m * 2);
+    for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { uv[(i * m + j) * 2] = j / m; uv[(i * m + j) * 2 + 1] = i / (n - 1); }
+    this.geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    const idx = [];
+    for (let i = 0; i < n - 1; i++) for (let j = 0; j < m; j++) { const a = i * m + j, b = i * m + (j + 1) % m; idx.push(a, b, a + m, b, b + m, a + m); }
+    this.geo.setIndex(idx);
+    this.mesh = new THREE.Mesh(this.geo, mat);
+    this.mesh.frustumCulled = false;
+  }
+
+  step(dt, a, b, k) {
+    const p = this.p, o = this.o, n = p.length;
+    if (!this.len || p[0].distanceTo(a) > 2 * k || p[n - 1].distanceTo(b) > 2 * k) {
+      this.len ||= a.distanceTo(b) * ROPE.slack;
+      for (let i = 0; i < n; i++) { p[i].lerpVectors(a, b, i / (n - 1)); o[i].copy(p[i]); }
+    }
+    const g = 9.8 * dt * dt;
+    for (let i = 1; i < n - 1; i++) {
+      const vx = (p[i].x - o[i].x) * ROPE.damp, vy = (p[i].y - o[i].y) * ROPE.damp, vz = (p[i].z - o[i].z) * ROPE.damp;
+      o[i].copy(p[i]);
+      p[i].x += vx; p[i].y += vy - g; p[i].z += vz;
+    }
+    p[0].copy(a); p[n - 1].copy(b);
+    const seg = this.len / (n - 1), d = V(0, 0, 0);
+    for (let it = 0; it < ROPE.iters; it++) {
+      for (let i = 0; i < n - 1; i++) {
+        d.subVectors(p[i + 1], p[i]);
+        const l = d.length() || 1e-6, e = (l - seg) / l;
+        if (i === 0) p[1].addScaledVector(d, -e);
+        else if (i + 1 === n - 1) p[i].addScaledVector(d, e);
+        else { p[i].addScaledVector(d, e * 0.5); p[i + 1].addScaledVector(d, -e * 0.5); }
+      }
+      p[0].copy(a); p[n - 1].copy(b);
+    }
+  }
+
+  draw(inv, r) {
+    const p = this.p, n = p.length, m = ROPE.sides, P = this.geo.attributes.position, N = this.geo.attributes.normal;
+    const t = V(0, 0, 0), u = V(0, 0, 0), w = V(0, 0, 0), q = V(0, 0, 0), nr = V(0, 0, 0), up = V(0, 1, 0);
+    for (let i = 0; i < n; i++) {
+      const loc = p[i].clone().applyMatrix4(inv);
+      t.subVectors(p[Math.min(n - 1, i + 1)], p[Math.max(0, i - 1)]).transformDirection(inv);
+      u.crossVectors(t, up); if (u.lengthSq() < 1e-8) u.set(1, 0, 0); u.normalize();
+      w.crossVectors(t, u).normalize();
+      for (let j = 0; j < m; j++) {
+        const an = (j / m) * Math.PI * 2;
+        nr.copy(u).multiplyScalar(Math.cos(an)).addScaledVector(w, Math.sin(an));
+        q.copy(loc).addScaledVector(nr, r);
+        P.setXYZ(i * m + j, q.x, q.y, q.z); N.setXYZ(i * m + j, nr.x, nr.y, nr.z);
+      }
+    }
+    P.needsUpdate = true; N.needsUpdate = true;
   }
 }
 

@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sword of the Three Lands: TEST jumps (dev)</title>
+<meta name="robots" content="noindex">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+  body { font-family: 'Press Start 2P', monospace; font-size: 14px; background: #0a0e24; color: #e8dcc0; margin: 0; padding: 40px 16px; display: flex; justify-content: center; }
+  .wrap { max-width: 900px; width: 100%; background: rgba(10,14,40,.92); border: 3px solid #e8dcc0; box-shadow: 0 0 0 3px #000; padding: 24px; }
+  h1 { color: #ffd060; font-size: 20px; text-align: center; margin: 0 0 12px; }
+  p { text-align: center; font-size: 10px; line-height: 1.8; opacity: .8; }
+  .stage { color: #ffd060; font-size: 15px; display: block; margin: 22px 0 8px; text-align: center; }
+  ul { list-style: none; padding-left: 0; margin: 0; }
+  li li { display: flex; align-items: center; gap: 10px; margin: 7px 0; }
+  .test { background: #1a1030; color: #9fd0ff; border: 1px solid #e8dcc0; padding: 5px 9px; cursor: pointer; font-family: inherit; font-size: 11px; }
+  .test:hover { background: #2a2050; color: #ffd060; }
+  .chk { flex: none; width: 16px; height: 16px; border: 2px solid #e8dcc0; background: #000; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; color: #7cff7a; font-size: 12px; }
+  .chk.done::after { content: '\2713'; }
+  .n { font-size: 10px; opacity: .55; width: 26px; text-align: right; }
+  .name { font-size: 12px; line-height: 1.6; }
+  li.done .name { opacity: .5; }
+  #reset { display: block; margin: 26px auto 0; }
+  .dev { margin-top: 26px; padding-top: 14px; border-top: 2px solid rgba(232, 220, 192, .3); font-size: 9px; opacity: .6; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>TEST JUMPS</h1>
+<p>Each jump loads the items, hearts and gems you'd have by then,<br>and drops you just before the scene.</p>
+<ul id="tree"></ul>
+<button class="test" id="reset">CLEAR TICKS</button>
+<p class="dev">A developer tool for testing the game. Not intended for players.<br>Jumps save to their own hidden slot, never yours.</p>
+</div>
+<script>
+// keys match DEBUG in ../js/main.js
+const tree = [
+  ['Act 1: The sword in the stone', [
+    ['start', 'Wake in the treehouse'],
+    ['bram', "Elder Bram's telling"],
+    ['sigil1', 'The first sigil (Mossgrove)'],
+    ['sigils', 'Three sigils for Bram'],
+    ['thief', 'The Carapace Thief'],
+    ['sword', 'Draw the sword'],
+  ]],
+  ['Act 2: The beasts and the keep', [
+    ['boar', 'Barkback (Mossgrove)'],
+    ['maw', 'Dunemaw (Sunscar)'],
+    ['yak', 'Frosthorn (Frostreach)'],
+    ['rider', 'Gharn rides out (tell Bram)'],
+    ['keep', 'The Hive Keep'],
+    ['sisters', 'The Supper Sisters'],
+    ['throne', 'Gharn on his throne'],
+  ]],
+  ['Act 3: The sky base', [
+    ['skyrise', 'The keep sinks, the sky base rises'],
+    ['wisp', 'Storm Wisp'],
+    ['shell', 'Iron Shell'],
+    ['shade', 'The Shade (Mirror Hall)'],
+    ['summit', 'The summit duel'],
+    ['freed', 'The lands are free (home)'],
+  ]],
+  ["After the end: Gharn's fortress", [
+    ['horse', "Ollo's horse"],
+    ['pegasus', 'The winged horse'],
+    ['hay', "Kip's hay"],
+    ['reveal', "Bram's last word: the fortress"],
+    ['door', 'The locked door on his roof'],
+    ['bramkey', 'Bram on the lock'],
+    ['ollokey', "Ollo's key (1000 gems)"],
+    ['tourney', 'The Sunscar tournament'],
+    ['race', 'The island race'],
+    ['deal', "Gharn's key: the deal"],
+    ['hall', "Into Gharn's hall"],
+  ]],
+  ['The last stand', [
+    ['gharn', 'Gharn comes down (horde cleared)'],
+    ['bones', 'His bones rise'],
+    ['end', 'The end of him, and THE END'],
+  ]],
+];
+const KEY = 'sotl_debug_ticks', ticks = JSON.parse(localStorage.getItem(KEY) || '{}');
+const ul = document.getElementById('tree');
+let n = 0;
+for (const [stage, items] of tree) {
+  const li = document.createElement('li');
+  li.innerHTML = `<span class="stage">${stage}</span><ul>` + items.map(([k, name]) =>
+    `<li data-k="${k}" class="${ticks[k] ? 'done' : ''}"><span class="n">${++n}</span><button class="test" data-go="${k}">TEST</button>` +
+    `<span class="chk${ticks[k] ? ' done' : ''}"></span><span class="name">${name}</span></li>`).join('') + '</ul>';
+  ul.appendChild(li);
+}
+ul.addEventListener('click', (e) => {
+  const go = e.target.closest('[data-go]');
+  if (go) { window.open(`../?debug=${go.dataset.go}`, '_blank'); return; }
+  const c = e.target.closest('.chk');
+  if (!c) return;
+  const row = c.closest('li'), k = row.dataset.k;
+  ticks[k] = !ticks[k];
+  c.classList.toggle('done', ticks[k]); row.classList.toggle('done', ticks[k]);
+  localStorage.setItem(KEY, JSON.stringify(ticks));
+});
+document.getElementById('reset').onclick = () => { localStorage.removeItem(KEY); location.reload(); };
+</script>
+</body>
+</html>

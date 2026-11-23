@@ -233,6 +233,88 @@ class Parts:
         return ob
 
 
+def bake_mods(ob):
+    """apply an object's modifiers (its mesh becomes what they make)"""
+    dg = bpy.context.evaluated_depsgraph_get()
+    me = bpy.data.meshes.new_from_object(ob.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg)
+    mats = list(ob.data.materials)
+    ob.modifiers.clear()
+    old = ob.data
+    ob.data = me
+    if not me.materials:
+        for m in mats:
+            me.materials.append(m)
+    if old.users == 0:
+        bpy.data.meshes.remove(old)
+
+
+def saddle(k, body, barrel, mats, L, cy=-0.08, length=(0.42, 0.3), reach=(1.05, 0.8), bits=None, head=None):
+    """A saddle laid on this horse's own back: the blanket and the seat are sheets wrapped onto its skin (nothing sinks
+    into the back or floats off it), a pommel arching up at the front and a taller cantle at the back, the stirrup
+    leathers down both sides to the irons. The Seat marker sits on the leather (the game puts the rider's hips just
+    above it); Pommel is where loose reins rest; BitL/BitR on the head are the reins' other ends (horse.js hangs them).
+    mats: [leather, cloth]; length: the blanket's and the seat's half lengths; reach: how far round the sides they go"""
+    zc = 1.62 + L
+    mw = barrel.matrix_world
+    mi = mw.inverted()
+    def surf(x, y):   # the top of the back at (x, y): a ray straight down onto the skin
+        o, d = mi @ Vector((x, y, zc + 3.0)), (mi.to_3x3() @ Vector((0, 0, -1))).normalized()
+        hit, loc, nor, _ = barrel.ray_cast(o, d)
+        return (mw @ loc, (mw.to_3x3() @ nor).normalized()) if hit else (Vector((x, y, zc + 0.6)), Vector((0, 0, 1)))
+    def sheet(name, half, th, mat, off, thick, nu=8, nv=12):
+        V, F, U = [], [], []
+        for i in range(nu + 1):
+            y = cy - half + 2 * half * i / nu
+            for j in range(nv + 1):
+                a = -th + 2 * th * j / nv
+                V.append((math.sin(a) * 0.95, y, zc + math.cos(a) * 0.95))
+        for i in range(nu):
+            for j in range(nv):
+                a = i * (nv + 1) + j
+                F.append((a, a + 1, a + nv + 2, a + nv + 1))
+                U.append(((j / nv, i / nu), ((j + 1) / nv, i / nu), ((j + 1) / nv, (i + 1) / nu), (j / nv, (i + 1) / nu)))
+        ob = k.part(name, (V, F, U, [0] * len(F)), [mat], body)
+        sw = ob.modifiers.new("wrap", 'SHRINKWRAP')
+        sw.target = barrel
+        sw.wrap_method = 'NEAREST_SURFACEPOINT'
+        sw.wrap_mode = 'OUTSIDE_SURFACE'
+        sw.offset = off
+        so = ob.modifiers.new("thick", 'SOLIDIFY')
+        so.thickness = thick
+        so.offset = 1.0
+        bake_mods(ob)
+        for poly in ob.data.polygons:
+            poly.use_smooth = True
+        return ob
+    sheet("SaddleCloth", length[0], reach[0], mats[1], 0.015, 0.025)
+    sheet("Saddle", length[1], reach[1], mats[0], 0.045, 0.035)
+    top = 0.045 + 0.035   # (the seat's upper face over the skin)
+    def arch(y, w, h, r):   # a raised lip across the seat
+        pts = []
+        for i in range(7):
+            x = -w + 2 * w * i / 6
+            p, n = surf(x, y)
+            pts.append(p + Vector((0, 0, top + r * 0.6 + h * (1 - (x / w) ** 2))))
+        return tube(pts, [r] * 7, 5, ref=(0, 1, 0))
+    lips = [arch(cy - length[1] + 0.05, 0.17, 0.05, 0.04), arch(cy + length[1] - 0.04, 0.22, 0.1, 0.045)]
+    straps = []
+    for s_ in (1, -1):
+        p, n = surf(s_ * 0.3, cy)
+        a = p + n * 0.09
+        b = Vector((s_ * (abs(a.x) + 0.12), cy - 0.02, 1.4 + L))
+        straps.append(tube([a, a.lerp(b, 0.5) + Vector((s_ * 0.02, 0, 0)), b], [0.02, 0.018, 0.018], 4))
+        iron = [b + Vector((0, dy, dz)) for dy, dz in ((-0.07, -0.02), (-0.06, -0.1), (0.06, -0.1), (0.07, -0.02))]
+        straps.append(tube([b] + iron + [b], [0.016] * 6, 4))
+    k.part("SaddleTack", withmat(combine(*lips, *straps), 0), [mats[0]], body)
+    seat, _ = surf(0.0, cy)
+    k.empty("Seat", at=tuple(seat + Vector((0, 0, top + 0.07))), parent=body)
+    pom, _ = surf(0.0, cy - length[1] + 0.05)
+    k.empty("Pommel", at=tuple(pom + Vector((0, 0, top + 0.08))), parent=body)
+    if bits and head is not None:
+        for nm, b in zip(("BitL", "BitR"), bits):
+            k.empty(nm, at=tuple(b), parent=head)
+
+
 def horse(coll):
     M = {"coat": pmat("Horse Coat", (0.1, 0.09, 0.12), coat_tex()), "mane": pmat("Horse Mane", (0.28, 0.1, 0.35), plain("horse_mane", (0.28, 0.1, 0.35), 0.3)),
          "eye": pmat("Horse Eye", (1.0, 0.15, 0.05), emit=2.0), "hoof": pmat("Horse Hoof", (0.05, 0.04, 0.04)),
@@ -252,13 +334,9 @@ def horse(coll):
     rump = [sphere((s * 0.24, 0.86, 1.8 + L), 0.5, sides=10, rings=6, zs=1.0, sx=0.74, sy=0.9) for s in (1, -1)]
     croup = sphere((0, 0.72, 2.0 + L), 0.42, sides=10, rings=5, zs=0.6, sx=1.15, sy=1.3)
     stifles = [sphere((s * 0.34, 0.62, 1.42 + L), 0.3, sides=8, rings=6, zs=1.6, sx=0.62, sy=1.0) for s in (1, -1)]
-    k.part("Barrel", combine(rib, breast, withers, croup, *shoulders, *rump, *stifles), [M["coat"]], body)
-    # saddle, cloth, stirrups; the seat marker tells the game where Gharn sits
-    k.part("Saddle", combine(withmat(mv(lathe([(0.5, 0.0), (0.47, 0.14)], 12, sx=0.92, sy=1.2, arc=(math.radians(-12), math.radians(192)), caps=(False, False)), (0, -0.08, 2.2 + L)), 0),
-                             withmat(prism([(-0.62, -0.42), (0.62, -0.42), (0.68, 0.0), (0.62, 0.42), (-0.62, 0.42)], 0.04, frame((0, -0.08, 2.32 + L), (0, -1, 0), (1, 0, 0), (0, 0, 1))), 1),
-                             withmat(combine(*[tube([(s * 0.56, -0.08, 2.14 + L), (s * 0.62, -0.1, 1.45 + L)], [0.016, 0.016], 4) for s in (1, -1)]), 0)),
-           [M["leather"], M["cloth"]], body)
-    k.empty("Seat", at=(0, -0.08, 2.36 + L), parent=body)
+    back = k.part("Barrel", combine(rib, breast, withers, croup, *shoulders, *rump, *stifles), [M["coat"]], body)
+    # the saddle, wrapped to his back (the bit ends come once the head is built)
+    saddle(k, body, back, [M["leather"], M["cloth"]], L, length=(0.46, 0.32), reach=(1.1, 0.85))
     # thick arched neck with a muscled crest
     nb = Vector((0, -0.95, 1.85 + L))
     neck = k.empty("Neck", at=nb, parent=body)
@@ -281,7 +359,9 @@ def horse(coll):
     k.part("Ears", withmat(combine(*ears), 0), [M["coat"]], head, pivot=hb)
     k.part("Eyes", combine(*[sphere(tuple(hb + Vector((s * 0.145, -0.2, -0.1))), 0.05, sides=5, rings=3) for s in (1, -1)]), [M["eye"]], head, pivot=hb, smooth=False)
     k.part("Reins", combine(*[tube([hb + Vector((s * 0.12, -0.55, -0.32)), hb + Vector((s * 0.22, 0.4, -0.45)), Vector((s * 0.14, -0.55, 2.34 + L))], [0.012, 0.012, 0.012], 3) for s in (1, -1)]),
-           [M["leather"]], head, pivot=hb)
+           [M["leather"]], head, pivot=hb)   # (hidden in the game: horse.js hangs live reins from the bits)
+    for nm, s_ in (("BitL", 1), ("BitR", -1)):
+        k.empty(nm, at=tuple(hb + Vector((s_ * 0.12, -0.55, -0.32))), parent=head)
     tb = Vector((0, 1.2, 2.03 + L))
     tail = k.empty("Tail", at=tb, parent=body)
     k.part("TailMesh", tube([tb, tb + Vector((0, 0.32, -0.05)), tb + Vector((0, 0.5, -0.55)), tb + Vector((0, 0.46, -1.15))], [0.13, 0.15, 0.13, 0.02], 6), [M["mane"]], tail, pivot=tb)
@@ -470,12 +550,9 @@ def steed(coll, prefix="Steed", bulk=False, pal=None):
     rump = [sphere((s * (0.24 if B else 0.2), 0.86, 1.8 + L), 0.5 if B else 0.46, sides=12, rings=8, zs=1.0, sx=0.74 if B else 0.66, sy=0.9) for s in (1, -1)]
     croup = sphere((0, 0.72, 2.0 + L if B else 1.98 + L), 0.42 if B else 0.4, sides=12, rings=6, zs=0.6, sx=1.15 if B else 0.98, sy=1.3)
     stifles = [sphere((s * (0.34 if B else 0.28), 0.62, 1.42 + L if B else 1.44 + L), 0.3 if B else 0.27, sides=10, rings=8, zs=1.6, sx=0.62 if B else 0.55, sy=1.0) for s in (1, -1)]
-    fuse(k.part("Barrel", combine(rib, breast, withers, croup, *shoulders, *rump, *stifles), [M["coat"]], body), 0.035, 1500)
-    k.part("Saddle", combine(withmat(mv(lathe([(0.44, 0.0), (0.42, 0.13)], 12, sx=0.92, sy=1.2, arc=(math.radians(-12), math.radians(192)), caps=(False, False)), (0, -0.08, 2.08 + L)), 0),
-                             withmat(prism([(-0.56, -0.4), (0.56, -0.4), (0.62, 0.0), (0.56, 0.4), (-0.56, 0.4)], 0.04, frame((0, -0.08, 2.19 + L), (0, -1, 0), (1, 0, 0), (0, 0, 1))), 1),
-                             withmat(combine(*[tube([(s * 0.5, -0.08, 2.02 + L), (s * 0.56, -0.1, 1.42 + L)], [0.016, 0.016], 4) for s in (1, -1)]), 0)),
-           [M["leather"], M["cloth"]], body)
-    k.empty("Seat", at=(0, -0.08, 2.36 + L), parent=body)
+    back = fuse(k.part("Barrel", combine(rib, breast, withers, croup, *shoulders, *rump, *stifles), [M["coat"]], body), 0.035, 1500)
+    # the saddle, wrapped to its back (the bit ends come once the head is built)
+    saddle(k, body, back, [M["leather"], M["cloth"]], L, length=(0.44, 0.3), reach=(1.05, 0.8))
     # the neck: slim and gently arched, rising from inside the shoulders to the poll
     nb = Vector((0, -0.95, 1.85 + L))
     neck = k.empty("Neck", at=nb, parent=body)
@@ -520,7 +597,9 @@ def steed(coll, prefix="Steed", bulk=False, pal=None):
                                 [0.052, 0.046, 0.026, 0.0], 6, ref=(0, 1, 0)), 0), [M["coat"]], head, pivot=eb)
     k.part("Eyes", combine(*[sphere(tuple(hb + Vector((s * 0.135, -0.19, -0.1))), 0.042, sides=6, rings=4) for s in (1, -1)]), [M["eye"]], head, pivot=hb)
     k.part("Reins", combine(*[tube([hb + Vector((s * 0.1, -0.56, -0.34)), hb + Vector((s * 0.2, 0.4, -0.45)), Vector((s * 0.14, -0.55, 2.22 + L))], [0.012, 0.012, 0.012], 3) for s in (1, -1)]),
-           [M["leather"]], head, pivot=hb)
+           [M["leather"]], head, pivot=hb)   # (hidden in the game: horse.js hangs live reins from the bits)
+    for nm, s_ in (("BitL", 1), ("BitR", -1)):
+        k.empty(nm, at=tuple(hb + Vector((s_ * 0.1, -0.56, -0.34))), parent=head)
     # the tail: long and full (three strands round a dock), in a soft curve; it streams out behind at a gallop (horse.js)
     tb = Vector((0, 1.2, 2.0 + L))
     tail = k.empty("Tail", at=tb, parent=body)

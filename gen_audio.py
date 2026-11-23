@@ -2005,6 +2005,56 @@ def ollo_theme():
     return piece(104, 64, [melody, tabla, drone, cymbals], wet=0.28)
 
 
+def race_theme(kind):
+    """The island race: Ollo's tune (his carpet's phrases) at a gallop, dressed for the land you ride through. 'grove':
+    a flute on the tune, lute rolling under it, hunting horns at the turns, hand drums on a hoofbeat. 'snow': bells
+    and harp on the tune, a string bed, sleigh bells shaking, timpani on the hoofbeat"""
+    P1 = [(62, .5, 0), (66, .5, 0), (67, .5, 0), (69, 1.5, 2), (70, .5, 0), (69, .5, 0), (67, .5, 0), (66, .5, 1), (63, 1, 0), (62, 2, 1)]
+    P2 = [(69, .5, 0), (70, .5, 0), (72, .5, 0), (74, 1.5, 2), (72, .5, 0), (70, .5, 0), (69, 1, 1), (67, .5, 0), (66, .5, 0), (69, 2, 0)]
+    P3 = [(m, .25, 0) for m in (74, 72, 70, 69) * 2] + [(70, 1, 1), (69, 1, 0)] + [(m, .25, 0) for m in (67, 66, 63, 62) * 2] + [(63, 1, 1), (62, 1, 0)]
+    P4 = [(62, 1, 0), (None, .5, 0), (62, .5, 0), (63, .5, 0), (66, .5, 0), (67, 1, 1), (66, .5, 0), (63, .5, 0), (62, 3, 2)]
+    song_ = [(P1, 0), (P2, 0), (P3, 0), (P4, 0), (P1, 12), (P2, 0), (P3, 12), (P4, 0)]
+    # the harmony under each two-beat step: D, Eb, D, C, D, Bb, A, D (the bazaar colour, kept)
+    ROOTS = [50, 51, 50, 48, 50, 46, 45, 50]
+    grove = kind == 'grove'
+
+    def lead(m, d):
+        if grove: return flute(m + 12, d) * 0.55
+        return mix(bell(midi(m + 12), d + 0.9, 0.9) * 0.24, harp(m + 12, d) * 0.5)
+
+    def melody(buf, b):
+        t = 0
+        for ph, up in song_:
+            for m, d, sl in ph:
+                if m: at(buf, lead(m + (up if m < 70 else 0), d * b), t * b, 1.0)
+                t += d
+
+    def gallop(buf, b):   # da-da-DUM, every beat: the hooves
+        for beat in range(64):
+            for off, g in ((0, 0.55), (1 / 3, 0.45), (2 / 3, 1.0)):
+                t0 = (beat + off) * b
+                if grove: at(buf, membrane(92 if g > 0.9 else 130, 0.22, 0.5, 0.3), t0, 0.45 * g)
+                else: at(buf, membrane(58 if g > 0.9 else 78, 0.4, 0.3, 0.2), t0, 0.4 * g)
+
+    def under(buf, b):
+        for k in range(32):
+            r0 = ROOTS[k % 8]
+            if grove:
+                for i in range(6): at(buf, lute(r0 + 12 + (0, 7, 12, 7, 0, 12)[i], b * 0.4) * 0.4, (k * 2 + i / 3) * b)
+                at(buf, bass(r0 - 12, b * 1.8), k * 2 * b, 0.7)
+            elif k % 2 == 0: at(buf, strings([r0 + 12, r0 + 16 if r0 in (50, 45) else r0 + 15, r0 + 19], 4 * b, 0.6), k * 2 * b, 0.9)
+
+    def colour(buf, b):
+        if grove:
+            for bar, hs in ((7, [62, 69]), (15, [62, 69])): at(buf, horns(hs, b * 3, 0.7), (bar * 4) * b, 0.55)
+        else:
+            for beat in range(64):   # sleigh bells, on the off-beats
+                at(buf, hp(noise(0.12), 5000) * np.exp(-tt(0.12) / 0.04) * 0.3, (beat + 0.5) * b)
+                if beat % 4 == 0: at(buf, bell(2093, 0.5, 0.4) * 0.08, beat * b)
+
+    return piece(138, 64, [melody, gallop, under, colour], wet=0.3 if grove else 0.45, hall=not grove)
+
+
 def score2_bank():
     for name, fn in (("music_thief", thief_theme), ("music_boar", boar_theme), ("music_maw", maw_theme), ("music_yak", yak_theme),
                      ("music_rider", rider_theme), ("music_ghosts", ghosts_theme), ("music_throne", throne_theme),
@@ -2068,7 +2118,31 @@ def events_bank():
         at(fan, modal(f, 1.1 if k == 3 else 0.4, [(1, 1, 0.4), (2, 0.5, 0.3), (3, 0.3, 0.2)]) * 0.5, t0)
     save("fanfare", verb(fan, 0.3), 0.8)
 
+def cork_bank():
+    """A cork popped out of Ollo's potion jar: a squeak as it twists, the hollow pop, a little fizz"""
+    d = 0.5
+    c = np.zeros(n_(d))
+    at(c, bp(noise(0.03), 3200, 1500) * np.sin(np.pi * tt(0.03) / 0.03) * 0.15, 0.0)     # the squeak
+    t = tt(0.07)
+    f = 900 * np.exp(-t / 0.025) + 380
+    at(c, np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / 0.02) * 0.9, 0.03)          # the hollow pop
+    at(c, hp(noise(0.012), 2000) * np.exp(-tt(0.012) / 0.003) * 0.6, 0.03)              # its click
+    at(c, hp(noise(0.35), 3500) * np.exp(-tt(0.35) / 0.1) * 0.12, 0.05)                 # the fizz
+    save("cork", verb(c, 0.1), 0.8)
+
+
 if __name__ == "__main__":
+    if "cork" in sys.argv:   # the potion jar's cork
+        cork_bank()
+        raise SystemExit
+    if "race" in sys.argv:   # the island race: Ollo's tune at a gallop, for the snow and the grove
+        for kind in ("snow", "grove"):
+            x = race_theme(kind)
+            LOOPS["race_" + kind] = round(piece.pre / SR, 6)
+            pk = float(np.abs(x).max() + 1e-9); rms = float(np.sqrt(np.mean(x ** 2)) + 1e-9)
+            save("music_race_" + kind, x, min(0.97, 0.15 * pk / rms))
+        save_loops()
+        raise SystemExit
     if "events" in sys.argv:
         events_bank()
         raise SystemExit

@@ -220,6 +220,8 @@
     padding: 5px 10px; font-size: 11px; box-shadow: 0 0 0 2px #000; }
   #dlgnext { position: absolute; right: 16px; bottom: 8px; color: var(--gold); font-size: 12px; animation: bob .6s ease-in-out infinite alternate; }
   #dlghint { position: absolute; right: 40px; bottom: 6px; font-size: 8px; opacity: .55; line-height: 1; }
+  #dlg.auto #dlghint, #dlg.auto #dlgnext { display: none; }   /* Pip mid-play: it goes by itself */
+  #dlg.auto { bottom: calc(4vh + 64px); }   /* (above the boss bar and the item slot) */
   @keyframes bob { from { transform: translateY(0); } to { transform: translateY(4px); } }
   #wheel { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .12s; z-index: 6;
     background: radial-gradient(ellipse at center, rgba(0,0,0,0) 30%, rgba(0,0,0,.78) 100%); display: flex; align-items: center; justify-content: center; gap: 28px; }
@@ -263,6 +265,10 @@
   #gomenu { display: flex; flex-direction: column; align-items: center; gap: 14px; animation: goin .6s ease-out; }
   #gomenu > img.plate { height: clamp(34px, 6.5vw, 70px); }
   #golist { display: flex; flex-direction: column; gap: 10px; min-width: min(420px, calc(100vw - 32px)); }
+  #end { background: linear-gradient(rgba(30, 18, 6, .6), rgba(30, 18, 6, 0) 28%, rgba(30, 18, 6, 0) 66%, rgba(30, 18, 6, .65)); z-index: 24; justify-content: space-between; padding: 7vh 0 6vh; box-sizing: border-box; }
+  #endstats { margin-top: 10px; opacity: .85; }
+  #endtop { display: flex; flex-direction: column; align-items: center; }
+  #endlist { display: flex; flex-direction: column; gap: 10px; min-width: min(420px, calc(100vw - 32px)); }
   #gotip { color: #9fd8ff; }
   /* settings sliders: click or drag the bar */
   .mi.slider { display: flex; align-items: center; gap: 14px; }
@@ -472,11 +478,8 @@
   <div id="gomenu" class="hidden"><img class="plate" src="assets/labels/continue.png" alt="CONTINUE?"><div id="golist"></div><p id="gotip"></p></div>
 </div>
 <div id="end" class="screen hidden">
-  <h1>THE SWORD IS YOURS</h1>
-  <p id="endstats"></p>
-  <p class="blink" data-dev="ENTER / A  NEW WORLD">ENTER  NEW WORLD</p>
-  <p data-dev="R / Y  SAME WORLD">R  SAME WORLD</p>
-  <p data-dev="ESC / B  KEEP PLAYING">ESC  KEEP PLAYING</p>
+  <div id="endtop"><h1>THE END</h1><p id="endstats"></p></div>
+  <div id="endlist"></div>
 </div>
 <div id="loading" class="screen">LOADING<span class="dots"><span>.</span><span>.</span><span>.</span></span></div>
 <script type="module" src="js/main.js" onerror="var l=document.getElementById('loading');l.innerHTML='LOAD FAILED<br><br><span class=blink>CLICK TO RETRY</span>';l.onclick=function(){location.reload()}"></script>

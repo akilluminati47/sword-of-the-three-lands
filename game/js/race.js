@@ -362,6 +362,8 @@ export class Race {
     const F = V(Math.sin(b.s.yaw), 0, Math.cos(b.s.yaw));
     n.pos.copy(b.s.pos).add(V(0, b.s.seatY - n.hips + 0.08, 0)).addScaledVector(F, 0.05);
     n.yaw = b.s.yaw; n.root.position.copy(n.pos); n.root.rotation.y = n.yaw;
+    const hb = n.grunt ? null : n.bones;   // (the reins in the rider's hands)
+    if (hb?.handL && hb?.handR && b.s.m && !b.s.m.reinHands) b.s.m.reinHands = () => (b.n === n && Math.hypot(n.pos.x - b.s.pos.x, n.pos.z - b.s.pos.z) < 0.6 ? [hb.handL.getWorldPosition(V(0, 0, 0)), hb.handR.getWorldPosition(V(0, 0, 0))] : null);
   }
 
   // the hero's mount and the rivals' horses: who's on them (for the finale)

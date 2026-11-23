@@ -11,10 +11,10 @@ const ICON = { sword: img('sword'), legend: img('legend'), bow: img('bow'), chai
 // player is using right now
 const KB = new Set(['E', 'F', 'SHIFT', 'Q', 'K', 'J', 'R', 'T', 'TAB', 'SPACE', 'ESC', 'ENTER', 'C', 'L', 'P', 'CLICK', 'WASD', 'MOUSE']);
 const PAD = new Set(['A', 'B', 'X', 'Y', 'LT', 'RT', 'LB', 'RB', 'START', 'SELECT', '▼', '◀', '▲', '▶', 'L3', 'R3']);
-KB.add('M');
+KB.add('M'); KB.add('N'); KB.add('O');
 // text is written with the default buttons; each names an action, which reads as the player's own key or button (binds.js)
-const KB_ACT = { E: 'use', F: 'use', SHIFT: 'roll', Q: 'lock', K: 'tech', J: 'sword', T: 'tip', TAB: 'wheel', SPACE: 'jump', C: 'sneak', P: 'pause', M: 'map', CLICK: 'sword' };
-const PAD_ACT = { A: 'use', B: 'roll', X: 'sword', Y: 'jump', LT: 'lock', RT: 'tech', LB: 'wheel', RB: 'wheel', SELECT: 'map', '▼': 'boots', '◀': 'tip', '▲': 'light', '▶': 'ocarina', L3: 'sprint', R3: 'sneak' };
+const KB_ACT = { E: 'use', F: 'use', SHIFT: 'roll', Q: 'lock', K: 'tech', J: 'sword', T: 'tip', TAB: 'wheel', SPACE: 'jump', C: 'sneak', P: 'pause', M: 'map', N: 'light', O: 'ocarina', CLICK: 'sword' };
+const PAD_ACT = { A: 'use', B: 'roll', X: 'sword', Y: 'jump', LT: 'lock', RT: 'tech', LB: 'wheel', RB: 'wheel', SELECT: 'map', '▼': 'boots', '◀': 'ocarina', '▲': 'light', '▶': 'tip', L3: 'sprint', R3: 'sneak' };
 function bound(t, mode) {
   if (mode === 'kb') {
     if (t === 'WASD') return moveLabel().toUpperCase();

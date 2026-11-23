@@ -1281,11 +1281,11 @@ export class Keep {
       dr.bars.position.y = this.Y + dr.lift;
       dr.bars.visible = dr.lift < 3.3;
       if (dr.lock) dr.lock.visible = !dr.opened;
-      if (dr.req === 'locked' && !dr.opened && player.state === 'free' && player.pos.distanceTo(dr.bars.position) < 2.6) {
+      if (dr.req === 'locked' && !dr.opened && !dr.lockedIn && player.state === 'free' && player.pos.distanceTo(dr.bars.position) < 2.6) {
         prompt = this.keys > 0 ? 'E / A  UNLOCK' : 'LOCKED. FIND A SMALL KEY';
         if (inp.use && this.keys > 0) { this.keys--; this.sfx('unlock'); this.openDoor(dr); this.hooks.keys?.(this.keys); }
       }
-      if (dr.req === 'boss' && !dr.opened && player.state === 'free' && player.pos.distanceTo(dr.bars.position) < 2.8) {
+      if (dr.req === 'boss' && !dr.opened && !dr.lockedIn && player.state === 'free' && player.pos.distanceTo(dr.bars.position) < 2.8) {   // (shut behind you in a boss fight: no prompt)
         const busy = dr.ra.type === 'shell' && !dr.ra.solved;
         prompt = busy ? 'NOT WHILE IT LIVES' : this.bossKey ? 'E / A  OPEN THE BOSS DOOR' : 'THE BOSS KEY OPENS THIS';
         if (inp.use && this.bossKey && !busy) { this.bossKey = false; this.sfx('unlock'); this.sfx('gate', { vol: 0.7 }); this.openDoor(dr, true); this.hooks.bossDoor?.(dr); }

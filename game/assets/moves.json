@@ -1127,6 +1127,18 @@
    "frames": 28,
    "kind": "motion"
   },
+  "Toast": {
+   "frames": 40,
+   "kind": "motion"
+  },
+  "ToastLow": {
+   "frames": 40,
+   "kind": "motion"
+  },
+  "Drink": {
+   "frames": 56,
+   "kind": "motion"
+  },
   "RideScratch": {
    "frames": 48,
    "kind": "motion"

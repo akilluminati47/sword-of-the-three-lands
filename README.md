@@ -16,7 +16,7 @@ Frosthorn, the Supper Sisters (Wick, Tallow, Ember), Storm Wisp, Iron Shell, Sha
 **Use** a sword and shield, a bow with fire arrows, the Chainshot, the Quake Hammer, Float Boots, a night light,
 an ocarina, jars, potions, Wren's map, gems, heart containers and boss keys.
 
-**Ride** your horse (a jump leaps on a carrot; save the last one), then a white winged horse.
+**Ride** your horse (a jump leaps on a carrot; save the last one), then a white winged horse. Swing twice from the saddle: the second cut leans out low.
 
 **Save the Three Lands:** Elder Bram tells how Lord Gharn cursed the sword and how the sigils sealed it. Bring them home and draw it.
 

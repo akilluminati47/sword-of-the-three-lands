@@ -685,6 +685,29 @@ MOTIONS = {
                   K(28, RELAX, 'io')],
 }
 
+# a purple potion in the right hand (game: the jar is placed by the game each frame, from the hand and the lips)
+# a toast: held up high to the others; or held out low, at the chest
+TOAST = dict(oa=(-150.0, 12.0, 12.0), of=-26.0, head=(-10.0, 0.0), lean=-2.0)
+TOASTLOW = dict(oa=(-82.0, 14.0, 8.0), of=-46.0, head=(-4.0, 0.0))
+# drinking: the jar to the chest (the cork pops off), up to the lips with the head back, gulps (head and jar tip
+# further back each one), then down again with a breath
+SIP = dict(oa=(-110.0, 20.0, 80.0), of=-80.0, head=(-26.0, 0.0), lean=-6.0)   # (the game reaches the hand the last bit to the jar)
+MOTIONS.update({
+    "Toast": [K(1, RELAX), K(9, RELAX, 'io', **TOAST), K(14, RELAX, 'io', **dict(TOAST, oa=(-158.0, 12.0, 12.0), of=-20.0, head=(-12.0, 0.0))),
+              K(40, RELAX, 'lin', **dict(TOAST, oa=(-155.0, 12.0, 12.0), of=-24.0, head=(-12.0, 0.0)))],
+    "ToastLow": [K(1, RELAX), K(10, RELAX, 'io', **TOASTLOW), K(40, RELAX, 'lin', **dict(TOASTLOW, oa=(-84.0, 14.0, 8.0)))],
+    "Drink": [K(1, RELAX), K(8, RELAX, 'io', oa=(-55.0, 8.0, 26.0), of=-96.0, head=(6.0, 0.0)),
+              K(12, RELAX, 'lin', oa=(-58.0, 8.0, 26.0), of=-98.0, head=(8.0, 0.0)),
+              K(18, RELAX, 'io', **SIP),
+              K(22, RELAX, 'io', **dict(SIP, oa=(-114.0, 20.0, 80.0), head=(-31.0, 0.0))),
+              K(26, RELAX, 'io', **dict(SIP, oa=(-111.0, 20.0, 80.0), head=(-27.0, 0.0))),
+              K(30, RELAX, 'io', **dict(SIP, oa=(-117.0, 20.0, 80.0), head=(-33.0, 0.0))),
+              K(34, RELAX, 'io', **dict(SIP, oa=(-114.0, 20.0, 80.0), head=(-29.0, 0.0))),
+              K(39, RELAX, 'io', **dict(SIP, oa=(-120.0, 20.0, 80.0), head=(-36.0, 0.0), lean=-8.0)),
+              K(46, RELAX, 'io', oa=(-50.0, 8.0, 20.0), of=-80.0, head=(4.0, 0.0), lean=3.0, hz=-0.03),
+              K(56, RELAX, 'io')],
+})
+
 
 # in the saddle, the horse standing: the right hand leaves the reins for a moment (played over Ride on the right arm and
 # the head only: player.js RIDE_IDLE), starting and ending on the riding pose

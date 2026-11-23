@@ -1214,6 +1214,7 @@ export class Player {
   }
 
   updRoll(dt) {
+    this.hooks.rolling?.();   // (what's just ahead: a clay pot breaks)
     const sp = 7.4 - this.stateT * 6;
     const steer = this.inDir.mag > 0.2 ? Math.atan2(this.inDir.mx, this.inDir.mz) : this.facing;
     this.facing += wrap(steer - this.facing) * (1 - Math.exp(-dt * 3));
@@ -1517,6 +1518,13 @@ export class Player {
     if (this.hangTilt && this.state === 'hang') this.root.quaternion.copy(this.hangTilt);   // (hanging along a swinging chain)
     else if (this.root.quaternion.w < 0.99999) this.root.quaternion.identity();
     this.model.rotation.y = this.facing;
+    // leaning out of the saddle for a low cut: a roll about the hips (they stay put), a little lower
+    const lean = this.state === 'ride' ? this.rideLean || 0 : 0;
+    if (lean || this.model.rotation.z) {
+      const h = 0.45, sn = Math.sin(lean);   // (h: the hips' height over the model's origin, seated)
+      this.model.rotation.z = lean;
+      this.model.position.set(Math.cos(this.facing) * h * sn, h * (1 - Math.cos(lean)) - Math.abs(sn) * 0.1, -Math.sin(this.facing) * h * sn);
+    }
     if (world) {
       // shadow lies on whatever is under the hero (terrain slope, box top or roof)
       const { g, s } = world.groundSolid(this.pos.x, this.pos.z, this.pos.y + 0.05);
