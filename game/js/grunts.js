@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { puppet } from './puppet.js';
 import { ps1Mat } from './ps1.js';
+const own = (o) => { o.traverse((m) => { if (m.isMesh) m.material = Array.isArray(m.material) ? m.material.map((x) => x.clone()) : m.material.clone(); }); return o; };   // (a copied prop with its own materials)
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -81,7 +82,7 @@ export class Grunts {
     if (hand) {
       const ws = hand.getWorldScale(V(0, 0, 0)).x || 1;
       if (kind === 'archer' && this.bow) {
-        weapon = this.bow.clone();
+        weapon = own(this.bow.clone());
         weapon.scale.setScalar(1.1 / ws); weapon.rotation.set(0, 0, 0);
       } else if (kind === 'skeleton' && this.xt.Longsword) {
         weapon = this.xt.Longsword.clone();
@@ -177,7 +178,7 @@ export class Grunts {
     if (!hand || !this.xt.Longsword) return null;
     c.root.updateMatrixWorld(true);
     const ws = hand.getWorldScale(V(0, 0, 0)).x || 1;
-    const w = this.xt.Longsword.clone();
+    const w = own(this.xt.Longsword.clone());
     w.traverse((m) => { if (m.isMesh) { m.material = m.material.clone(); m.material.uniforms?.uColor?.value.multiply(new THREE.Color(0.75, 0.6, 0.5)); } });
     w.scale.setScalar(0.72 * c.K.scale / ws);
     this.grip(w, ws);
@@ -255,7 +256,7 @@ export class Grunts {
           if (!canSee(c) || player.dead) { this.go(c, 'idle'); c.g.play('IdleRelaxed', 0.3); break; }
           if (c.t > 1.3 && !c.done) {
             c.done = true;
-            const from = e.pos.clone().add(V(0, K.h * 0.75, 0)), tgt = player.pos.clone().add(V(0, 1.0, 0)).addScaledVector(player.hv, 0.35);
+            const from = c.nock?.visible ? c.nock.getWorldPosition(V(0, 0, 0)) : e.pos.clone().add(V(0, K.h * 0.75, 0)), tgt = player.pos.clone().add(V(0, 1.0, 0)).addScaledVector(player.hv, 0.35);
             const v = tgt.sub(from).normalize().multiplyScalar(22);
             this.proj?.fire(from, v, { color: 0xc8b090, grav: 1.2, dmg: 1, owner: e, r: 0.3, life: 3, arrow: true });
             this.sfx('arrow', { rate: 1.1, vol: 0.7 });
@@ -307,7 +308,7 @@ export class Grunts {
             c.done = true;
             this.sfx('swing', { rate: c.kind === 'goblin' ? 1.2 : 0.8, vol: 0.7 });
             const ang = Math.abs(wrap(toP - c.yaw));
-            if (clear && d < K.reach + 0.2 && ang < 1.1 && Math.abs(player.pos.y - e.pos.y) < 1.4) player.hurt(1, e.pos.clone(), false);   // (half a heart, and only with nothing between)
+            if (clear && d < K.reach + 0.2 && ang < 1.1 && player.pos.y - e.pos.y > -0.6 && player.pos.y - e.pos.y < 1.0) player.hurt(1, e.pos.clone(), false);   // (half a heart: only on its own level, with nothing between: never through a floor)
           }
           if (c.t > 0.95) { this.go(c, 'chase'); c.cool = rnd(0.9, 1.6); c.g.play('Run', 0.2); }
           break;
@@ -361,7 +362,7 @@ export class Grunts {
       e.vy -= 22 * dt;
       e.pos.y += e.vy * dt;
       if (e.pos.y <= gnd) { e.pos.y = gnd; e.vy = 0; }
-      if (e.pos.y < c.home.y - 8 && c.state !== 'dying') { e.hp = 0; this.go(c, 'dying'); c.t = 1.3; }   // (off into a pit)
+      if (e.pos.y < c.home.y - (c.room ? 1.6 : 8) && c.state !== 'dying') { e.hp = 0; this.go(c, 'dying'); c.t = 1.3; }   // (off into a pit, or under a room's floor: it dies there, where the hero would be put back)
       e.yaw = c.yaw;
       c.root.position.copy(e.pos);
       if (c.sink) c.root.position.y -= c.sink;
@@ -369,8 +370,45 @@ export class Grunts {
       if (frozen && c.shiver && c.t % 1.2 > 0.3 && c.t % 1.2 < 0.55) { c.root.position.x += rnd(-0.05, 0.05); c.root.position.z += rnd(-0.05, 0.05); }
       c.root.rotation.y = c.yaw;
       for (const m of c.mats) if (m.uniforms?.uFlash) m.uniforms.uFlash.value = e.flash > 0 ? 1 : 0;
+      if (c.aimSave) { for (const [b, q] of c.aimSave) b?.quaternion.copy(q); c.aimSave = null; }   // (last frame's aimed arms: the clip's own pose first)
       if (!frozen || c.t < 0.12) c.g.mixer.update(dt);   // (frozen: the pose holds)
+      if (c.kind === 'archer' && !c.sword) this.poseArcher(c, player);
     }
+  }
+
+  // an archer's draw: the bow arm out along the line to you, the string hand back to the cheek, an arrow on the string
+  // (shown till it's loosed: then it's the one that flies); the arms ease back down after the shot
+  poseArcher(c, player) {
+    const B = c.g.bones, e = c.e, t = c.t, drawing = c.state === 'draw' && c.root.visible;
+    const sm = (x) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k); };
+    const pull = drawing ? (t < 1.3 ? sm((t - 0.15) / 0.7) : Math.max(0, 1 - (t - 1.3) / 0.4)) : 0;
+    if (!c.nock && this.proj?.arrowModel) { c.nock = own(this.proj.arrowModel.clone()); c.nock.scale.setScalar(1.3 / (c.root.scale.x || 1)); c.nock.visible = false; c.root.add(c.nock); }   // (on the archer: it goes when the archer goes)
+    if (c.nock) c.nock.visible = drawing && t > 0.3 && t < 1.3 && !e.dead;
+    if (pull <= 0.01 || !B.upperarmR || !B.upperarmL) { if (c.weapon && c.aimBow) { c.weapon.quaternion.set(0, 0, 0, 1); c.aimBow = false; } return; }
+    const from = e.pos.clone().add(V(0, c.K.h * 0.75, 0)), F = player.pos.clone().add(V(0, 1.0, 0)).sub(from).normalize();
+    const up = V(0, 1, 0), R = V(0, 0, 0).crossVectors(F, up).normalize();
+    c.aimSave = ['upperarmR', 'forearmR', 'handR', 'upperarmL', 'forearmL'].map((n) => [B[n], B[n]?.quaternion.clone()]);
+    c.root.updateMatrixWorld(true);
+    const point = (b, child, dir) => {
+      if (!b || !child) return;
+      const cur = child.getWorldPosition(V(0, 0, 0)).sub(b.getWorldPosition(V(0, 0, 0))).normalize();
+      const q = new THREE.Quaternion().setFromUnitVectors(cur, dir.clone().normalize()).slerp(new THREE.Quaternion(), 1 - pull);
+      const wq = b.getWorldQuaternion(new THREE.Quaternion()), pq = b.parent.getWorldQuaternion(new THREE.Quaternion());
+      b.quaternion.copy(pq.invert().multiply(q.multiply(wq)));
+      b.updateMatrixWorld(true);
+    };
+    point(B.upperarmR, B.forearmR, F.clone().addScaledVector(R, 0.08));
+    point(B.forearmR, B.handR, F);
+    point(B.upperarmL, B.forearmL, F.clone().multiplyScalar(-0.75 + 0.35 * (1 - pull)).addScaledVector(R, -0.55).addScaledVector(up, 0.12));
+    point(B.forearmL, B.handL, F.clone().multiplyScalar(0.7).addScaledVector(R, 0.62).addScaledVector(up, 0.05));
+    if (c.weapon && B.handR) {   // the bow upright across the line (as the hero holds his)
+      const look = new THREE.Object3D(), hp = B.handR.getWorldPosition(V(0, 0, 0));
+      look.position.copy(hp); look.lookAt(hp.clone().add(F)); look.updateMatrixWorld(true);
+      const want = look.getWorldQuaternion(new THREE.Quaternion()), hq = B.handR.getWorldQuaternion(new THREE.Quaternion());
+      c.weapon.quaternion.copy(hq.invert().multiply(want)).slerp(new THREE.Quaternion(), 1 - pull);
+      c.aimBow = true;
+    }
+    if (c.nock?.visible && B.handL) { const hl = B.handL.getWorldPosition(V(0, 0, 0)); c.nock.position.copy(c.root.worldToLocal(hl.clone())); c.nock.lookAt(hl.clone().add(F)); }
   }
 
   revive(c) {
@@ -380,7 +418,7 @@ export class Grunts {
     if (c.sword && c.kind === 'archer' && this.bow) {   // an archer stands again with a bow
       c.weapon?.parent?.remove(c.weapon);
       const hand = c.g.bones.handR, ws = hand.getWorldScale(V(0, 0, 0)).x || 1;
-      c.weapon = this.bow.clone(); c.weapon.scale.setScalar(1.1 / ws); c.weapon.rotation.set(0, 0, 0);
+      c.weapon = own(this.bow.clone()); c.weapon.scale.setScalar(1.1 / ws); c.weapon.rotation.set(0, 0, 0);
       hand.add(c.weapon);
       c.sword = false; c.K = KIND.archer;
     }

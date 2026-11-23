@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { puppet } from './puppet.js';
 import { HorseModel, recolor, vivid } from './horse.js';
+const own = (o) => { o.traverse((m) => { if (m.isMesh) m.material = Array.isArray(m.material) ? m.material.map((x) => x.clone()) : m.material.clone(); }); return o; };   // (a copied prop with its own materials)
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -41,7 +42,7 @@ export class Warlord {
     this.root.add(rig);
     for (const n of ['Prop_Bow', 'Prop_Quiver', 'Prop_Arrow']) src.getObjectByName(n)?.removeFromParent();
     // the longsword in his right hand
-    this.sword = xt.Longsword.clone();
+    this.sword = own(xt.Longsword.clone());   // (its own materials: his hurt flash stays on his sword)
     const hand = this.g.bones.handR || this.g.bones.hand_R;
     if (hand) {
       hand.add(this.sword);

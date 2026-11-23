@@ -92,7 +92,7 @@ export class Steed {
     if (player.armed) player.setArmed(false);
     player.clearLayers(0.1);
     player.layer('Ride', { loop: true, fadeIn: 0.2 });
-    this.m.reinHands = () => [player.bone('handL')?.getWorldPosition(V(0, 0, 0)), player.bone('handR')?.getWorldPosition(V(0, 0, 0))];   // (the reins in his hands)
+    this.m.reinHands = () => (this.riding && player.state === 'ride' ? [player.bone('handL')?.getWorldPosition(V(0, 0, 0)), player.bone('handR')?.getWorldPosition(V(0, 0, 0))] : null);   // (the reins in his hands)
     this.sfx('snort', { rate: 1.1 });
     this.hooks.mount?.();
   }

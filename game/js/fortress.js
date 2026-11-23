@@ -127,6 +127,7 @@ export class Fortress {
     for (const [u, v] of [[k0 + 2.5, -kv + 2.5], [k0 + 2.5, kv - 2.5], [k1 - 2.5, -kv + 2.5], [k1 - 2.5, kv - 2.5]]) {
       put(new THREE.CylinderGeometry(0.15, 0.2, 1.2, 6), iron, u, v, R + 0.6);
       put(new THREE.CylinderGeometry(0.55, 0.25, 0.4, 8), iron, u, v, R + 1.3);
+      { const p = this.L(u, v); A.box(p.x, p.z, 0.3, 0.3, yaw, R, R + 1.5); }   // (solid: no one stands in the fire)
       if (this.glow) { const f = this.glow(0xff8a30, 2.2); f.position.copy(this.L(u, v, R + 1.8)); g.add(f); this.flames.push(f); }
     }
     // his banners down the keep's front
@@ -189,7 +190,7 @@ export class Fortress {
     // the garrison: archers on the roof, skeletons at the door, two guards inside the gate (only while you're near)
     if (this.near && !this.garrison.length) {
       const R = this.roofY;
-      for (const [u, v] of [[449.5, -10.5], [449.5, 10.5], [474.5, -10.5], [474.5, 10.5]]) { const c = this.spawn('archer', u, v, R); if (c) this.garrison.push(c); }
+      for (const [u, v] of [[452.5, -9.2], [452.5, 9.2], [471.5, -9.2], [471.5, 9.2]]) { const c = this.spawn('archer', u, v, R); if (c) this.garrison.push(c); }   // (in plain sight, clear of the corner fires)
       for (const v of [-2.6, 0, 2.6]) { const c = this.spawn('skeleton', 463.5, v, R, { respawn: true }); if (c) this.garrison.push(c); }
       for (const v of [-2.4, 2.4]) { const c = this.spawn('goblin', 433, v, B); if (c) { c.guard = true; this.guards.push(c); this.garrison.push(c); } }
     } else if (dF > 330 && this.garrison.length) {

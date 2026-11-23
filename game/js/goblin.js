@@ -6,6 +6,7 @@
 // He only makes a sound (a deep grunt) when he attacks or gets hurt. Hooves follow the ground.
 import * as THREE from 'three';
 import { puppet, ps1ify } from './puppet.js';
+const own = (o) => { o.traverse((m) => { if (m.isMesh) m.material = Array.isArray(m.material) ? m.material.map((x) => x.clone()) : m.material.clone(); }); return o; };   // (a copied prop with its own materials)
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -46,11 +47,12 @@ export class Rider {
     // props: his bow (dropped at the end), the arrow model for every arrow in the game
     this.bow = N('Prop_Bow'); this.quiver = N('Prop_Quiver'); this.arrowModel = N('Prop_Arrow');
     for (const o of [this.bow, this.quiver, this.arrowModel]) { o.removeFromParent(); o.position.set(0, 0, 0); ps1ify(o); }
-    this.bowOnBack = this.bow.clone();
+    this.bowOnBack = own(this.bow.clone());   // (its own materials: his hurt flash stays on his bow)
     this.bowOnBack.position.set(0.05, this.backY + 0.05, -0.4);
     this.bowOnBack.rotation.set(0, 0, 0.6);
     rig.add(this.bowOnBack);
     this.bowOnBack.scale.setScalar(1.25);
+    { const ch = this.g.bones.chest || this.g.bones.spine; if (ch) { rig.updateMatrixWorld(true); ch.attach(this.bowOnBack); } }   // (on his back, it goes where his body goes: a fall, a lean)
     this.mats = [];
     for (const o of [this.horse, rig]) o.traverse((m) => { if (m.isMesh) (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => { if (!this.mats.includes(x)) this.mats.push(x); }); });
     this.hpMax = 30;

@@ -31,7 +31,7 @@ export function shadowMat(op = 0.45) {
 // [length, width, opacity] for a foe: by its kind, sized from its body
 function shape(e) {
   const T = e.T, r = (T.r || 0.4) * (T.scale || 1);
-  if (!e.isBoss) { const d = r * (T.build === 'crab' ? 2.4 : 2.1); return [d, d, T.fly ? 0.3 : 0.45]; }   // (crabs: a little wider)
+  if (!e.isBoss) { const d = r * (T.shell === 'ice' ? 1.45 : T.build === 'crab' ? 2.4 : 2.1); return [d, d, T.fly ? 0.3 : 0.45]; }   // (crabs: a little wider; the ice crab's reach is wider than its body)
   switch (e.kind) {
     case 'goblin': case 'archer': return [0.72, 0.72, 0.45];
     case 'skeleton': return [0.85, 0.85, 0.45];

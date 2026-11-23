@@ -456,7 +456,7 @@ export class Player {
         this.sfx(chain ? 'lock' : 'bowdraw', { rate: chain ? 1.5 : 1 });
         this.endFidget();
       }
-      if (this.aiming) this.draw = Math.min(1, this.draw + dt * (chain ? 4 : 1.7));
+      if (this.aiming) this.draw = Math.min(1, this.draw + dt * (chain ? 4 : this.target ? 3.2 : 1.7));   // (locked on: a quicker draw)
       if (!chain && this.draw >= 1) {
         if (!this.fullDrawn) { this.fullDrawn = true; this.hooks.fullDraw?.(false); }
         this.fullT += dt;
@@ -466,6 +466,7 @@ export class Player {
       this.bowHeld = false;
       if (chain) this.hooks.chain?.(1, !this.aiming);
       else if (this.draw >= 0.3) { this.hooks.shoot?.(this.draw, this.drawFire); this.bowCool = 0.3; }
+      else if (this.target && this.aiming) { this.hooks.shoot?.(0.45, false); this.bowCool = 0.22; }   // (locked on, a tap: a snap shot at it)
       else if (this.aiming) this.sfx('bowdraw', { rate: 1.7, vol: 0.35 });   // let the string down
       this.aiming = false; this.aimT = 0; this.draw = 0;
     }
@@ -1549,25 +1550,43 @@ export class CameraRig {
   }
 
   input(inp, dt) {
-    this.yaw -= inp.camX + inp.camKeys * 1.9 * dt + inp.padCamX * 2.6 * dt;
-    this.pitch = clamp(this.pitch + inp.camY + inp.camKeysY * 1.2 * dt + inp.padCamY * 1.6 * dt, this.aimLo ?? -0.12, 1.1);
+    const dy = inp.camX + inp.camKeys * 1.9 * dt + inp.padCamX * 2.6 * dt, dp = inp.camY + inp.camKeysY * 1.2 * dt + inp.padCamY * 1.6 * dt;
+    if (this.locked) {   // locked on: the stick sways the view round the target (it springs back when let go), never off it
+      this.sway ||= { y: 0, p: 0 };
+      this.sway.y = clamp(this.sway.y - dy, -0.45, 0.45); this.sway.p = clamp(this.sway.p + dp, -0.3, 0.35);
+      if (Math.abs(dy) + Math.abs(dp) > 1e-4) this.swayIn = true;
+    } else {
+      this.yaw -= dy;
+      this.pitch = clamp(this.pitch + dp, this.aimLo ?? -0.12, 1.1);
+    }
     this.dist = clamp(this.dist + inp.wheel * 0.4, 2.4, 8);
   }
 
   update(dt, player, world) {
     const head = player.pos.clone().add(V(0, 0.9, 0));
     let look = head, dist = this.dist;
-    this.aimW = (this.aimW || 0) + ((player.aiming ? 1 : 0) - (this.aimW || 0)) * (1 - Math.exp(-dt * 10));
-    this.aimLo = player.aiming ? -0.9 : -0.12;   // aiming: tilt well up for switches high on the walls
-    if (!player.aiming && this.pitch < -0.12) this.pitch += (-0.12 - this.pitch) * (1 - Math.exp(-dt * 5));
+    // the bow and a lock: the sight stays over the shoulder on the target, drawn or not (spam the trigger; let go and
+    // the aim stays where it was)
+    const bowLock = !!player.target && player.item === 'bow' && !player.dead, aimView = player.aiming || bowLock;
+    this.aimW = (this.aimW || 0) + ((aimView ? 1 : 0) - (this.aimW || 0)) * (1 - Math.exp(-dt * 10));
+    this.aimLo = aimView ? -0.9 : -0.12;   // aiming: tilt well up for switches high on the walls
+    if (!aimView && this.pitch < -0.12) this.pitch += (-0.12 - this.pitch) * (1 - Math.exp(-dt * 5));
+    if (this.sway && !this.swayIn) { const k = 1 - Math.exp(-dt * 4); this.sway.y -= this.sway.y * k; this.sway.p -= this.sway.p * k; }
+    this.swayIn = false;
+    const swY = player.target ? this.sway?.y || 0 : 0, swP = player.target ? this.sway?.p || 0 : 0;
     if (this.aimW > 0.01) {   // over the right shoulder
       const rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
       look = head.clone().add(V(rx * 0.55 * this.aimW, 0.42 * this.aimW, rz * 0.55 * this.aimW));
       dist = this.dist + (1.7 - this.dist) * this.aimW;
     }
-    if (player.target && !player.aiming) {
+    if (player.target && aimView) {   // the sight on the target's middle: yaw and pitch from the shoulder to it
+      const v = player.target.center.sub(look).normalize(), k = 1 - Math.exp(-dt * 14);
+      this.yaw += wrap(Math.atan2(-v.x, -v.z) + swY - this.yaw) * k;
+      this.pitch += (clamp(Math.asin(-v.y) + swP, -0.9, 1.1) - this.pitch) * k;
+    } else if (player.target) {
       const tc = player.target.center;
-      this.yaw += wrap(Math.atan2(player.pos.x - tc.x, player.pos.z - tc.z) - this.yaw) * (1 - Math.exp(-dt * 6));
+      this.yaw += wrap(Math.atan2(player.pos.x - tc.x, player.pos.z - tc.z) + swY - this.yaw) * (1 - Math.exp(-dt * 6));
+      this.pitch += (clamp(0.28 + swP, -0.12, 1.1) - this.pitch) * (1 - Math.exp(-dt * 4));
       look = head.clone().lerp(tc, 0.3);
       dist = Math.max(this.dist, 4.4);
     } else if (this.recenter > 0) {

@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { ps1Mat } from './ps1.js';
+const own = (o) => { o.traverse((m) => { if (m.isMesh) m.material = Array.isArray(m.material) ? m.material.map((x) => x.clone()) : m.material.clone(); }); return o; };   // (a copied prop with its own materials)
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 export const RINGS = [[0.34, 10], [0.64, 8], [0.94, 6], [1.24, 4], [1.62, 2]];
@@ -97,7 +98,7 @@ export class Archery {
       const n = mk({ key: 'rival' + i, name: r.name }, r.body);
       if (n && this.bow) {   // a bow in the left hand
         const h = n.bones.handL, ws = h ? h.getWorldScale(V()).x || 1 : 1;
-        const b = this.bow.clone(); b.scale.setScalar(1.1 / ws); h?.add(b);
+        const b = own(this.bow.clone()); b.scale.setScalar(1.1 / ws); h?.add(b);
       }
       return n;
     }).filter(Boolean);

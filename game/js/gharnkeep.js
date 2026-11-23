@@ -219,7 +219,7 @@ export class GharnKeep {
 
   sync() { this.root.position.copy(this.e.pos); this.root.rotation.y = this.e.yaw; }
   go(st) { this.st = st; this.stT = 0; this.did = {}; }
-  pip(key, text, every = 10) { const t = performance.now() / 1000; if ((this.saidT[key] || -99) + every > t) return; this.saidT[key] = t; this.hooks.pip?.(text); }
+  pip(key, text, every = 10) { const t = performance.now() / 1000; if ((this.saidT[key] || -999) + Math.max(45, every * 4) > t) return; this.saidT[key] = t; this.hooks.pip?.(text); }   // (each kind of tip now and then, not every few seconds)
   open() { return OPEN[this.st]; }
 
   // ---------------------------------------------------------------- each frame
@@ -317,6 +317,15 @@ export class GharnKeep {
         }
         if (T > 1.0) { this.go('recover'); this.gh.play('LockIdle', 0.3); }
         break;
+      case 'dark': {   // unseen (Pip's light shows him), he stalks you and swings when close: block it, then hit back
+        this.face(p, dt, 5);
+        if (T < 0.8) break;   // (the taunt)
+        if (this.gh.cur !== this.gh.acts.Walk) this.gh.play('Walk', 0.25);
+        e.pos.x += Math.sin(e.yaw) * 3.0 * dt; e.pos.z += Math.cos(e.yaw) * 3.0 * dt;
+        if (d < 3.4) { this.go('windup'); this.gh.play('Overhead', 0.1, 0.55); this.sfx('charge', { rate: 0.55, vol: 0.6 }); }
+        else if (!this.dark || T > 12) { this.go('idle'); this.gh.play('LockIdle', 0.3); }
+        break;
+      }
       case 'cast':
         this.face(p, dt, 4);
         for (const [k, at] of [[0, 0.7], [1, 1.15], [2, 1.6]]) if (T > at && !this.did[k]) {
