@@ -378,14 +378,14 @@ export function endingBeats(c, throne) {
   return [
     { until: (t) => t > 2.2, tick: (dt) => { throne.g.mixer.update(dt); onG(dt); } },
     say('No... my crown... my keep...'),
-    say('Laugh while you can, runt. My beasts still roam!'),
+    say('This isn\'t over, runt. Gharn always has another fortress!'),
     { enter: () => { fx.shake = 1.6; sfx('quake'); hud.flash('flash', 2.6); }, until: (t) => t > 2.4, tick: (dt) => { fx.shake = Math.max(fx.shake, 1); onG(dt); } },
     { enter: () => { c.outside(); audio.music('overworld', 3); }, until: (t) => t > 4, tick: dawn },
     { say: 'PIP', text: 'We\'re out! And the storm is clearing!', ...PIP, tick: dawn,
       enter: () => player.layer('Resolve', { fadeIn: 0.15, auto: true, keep: true }) },
-    { enter: () => { [0, 0.8, 1.6].forEach((d, i) => setTimeout(() => { sfx('roar', { rate: [0.75, 0.6, 0.55][i], vol: 0.7 }); fx.shake = Math.max(fx.shake, 0.6); }, d * 1000)); }, until: (t) => t > 2.6, tick: dawn },
-    { say: 'PIP', text: 'Those roars! Gharn\'s beasts are loose in all three lands.', ...PIP, tick: near },
-    { say: 'PIP', text: 'Let\'s find Elder Bram in the village. He\'ll know what to do.', ...PIP, tick: near },
+    { enter: () => { audio.music(null, 2); sfx('quake'); sfx('castle'); fx.shake = 1.2; castle.sink(); }, until: (t) => t > 6, tick: (dt) => { dawn(dt); fx.shake = Math.max(fx.shake, 0.4); } },
+    { say: 'PIP', text: 'The keep is sinking! Gone for good!', ...PIP, tick: dawn },
+    { say: 'PIP', text: 'But Gharn slipped away again. Let\'s tell Elder Bram!', ...PIP, enter: () => audio.music('overworld', 3), tick: near },
   ];
 }
 
@@ -407,6 +407,45 @@ export function skyBeats(c, isle) {
     { enter: () => { isle.show(); sfx('beam'); }, until: (t) => t > 5, tick: (dt) => { k = Math.min(1, k + dt * 0.35); view(k)(dt); } },
     { say: 'PIP', text: 'But up there... a fortress in the sky!', ...PIP, tick: view(1) },
     { say: 'PIP', text: 'A beam of light stands where the keep was. Let\'s ride it up!', ...PIP, enter: () => audio.music('overworld', 3), tick: near },
+  ];
+}
+
+// Bram, after the keep sinks: Gharn's stronghold hides in the storm over the old pits. His staff raised, his magic
+// draws it down out of the clouds into view, then lays a beam of light where the keep stood: the way up
+export function bramSkyBeats(c, isle, bram, npcs) {
+  const { player, castle, fx, sfx, audio, hud } = c;
+  const B = { say: 'ELDER BRAM', color: bram.f.color, pitch: bram.f.voice };
+  let ot = 0;
+  const two = (dt) => { ot += dt; const m = bram.pos.clone().lerp(player.pos, 0.5), a = Math.atan2(bram.pos.x - player.pos.x, bram.pos.z - player.pos.z) + 1.4; c.shot(m.clone().add(V(Math.sin(a) * 4.2, 1.6, Math.cos(a) * 4.2)), m.clone().add(V(0, 1.1, 0)), dt, 3); };
+  const staff = () => bram.pos.clone().add(V(0, bram.f.h * 1.25, 0));
+  const sky = (k) => (dt) => {   // from behind Bram, up past his staff to the clouds over the old keep
+    const cc = castle.c, back = bram.pos.clone().sub(cc).setY(0).normalize();
+    const eye = bram.pos.clone().addScaledVector(back, 3.5).add(V(0, 2.2, 0));
+    c.shot(eye, V(cc.x, castle.base + 8 + k * (isle.y - castle.base - 8), cc.z), dt, 1.5);
+  };
+  let k = 0, glow = 0;
+  const say = (text, tick = two, extra = {}) => ({ ...B, text, tick, ...extra });
+  return [
+    say('The keep, sunk into the pits. Good riddance.'),
+    say('But Gharn still breathes, child. And I know where he hides.'),
+    say('Up there, in the storm over the old pits. A fortress in the clouds.'),
+    say('Stand back. Let me show you.', two, { enter: () => npcs.play(bram, 'Raise', 0.2) }),
+    // the staff blazes; the magic climbs into the clouds
+    { enter: () => { audio.music(null, 1.5); sfx('magic', { rate: 0.6, vol: 1 }); sfx('charge', { rate: 0.5 }); },
+      until: (t) => t > 2.4,
+      tick: (dt, t) => {
+        sky(0)(dt);
+        if ((glow += dt) > 0.05) { glow = 0; fx.sparks(staff(), 0xc9a8ff, 4, 2); const p = staff().lerp(V(castle.c.x, isle.y - 10, castle.c.z), Math.min(1, t / 2.2)); fx.sprite(p, 0xe8d8ff, { v: V(0, 1, 0), life: 0.6, size: 0.9 }); }
+      } },
+    // the clouds part: the sky base forms over the pits
+    { enter: () => { isle.show(); isle.beam.visible = false; isle.pad.visible = false; hud.flash('flash', 1.4); sfx('beam', { rate: 0.7 }); fx.shake = 0.8; },
+      until: (t) => t > 4.5, tick: (dt) => { k = Math.min(1, k + dt * 0.3); sky(k)(dt); } },
+    say('There it is. Gharn\'s sky base.', sky(1)),
+    // and a beam of light down to the ground where the keep stood: the way up
+    { enter: () => { isle.beam.visible = isle.pad.visible = true; sfx('beam'); fx.ring(isle.pad.position.clone().add(V(0, 0.2, 0)), 0xbfe8ff, 5, 0.8); },
+      until: (t) => t > 2.2, tick: sky(0.35) },
+    say('My magic holds the way open. Ride the light, child, and finish this.', two, { enter: () => { npcs.play(bram, bram.f.idle, 0.4); audio.music('overworld', 3); } }),
+    { say: 'PIP', text: 'A beam right where the keep stood! Let\'s go!', ...PIP, tick: two },
   ];
 }
 

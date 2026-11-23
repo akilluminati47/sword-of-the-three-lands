@@ -91,7 +91,7 @@ export class Steed {
     player.aiming = false;
     if (player.armed) player.setArmed(false);
     player.clearLayers(0.1);
-    player.layer('Ride', { loop: true, fadeIn: 0.2 });
+    player.layer(this.o.wide ? 'RideWide' : 'Ride', { loop: true, fadeIn: 0.2 });   // (a broad horse: legs wider)
     this.m.reinHands = () => (this.riding && player.state === 'ride' ? [player.bone('handL')?.getWorldPosition(V(0, 0, 0)), player.bone('handR')?.getWorldPosition(V(0, 0, 0))] : null);   // (the reins in his hands)
     this.sfx('snort', { rate: 1.1 });
     this.hooks.mount?.();
@@ -333,7 +333,7 @@ export class Steed {
   // the rider's bounce follows the horse: the Ride loop runs with its speed (faster at a gallop), and standing still it
   // settles on its calmest frame (hips at their middle height) instead of hopping on the spot; in the air it's still
   rideBob(player, dt) {
-    const L = player.layers.find((x) => x.name === 'Ride' && x.state !== 'out');
+    const L = player.layers.find((x) => (x.name === 'Ride' || x.name === 'RideWide') && x.state !== 'out');
     if (!L) return;
     if (this.rideRest == null) {   // (once: the frame where the hips sit at their average height)
       const tr = L.a.getClip().tracks.find((k) => /hips.*\.position$/i.test(k.name));

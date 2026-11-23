@@ -1580,7 +1580,7 @@ export class CameraRig {
       dist = this.dist + (1.7 - this.dist) * this.aimW;
     }
     if (player.target && aimView) {   // the sight on the target's middle: yaw and pitch from the shoulder to it
-      const v = player.target.center.sub(look).normalize(), k = 1 - Math.exp(-dt * 14);
+      const v = (player.target.aimAt?.() || player.target.center).sub(look).normalize(), k = 1 - Math.exp(-dt * 14);   // (aimAt: its weak spot, if it has one)
       this.yaw += wrap(Math.atan2(-v.x, -v.z) + swY - this.yaw) * k;
       this.pitch += (clamp(Math.asin(-v.y) + swP, -0.9, 1.1) - this.pitch) * k;
     } else if (player.target) {

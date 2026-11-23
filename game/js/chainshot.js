@@ -69,12 +69,12 @@ export class Chainshot {
   }
 
   // something torn loose rides home in the claw (an archer's bow)
-  carry(obj) {
+  carry(obj, asIs = false) {   // (asIs: a pick-up, its own size and turn)
     if (!obj) return;
     obj.matrixAutoUpdate = true;
     obj.position.set(0, -0.05, 0.12);
-    obj.rotation.set(0, Math.PI / 2, 0);
-    obj.scale.setScalar(1.1 / 1.5);   // (the claw is drawn at 1.5)
+    if (asIs) { obj.userData.chainSc = obj.scale.x; obj.scale.setScalar(obj.scale.x / 1.5); }
+    else { obj.rotation.set(0, Math.PI / 2, 0); obj.scale.setScalar(1.1 / 1.5); }   // (the claw is drawn at 1.5)
     this.head.add(obj);
     this.held = obj;
   }
@@ -91,8 +91,10 @@ export class Chainshot {
       if (d < BACK * dt + 0.3) {
         this.state = 'idle';
         if (this.held) {   // home with a prize: it's yours (gone in a glint)
-          this.head.remove(this.held);
+          const h = this.held;
+          this.head.remove(h);
           this.held = null;
+          this.hooks.home?.(h);   // (a gem, a heart, an orb: dropped in your hands)
           this.fx.sparks(this.pos.clone(), 0xffe8a0, 10, 3);
           this.sfx('chest', { vol: 0.5, rate: 1.3 });
         }
@@ -118,6 +120,7 @@ export class Chainshot {
       if (pt.on && !pt.on()) continue;
       if (segDist(a, b, pt.p) < (pt.r || 0.75)) { this.pos.copy(pt.p); this.bite(pt, player); return; }
     }
+    { const got = this.hooks.grab?.(a, b); if (got) { this.pos.copy(b); this.carry(got, true); this.sfx('chain_bite', { rate: 1.4, vol: 0.6 }); this.glance(false); return; } }   // (a pick-up on the line: reeled in)
     if (this.hooks.foe?.(a, b)) { this.pos.copy(b); this.glance(true); return; }
     if (this.hooks.pot?.(b)) { this.glance(true); return; }   // (a clay pot on the line: smashed)
     if (world.pointSolid(b)) { this.glance(true); return; }

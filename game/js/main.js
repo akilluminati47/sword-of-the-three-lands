@@ -14,7 +14,7 @@ import { Hud, DEV, devText, t3d, keyCaps } from './hud.js';
 import { audio, sfx } from './audio.js';
 import { TextBox, Story } from './story.js';
 import { NPCs } from './npcs.js';
-import { introBeats, talkBeats, stealBeats, victoryBeats, beastDreadBeats, swordBeats, beastBeats, gateBeats, fleeBeats, ghostBeats, throneBeats, endingBeats, skyBeats, wispBeats, shellBeats, shadeBeats, finalBeats, PIP, GHARN, tipFor, hintFor } from './scenes.js';
+import { introBeats, talkBeats, stealBeats, victoryBeats, beastDreadBeats, swordBeats, beastBeats, gateBeats, fleeBeats, ghostBeats, throneBeats, endingBeats, skyBeats, bramSkyBeats, wispBeats, shellBeats, shadeBeats, finalBeats, PIP, GHARN, tipFor, hintFor } from './scenes.js';
 import { Grottos, Fairies, GROTTO_Y, FAIRY_TINTS, makeFairy } from './grotto.js';
 import { Warlord } from './warlord.js';
 import { Steed } from './ride.js';
@@ -160,7 +160,7 @@ shadeRig.traverse((o) => { if (o.isMesh && /PS1 (Mask|Fringe)/.test(o.material.n
 const shade = new Shade(scene, fx, enemies, proj, sfx, shadeRig, gltf.animations);
 const warlord = new Warlord(scene, fx, enemies, sfx, gharnSrc2, gltf.animations, heroRest, XT);
 const steed = new Steed(scene, world, fx, sfx, gharnSrc3);
-const pegasus = new Steed(scene, world, fx, sfx, gharnSrc3, { prefix: 'Pegasus', wings: XT.Wing, trot: 8.6, gallop: 17.5, fly: true, scale: 0.68, stamina: 12 });
+const pegasus = new Steed(scene, world, fx, sfx, gharnSrc3, { prefix: 'Pegasus', wings: XT.Wing, trot: 8.6, gallop: 17.5, fly: true, scale: 0.68, stamina: 12, wide: true });
 for (const w of pegasus.m.wings) recolor(w.pivot, (r, g, b) => { const l = (r + g + b) / 3; return b > g * 1.5 && r > g * 1.3 ? [186, 188, 198] : l < 18 ? [246, 246, 250] : l < 24.5 ? [212, 214, 222] : [236, 237, 242]; });
 const MOUNTS = [steed, pegasus], riding = () => MOUNTS.find((m) => m.riding) || null;
 audio.onSfx = (name, vol = 1) => {
@@ -709,7 +709,7 @@ enemies.onClank = () => {
   sfx('clank');
   G.hitstop = Math.max(G.hitstop, 0.05);
   player.hv.addScaledVector(player.F, -2.5);
-  if (G.time - (G.clankT || -9) > 6) { G.clankT = G.time; hud.toast('GUARDED. KICK IT (K / RT)'); }
+  pipToast('GUARDED. KICK IT (K / RT)', 30);
 };
 enemies.onFire = () => sfx('fire', { vol: 0.8 });
 proj.onDeflect = () => { sfx('deflect'); G.hitstop = Math.max(G.hitstop, 0.04); };
@@ -717,15 +717,15 @@ proj.onReflectHit = (e) => { e.boss?.reflectedHit?.(); onPlayerHit(e, { dmg: 2 }
 
 // boss wiring
 boss.hooks.hp = (hp, max) => hud.bossBar(true, 'CARAPACE THIEF', hp / max);
-boss.hooks.clank = () => { sfx('clank'); G.hitstop = Math.max(G.hitstop, 0.05); player.hv.addScaledVector(player.F, -3); if (G.time - (G.bclankT || -9) > 5) { G.bclankT = G.time; hud.toast('IT HAS YOUR SHIELD. HIT ITS BACK, OR HOLD ATTACK AND CHARGE THROUGH'); } };
+boss.hooks.clank = () => { sfx('clank'); G.hitstop = Math.max(G.hitstop, 0.05); player.hv.addScaledVector(player.F, -3); if (G.time - (G.bclankT || -9) > 5) { G.bclankT = G.time; pipToast('IT HAS YOUR SHIELD. HIT ITS BACK, OR HOLD ATTACK AND CHARGE THROUGH!', 40); } };
 boss.hooks.swing = () => sfx('swing', { rate: 0.6, vol: 1.3 });
 boss.hooks.leap = () => sfx('whoosh', { rate: 0.6, vol: 1.2 });
 boss.hooks.slam = (p) => { fx.ring(p, 0xc070ff, 4, 0.5); fx.dust(p, 14, 0x6a5a48); fx.shake = Math.max(fx.shake, 1); sfx('slam'); };
 boss.hooks.fire = () => sfx('fire', { rate: 0.7, vol: 1.2 });
-boss.hooks.wave = () => { sfx('roar', { rate: 1.1 }); hud.toast('IT CALLS ITS SWARM'); };
+boss.hooks.wave = () => { sfx('roar', { rate: 1.1 }); pipToast('It\'s calling its swarm!', 40); };
 boss.hooks.stagger = () => { sfx('clank', { rate: 0.7 }); pipSay('It\'s reeling! Hit it now!', 'thiefstag', 30); };
 boss.hooks.recover = () => pipSay('It leapt away! Break its guard again.', 'thiefrec', 40);
-boss.hooks.phase2 = () => { sfx('roar', { rate: 0.85 }); fx.shake = 1.2; hud.toast('IT\'S FURIOUS'); };
+boss.hooks.phase2 = () => { sfx('roar', { rate: 0.85 }); fx.shake = 1.2; pipToast('It\'s furious now! Careful!', 60); };
 boss.hooks.dying = () => { G.slow = 2.2; sfx('roar', { rate: 0.7 }); audio.music(null, 2); };
 boss.hooks.defeated = (c) => {
   sfx('kill', { rate: 0.6, vol: 1.4 });
@@ -799,6 +799,24 @@ grunts.hooks.dead = (c) => {
 grunts.hooks.noLight = () => pipSay('Make me glow (N / \u25b2) to hurt them in the dark!', 'nolight', 6);
 // a clay pot smashed by anything (its loot as a sword stroke would give)
 function smashPot(so) { if (!so || so.off) return; so.off = true; so.m.visible = false; so.offT = 0; sceneryHit({ kind: 'pot', p: V(so.x, so.y0 + 0.2, so.z), s: so }); }
+chain.hooks.grab = (a, b) => {
+  const ab = b.clone().sub(a), L2 = ab.lengthSq() || 1e-6;
+  for (const m of pickups) {
+    const u = m.userData;
+    if (u.chained || !m.parent || (u.container && coop.gate('heart'))) continue;
+    const t = Math.max(0, Math.min(1, m.position.clone().sub(a).dot(ab) / L2));
+    if (a.clone().addScaledVector(ab, t).distanceTo(m.position) < 0.9) { u.chained = true; return m; }
+  }
+  return null;
+};
+chain.hooks.home = (h) => {
+  if (!pickups.includes(h)) return;
+  h.userData.chained = false;
+  if (h.userData.chainSc) h.scale.setScalar(h.userData.chainSc);
+  scene.add(h);
+  h.position.copy(player.pos).add(V(0, 0.6, 0));
+  h.userData.rest = true; h.userData.vy = 0;
+};
 chain.hooks.pot = (b) => { const so = world.potAt(b); if (!so) return false; smashPot(so); return true; };
 // rooms that get grunts on the first visit: goblins in the keep's halls; skeletons in the sky base's (they come back)
 const GOB_ROOMS = new Set(['eye', 'torch', 'crystal', 'key', 'lever', 'twist', 'wind', 'chasm']);
@@ -908,7 +926,7 @@ function allyFight(dt) {
 
 // beasts
 world.onFall = (p) => { sfx('land', { rate: 0.5, vol: 1.4 }); fx.dust(p, 14, 0x5a4a30); fx.shake = Math.max(fx.shake, 0.5); };
-function beastToast(msg, b) { if (G.time - (b.toastT || -9) > 5) { b.toastT = G.time; hud.toast(msg); } }
+function beastToast(msg) { pipToast(msg, 30); }
 for (const b of beasts) {
   b.hooks.hp = (hp, max, bb) => hud.bossBar(true, bb.D.name, hp / max);
   b.hooks.clank = (bb) => { sfx('clank'); G.hitstop = Math.max(G.hitstop, 0.05); player.hv.addScaledVector(player.F, -2.5);
@@ -926,14 +944,14 @@ for (const b of beasts) {
   b.hooks.fire = () => sfx('fire', { rate: 0.6 });
   b.hooks.breath = () => sfx('wind', { vol: 0.9, rate: 1.4 });
   b.hooks.crack = () => { sfx('clank', { rate: 1.3 }); G.hitstop = Math.max(G.hitstop, 0.05); };
-  b.hooks.horn = (bb) => { sfx('kill', { rate: 1.2 }); G.slow = Math.max(G.slow, 0.5); hud.toast(bb.horns.every((h) => h <= 0) ? "HORNS GONE! IT'S OPEN!" : 'A HORN BROKE!'); };
+  b.hooks.horn = (bb) => { sfx('kill', { rate: 1.2 }); G.slow = Math.max(G.slow, 0.5); pipToast(bb.horns.every((h) => h <= 0) ? "HORNS GONE! IT'S OPEN!" : 'A HORN BROKE!'); };
   b.hooks.hit = () => {};
   b.hooks.smash = (p) => { sfx('slam'); sfx('kill', { rate: 0.5, vol: 1.2 }); fx.shake = Math.max(fx.shake, 1.5); fx.dust(p, 18, 0x8a8a7a); };
   b.hooks.fell = (p, bb, plant) => { if (plant === 'bush') sfx('cut', { rate: 0.8 }); else { sfx('slam', { rate: 0.7 }); fx.shake = Math.max(fx.shake, 1); } };
   b.hooks.treeStun = (bb) => { sfx('roar', { rate: bb.D.roar * 1.3 }); G.slow = Math.max(G.slow, 0.4); pipSay('It rammed the tree! Go!', 'tree', 30); };
   b.hooks.recover = (bb) => { sfx('roar', { rate: bb.D.roar * 1.2 }); fx.shake = Math.max(fx.shake, 0.8);
-    hud.toast({ boar: 'IT SHOOK IT OFF! RAM IT AGAIN', maw: 'IT ROLLED BACK OVER! MAKE IT LEAP AGAIN', yak: 'ITS HORNS GREW BACK! CRACK THEM AGAIN' }[bb.kind]); };
-  b.hooks.phase2 = (bb) => { sfx('roar', { rate: bb.D.roar * 0.9 }); fx.shake = 1.2; hud.toast("IT'S FURIOUS"); };
+    pipToast({ boar: 'IT SHOOK IT OFF! RAM IT AGAIN', maw: 'IT ROLLED BACK OVER! MAKE IT LEAP AGAIN', yak: 'ITS HORNS GREW BACK! CRACK THEM AGAIN' }[bb.kind]); };
+  b.hooks.phase2 = (bb) => { sfx('roar', { rate: bb.D.roar * 0.9 }); fx.shake = 1.2; pipToast('It\'s furious now! Careful!', 60); };
   b.hooks.dying = (bb) => { G.slow = 2.2; sfx('roar', { rate: bb.D.roar * 0.8 }); audio.music(null, 2); };
   b.hooks.defeated = (bb, at) => {
     sfx('kill', { rate: 0.6, vol: 1.4 });
@@ -1514,11 +1532,8 @@ function bootFromSave(d) {
   G.beastsDone = beastsDone;
   if (d.bossDone && !d.swordDrawn) world.swordBeam.visible = true;
   if (d.swordDrawn) G.bladeGlow = true;
-  if (G.beastsDone && G.throneDone && !G.debugHoldSky) {
-    G.skyOpen = true;
-    castle.sink(); castle.sinkT = 99;
-    isle.show(true);
-  }
+  if (G.throneDone) { castle.sink(); castle.sinkT = 99; }
+  if (G.throneDone && (d.skyOpen || d.won) && !G.debugHoldSky) { G.skyOpen = true; isle.show(true); }
   G.hasBoots = !!d.hasBoots;
   G.hasHammer = !!d.hasHammer;
   G.wispDone = !!d.wispDone;
@@ -2531,12 +2546,12 @@ function startGharn() {
   G.checkpoint = rider.arena.clone().addScaledVector(castle.fwd, 10);
   rider.startFight();
   hud.bossBar(true, 'LORD GHARN', 1);
-  hud.toast('PUT THE SWORD AWAY (E). HOLD THE SHIELD (Q / LT)');
+  pipToast('PUT THE SWORD AWAY (E). HOLD THE SHIELD (Q / LT) AND SEND HIS ARROWS BACK!', 60);
 }
 
 // all three beasts down: the keep sinks, the sky base forms over it, a beam stands where it was
 function onBeastsDone() {
-  if (G.throneDone) { startStory(skyBeats(ctx, isle), () => { G.skyOpen = true; hud.banner('THE SKY BASE', 'Ride the beam'); }); return; }
+  if (G.throneDone) return;   // (after the keep: Bram raises the sky base when you talk to him)
   if (G.hasBow || G.gateOpen || !G.swordDrawn) return;   // (an old save past Gharn: the keep is next)
   G.toBram = true;   // Elder Bram needs to hear it (the compass and the ! point at him); then Gharn rides out
   startStory([
@@ -2574,7 +2589,7 @@ function giveBow() {
 ctx.giveBow = giveBow;
 
 // Gharn
-function riderToast(m) { if (G.time - (G.riderToastT || -9) > 5) { G.riderToastT = G.time; hud.toast(m); } }
+function riderToast(m) { pipToast(m, 30); }
 rider.hooks.hp = (hp, max) => hud.bossBar(true, 'LORD GHARN', hp / max);
 rider.hooks.clank = () => { sfx('clank'); G.hitstop = Math.max(G.hitstop, 0.05); riderToast('HE\'S TOO HIGH UP! BLOCK HIS ARROWS BACK'); };
 rider.hooks.hurt = () => { sfx('gob_hurt'); G.hitstop = Math.max(G.hitstop, 0.06); };
@@ -2585,11 +2600,11 @@ rider.hooks.charge = () => { sfx('snort'); riderToast('HE\'S CHARGING! SIDESTEP!
 rider.hooks.rear = () => { sfx('snort', { rate: 0.8 }); fx.shake = Math.max(fx.shake, 0.5); };
 rider.hooks.rearUp = () => { sfx('snort', { rate: 1.25, vol: 1.3 }); sfx('hoof_stone', { rate: 0.8 }); fx.shake = Math.max(fx.shake, 0.6); };
 rider.hooks.bolt = () => { sfx('snort', { rate: 0.9 }); sfx('whoosh', { rate: 0.5 }); };
-rider.hooks.thrown = () => { sfx('slam'); fx.shake = Math.max(fx.shake, 0.8); G.slow = Math.max(G.slow, 0.5); hud.toast('HE\'S DOWN! GET HIM!'); };
+rider.hooks.thrown = () => { sfx('slam'); fx.shake = Math.max(fx.shake, 0.8); G.slow = Math.max(G.slow, 0.5); pipToast('He\'s down! Get him!', 25); };
 rider.hooks.land = () => sfx('land', { rate: 0.7 });
 rider.hooks.remount = () => sfx('whoosh', { rate: 0.7 });
 rider.hooks.recover = () => pipSay('He\'s back on his horse! Knock him off again!', 'riderback', 40);
-rider.hooks.phase2 = () => { sfx('gob_grunt', { rate: 0.85 }); hud.toast('HE\'S ANGRY NOW'); };
+rider.hooks.phase2 = () => { sfx('gob_grunt', { rate: 0.85 }); pipToast('He\'s angry now!', 60); };
 rider.hooks.dying = () => { G.slow = 1.6; sfx('gob_hurt', { rate: 0.85 }); audio.music(null, 2); };
 rider.hooks.defeated = () => { hud.bossBar(false); startStory(fleeBeats(ctx, rider), () => { G.gateOpen = true; hud.banner('THE HIVE KEEP', 'Enter the gate'); }); };
 
@@ -2690,7 +2705,7 @@ function updateAim() {
     const r = e.T.r * e.T.scale * 1.05 + 0.15;
     if (to.addScaledVector(cf, -t).length() < r) { tHit = t; best = e; }
   }
-  for (const p of keep.aimTargets()) {
+  for (const p of [...keep.aimTargets(), ...(wisp.aimTarget?.() ? [wisp.aimTarget()] : [])]) {   // (the Wisp's lantern snaps the sight too)
     const to = p.clone().sub(from), t = to.dot(cf);
     if (t > 0.5 && t < 45 && to.addScaledVector(cf, -t).length() < 0.6) { snap = true; if (!best) tHit = Math.min(tHit, t); }
   }
@@ -3075,7 +3090,7 @@ function spawnPoop(p) {
   poops.push({ g, t: Math.random() * 5 });
   sfx('splat', { rate: 1.3, vol: 0.5 });
 }
-window.__game.spawnPoop = spawnPoop;
+window.__game.spawnPoop = spawnPoop; window.__game.dropGems = (p, n) => dropGems(p, n); window.__game.pickups = pickups;   // (debug)
 // a glass jar with something in it, for holding up and for the carpet
 const glassMat = ps1Mat({ color: 0xcfe4ff, transparent: true, opacity: 0.45, emissive: true, fog: true }), corkMat = ps1Mat({ color: 0xc89a5a });
 const fillMat = { potion: ps1Mat({ color: 0xb040ff, emissive: true }), poop: ps1Mat({ color: 0x6a3c18 }), fish: ps1Mat({ map: T.water, color: 0x8ad0ff, transparent: true, opacity: 0.7, emissive: true }) };
@@ -3237,7 +3252,7 @@ function newsOf(n) {
   }
   if (k === 'kip') return G.hasHorse && G.hasPegasus && !G.kipHay ? 'hay' : G.keyQuest >= 2 && G.kipHay && !G.raceAsk ? 'race' : '';   // (just tips; then his ask to mind the brown horse)
   if (k === 'bram' && !G.bossDone) return !G.metBram ? 'sigils' : G.sigilHeld ? 'handin' : '';   // (the sword's tale; sigils to hand in)
-  if (k === 'bram') { if (G.toBram) return 'gharn'; if (G.won && !G.fortRevealed) return 'fortress'; if (G.fortDoorSeen && !G.keyQuest) return 'door'; if (G.swordDrawn && G.huntOn && !G.beastsDone && !G.bramHunt) return 'hunt'; }
+  if (k === 'bram') { if (G.toBram) return 'gharn'; if (G.throneDone && !G.skyOpen && !G.won) return 'sky'; if (G.won && !G.fortRevealed) return 'fortress'; if (G.fortDoorSeen && !G.keyQuest) return 'door'; if (G.swordDrawn && G.huntOn && !G.beastsDone && !G.bramHunt) return 'hunt'; }
   if (n.f.lines || k === 'ollo' || G.won) return '';
   return 'st:' + st + (st === 'hunt' && G.beastsDone ? '+' : '');   // (their chapter's lines)
 }
@@ -3712,7 +3727,7 @@ function drawMinimap() {
 }
 // SELECT / M: the big map. Outside: the island (pan with the stick or WASD, J / X zooms). In a dungeon: its rooms
 function openMap() {
-  if (!G.inKeep && !G.hasMap) { hud.toast('NO MAP YET. WREN IN THE VILLAGE DRAWS THEM'); return; }
+  if (!G.inKeep && !G.hasMap) { pipToast('No map yet! Wren in the village draws them.', 15); return; }
   if (G.inGrotto) return;
   G.mapOpen = { x: player.pos.x, z: player.pos.z, zoom: 2 };
   try { document.exitPointerLock?.(); } catch { /* fine */ }
@@ -3973,7 +3988,7 @@ ctx.skyFall = () => {
 };
 
 const SKY_ATM = { fog: [0.66, 0.74, 0.9], zen: [0.24, 0.44, 0.86], near: 28, far: 150, sun: [1.15, 1.08, 0.98], amb: [0.6, 0.64, 0.78] };
-const skyToast = (m) => pipSay(m.toLowerCase().replace(/(^|[.!?]\s+)([a-z])/g, (x, a, c) => a + c.toUpperCase()).replace(/\bi\b/g, 'I'), m, 30);   // (Pip says it: a tip at most every half minute each)
+const skyToast = (m) => pipToast(m, 30);   // (Pip says it)
 skyBase.hooks.room = (r) => {
   G.checkpoint = skyBase.respawnPoint();
   if (SKEL_ROOMS.has(r.type)) gruntsFor(skyBase, r, 'skeleton');
@@ -4045,11 +4060,11 @@ wisp.hooks.defeated = () => {
 // the Iron Shell
 shell.hooks.hp = (hp, max) => hud.bossBar(true, 'IRON SHELL', hp / max);
 shell.hooks.clank = () => { G.hitstop = Math.max(G.hitstop, 0.04); skyToast('ALL IRON! POUND THE FLOOR NEXT TO IT'); };
-shell.hooks.flipped = () => { G.slow = Math.max(G.slow, 0.5); hud.toast('IT\'S ON ITS BACK! THE BELLY!'); };
+shell.hooks.flipped = () => { G.slow = Math.max(G.slow, 0.5); pipToast('It\'s on its back! The belly!', 25); };
 shell.hooks.hurt = () => { sfx('hit'); G.hitstop = Math.max(G.hitstop, 0.06); };
 shell.hooks.recover = () => pipSay('It rolled back over! Flip it again.', 'shellrec', 40);
 shell.hooks.charge = () => skyToast('IT\'S CHARGING! SIDESTEP!');
-shell.hooks.phase2 = () => { sfx('roar', { rate: 1.1 }); fx.shake = 1.2; hud.toast('IT\'S FURIOUS'); };
+shell.hooks.phase2 = () => { sfx('roar', { rate: 1.1 }); fx.shake = 1.2; pipToast('It\'s furious now! Careful!', 60); };
 shell.hooks.dying = () => { G.slow = 2; audio.music(null, 2); };
 shell.hooks.defeated = () => {
   G.shellDone = true;
@@ -4062,13 +4077,13 @@ shell.hooks.defeated = () => {
 // Shade
 shade.hooks.hp = (hp, max) => hud.bossBar(true, 'SHADE', hp / max);
 shade.hooks.parry = () => { G.hitstop = Math.max(G.hitstop, 0.05); skyToast(shade.phase2 ? 'IT\'S GUARDING! FIRE ARROW, OR BLOCK ITS BEAM BACK' : 'IT PARRIES EVERYTHING! POUND IT DOWN'); };
-shade.hooks.floored = () => { G.slow = Math.max(G.slow, 0.5); hud.toast('IT\'S DOWN! STRIKE!'); };
+shade.hooks.floored = () => { G.slow = Math.max(G.slow, 0.5); pipToast('It\'s down! Strike!', 25); };
 shade.hooks.noLight = () => { sfx('clank', { rate: 0.8 }); pipSay('It hides in the dark! Make me glow (N / \u25b2)!', 'shadenolight', 5); };
 
 shade.hooks.hurt = () => { sfx('hit'); G.hitstop = Math.max(G.hitstop, 0.06); };
-shade.hooks.recover = () => hud.toast('IT\'S UP AGAIN!');
+shade.hooks.recover = () => pipToast('It\'s up again!', 40);
 shade.hooks.phase2 = () => { fx.shake = 1.4; pipSay('The floor\'s going! Walk the gold path between the islands!', 'shadefloor'); };
-shade.hooks.stagger = () => { G.slow = Math.max(G.slow, 0.5); hud.toast('IT\'S REELING! GET OVER THERE!'); };
+shade.hooks.stagger = () => { G.slow = Math.max(G.slow, 0.5); pipToast('It\'s reeling! Get over there!', 25); };
 shade.hooks.dying = () => { G.slow = 2.4; audio.music(null, 2); };
 shade.hooks.defeated = () => { G.shadeDark = false; skyBase.unlockOut('shade'); hud.bossBar(false); audio.music(null, 2); startStory(summitBeats(), startDuel); };
 
@@ -4082,12 +4097,12 @@ for (const m of [steed, pegasus]) {
     sfx('snort', { rate: 0.75, vol: 1.2 }); fx.dust(m.pos.clone(), 8); fx.shake = Math.max(fx.shake, 0.3);
     if (!toss || player.state !== 'ride') return;
     const F = V(Math.sin(m.yaw), 0, Math.cos(m.yaw));
-    if (player.hurt(1, player.pos.clone().addScaledVector(F, 2), true)) { sfx('land', { rate: 0.6, vol: 1.2 }); hud.toast(why === 'fall' ? 'TOO FAR A DROP! SHE THREW YOU' : 'THROWN! GET UP TO SPEED BEFORE YOU JUMP'); }
+    if (player.hurt(1, player.pos.clone().addScaledVector(F, 2), true)) { sfx('land', { rate: 0.6, vol: 1.2 }); pipToast(why === 'fall' ? 'Too far a drop! It threw you.' : 'Thrown! Get up to speed before you jump.', 20); }
   };
   m.hooks.bump = () => { sfx('snort', { rate: 0.9 }); fx.shake = Math.max(fx.shake, 0.3); };
 }
-steed.hooks.mount = () => { if (!G.rideTip) { G.rideTip = true; hud.toast('SHIFT / B  KICK \u00b7 SPACE / Y  JUMP'); } };
-pegasus.hooks.mount = () => { if (!G.flyTip) { G.flyTip = true; hud.toast('SPACE / Y  FLY \u00b7 Y / B IN THE AIR  FLAP \u00b7 HOLD E / A, C / L3  DIVE'); } };
+steed.hooks.mount = () => { if (!G.rideTip) { G.rideTip = true; pipSay('SHIFT / B kicks it on, SPACE / Y jumps!', 'ridetip'); } };
+pegasus.hooks.mount = () => { if (!G.flyTip) { G.flyTip = true; pipSay('SPACE / Y flies! In the air, Y / B flaps. Hold E / A or C / L3 to dive.', 'flytip'); } };
 pegasus.hooks.flap = (p) => { sfx('wingbeat', { vol: 1.0, rate: 0.95 + Math.random() * 0.1 }); fx.shake = Math.max(fx.shake, 0.15); fx.ring(p.add(V(0, 1.2, 0)), 0xe8ecff, 2.4, 0.35); };   // (a flap in the air)
 pegasus.hooks.gust = (i, p) => { sfx('wingbeat', { vol: 1.1, rate: i ? 0.92 : 1 }); fx.shake = Math.max(fx.shake, 0.2 + i * 0.08); const g = p.clone(); g.y = world.ground(p.x, p.z, p.y + 0.5); fx.dust(g, 14, 0xd8d8e8); fx.ring(g.add(V(0, 0.1, 0)), 0xe8ecff, 3 + i, 0.5); };
 pegasus.hooks.landed = () => { fx.shake = Math.max(fx.shake, 0.25); };
@@ -4259,9 +4274,9 @@ function startDuel() {
   warlord.startFight();
   hud.bossBar(true, 'LORD GHARN', 1);
   audio.music('summit', 1);
-  hud.toast('HIS BLADE TURNS BLOWS. CHARGE IT, OR GET BEHIND HIM');
+  pipToast('HIS BLADE TURNS BLOWS. CHARGE IT, OR GET BEHIND HIM!', 60);
 }
-const wToast = (m) => { if (G.time - (G.wT || -9) > 4.5) { G.wT = G.time; hud.toast(m); } };
+const wToast = (m) => pipToast(m, 30);
 warlord.hooks.hp = (hp, max) => hud.bossBar(true, 'LORD GHARN', hp / max);
 warlord.hooks.clank = () => { sfx('clank'); sfx('block', { rate: 0.8 }); G.hitstop = Math.max(G.hitstop, 0.05); player.hv.addScaledVector(player.F, -2.5); wToast('HIS BLADE TURNS IT! CHARGE (HOLD J / X) OR GET BEHIND'); };
 warlord.hooks.broken = () => { sfx('kill', { rate: 0.7 }); G.slow = Math.max(G.slow, 0.5); fx.shake = Math.max(fx.shake, 0.9); pipSay('His guard broke! Go!', 'wlbroke', 30); };
@@ -4270,7 +4285,7 @@ warlord.hooks.swing = () => { sfx('gob_grunt', { rate: 0.8 }); sfx('swing', { ra
 warlord.hooks.whoosh = () => sfx('whoosh', { rate: 0.55, vol: 1.1 });
 warlord.hooks.leap = () => { sfx('whoosh', { rate: 0.45, vol: 1.3 }); sfx('gob_grunt', { rate: 0.7 }); };
 warlord.hooks.slam = (p) => { fx.ring(p, 0xffd060, 4.4, 0.55); fx.dust(p, 18, 0x9a9ab0); fx.shake = Math.max(fx.shake, 1.3); sfx('slam'); wToast('JUMP THE RING!'); };
-warlord.hooks.phase2 = () => { sfx('gob_grunt', { rate: 0.7 }); fx.shake = 1.2; hud.toast('HE\'S FURIOUS'); };
+warlord.hooks.phase2 = () => { sfx('gob_grunt', { rate: 0.7 }); fx.shake = 1.2; pipToast('He\'s furious now! Careful!', 60); };
 warlord.hooks.dying = () => { G.slow = 2.2; sfx('gob_hurt', { rate: 0.75 }); audio.music(null, 2); hud.bossBar(false); };
 warlord.hooks.defeated = () => setTimeout(() => startStory(rescueBeats(), homecoming), 600);
 // Gharn's horse takes off: walk, gather, two wing beats that each lift it, then it climbs away flapping
@@ -4425,10 +4440,10 @@ keep.hooks.room = (r) => {
 };
 
 // the Supper Sisters
-const sisToast = (m) => { if (G.time - (G.sisT || -9) > 4) { G.sisT = G.time; hud.toast(m); } };
+const sisToast = (m) => pipToast(m, 30);
 ghosts.hooks.appear = (s) => hud.bossBar(true, s.D.name, Math.max(0, s.hp) / s.D.hp);
 ghosts.hooks.hit = (s) => { hud.bossBar(true, s.D.name, Math.max(0, s.hp) / s.D.hp); sfx('hit'); G.hitstop = Math.max(G.hitstop, 0.05); };
-ghosts.hooks.recover = (s) => hud.toast(`${s.D.name} SLIPS AWAY! KNOCK HER DOWN AGAIN`);
+ghosts.hooks.recover = (s) => pipToast(`${s.D.name} SLIPS AWAY! KNOCK HER DOWN AGAIN!`, 40);
 ghosts.hooks.reel = () => sisToast('SHE\'S DOWN! CUT HER!');
 ghosts.hooks.block = () => sisToast('HER LANTERN BLOCKS IT. SEND HER FIRE BACK (Q / LT)!');
 ghosts.hooks.fake = () => sisToast('A FAKE! FIND THE ONE WITH THE LIT LANTERN');
@@ -4453,26 +4468,24 @@ ghosts.hooks.allDone = () => {
 };
 
 // Gharn on foot
-const gToast = (m) => { if (G.time - (G.gT || -9) > 4.5) { G.gT = G.time; hud.toast(m); } };
+const gToast = (m) => pipToast(m, 30);
 throne.hooks.hp = (hp, max) => hud.bossBar(true, 'LORD GHARN', hp / max);
-throne.hooks.guard = () => { sfx('shield', { rate: 0.7 }); sfx('gob_grunt', { rate: 0.9 }); if (!G.sawShield) { G.sawShield = true; hud.toast('HE RAISES A SPIKED SHIELD'); } };
+throne.hooks.guard = () => { sfx('shield', { rate: 0.7 }); sfx('gob_grunt', { rate: 0.9 }); if (!G.sawShield) { G.sawShield = true; pipToast('HE RAISES A SPIKED SHIELD'); } };
 throne.hooks.shieldClank = () => { sfx('block', { rate: 0.7 }); G.hitstop = Math.max(G.hitstop, 0.04); gToast('IT TURNS EVERY BLOW'); };
 throne.hooks.yanked = () => { sfx('gob_hurt'); G.slow = Math.max(G.slow, 0.6); fx.shake = Math.max(fx.shake, 1); pipSay('His shield\'s gone! Go!', 'throneyank', 30); };
 throne.hooks.shieldBack = () => sfx('charge', { rate: 0.5, vol: 0.7 });
 throne.hooks.clank = () => { G.hitstop = Math.max(G.hitstop, 0.04); gToast('HIS WARD HOLDS! BLOCK A BOLT BACK, OR SHOOT THE GEM AS HE CASTS'); };
 throne.hooks.broken = () => { sfx('kill', { rate: 0.7 }); G.slow = Math.max(G.slow, 0.5); fx.shake = Math.max(fx.shake, 0.9); pipSay('His ward shattered! Go!', 'thronebroke', 30); };
 throne.hooks.hurt = () => { sfx('gob_hurt'); G.hitstop = Math.max(G.hitstop, 0.06); };
-throne.hooks.summon = () => hud.toast('HE CALLS HIS BUGS');
+throne.hooks.summon = () => pipToast('He\'s calling his bugs!', 40);
 throne.hooks.slam = () => { sfx('slam'); fx.shake = Math.max(fx.shake, 1); gToast('JUMP THE RING!'); };
 throne.hooks.recover = () => { sfx('charge', { rate: 0.6 }); pipSay('His ward\'s back up. Break it again!', 'thronerec', 40); };
-throne.hooks.phase2 = () => { sfx('gob_grunt', { rate: 0.85 }); hud.toast('HE\'S FURIOUS'); };
+throne.hooks.phase2 = () => { sfx('gob_grunt', { rate: 0.85 }); pipToast('He\'s furious now! Careful!', 60); };
 throne.hooks.dying = () => { G.slow = 2.2; sfx('gob_hurt', { rate: 0.8 }); audio.music(null, 2); };
 throne.hooks.defeated = () => { keep.unlockOut('throne'); hud.bossBar(false); startStory(endingBeats(ctx, throne), afterThrone); };
 function afterThrone() {
   G.throneDone = true;
-  hud.banner('LORD GHARN', 'Beaten');
-  hud.toast('FIND ELDER BRAM IN THE VILLAGE');
-  if (G.beastsDone) onBeastsDone();
+  hud.banner('LORD GHARN', 'Beaten');   // (the keep sank in the scene; Bram's "!" is next)
 }
 
 // out under a dawn sky; the keep sinks; the lands calm down
@@ -4627,6 +4640,16 @@ function updateSips(dt) {
 }
 window.__game.sipper = sipper;
 
+// a hint once written as a shout, said by Pip instead: sentence case, names and button names kept (they follow the
+// player's bindings), each one now and then
+const SAYNAMES = /\b(elder bram|bram|oska|ollo|kip|wren|tilda|gharn|pip|saffron|bramble|hollowmere|mossgrove|sunscar|frostreach|i)\b/g;
+function sentence(m) {
+  const keep = [];
+  let t = String(m).replace(/([A-Z▼◀▲▶][A-Z0-9▼◀▲▶]*)((?: \/ [A-Z▼◀▲▶][A-Z0-9▼◀▲▶]*)+)|\(([A-Z])\)/g, (x) => { keep.push(x); return `\u0001${keep.length - 1}\u0001`; });
+  t = t.toLowerCase().replace(/(^|[.!?]\s+)([a-z])/g, (x, a, c) => a + c.toUpperCase()).replace(SAYNAMES, (w) => w.replace(/\b\w/g, (c) => c.toUpperCase()));
+  return t.replace(/\u0001(\d+)\u0001/g, (x, k) => keep[+k]);
+}
+function pipToast(m, every = 25) { pipSay(sentence(m), m, every); }
 // ---------------------------------------------------------------- Pip, mid-play
 // A hint or a word of coaching in the dialogue box: typed out, read, gone again by itself. Play goes on (no button,
 // no pause). key/every: the same kind of line not again for that many seconds. A cutscene takes the box over
@@ -4895,7 +4918,7 @@ function roomPan(r) {
   G.cine.skip = () => {};
   hud.letterbox(false);
 }
-keep.hooks.solved = (dr) => { hud.toast('THE BARS RISE'); if (dr?.bars) miniShot(dr.bars.position.clone().add(V(0, 1.6, 0))); };
+keep.hooks.solved = (dr) => { pipToast('The bars are up!', 12); if (dr?.bars) miniShot(dr.bars.position.clone().add(V(0, 1.6, 0))); };
 keep.hooks.map = () => { sfx('sigil', { vol: 0.7 }); hud.banner('MAP & COMPASS', 'The keep is on your map now'); G.mapT = 0; };
 keep.hooks.chain = (c) => {
   G.hasChain = true;
@@ -4907,8 +4930,8 @@ keep.hooks.chain = (c) => {
     { say: 'PIP', text: 'Hold attack to aim, let go to fire. Rings in reach turn your sight gold!', ...PIP, tick: near },
   ], () => { player.setItem('chain'); hud.item('chain'); player.toFree(0.2); });
 };
-keep.hooks.toast = (t) => { if (G.time - (G.ktoastT || -9) > 3) { G.ktoastT = G.time; hud.toast(t); } };
-keep.hooks.ladder = () => { hud.toast('A LADDER DROPS'); const lr = dun.cur?.ladder; if (lr) miniShot(lr.base.clone().add(V(0, 1.5, 0)), 1.3); };
+keep.hooks.toast = (t) => pipToast(t, 25);
+keep.hooks.ladder = () => { pipToast('A ladder dropped!', 12); const lr = dun.cur?.ladder; if (lr) miniShot(lr.base.clone().add(V(0, 1.5, 0)), 1.3); };
 keep.hooks.needFire = () => gToast('THE RED EYE SHRUGS IT OFF');
 keep.hooks.secret = (r) => { pipSay('A chest! Over there!', 'secret', 10); if (r?.chest) miniShot(r.chest.p.clone().add(V(0, 0.8, 0)), 1.4, 2); };
 keep.hooks.magic = (c) => { spawnJar(c.p.clone().add(V(0, 1.4, 0)), true); hud.banner('MAGIC JAR', 'Magic refilled'); };
@@ -4916,7 +4939,7 @@ keep.hooks.guards = () => pipSay('The bars slammed shut! Beat them all!', 'bars'
 keep.hooks.crystal = () => pipSay('Quick, the bars are up!', 'crystal', 20);
 keep.hooks.key = (n) => { hud.keys(n); hud.banner('SMALL KEY', 'It opens one lock'); };
 keep.hooks.keys = (n) => hud.keys(n);
-keep.hooks.lever = (r) => { hud.toast('A BRIDGE SLIDES OUT'); if (r?.bridge) setTimeout(() => miniShot(r.bridge.m.position.clone(), 1.6, 3), 450); };
+keep.hooks.lever = (r) => { pipToast('A bridge slid out!', 12); if (r?.bridge) setTimeout(() => miniShot(r.bridge.m.position.clone(), 1.6, 3), 450); };
 keep.hooks.gems = (c) => { dropGems(c.p.clone().add(V(0, 1.2, 0)), 30); hud.banner('GEMS', '+30'); };
 // the boss key: this one matters, so it gets the hold-up and a word from Pip
 keep.hooks.bossKey = () => {
@@ -5314,6 +5337,11 @@ function updatePlay(dt, gdt, inp) {
     startStory([...talkBeats(ctx, folk, ['All three beasts... gone! You did it, child.', 'But listen. That grinding, from the keep... the gate!', 'Gharn is riding out. Go, quickly!']), ...gateBeats(ctx, rider)], startGharn);
     return;
   }
+  if (folk && (inp.roll || inp.use) && folk.f.key === 'bram' && G.throneDone && !G.skyOpen && !G.won) {   // his magic: the sky base, and the way up
+    G.heard.bram = newsOf(folk);
+    startStory(bramSkyBeats(ctx, isle, folk, npcs), () => { G.skyOpen = true; hud.banner('THE SKY BASE', 'Ride the beam'); });
+    return;
+  }
   if (folk && (inp.roll || inp.use) && folk.f.key === 'bram' && G.swordDrawn && G.huntOn && !G.beastsDone) G.bramHunt = true;
   if (folk && (inp.roll || inp.use)) {
     const hunt = folk.f.key === 'bram' && G.throneDone && !G.huntOn;
@@ -5433,7 +5461,7 @@ function updatePlay(dt, gdt, inp) {
     b.update(gdt, player, G.time);
     // a sleeping beast wakes when the hero comes close
     const nearB = b.state === 'sleep' && Math.hypot(player.pos.x - b.e.pos.x, player.pos.z - b.e.pos.z) < 24 && player.state === 'free';
-    if (nearB && !G.swordDrawn) { if (G.time - (G.beastWarnT || -9) > 6) { G.beastWarnT = G.time; hud.toast('NO PLAIN BLADE CAN CUT IT. DRAW THE SWORD FIRST'); } }
+    if (nearB && !G.swordDrawn) { pipToast('NO PLAIN BLADE CAN CUT IT. DRAW THE SWORD FIRST!', 40); }
     else if (nearB) {
       startStory(beastBeats(ctx, b), () => { G.checkpoint = player.pos.clone(); b.startFight(); audio.music(b.kind); hud.bossBar(true, b.D.name, 1); faceToward(b.e.pos); });
       return;
@@ -5448,12 +5476,12 @@ function updatePlay(dt, gdt, inp) {
       player.pos.x *= k; player.pos.z *= k;
       const rm = riding(); if (rm) { rm.pos.x *= k; rm.pos.z *= k; rm.speed = 0; }
       player.pos.y = Math.max(player.pos.y, world.ground(player.pos.x, player.pos.z, player.pos.y));
-      if (G.time - G.denyT > 2) { G.denyT = G.time; hud.toast(G.metBram && !G.sigilHeld ? 'SEALED. FIND THE 3 SIGILS' : 'SEALED. TAKE THE SIGILS TO ELDER BRAM'); sfx('deny'); }
+      if (G.time - G.denyT > 2) { G.denyT = G.time; pipToast(G.metBram && !G.sigilHeld ? 'It\'s sealed. We need the three sigils!' : 'It\'s sealed. Take the sigils to Elder Bram!', 20); sfx('deny'); }
     }
   } else if (!G.bossStarted && Math.hypot(player.pos.x, player.pos.z) < 13) {
     G.bossStarted = true;
     const at = player.pos.clone().setY(0).normalize().multiplyScalar(6.5);
-    startStory(stealBeats(ctx, at), () => { boss.startFight(); faceToward(boss.e.pos); hud.bossBar(true, 'CARAPACE THIEF', 1); hud.toast('HIT ITS BACK. ONLY CHARGED ATTACKS BREAK ITS GUARD'); });
+    startStory(stealBeats(ctx, at), () => { boss.startFight(); faceToward(boss.e.pos); hud.bossBar(true, 'CARAPACE THIEF', 1); pipToast('HIT ITS BACK! ONLY CHARGED ATTACKS BREAK ITS GUARD.', 60); });
     return;
   }
   { const rm = riding(), want = rm ? (rm.flying ? 7.4 : 5.6) : 0;   // (further back in the saddle, further still in the air)
@@ -5710,6 +5738,7 @@ function updateBits(dt) {
   }
   for (let i = pickups.length - 1; i >= 0; i--) {
     const m = pickups[i], u = m.userData;
+    if (u.chained) continue;   // (riding home in the Chainshot's claw)
     u.life -= dt;
     if (u.still) m.position.y = u.base + Math.sin(G.time * 2.5 + i) * 0.12;
     else {
@@ -5726,9 +5755,9 @@ function updateBits(dt) {
     if (u.glow) u.glow.material.opacity = (u.gem ? 0.42 : 0.75) + Math.sin(G.time * 5 + i) * 0.18;
     if (u.gem && Math.random() < dt * 1.6) fx.sprite(m.position.clone().add(V(rnd(-0.1, 0.1), 0.15 + Math.random() * 0.1, rnd(-0.1, 0.1))), 0xffffff, { life: 0.22, size: 0.26 });
     if (u.mp && Math.random() < dt * 5) fx.sprite(m.position.clone().add(V(rnd(-0.12, 0.12), 0, rnd(-0.12, 0.12))), 0x6aff90, { v: V(0, 0.6, 0), life: 0.6, size: 0.12 });
-    const c = player.pos.clone().add(V(0, 0.6, 0)), d = m.position.distanceTo(c);
-    if (d < (u.still ? 1.2 : 2.6)) m.position.lerp(c, 1 - Math.exp(-dt * 8));
-    if (d < 0.6 && !player.dead && !(u.container && coop.gate('heart'))) {
+    const rm = riding(), c = rm ? rm.pos.clone().add(V(0, 0.7, 0)) : player.pos.clone().add(V(0, 0.6, 0)), d = m.position.distanceTo(c);   // (in the saddle: ride over them)
+    if (d < (u.still ? 1.2 : rm ? 3.4 : 2.6)) m.position.lerp(c, 1 - Math.exp(-dt * 8));
+    if (d < (rm ? 1.1 : 0.6) && !player.dead && !(u.container && coop.gate('heart'))) {
       if (u.coin) {
         setCoins(G.coins + u.coin);
         const col = GEM[u.coin][1], at = m.position.clone();
@@ -5941,9 +5970,8 @@ const DEBUG = [
   { key: 'keep', name: 'The Hive Keep', has: (d) => { d.toBram = false; d.hasBow = true; d.item = 'bow'; }, at: gateAt },
   { key: 'sisters', name: 'The Supper Sisters', dun: () => [keep, 'dining'], at: gateAt, go: () => { enterKeep(); beforeRoom(keep, 'dining'); } },
   { key: 'throne', name: 'Gharn on his throne', has: (d) => { d.ghostsDone = true; d.hasChain = true; d.hasMagic = true; d.mp = MP_MAX; }, dun: () => [keep, 'throne'], at: gateAt, go: () => { enterKeep(); beforeRoom(keep, 'throne'); } },
-  { act: 'Act 3: The sky base', key: 'skyrise', name: 'The keep sinks, the sky base rises', has: (d) => { d.throneDone = true; d.coins = 420; jarsOf('potion', 'pixie')(d); }, at: gateAt,
-    hold: true, go: () => { G.debugHoldSky = false; onBeastsDone(); } },
-  { key: 'wisp', name: 'Storm Wisp', has: (d) => { d.hasBoots = true; }, dun: () => [skyBase, 'wisp'], at: padAt, go: () => { enterSky(); beforeRoom(skyBase, 'wisp'); } },
+  { act: 'Act 3: The sky base', key: 'skyrise', name: 'Bram raises the sky base', has: (d) => { d.throneDone = true; d.coins = 420; jarsOf('potion', 'pixie')(d); }, at: npcAt('bram') },
+  { key: 'wisp', name: 'Storm Wisp', has: (d) => { d.hasBoots = true; d.skyOpen = true; }, dun: () => [skyBase, 'wisp'], at: padAt, go: () => { enterSky(); beforeRoom(skyBase, 'wisp'); } },
   { key: 'shell', name: 'Iron Shell', has: (d) => { d.wispDone = true; d.hasHammer = true; }, dun: () => [skyBase, 'shell'], at: padAt, go: () => { enterSky(); beforeRoom(skyBase, 'shell'); } },
   { key: 'shade', name: 'The Shade (Mirror Hall)', has: (d) => { d.shellDone = true; }, dun: () => [skyBase, 'shade'], at: padAt, go: () => { enterSky(); beforeRoom(skyBase, 'shade'); } },
   { key: 'summit', name: 'The summit duel', at: padAt, go: () => { enterSky(); G.shadeOn = true; startStory(summitBeats(), startDuel); } },

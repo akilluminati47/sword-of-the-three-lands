@@ -1011,6 +1011,11 @@
    "kind": "motion",
    "loop": true
   },
+  "RideWide": {
+   "frames": 17,
+   "kind": "motion",
+   "loop": true
+  },
   "SideHopL": {
    "frames": 14,
    "kind": "motion"

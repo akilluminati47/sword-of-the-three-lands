@@ -409,18 +409,13 @@ export class Wisp {
     this.g.scale.setScalar(2.3);
     this.g.visible = false;
     scene.add(this.g);
-    if (this.m.lantern) {   // out in front of the body (not lost in the cloak), and bigger: easy to see and to hit
-      this.g.updateMatrixWorld(true);
-      this.g.attach(this.m.lantern);
-      this.m.lantern.scale.multiplyScalar(1.8);
-      this.m.lantern.position.z += 0.42;
-      this.m.lantern.position.y -= 0.12;
-    }
+    if (this.m.lantern) this.m.lantern.scale.multiplyScalar(1.15);   // (held in its hand, as the sisters hold theirs; a touch bigger)
     this.hpMax = 16;
     this.pos = V(0, 0, 0);
     this.hooks = {};
     this.state = 'dormant';
     this.e = bossRecord(this, 'wisp', { r: 1.3, h: 4, goo: 0x9fd8ff, name: 'STORM WISP' }, this.pos, this.g, this.m.mats, () => (this.state === 'down' ? 0.9 : 2.6));
+    this.e.aimAt = () => (['drift', 'gust', 'throw'].includes(this.state) ? this.lantern : null);   // (a bow locked on it aims at the lantern)
   }
 
   setup(room, y) {
@@ -504,7 +499,7 @@ export class Wisp {
         this.a += dt * (phase2 ? 0.55 : 0.4);
         const want = V(c.x + Math.cos(this.a) * 3.2, H + Math.sin(t * 1.5) * 0.3, c.z + Math.sin(this.a) * 3.2);
         this.pos.lerp(want, 1 - Math.exp(-dt * 2));
-        if (this.t > (phase2 ? 2.4 : 3.2)) this.go(Math.random() < 0.55 ? 'gust' : 'throw');
+        if (this.t > (phase2 ? 1.7 : 2.4)) this.go(Math.random() < 0.72 ? 'gust' : 'throw');
         break;
       }
       case 'throw':
@@ -533,7 +528,7 @@ export class Wisp {
           player.pos.addScaledVector(push, dt);
           if (Math.random() < dt * 50) this.fx.sprite(player.pos.clone().add(V(rnd(-3, 3), rnd(0.3, 2.5), rnd(-3, 3))), 0xe8f4ff, { v: push.clone().multiplyScalar(2.2), life: 0.5, size: 0.25 });
         }
-        if (this.t > 2.4) this.go('drift');
+        if (this.t > 2.4) this.go(phase2 && !this.twice && Math.random() < 0.5 ? (this.twice = true, 'gust') : (this.twice = false, 'drift'));   // (angry: a second gust straight after)
         break;
       }
       case 'fall': {   // snuffed: it drops onto the platform

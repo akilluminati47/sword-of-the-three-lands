@@ -16,8 +16,8 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const rnd = (a, b) => a + Math.random() * (b - a);
 const wrap = (a) => (Number.isFinite(a) ? a - Math.PI * 2 * Math.round(a / (Math.PI * 2)) : 0);
 const CLIPS = ['IdleRelaxed', 'Ride', 'LockIdle', 'Run', 'Walk', 'Slash', 'Overhead', 'Backhand', 'Hurt', 'Knockdown', 'Taunt', 'Point', 'Cheer', 'Faint',
-  'ShieldHold', 'SideHopL', 'SideHopR', 'Backflip'];
-const ONCE = ['Slash', 'Overhead', 'Backhand', 'Hurt', 'Knockdown', 'Taunt', 'Point', 'Cheer', 'Faint', 'SideHopL', 'SideHopR', 'Backflip'];
+  'ShieldHold', 'SideHopL', 'SideHopR', 'Backflip', 'Kneel'];
+const ONCE = ['Slash', 'Overhead', 'Backhand', 'Hurt', 'Knockdown', 'Taunt', 'Point', 'Cheer', 'Faint', 'SideHopL', 'SideHopR', 'Backflip', 'Kneel'];
 const KIND = {
   goblin: { name: 'GOBLIN', hp: 4, speed: 3.1, scale: 0.6, r: 0.42, h: 1.5, goo: 0x8ad050, reach: 1.9, hand: 'handL' },
   skeleton: { name: 'SKELETON', hp: 5, speed: 2.7, scale: 1.0, r: 0.4, h: 1.75, goo: 0xe8e0c8, reach: 2.0, hand: 'handL' },
@@ -231,12 +231,13 @@ export class Grunts {
       const sees = here && clear && d < 11 && Math.abs(player.pos.y - e.pos.y) < 3 && !player.dead;
       // you've left its room (or it's been dragged out of it): back home, quietly
       if (!here && ['chase', 'wind', 'emote', 'guard', 'hop', 'flip'].includes(c.state)) { this.go(c, 'home'); c.g.play('Run', 0.2); }
+      if (c.kind === 'archer' && !c.sword && ['home', 'chase', 'emote'].includes(c.state)) { this.go(c, 'idle'); c.g.play('IdleRelaxed', 0.3); }   // (no running on the spot)
       let want = 0, face = null;
       switch (c.state) {
         case 'idle':
           if (c.kind === 'archer' && !c.sword) {
             face = toP;
-            if (sees || (canSee(c) && d < 26 && this.world.rayBlock(e.center, player.pos.clone().add(V(0, 1, 0)), 14) >= 1)) { this.go(c, 'draw'); c.g.play('Point', 0.15); }
+            if (sees || (canSee(c) && d < 26 && this.world.rayBlock(e.center, player.pos.clone().add(V(0, 1, 0)), 14) >= 1)) this.nextDraw(c, player);
             break;
           }
           if (c.g.cur !== c.g.acts.IdleRelaxed) c.g.play('IdleRelaxed', 0.3);
@@ -261,7 +262,14 @@ export class Grunts {
             this.proj?.fire(from, v, { color: 0xc8b090, grav: 1.2, dmg: 1, owner: e, r: 0.3, life: 3, arrow: true });
             this.sfx('arrow', { rate: 1.1, vol: 0.7 });
           }
-          if (c.t > 2.9) { this.go(c, 'draw'); c.g.play('Point', 0.15); }
+          if (c.t > 2.9) { if (Math.random() < 0.3 && this.pocketStep(c, player)) break; this.nextDraw(c, player); }
+          break;
+        }
+        case 'shift': {   // a step or two to the side, still watching you
+          face = toP;
+          const to = c.shiftTo.clone().sub(e.pos).setY(0), dd = to.length();
+          if (dd < 0.15 || c.t > 1.4) { e.vel.set(0, 0, 0); this.nextDraw(c, player); break; }
+          to.normalize().multiplyScalar(1.6); e.vel.x = to.x; e.vel.z = to.z;
           break;
         }
         case 'emote':
@@ -374,6 +382,28 @@ export class Grunts {
       if (!frozen || c.t < 0.12) c.g.mixer.update(dt);   // (frozen: the pose holds)
       if (c.kind === 'archer' && !c.sword) this.poseArcher(c, player);
     }
+  }
+
+  // the next draw: standing, or on one knee (when it can still see you from down there)
+  nextDraw(c, player) {
+    const e = c.e, low = e.pos.clone().add(V(0, c.K.h * 0.42, 0));
+    c.kneel = Math.random() < 0.35 && this.world.rayBlock(low, player.pos.clone().add(V(0, 1, 0)), 14) >= 1;
+    this.go(c, 'draw');
+    c.g.play(c.kneel ? 'Kneel' : 'Point', 0.2);
+  }
+
+  // a sidestep inside a small pocket round its spot: only onto floor at its own height, clear of walls, not near an edge
+  pocketStep(c, player) {
+    const e = c.e, toP = player.pos.clone().sub(e.pos).setY(0).normalize(), side = V(toP.z, 0, -toP.x);
+    for (const sg of Math.random() < 0.5 ? [1, -1] : [-1, 1]) {
+      const at = c.home.clone().addScaledVector(side, sg * (0.9 + Math.random() * 0.7));
+      if (at.distanceTo(e.pos) < 0.5) continue;
+      const ok = (q) => Math.abs(this.world.ground(q.x, q.z, c.home.y + 0.6) - c.home.y) < 0.25 && !this.world.pointSolid(q.clone().setY(c.home.y + 0.9));
+      if (!ok(at) || !ok(at.clone().addScaledVector(side, sg * 0.7)) || !ok(at.clone().addScaledVector(toP, 0.7)) || !ok(at.clone().addScaledVector(toP, -0.7))) continue;
+      c.shiftTo = at; this.go(c, 'shift'); c.g.play('Walk', 0.2);
+      return true;
+    }
+    return false;
   }
 
   // an archer's draw: the bow arm out along the line to you, the string hand back to the cheek, an arrow on the string

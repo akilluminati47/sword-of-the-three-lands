@@ -12,7 +12,7 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const rnd = (a, b) => a + Math.random() * (b - a);
 const wrap = (a) => (Number.isFinite(a) ? a - Math.PI * 2 * Math.round(a / (Math.PI * 2)) : 0);
 const TAU = Math.PI * 2;
-const CLIPS = ['Ride', 'RideSwing', 'RideShoot', 'RideHurt', 'Taunt', 'Point', 'LockIdle', 'Hurt', 'Knockdown', 'Run', 'IdleRelaxed', 'Slash', 'Overhead', 'Faint'];
+const CLIPS = ['Ride', 'RideWide', 'RideSwing', 'RideShoot', 'RideHurt', 'Taunt', 'Point', 'LockIdle', 'Hurt', 'Knockdown', 'Run', 'IdleRelaxed', 'Slash', 'Overhead', 'Faint'];
 const ONCE = ['RideSwing', 'RideShoot', 'RideHurt', 'Taunt', 'Point', 'Hurt', 'Knockdown', 'Slash', 'Overhead', 'Faint'];
 
 export class Rider {
@@ -69,7 +69,7 @@ export class Rider {
     this.phase = 0;
     this.feet = [0, 0, 0, 0];
     this.hooks = {};
-    this.g.play('Ride', 0.01);
+    this.g.play('RideWide', 0.01);
   }
 
   // ---------------------------------------------------------------- mounting
@@ -203,6 +203,31 @@ export class Rider {
     this.hooks.dying?.();
   }
 
+  // ---------------------------------------------------------------- steering
+  // is the way at heading a clear for the horse (at those distances): no wall or prop at its chest, no rock or ledge
+  // more than a stride up, no drop
+  clearAhead(a, dists = [1.6, 3.2, 4.8]) {
+    for (const s of dists) {
+      const x = this.hpos.x + Math.sin(a) * s, z = this.hpos.z + Math.cos(a) * s, gy = this.world.ground(x, z, this.hpos.y + 2.5);
+      if (gy - this.hpos.y > 0.9 || this.hpos.y - gy > 3) return false;
+      if (this.world.pointSolid(V(x, this.hpos.y + 1.0, z)) || this.world.pointSolid(V(x, this.hpos.y + 2.0, z))) return false;
+    }
+    return true;
+  }
+
+  // the heading nearest the one he wants that's clear; boxed in, he wheels round (and circles the other way)
+  steer(want) {
+    if (this.clearAhead(want)) return want;
+    for (const k of [0.35, 0.7, 1.05, 1.4, 1.9, 2.5]) {
+      for (const sg of [1, -1]) {
+        const a = want + sg * k;
+        if (this.clearAhead(a)) { if (k > 1.3 && this.state === 'circle') this.cdirSign = -(this.cdirSign || 1); return a; }
+      }
+    }
+    if (this.state === 'circle') this.cdirSign = -(this.cdirSign || 1);
+    return want + Math.PI;
+  }
+
   // ---------------------------------------------------------------- brain
   update(dt, player, t) {
     if (this.state === 'dormant') return;
@@ -223,7 +248,7 @@ export class Rider {
         break;
       }
       case 'circle': {   // ride round the hero, shooting
-        const a = Math.atan2(this.hpos.x - A.x, this.hpos.z - A.z) + 0.55;
+        const a = Math.atan2(this.hpos.x - A.x, this.hpos.z - A.z) + 0.55 * (this.cdirSign || 1);   // (round one way; boxed in, the other)
         const r = 12;
         turnTo = Math.atan2(A.x + Math.sin(a) * r - this.hpos.x, A.z + Math.cos(a) * r - this.hpos.z);
         want = 9 * fast;
@@ -238,7 +263,7 @@ export class Rider {
             this.volleys = (this.volleys || 0) + 1;
           }
         }
-        if (this.g.cur && this.g.cur !== this.g.acts.Ride && !this.g.cur.isRunning()) this.g.play('Ride', 0.2);
+        if (this.g.cur && this.g.cur !== this.g.acts.RideWide && !this.g.cur.isRunning()) this.g.play('RideWide', 0.2);
         if (this.volleys >= (this.phase2 ? 4 : 3) && !this.shooting) { this.volleys = 0; this.go('charge'); this.hooks.charge?.(); }
         break;
       }
@@ -246,13 +271,14 @@ export class Rider {
         if (this.t < 0.7) { turnTo = toP; turn = 7; want = 4; break; }
         if (!this.done1) { this.done1 = true; this.cdir = this.hyaw; }
         turnTo = this.cdir; want = 15 * fast;
+        if (!this.done2 && !this.clearAhead(this.hyaw, [2, 4])) this.t = 9;   // (a rock or a wall ahead: he pulls up)
         if (!this.done2 && dP < 3.4 && Math.abs(wrap(toP - this.hyaw)) < 1.1) {
           this.done2 = true;
           this.g.play('RideSwing', 0.05, 1.4);
           this.hooks.swing?.();
           if (dP < 3.0 && Math.abs(player.pos.y - this.hpos.y) < 2) player.hurt(2, this.hpos, true);
         }
-        if (this.t > 2.6) { this.go('circle'); this.g.play('Ride', 0.25); }
+        if (this.t > 2.6) { this.go('circle'); this.g.play('RideWide', 0.25); }
         break;
       }
       case 'thrown': case 'getup': case 'run': case 'remount': case 'wait':
@@ -291,7 +317,8 @@ export class Rider {
       } else { turnTo = null; want = 0; }
     }
     if (this.horseGone) { turnTo = null; want = 0; this.hspeed = 0; }
-    // horse motion
+    // horse motion: steered round rocks, trees and the keep (never through them)
+    if (turnTo !== null && this.hspeed > 1 && st !== 'charge') turnTo = this.steer(turnTo);
     if (turnTo !== null) this.hyaw += wrap(turnTo - this.hyaw) * (1 - Math.exp(-dt * turn));
     this.hspeed += (want - this.hspeed) * (1 - Math.exp(-dt * (want > this.hspeed ? 2.5 : 4)));
     this.hpos.x += Math.sin(this.hyaw) * this.hspeed * dt;
@@ -300,6 +327,7 @@ export class Rider {
       const ox = this.hpos.x - A.x, oz = this.hpos.z - A.z, r = Math.hypot(ox, oz);
       if (r > 22) { this.hpos.x = A.x + ox * 22 / r; this.hpos.z = A.z + oz * 22 / r; if (st === 'charge') this.t = 9; }
     }
+    this.world.resolve(this.hpos, 0.9, this.hpos.y, 2.2);   // (solid things push the horse back out)
     this.hpos.y = this.world.ground(this.hpos.x, this.hpos.z, this.hpos.y + 1.5);
     // keep the hero out from under the horse (unless it's charging him down: that's the hit)
     if (Math.abs(player.pos.y - this.hpos.y) < 2.4 && this.root.visible) {
@@ -340,7 +368,7 @@ export class Rider {
       this.gpos.x += Math.sin(this.gyaw) * sp * dt;
       this.gpos.z += Math.cos(this.gyaw) * sp * dt;
       this.gpos.y = this.world.ground(this.gpos.x, this.gpos.z, this.gpos.y + 1);
-      if (d < 1.3 || this.t > 5) { this.mount(); this.g.play('Ride', 0.2); this.go('circle'); this.hooks.remount?.(); }
+      if (d < 1.3 || this.t > 5) { this.mount(); this.g.play('RideWide', 0.2); this.go('circle'); this.hooks.remount?.(); }
     }
   }
 
