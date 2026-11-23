@@ -195,6 +195,7 @@ export class Input {
     };
     out.any = mag > 0 || k.size > 0 || m.size > 0 || p.size > 0 || tH.size > 0 || tP.size > 0 || this.mdx !== 0 || this.mdy !== 0;
     if (this.stick.x || this.stick.y) { out.ix = this.stick.x; out.iy = -this.stick.y; out.any = true; }   // (the touch stick)
+    if (this.touchSprint) out.rollHeld = true;   // (a touch held on the open screen: sprint, never a roll)
     // (a pad counts as touched on a fresh press or a stick that moved: some pads rest an axis at -1)
     this.padAx ||= [];
     const pads = this.pads(), live = (g) => {

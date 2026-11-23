@@ -112,6 +112,7 @@ export class Hud {
   card(title, sub = '') { this.fade('card', `${this.plate(title) || t3d(title)}<small>${t3d(devText(sub))}</small>`, 3200); }
 
   prompt(text) {
+    this.promptRaw = text;   // (the touch buttons read what it asks for)
     const k = DEV.mode + text;
     if (this.p === k) return;
     this.p = k;

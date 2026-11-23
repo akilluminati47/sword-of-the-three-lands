@@ -325,6 +325,10 @@
     display: flex; align-items: center; justify-content: center; color: #fff4d8; font-size: 8px; text-shadow: 1px 1px 0 #000; pointer-events: auto; }
   .tbtn span { pointer-events: none; }
   .tbtn.pressed { background: rgba(255, 228, 150, .48); }
+  .tbtn.on { background: rgba(120, 190, 255, .42); border-color: #ffe496; }   /* (LOCK, toggled on) */
+  .tbtn.ctx span { color: #ffe496; }   /* (USE / ROLL saying what they'd do: TALK, TAKE, OPEN...) */
+  .tbtn .nm { position: absolute; left: 0; right: 0; bottom: 4%; text-align: center; font-size: 8px; line-height: 1; text-shadow: 0 1px 2px #000; }
+  .tbtn:has(.nm) img, .tbtn:has(.nm) svg { width: 54%; height: 54%; margin-bottom: 14%; }
   .tl { width: var(--tl); height: var(--tl); font-size: 10px; } .tm { width: var(--tm); height: var(--tm); font-size: 9px; }
   .ts { width: var(--ts); height: var(--ts); } .td { width: var(--td); height: var(--td); font-size: 7px; border-radius: 12px; }
   /* the right corner: SWORD in it, JUMP beside; USE, ROLL above; ITEM, LOCK, ITEMS a row above those */
@@ -405,7 +409,7 @@
   <div id="bossbar" class="hidden"><div id="bossname"></div><div id="bosstrack"><div id="bossfill"></div></div></div>
 </div>
 <div id="lb"></div>
-<div id="dlg"><div id="dlgname"></div><div id="dlgtext"></div><div id="dlghint" data-dev="SHIFT / B next &middot; E / A skip">SHIFT next &middot; E skip</div><div id="dlgnext">&#9660;</div></div>
+<div id="dlg"><div id="dlgname"></div><div id="dlgtext"></div><div id="dlghint" data-dev="SHIFT / B next &middot; E / A skip" data-touch="TAP TO CONTINUE">SHIFT next &middot; E skip</div><div id="dlgnext">&#9660;</div></div>
 <div id="wheel"></div>
 <div id="cross"></div>
 <div id="card"></div>

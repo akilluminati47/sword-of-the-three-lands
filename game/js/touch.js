@@ -17,10 +17,22 @@ const BTN = [
   ['light', 'LIGHT', 'light', 'd'], ['boots', 'BOOTS', 'boots', 'd'], ['tip', 'TIP', 'tip', 'd'], ['song', 'SONG', 'ocarina', 'd'],
 ];
 const SIZES = ['d', 's', 'm', 'l'];   // (a tap while arranging steps through them)
+// the hero's shield, for the LOCK button (it raises the shield too)
+const SHIELD = '<svg viewBox="0 0 40 48"><path d="M4 6 L20 2 L36 6 L36 22 C36 34 28 42 20 46 C12 42 4 34 4 22 Z" fill="#2b4fb8" stroke="#dfe4ee" stroke-width="3"/>'
+  + '<circle cx="20" cy="19" r="4.6" fill="#d8282c"/>' + [0, 1, 2, 3, 4, 5, 6, 7].map((k) => { const a = (k / 8) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); return `<line x1="${(20 + c * 7).toFixed(1)}" y1="${(19 + s * 7).toFixed(1)}" x2="${(20 + c * 10.5).toFixed(1)}" y2="${(19 + s * 10.5).toFixed(1)}" stroke="#d8282c" stroke-width="2.4"/>`; }).join('')
+  + '<path d="M11 31 L20 36 L29 31" fill="none" stroke="#d8282c" stroke-width="3"/></svg>';
+// what the prompt asks for: the verb after the key, for the USE and ROLL buttons ('E / A  TAKE IT' -> TAKE)
+const verbOf = (pr) => {
+  const m = /^(E \/ A|SHIFT \/ B)\s+(.+)$/.exec(pr || '');
+  if (!m) return null;
+  const w = m[2].trim().split(/\s+/);
+  return { key: m[1], verb: w[0] === 'GET' ? w.slice(0, 2).join(' ') : w[0] === 'THE' ? w[1] || 'USE' : w[0] };
+};
+const HOLD_SPRINT = 0.25;   // a touch on the open screen held this long (s): sprint while it stays down (a quick tap rolls)
 const JOY_R = 50;     // how far the knob travels (px)
 const LOOK = 2.1;     // camera turn per pixel dragged (in mouse units)
 
-export function setupTouch(input, { G }) {
+export function setupTouch(input, { G, hud = null, target = () => null }) {
   const layer = document.createElement('div');
   layer.id = 'touchlayer';
   layer.innerHTML = '<div id="joyBase" class="home"><div id="joyKnob"></div></div>'
@@ -30,12 +42,15 @@ export function setupTouch(input, { G }) {
   const key = Object.fromEntries(BTN.map(([id, , act]) => [id, act]));
   const press = (id, down) => input.touchAction(key[id], down);
   const held = new Map();   // touch id -> button id
+  let lockOn = false, lockHad = false, lockLost = 0;
+  const setLock = (on) => { lockOn = on; lockHad = false; lockLost = 0; press('lock', on); layer.querySelector('#tb-lock')?.classList.toggle('on', on); };
 
   // ---- buttons
   layer.addEventListener('touchstart', (e) => {
     if (arranging) { if (!e.target.closest?.('#tarrange')) e.preventDefault(); return; }   // (moving the buttons: pointer events below; DONE and RESET still click)
     for (const t of e.changedTouches) {
       const b = t.target.closest?.('.tbtn');
+      if (b?.dataset.k === 'lock') { setLock(!lockOn); continue; }   // (a toggle on touch: tap on, tap off)
       if (b) { held.set(t.identifier, b.dataset.k); b.classList.add('pressed'); press(b.dataset.k, true); continue; }
       startPad(t);
     }
@@ -110,8 +125,12 @@ export function setupTouch(input, { G }) {
     if (t.identifier === joyId) { joyId = null; goHome(); }
     else if (t.identifier === pinchId) pinchId = null;
     else if (t.identifier === camId) {
-      // a quick tap (no drag) is a confirm: it moves dialogue along like Enter / A
-      if (camStart && performance.now() - camStart.t < 280 && Math.hypot(t.clientX - camStart.x, t.clientY - camStart.y) < 12) input.touchKey('Enter', true), input.touchKey('Enter', false);
+      // a quick tap (no drag): in play a roll (it talks, like ROLL, by someone with something to say); otherwise a confirm
+      if (camStart && performance.now() - camStart.t < 280 && Math.hypot(t.clientX - camStart.x, t.clientY - camStart.y) < 12) {
+        if (G.state === 'play') { input.touchAction('roll', true); input.touchAction('roll', false); }
+        else { input.touchKey('Enter', true); input.touchKey('Enter', false); }
+      }
+      input.touchSprint = false;
       camId = pinchId; pinchId = null;
       if (camId !== null && fingers[camId]) camLast = { ...fingers[camId] };
     }
@@ -182,13 +201,28 @@ export function setupTouch(input, { G }) {
   // each frame: shown in play only; the map, boots and song buttons once you have them
   let was = '', icon = null;
   const itemBox = document.getElementById('item'), itemBtn = layer.querySelector('#tb-item');
+  const useBtn = layer.querySelector('#tb-use'), rollBtn = layer.querySelector('#tb-roll'), useSpan = useBtn.querySelector('span'), rollSpan = rollBtn.querySelector('span'), labels = { use: 'USE', roll: 'ROLL' };
+  layer.querySelector('#tb-lock').innerHTML = `${SHIELD}<span class="nm">LOCK</span>`;
   return {
     arrange,
     get arranging() { return arranging; },
     update() {
       const ic = itemBox?.innerHTML || '';   // the ITEM button shows the item in hand (the HUD's item box hides on touch)
-      if (ic !== icon) { icon = ic; itemBtn.innerHTML = ic || '<span>ITEM</span>'; }
+      if (ic !== icon) { icon = ic; itemBtn.innerHTML = ic ? `${ic}<span class="nm">ITEM</span>` : '<span>ITEM</span>'; }
       const on = G.state === 'play';
+      // USE and ROLL name what they'd do right now (TALK, TAKE, OPEN, RIDE...)
+      const v = on ? verbOf(hud?.promptRaw) : null, talk = v?.verb === 'TALK';
+      const useL = talk ? 'TALK' : v?.key === 'E / A' ? v.verb : 'USE', rollL = talk ? 'TALK' : 'ROLL';
+      if (useL !== labels.use) { labels.use = useL; useSpan.textContent = useL; useBtn.classList.toggle('ctx', useL !== 'USE'); }
+      if (rollL !== labels.roll) { labels.roll = rollL; rollSpan.textContent = rollL; rollBtn.classList.toggle('ctx', rollL !== 'ROLL'); }
+      // a touch held on the open screen: sprint (steer with the stick, look with that same finger)
+      input.touchSprint = on && camId !== null && !!camStart && performance.now() - camStart.t > HOLD_SPRINT * 1000;
+      // the lock toggle lets go by itself once its fight is over (nothing left to lock on to for a moment), and in scenes
+      if (lockOn) {
+        if (!on) setLock(false);
+        else if (target()) { lockHad = true; lockLost = 0; }
+        else if (lockHad && (lockLost += 1 / 60) > 1.2) setLock(false);
+      }
       document.body.classList.toggle('playing', on);
       const st = `${!!G.hasMap}${!!G.hasBoots}${!!G.hasOcarina}`;
       if (st !== was) {

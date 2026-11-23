@@ -207,7 +207,7 @@ proj.onArrow = (p) => {
 const box = new TextBox(sfx);
 box.filter = devText;
 function refreshHints() {
-  for (const el of document.querySelectorAll('[data-dev]')) el.textContent = devText(el.dataset.dev);
+  for (const el of document.querySelectorAll('[data-dev]')) el.textContent = DEV.mode === 'touch' && el.dataset.touch ? el.dataset.touch : devText(el.dataset.dev);
   $('ctl').classList.toggle('pad', DEV.mode === 'pad');
   if (['pause', 'titlemenu', 'shop'].includes(G?.state)) renderMenu();
   if (G?.state === 'gameover' && G.goStage === 'menu') renderGO();
@@ -6391,7 +6391,7 @@ const coop = new Coop({ scene, world, player, gltf, G, hud, sfx, fx, enemies, ke
   snapCam: () => { rig.yaw = player.facing + Math.PI; rig.snap = true; } });
 window.__game.coop = coop;
 // touch: BLINGO-style stick and buttons on phones and tablets (touch.js)
-const touch = setupTouch(input, { G });
+const touch = setupTouch(input, { G, hud, target: () => player.target });
 window.__game.touch = touch;
 
 // ---------------------------------------------------------------- loop
