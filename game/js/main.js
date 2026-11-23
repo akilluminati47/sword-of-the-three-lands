@@ -1036,7 +1036,11 @@ function stageLabel() {
   if (G.won) return 'THE END';
   if (G.inSky) return 'THE SKY BASE';
   if (G.inKeep) return 'THE KEEP';
-  if (G.skyOpen) return 'THE BEAM';
+  if (G.inGharn) return 'GHARN\\'S HALL';
+  if (G.racing) return 'THE RACE';
+  if (archery.on) return 'ARCHERY';
+  if (G.skyOpen && !G.skyDone) return 'THE BEAM';
+  if (G.skyDone) return G.fortRevealed ? 'GHARN\\'S FORTRESS' : 'THE SUMMIT';
   if (G.huntOn) return `BEASTS ${G.beasts.filter(Boolean).length}/3`;
   if (G.throneDone) return 'ELDER BRAM';
   if (G.hasBow) return 'THE KEEP GATE';
