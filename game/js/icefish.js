@@ -5,22 +5,25 @@
 // on ice: you keep sliding, and a swing carries you on. The cave floats far off the map at ICE_Y (see grotto.js).
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { ps1Mat } from './ps1.js';
+import { ps1Mat, tiledDisk } from './ps1.js';
 
 export const ICE_Y = 1700, GOAL = 15, CARRY = 3, FEE = 100, PRIZE = 200;
 const RCARRY = 2;   // (the rivals carry two at a time: your hands are bigger)
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const rnd = (a, b) => a + Math.random() * (b - a);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-const HALF = 12;          // the cave: a rounded square 24 m across (room for four corners and a pond, no more)
-const RC = 4.5;           // how round its corners are
-const POND = 7.4;         // the frozen pond in the middle
-const CORNER = 2.5;       // each player's pen
-const CK = HALF - 3.3;    // the pens' centres, out in the four corners
+const HALF = 24;          // the cave: a rounded square 48 m across (room to chase fish about)
+const RC = 9;             // how round its corners are
+export const POND = 14.8; // the frozen pond in the middle
+const CORNER = 3.2;       // each player's pen
+const CK = HALF - 4.6;    // the pens' centres, out in the four corners
+const CRYSTALS = 10;      // crystals on the ice at once; a broken one grows back after a while
+const DOME_Y = 0.46;      // (the icy dome's height, of its width)
+const PATCH = new THREE.Vector3(-2780, ICE_Y, -2400);   // Tilda's faux snowfield, its hole: off the map, only seen in her scenes
 export const RIVALS = [
-  { key: 'hugo', name: 'BIG HUGO', body: 'ollo', color: 0xd8503a, sp: 2.75, greed: 0.5, mean: 0.5 },
-  { key: 'nell', name: 'NELL', body: 'tilda', color: 0x4aa8e8, sp: 2.9, greed: 0.3, mean: 0.25 },
-  { key: 'pike', name: 'PIKE', body: 'kip', color: 0xe8c040, sp: 3.05, greed: 0.38, mean: 0.35 },
+  { key: 'hugo', name: 'BIG HUGO', body: 'ollo', color: 0xd8503a, sp: 3.2, greed: 0.5, mean: 0.5 },
+  { key: 'nell', name: 'NELL', body: 'tilda', color: 0x4aa8e8, sp: 3.35, greed: 0.3, mean: 0.25 },
+  { key: 'pike', name: 'PIKE', body: 'kip', color: 0xe8c040, sp: 3.5, greed: 0.38, mean: 0.35 },
 ];
 const HERO_COLOR = 0x5ad04a;
 // the corners: yours by the way in (south-east), then round the cave
@@ -74,28 +77,28 @@ export class IceFish {
     };
     this.M = M;
     // the floor: snow in small cells (no swimming), the pond's ice over dark water in the middle
-    const fg = new THREE.PlaneGeometry(HALF * 2, HALF * 2, 24, 24).rotateX(-Math.PI / 2), uv = fg.attributes.uv, ps = fg.attributes.position;
+    const fg = new THREE.PlaneGeometry(HALF * 2, HALF * 2, 44, 44).rotateX(-Math.PI / 2), uv = fg.attributes.uv, ps = fg.attributes.position;
     for (let k = 0; k < ps.count; k++) { const q = V(ps.getX(k), 0, ps.getZ(k)); this.clampIn(q, 0); ps.setXYZ(k, q.x, 0, q.z); uv.setXY(k, q.x / 2.4, q.z / 2.4); }
     fg.computeVertexNormals();
     add(fg, M.snow, 0, 0, 0);
     W.addBox(C.x, C.z, HALF, HALF, 0, Y - 1, Y);
-    add(new THREE.CircleGeometry(POND - 0.2, 32).rotateX(-Math.PI / 2), M.deep, 0, 0.01, 0);
-    const iceG = new THREE.RingGeometry(0.01, POND, 40, 6).rotateX(-Math.PI / 2);
+    add(new THREE.CircleGeometry(POND - 0.2, 64).rotateX(-Math.PI / 2), M.deep, 0, 0.01, 0);
+    const iceG = new THREE.RingGeometry(0.01, POND, 64, 12).rotateX(-Math.PI / 2);
     { const u = iceG.attributes.uv, p = iceG.attributes.position; for (let k = 0; k < u.count; k++) u.setXY(k, p.getX(k) / 3, p.getZ(k) / 3); }
     add(iceG, M.ice, 0, 0.05, 0);
     add(iceG.clone(), M.sheen, 0, 0.06, 0);
     // a lip of packed snow round the pond
-    for (let k = 0; k < 28; k++) { const a = (k / 28) * Math.PI * 2, b = add(new THREE.DodecahedronGeometry(0.42 + (k % 3) * 0.1, 0), M.bank, Math.cos(a) * (POND + 0.25), 0, Math.sin(a) * (POND + 0.25)); b.scale.set(1.4, 0.35, 1); b.rotation.y = -a; }
+    for (let k = 0; k < 60; k++) { const a = (k / 60) * Math.PI * 2, b = add(new THREE.DodecahedronGeometry(0.42 + (k % 3) * 0.1, 0), M.bank, Math.cos(a) * (POND + 0.25), 0, Math.sin(a) * (POND + 0.25)); b.scale.set(1.4, 0.35, 1); b.rotation.y = -a; }
     // fish shadows circling under the ice
     this.under = [];
-    for (let k = 0; k < 6; k++) {
+    for (let k = 0; k < 14; k++) {
       const f = this.XT.Fish.clone(); f.traverse((o) => { if (o.isMesh) o.material = M.shadowFish; });
-      f.scale.setScalar(1.3 + (k % 3) * 0.3); g.add(f);
-      this.under.push({ m: f, a: k * 1.1, r: 2 + (k % 3) * 1.6, sp: (0.25 + (k % 4) * 0.07) * (k % 2 ? 1 : -1) });
+      f.scale.setScalar(1.4 + (k % 3) * 0.4); g.add(f);
+      this.under.push({ m: f, a: k * 1.1, r: 2.5 + (k % 5) * 2.4, sp: (0.18 + (k % 4) * 0.05) * (k % 2 ? 1 : -1) });
     }
     // the walls: snowy boulders all round (they stop you and the camera), an icy dome over all of it, icicles
     const per = [];
-    for (let k = 0; k < 64; k++) { const a = (k / 64) * Math.PI * 2, q = V(Math.cos(a) * HALF * 1.5, 0, Math.sin(a) * HALF * 1.5); this.clampIn(q, -0.9); per.push(q); }
+    for (let k = 0; k < 120; k++) { const a = (k / 120) * Math.PI * 2, q = V(Math.cos(a) * HALF * 1.5, 0, Math.sin(a) * HALF * 1.5); this.clampIn(q, -0.9); per.push(q); }
     per.forEach((q, k) => {
       W.addCyl(C.x + q.x, C.z + q.z, 1.1, Y - 1, Y + 14);
       const b = add(new THREE.DodecahedronGeometry(1.2 + (k % 3) * 0.3, 0), k % 4 ? M.bank : M.rock, q.x, 0.2, q.z);
@@ -103,11 +106,11 @@ export class IceFish {
     });
     const dome = new THREE.SphereGeometry(HALF * 1.45, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2);
     { const u = dome.attributes.uv; for (let k = 0; k < u.count; k++) u.setXY(k, u.getX(k) * 10, u.getY(k) * 3); }
-    const dm = add(dome, M.wall, 0, -0.3, 0); dm.scale.y = 0.62;
-    for (let k = 0; k < 34; k++) {
-      const a = k * 2.39, r = 3 + ((k * 7) % 11) * 0.85, x = Math.cos(a) * r, z = Math.sin(a) * r;
+    const dm = add(dome, M.wall, 0, -0.3, 0); dm.scale.y = DOME_Y;
+    for (let k = 0; k < 90; k++) {
+      const a = k * 2.39, r = 4 + ((k * 7) % 23) * 0.9, x = Math.cos(a) * r, z = Math.sin(a) * r;
       if (!this.inCave(x, z, 1)) continue;
-      const top = Math.sqrt(Math.max(0, 1 - (r / (HALF * 1.45)) ** 2)) * HALF * 1.45 * 0.62 - 0.3, len = 0.6 + (k % 4) * 0.35;
+      const top = Math.sqrt(Math.max(0, 1 - (r / (HALF * 1.45)) ** 2)) * HALF * 1.45 * DOME_Y - 0.3, len = 0.8 + (k % 4) * 0.5;
       const ic = add(new THREE.ConeGeometry(0.1 + (k % 3) * 0.05, len, 5), M.icicle, x, top - len / 2, z); ic.rotation.x = Math.PI;
     }
     // the four pens: a ring of snow (open toward the pond), a banner pole in each player's colour
@@ -128,14 +131,81 @@ export class IceFish {
       this.pens.push({ i, c: this.C.clone().add(V(cx, 0, cz)), ring, flag, flag0: flag.rotation.y });
     });
     // falling snow: a slow drift over everything (Tilda's "snow": it's always snowing down here)
-    const n = 220, pos = new Float32Array(n * 3);
-    for (let k = 0; k < n; k++) { pos[k * 3] = C.x + rnd(-HALF, HALF); pos[k * 3 + 1] = Y + rnd(0, 7); pos[k * 3 + 2] = C.z + rnd(-HALF, HALF); }
+    const n = 760, pos = new Float32Array(n * 3);
+    for (let k = 0; k < n; k++) { pos[k * 3] = C.x + rnd(-HALF, HALF); pos[k * 3 + 1] = Y + rnd(0, 10); pos[k * 3 + 2] = C.z + rnd(-HALF, HALF); }
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     this.flakes = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 0.09, transparent: true, opacity: 0.85, depthWrite: false }));
     g.add(this.flakes);
     // where you land, where Tilda watches from
     this.entry = C.clone().add(V(0, 0, HALF - 1.6));
     this.host = C.clone().add(V(-1.6, 0, HALF - 1.5));
+  }
+
+  // ---------------------------------------------------------------- Tilda's snowfield (the way in and out)
+  buildPatch() {
+    if (this.pg) return;
+    this.build();
+    const W = this.world, P = PATCH, Y = ICE_Y, T = this.T, M = this.M;
+    const g = this.pg = new THREE.Group(); g.visible = false; this.scene.add(g);
+    const add = (geo, mat, x, y, z, parent = g) => { const m = new THREE.Mesh(geo, mat); m.position.set(P.x + x, Y + y, P.z + z); parent.add(m); return m; };
+    add(tiledDisk(60, 2.4, 48, 30), M.snow, 0, 0, 0);
+    W.addCyl(P.x, P.z, 60, Y - 1, Y);
+    // the hole: a ring of ice blocks, the dark water, an ice lid in six pieces over it
+    this.ringBlocks = [];
+    for (let k = 0; k < 10; k++) { const a = (k / 10) * Math.PI * 2, b = add(new THREE.BoxGeometry(0.5, 0.26 + (k % 3) * 0.08, 0.34), ps1Mat({ map: T.ice, color: 0xcff0ff }), Math.cos(a) * 1.35, 0.13, Math.sin(a) * 1.35); b.rotation.set(0, -a + (k % 2) * 0.3, (k % 3 - 1) * 0.15); }
+    this.hole = add(new THREE.CircleGeometry(1.05, 16).rotateX(-Math.PI / 2), M.deep, 0, 0.04, 0);
+    this.lid = [];
+    for (let k = 0; k < 6; k++) {
+      const w = add(new THREE.CircleGeometry(1.12, 3, (k / 6) * Math.PI * 2, Math.PI / 3).rotateX(-Math.PI / 2), ps1Mat({ map: T.ice, color: 0xdff6ff }), 0, 0.07, 0);
+      w.userData.a = (k / 6 + 1 / 12) * Math.PI * 2; this.lid.push(w);
+    }
+    this.decor = new THREE.Group(); g.add(this.decor);
+    const n = 380, pos = new Float32Array(n * 3);
+    for (let k = 0; k < n; k++) { pos[k * 3] = P.x + rnd(-22, 22); pos[k * 3 + 1] = Y + rnd(0, 12); pos[k * 3 + 2] = P.z + rnd(-22, 22); }
+    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    this.flakes2 = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 0.1, transparent: true, opacity: 0.9, depthWrite: false }));
+    g.add(this.flakes2);
+    this.PM = { bark: ps1Mat({ map: T.bark }), needles: ps1Mat({ map: T.needles }), cap: ps1Mat({ map: T.snowcap }), rock: ps1Mat({ map: T.rock, color: 0xdde4ee }) };
+  }
+  // a new look each time (somewhere you'd never find again): pines, rocks and drifts scattered round, hills beyond
+  patchLayout() {
+    const P = PATCH, Y = ICE_Y, M = this.M, PM = this.PM, d = this.decor;
+    while (d.children.length) d.remove(d.children[0]);
+    const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(P.x + x, Y + y, P.z + z); d.add(m); return m; };
+    const pine = (x, z, s) => {
+      add(new THREE.CylinderGeometry(0.14 * s, 0.22 * s, 1.6 * s, 5), PM.bark, x, 0.8 * s, z);
+      [[1.6, 2.2, 2.2], [1.25, 2.0, 3.3], [0.85, 1.7, 4.3]].forEach(([r, h, y]) => add(new THREE.ConeGeometry(r * s, h * s, 7), PM.needles, x, y * s, z));
+      add(new THREE.ConeGeometry(0.55 * s, 0.75 * s, 7), PM.cap, x, 5.0 * s, z);
+    };
+    const free = (x, z, r) => Math.hypot(x, z - 3) > r && Math.hypot(x, z) > r;   // (clear of the hole and where everyone stands)
+    for (let k = 0; k < 46; k++) { const a = rnd(0, Math.PI * 2), r = rnd(9, 30), x = Math.cos(a) * r, z = Math.sin(a) * r; if (free(x, z, 8)) pine(x, z, rnd(0.8, 1.5)); }
+    for (let k = 0; k < 18; k++) { const a = rnd(0, Math.PI * 2), r = rnd(6, 26), x = Math.cos(a) * r, z = Math.sin(a) * r; if (!free(x, z, 6)) continue; const b = add(new THREE.DodecahedronGeometry(rnd(0.5, 1.4), 0), PM.rock, x, 0.2, z); b.rotation.set(rnd(0, 3), rnd(0, 3), 0); b.scale.y = rnd(0.5, 0.9); }
+    for (let k = 0; k < 22; k++) { const a = rnd(0, Math.PI * 2), r = rnd(5, 28), b = add(new THREE.DodecahedronGeometry(rnd(0.8, 2.2), 0), M.bank, Math.cos(a) * r, -0.2, Math.sin(a) * r); b.scale.y = rnd(0.25, 0.45); }
+    for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2 + rnd(-0.1, 0.1), r = rnd(44, 54), b = add(new THREE.SphereGeometry(rnd(9, 16), 8, 5), M.bank, Math.cos(a) * r, -3, Math.sin(a) * r); b.scale.y = rnd(0.35, 0.6); }   // (snowy hills all round)
+  }
+  // the lid: k 0 shut, 1 burst open (its pieces flung out and sunk); the hole grows under it
+  openHole(k) {
+    if (!this.lid) return;
+    const P = PATCH, Y = ICE_Y;
+    this.hole.scale.setScalar(Math.max(0.01, Math.min(1, k * 1.4)));
+    for (const w of this.lid) {
+      const a = w.userData.a, u = Math.min(1, k), out = u * 2.4;
+      w.position.set(P.x + Math.cos(a) * out, Y + 0.07 + Math.sin(u * Math.PI) * 0.8 - u * u * 0.25, P.z - Math.sin(a) * out);
+      w.rotation.set(u * Math.cos(a) * 1.6, 0, u * Math.sin(a) * 1.6);
+      w.visible = u < 0.98;
+    }
+  }
+  patchAt(x, z) { return PATCH.clone().add(V(x, 0, z)); }
+  showPatch(on) {
+    this.buildPatch();
+    this.pg.visible = on;
+    if (on) { this.patchLayout(); this.openHole(0); }
+  }
+  updPatch(dt, t) {
+    if (!this.pg?.visible) return;
+    const fp = this.flakes2.geometry.attributes.position;
+    for (let k = 0; k < fp.count; k++) { let y = fp.getY(k) - dt * 0.7; if (y < ICE_Y) y += 12; fp.setXYZ(k, fp.getX(k) + Math.sin(t * 0.6 + k) * dt * 0.2, y, fp.getZ(k)); }
+    fp.needsUpdate = true;
   }
 
   // ---------------------------------------------------------------- the players
@@ -173,6 +243,7 @@ export class IceFish {
     this.fish = []; this.crystals = []; this.respawn = [];
     this.hero = { hero: true, i: 0, carry: [], pos: player.pos, knockCool: 0 };
     this.score = [0, 0, 0, 0];
+    this.said = {}; this.leader = -1;
     this.T0 = 0;
     for (const r of this.rivals) {
       const p = this.pen(r.i); r.n.pos.copy(p); r.n.yaw = Math.atan2(this.C.x - p.x, this.C.z - p.z);
@@ -180,7 +251,7 @@ export class IceFish {
       r.n.root.visible = true; this.play(r.n, 'IdleRelaxed');
     }
     if (this.tilda) { this.tilda.pos.copy(this.host); this.tilda.yaw = Math.PI; this.tilda.root.visible = true; this.play(this.tilda, 'IdleRelaxed'); }
-    for (let k = 0; k < 5; k++) this.addCrystal();
+    for (let k = 0; k < CRYSTALS; k++) this.addCrystal();
   }
   stop() {
     this.on = false; this.go = false;
@@ -202,7 +273,7 @@ export class IceFish {
     let at = null;
     for (let k = 0; k < 30 && !at; k++) {
       const a = rnd(0, Math.PI * 2), r = Math.sqrt(Math.random()) * (POND - 1.4), p = C.clone().add(V(Math.cos(a) * r, 0, Math.sin(a) * r));
-      if (this.crystals.some((c) => c.p.distanceTo(p) < 2.6)) continue;
+      if (this.crystals.some((c) => c.p.distanceTo(p) < 4)) continue;
       if (this.carriers().some((c) => Math.hypot(this.posOf(c).x - p.x, this.posOf(c).z - p.z) < 1.6)) continue;
       at = p;
     }
@@ -235,7 +306,7 @@ export class IceFish {
       const a = rnd(0, Math.PI * 2), sp = rnd(1.6, 3.2);
       this.addFish(c.p.clone().add(V(0, 0.9, 0)), V(Math.cos(a) * sp, rnd(4.2, 5.8), Math.sin(a) * sp));
     }
-    this.respawn.push(rnd(6.5, 9));
+    this.respawn.push(rnd(9, 14));   // (it grows back after a while)
     this.hooks.burst?.(c, by);
   }
 
@@ -326,7 +397,7 @@ export class IceFish {
       const away = V(q.x - p.x, 0, q.z - p.z); if (away.lengthSq() < 1e-4) away.set(rnd(-1, 1), 0, rnd(-1, 1)); away.normalize();
       if (c.carry.length) this.drop(c, true);
       if (c.hero) { c.knockCool = 1.4; this.hooks.knock?.(p.clone(), away); }
-      else { c.stun = 1.3; c.vel.copy(away.multiplyScalar(6)); c.swingT = -1; this.play(c.n, 'Hurt', 0.08); this.sfx('punch', { rate: 0.8 }); }
+      else { if (c.carry.length || by?.hero) this.hooks.bash?.(by, c); c.stun = 1.3; c.vel.copy(away.multiplyScalar(6)); c.swingT = -1; this.play(c.n, 'Hurt', 0.08); this.sfx('punch', { rate: 0.8 }); }
     }
     for (const f of this.fish) if (f.state !== 'carried' && Math.hypot(f.pos.x - p.x, f.pos.z - p.z) < reach && f.pos.y < ICE_Y + 0.4) { f.vel.y = rnd(3, 4.5); f.vel.x += rnd(-1.5, 1.5); f.vel.z += rnd(-1.5, 1.5); }
   }
@@ -352,7 +423,7 @@ export class IceFish {
       const d = D(this.posOf(c));
       if (d < 4.5) consider({ kind: 'bash', c }, d + 2.5 - r.def.mean * 3);
     }
-    r.goal = best || { kind: 'wander', p: this.C.clone().add(V(rnd(-4, 4), 0, rnd(-4, 4))) };
+    r.goal = best || { kind: 'wander', p: this.C.clone().add(V(rnd(-9, 9), 0, rnd(-9, 9))) };
     if (r.goal.kind === 'steal') r.stealCool = rnd(14, 22) * (1.2 - r.def.greed);
     if (r.goal.kind === 'bash') r.meanCool = rnd(7, 12);
   }
@@ -441,7 +512,7 @@ export class IceFish {
     // snow drifting down, fish under the ice, flags, crystals growing back
     const fp = this.flakes.geometry.attributes.position;
     for (let k = 0; k < fp.count; k++) {
-      let y = fp.getY(k) - dt * 0.6; if (y < ICE_Y) y += 7;
+      let y = fp.getY(k) - dt * 0.6; if (y < ICE_Y) y += 10;
       fp.setXYZ(k, fp.getX(k) + Math.sin(t * 0.7 + k) * dt * 0.15, y, fp.getZ(k));
     }
     fp.needsUpdate = true;
@@ -453,7 +524,7 @@ export class IceFish {
     }
     if (!this.go) { for (const r of this.rivals) { r.n.pos.y = ICE_Y; } for (const f of this.fish) this.updFish(f, dt, t); return null; }
     this.T0 += dt;
-    for (let k = this.respawn.length - 1; k >= 0; k--) { this.respawn[k] -= dt; if (this.respawn[k] <= 0) { this.respawn.splice(k, 1); if (this.crystals.length < 5) this.addCrystal(); } }
+    for (let k = this.respawn.length - 1; k >= 0; k--) { this.respawn[k] -= dt; if (this.respawn[k] <= 0) { this.respawn.splice(k, 1); if (this.crystals.length < CRYSTALS) this.addCrystal(); } }
     // the hero: picks up by running over fish, drops them in the pen
     const H = this.hero;
     H.knockCool = Math.max(0, H.knockCool - dt);
@@ -465,6 +536,10 @@ export class IceFish {
     for (const r of this.rivals) this.updRival(r, dt, t);
     for (const f of this.fish) this.updFish(f, dt, t);
     if (this.tilda) this.tilda.yaw += wrap(Math.atan2(player.pos.x - this.tilda.pos.x, player.pos.z - this.tilda.pos.z) - this.tilda.yaw) * (1 - Math.exp(-dt * 3));
+    // the board as Tilda sees it: twelve, fourteen, a new leader
+    for (let i = 0; i < 4; i++) for (const m of [12, 14]) if (this.score[i] >= m && !this.said[m + ':' + i]) { this.said[m + ':' + i] = true; this.hooks.call?.(m, i); }
+    const top = Math.max(...this.score), lead = this.score.filter((x) => x === top).length === 1 ? this.score.indexOf(top) : -1;
+    if (lead >= 0 && top >= 4 && lead !== this.leader) { this.leader = lead; this.hooks.call?.('lead', lead); }
     const win = this.score.findIndex((s) => s >= GOAL);
     if (win >= 0) { this.over = true; this.go = false; return { winner: win }; }
     return null;

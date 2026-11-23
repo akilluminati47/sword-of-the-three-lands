@@ -60,14 +60,6 @@
    [
     "ELDER BRAM",
     "handin"
-   ],
-   [
-    "WREN",
-    "fairies?"
-   ],
-   [
-    "TILDA",
-    "fish?"
    ]
   ],
   "shop": [
@@ -75,95 +67,34 @@
   ]
  },
  "thief": {
-  "bangs": [
-   [
-    "WREN",
-    "fairies?"
-   ],
-   [
-    "TILDA",
-    "fish?"
-   ]
-  ],
+  "bangs": [],
   "shop": [
    "HORSE · 300 GEMS"
   ]
  },
  "sword": {
-  "bangs": [
-   [
-    "ELDER BRAM",
-    "st:castle"
-   ],
-   [
-    "WREN",
-    "fairies?"
-   ],
-   [
-    "TILDA",
-    "fish?"
-   ]
-  ],
+  "bangs": [],
   "shop": [
    "EMPTY JAR · 30 GEMS",
    "HORSE · 300 GEMS"
   ]
  },
  "boar": {
-  "bangs": [
-   [
-    "ELDER BRAM",
-    "hunt"
-   ],
-   [
-    "WREN",
-    "fairies?"
-   ],
-   [
-    "TILDA",
-    "fish?"
-   ]
-  ],
+  "bangs": [],
   "shop": [
    "EMPTY JAR · 30 GEMS",
    "HORSE · 300 GEMS"
   ]
  },
  "maw": {
-  "bangs": [
-   [
-    "ELDER BRAM",
-    "hunt"
-   ],
-   [
-    "WREN",
-    "fairies?"
-   ],
-   [
-    "TILDA",
-    "fish?"
-   ]
-  ],
+  "bangs": [],
   "shop": [
    "EMPTY JAR · 30 GEMS",
    "HORSE · 300 GEMS"
   ]
  },
  "yak": {
-  "bangs": [
-   [
-    "ELDER BRAM",
-    "hunt"
-   ],
-   [
-    "WREN",
-    "fairies?"
-   ],
-   [
-    "TILDA",
-    "fish?"
-   ]
-  ],
+  "bangs": [],
   "shop": [
    "EMPTY JAR · 30 GEMS",
    "HORSE · 300 GEMS"
@@ -174,14 +105,6 @@
    [
     "ELDER BRAM",
     "gharn"
-   ],
-   [
-    "WREN",
-    "fairies?"
-   ],
-   [
-    "TILDA",
-    "fish?"
    ]
   ],
   "shop": [
@@ -190,20 +113,7 @@
   ]
  },
  "keep": {
-  "bangs": [
-   [
-    "ELDER BRAM",
-    "st:bow"
-   ],
-   [
-    "WREN",
-    "fairies?"
-   ],
-   [
-    "TILDA",
-    "fish?"
-   ]
-  ],
+  "bangs": [],
   "shop": [
    "EMPTY JAR · 30 GEMS",
    "PURPLE POTION · 69 GEMS",
@@ -211,20 +121,7 @@
   ]
  },
  "sisters": {
-  "bangs": [
-   [
-    "ELDER BRAM",
-    "st:bow"
-   ],
-   [
-    "WREN",
-    "fairies?"
-   ],
-   [
-    "TILDA",
-    "fish?"
-   ]
-  ],
+  "bangs": [],
   "shop": [
    "EMPTY JAR · 30 GEMS",
    "PURPLE POTION · 69 GEMS",
@@ -232,20 +129,7 @@
   ]
  },
  "throne": {
-  "bangs": [
-   [
-    "ELDER BRAM",
-    "st:bow"
-   ],
-   [
-    "WREN",
-    "fairies?"
-   ],
-   [
-    "TILDA",
-    "fish?"
-   ]
-  ],
+  "bangs": [],
   "shop": [
    "EMPTY JAR · 30 GEMS",
    "PURPLE POTION · 69 GEMS",
@@ -257,14 +141,6 @@
    [
     "ELDER BRAM",
     "sky"
-   ],
-   [
-    "WREN",
-    "fairies?"
-   ],
-   [
-    "TILDA",
-    "fish?"
    ]
   ],
   "shop": [
@@ -273,20 +149,7 @@
   ]
  },
  "wisp": {
-  "bangs": [
-   [
-    "ELDER BRAM",
-    "st:sky"
-   ],
-   [
-    "WREN",
-    "fairies?"
-   ],
-   [
-    "TILDA",
-    "fish?"
-   ]
-  ],
+  "bangs": [],
   "shop": [
    "EMPTY JAR · 30 GEMS",
    "HORSE · 300 GEMS"
@@ -295,16 +158,8 @@
  "shell": {
   "bangs": [
    [
-    "ELDER BRAM",
-    "st:sky"
-   ],
-   [
-    "WREN",
-    "fairies?"
-   ],
-   [
     "TILDA",
-    "fish?"
+    "icefish"
    ]
   ],
   "shop": [
@@ -315,16 +170,8 @@
  "shade": {
   "bangs": [
    [
-    "ELDER BRAM",
-    "st:sky"
-   ],
-   [
-    "WREN",
-    "fairies?"
-   ],
-   [
     "TILDA",
-    "fish?"
+    "icefish"
    ]
   ],
   "shop": [
@@ -335,16 +182,8 @@
  "summit": {
   "bangs": [
    [
-    "ELDER BRAM",
-    "st:sky"
-   ],
-   [
-    "WREN",
-    "fairies?"
-   ],
-   [
     "TILDA",
-    "fish?"
+    "icefish"
    ]
   ],
   "shop": [
@@ -355,16 +194,8 @@
  "freed": {
   "bangs": [
    [
-    "ELDER BRAM",
-    "st:sky"
-   ],
-   [
-    "WREN",
-    "fairies?"
-   ],
-   [
     "TILDA",
-    "fish?"
+    "icefish"
    ]
   ],
   "shop": [
@@ -374,14 +205,6 @@
  },
  "icefish": {
   "bangs": [
-   [
-    "ELDER BRAM",
-    "st:sky"
-   ],
-   [
-    "WREN",
-    "fairies?"
-   ],
    [
     "TILDA",
     "icefish"
@@ -397,14 +220,6 @@
    [
     "ELDER BRAM",
     "fortress"
-   ],
-   [
-    "WREN",
-    "fairies?"
-   ],
-   [
-    "TILDA",
-    "icefish"
    ]
   ],
   "shop": [
@@ -417,14 +232,6 @@
    [
     "ELDER BRAM",
     "fortress"
-   ],
-   [
-    "WREN",
-    "fairies?"
-   ],
-   [
-    "TILDA",
-    "icefish"
    ]
   ],
   "shop": [
@@ -441,14 +248,6 @@
    [
     "KIP",
     "hay"
-   ],
-   [
-    "WREN",
-    "fairies?"
-   ],
-   [
-    "TILDA",
-    "icefish"
    ]
   ],
   "shop": [
@@ -460,14 +259,6 @@
    [
     "ELDER BRAM",
     "fortress"
-   ],
-   [
-    "WREN",
-    "fairies?"
-   ],
-   [
-    "TILDA",
-    "icefish"
    ]
   ],
   "shop": [
@@ -475,16 +266,7 @@
   ]
  },
  "door": {
-  "bangs": [
-   [
-    "WREN",
-    "fairies?"
-   ],
-   [
-    "TILDA",
-    "icefish"
-   ]
-  ],
+  "bangs": [],
   "shop": [
    "EMPTY JAR · 30 GEMS"
   ]
@@ -494,14 +276,6 @@
    [
     "ELDER BRAM",
     "door"
-   ],
-   [
-    "WREN",
-    "fairies?"
-   ],
-   [
-    "TILDA",
-    "icefish"
    ]
   ],
   "shop": [
@@ -509,16 +283,7 @@
   ]
  },
  "ollokey": {
-  "bangs": [
-   [
-    "WREN",
-    "fairies?"
-   ],
-   [
-    "TILDA",
-    "icefish"
-   ]
-  ],
+  "bangs": [],
   "shop": [
    "EMPTY JAR · 30 GEMS"
   ]
@@ -528,14 +293,6 @@
    [
     "KIP",
     "race"
-   ],
-   [
-    "WREN",
-    "fairies?"
-   ],
-   [
-    "TILDA",
-    "icefish"
    ],
    [
     "SAFFRON",
@@ -549,14 +306,6 @@
  },
  "race": {
   "bangs": [
-   [
-    "WREN",
-    "fairies?"
-   ],
-   [
-    "TILDA",
-    "icefish"
-   ],
    [
     "OLLO",
     "deal"
@@ -574,14 +323,6 @@
  "deal": {
   "bangs": [
    [
-    "WREN",
-    "fairies?"
-   ],
-   [
-    "TILDA",
-    "icefish"
-   ],
-   [
     "OLLO",
     "deal"
    ]
@@ -592,63 +333,23 @@
   ]
  },
  "hall": {
-  "bangs": [
-   [
-    "WREN",
-    "fairies?"
-   ],
-   [
-    "TILDA",
-    "icefish"
-   ]
-  ],
+  "bangs": [],
   "shop": []
  },
  "gharn": {
-  "bangs": [
-   [
-    "WREN",
-    "fairies?"
-   ],
-   [
-    "TILDA",
-    "icefish"
-   ]
-  ],
+  "bangs": [],
   "shop": []
  },
  "bones": {
-  "bangs": [
-   [
-    "WREN",
-    "fairies?"
-   ],
-   [
-    "TILDA",
-    "icefish"
-   ]
-  ],
+  "bangs": [],
   "shop": []
  },
  "end": {
-  "bangs": [
-   [
-    "WREN",
-    "fairies?"
-   ],
-   [
-    "TILDA",
-    "icefish"
-   ]
-  ],
+  "bangs": [],
   "shop": []
  },
  "crew": {
   "bangs": [
-   [
-    "WREN",
-    "fairies?"
-   ],
    [
     "KIT",
     "crew"
