@@ -1,18 +1,18 @@
-*.blend1
-__pycache__/
-turntable/
-hero_ps1_turntable.mp4
-hero_ps1_turntable.gif
-.wrangler/
+# The public repo is the game only. Everything else in this folder (build scripts, .blend files, textures, trailers,
+# the montage, the soundtrack, notes) stays on this machine.
+/*
+!/.gitignore
+!/.gitlab/
+!/README.md
+!/wrangler.toml
+!/game/
+!/lobby-worker/
+!/render/
+/render/*
+!/render/hero_ps1.png
 
-# the montage reel: footage, frames and renders stay local
-montage/footage/
-montage/renders/
-montage/assets/clips/
-montage/node_modules/
-montage/sheets/
-montage/*.log
-montage/.hyperframes/
-montage/.thumbnails/
-montage/.transcode-cache/
-montage/.waveform-cache/
+# inside the kept folders
+.wrangler/
+node_modules/
+__pycache__/
+*.blend1
