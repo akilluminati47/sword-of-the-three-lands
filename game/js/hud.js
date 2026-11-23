@@ -167,7 +167,7 @@ export class Hud {
     const w = $('wheel');
     w.classList.toggle('on', on);
     if (!on || !items) return;
-    const sig = items.map((it) => it.key + (it.jar || '') + (it.locked ? '?' : '')).join() + this.legend;
+    const sig = items.map((it) => it.key + (it.jar || '') + (it.locked ? '?' : '') + (it.off ? '-' : '')).join() + this.legend;
     if (w.dataset.sig !== sig) {
       w.dataset.sig = sig;
       w.innerHTML = '';
@@ -185,6 +185,7 @@ export class Hud {
       d.style.setProperty('--y', `${Math.round(-Math.sin(a) * 110 * rad)}px`);
       d.classList.toggle('sel', i === sel);
       d.classList.toggle('locked', !!items[i].locked);
+      d.classList.toggle('off', !items[i].locked && !!items[i].off);   // (not here: greyed out in a minigame)
       const nm = items[i].locked ? '?' : items[i].name, sp = d.querySelector('span');
       if (sp.dataset.t !== nm) { sp.dataset.t = nm; sp.innerHTML = t3d(nm); }
     });

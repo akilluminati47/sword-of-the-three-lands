@@ -232,6 +232,7 @@
   .slot svg, .slot img { width: 58px; height: 58px; image-rendering: pixelated; }
   .slot.sel { border-color: var(--gold); transform: translate(var(--x, 0), var(--y, 0)) scale(1.18); box-shadow: 0 0 0 3px #000, 0 0 18px var(--gold); }
   .slot.locked { opacity: .35; }
+  .slot.off { opacity: .4; filter: grayscale(1) brightness(.7); }
   #cross { position: fixed; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; pointer-events: none; display: none; }
   #cross.on { display: block; }
   #cross::before, #cross::after { content: ''; position: absolute; background: #fff; box-shadow: 0 0 0 2px #000; }

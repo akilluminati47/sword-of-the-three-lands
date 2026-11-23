@@ -303,6 +303,7 @@ export class Player {
 
     this.pos = V(0, 0, 0);
     this.hv = V(0, 0, 0);
+    this.ice = 0;   // (0..1: on ice your speed only changes slowly, and every move carries you on)
     this.vy = 0;
     this.facing = 0;
     this.grounded = true;
@@ -1009,7 +1010,7 @@ export class Player {
     for (const m of this.flashMats) m.uniforms.uFlash.value = f;
   }
 
-  decel(dt, k) { this.hv.multiplyScalar(Math.exp(-dt * k)); }
+  decel(dt, k) { if (this.ice && this.grounded) k = Math.min(k, 0.4 + (1 - this.ice) * 5); this.hv.multiplyScalar(Math.exp(-dt * k)); }
 
   faceTo(x, z, rate, dt) {
     const want = Math.atan2(x - this.pos.x, z - this.pos.z);
@@ -1093,7 +1094,7 @@ export class Player {
       const sp = Math.hypot(this.hv.x, this.hv.z), k = 1 - Math.exp(-dt * 1.4);
       if (mag > 0.1) { this.hv.x += (mx * sp - this.hv.x) * k; this.hv.z += (mz * sp - this.hv.z) * k; }
     } else {
-      const accel = this.grounded ? (target > this.speed ? 7 : 10) : 2.5;
+      const accel = this.grounded ? (this.ice ? 1.3 + (1 - this.ice) * 5 : target > this.speed ? 7 : 10) : 2.5;
       const k = 1 - Math.exp(-dt * accel);
       this.hv.x += (mx * target - this.hv.x) * k;
       this.hv.z += (mz * target - this.hv.z) * k;
