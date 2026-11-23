@@ -119,6 +119,7 @@ export class World {
     this.a0 = this.R() * Math.PI * 2;
     this.centers = [0, 1, 2].map((k) => this.a0 + (k * Math.PI * 2) / 3);
     this.pads = [];
+    this.annexes = [];
     this.windA = this.R() * Math.PI;            // the dunes run across the desert wind
     this.valleyBend = 0.12 + this.R() * 0.16;   // the glacial valley's swing
     this.valleyPh = this.R() * 6.28;
@@ -318,7 +319,26 @@ export class World {
     return h;
   }
 
+  // land beyond the island's grid (annex.js: Gharn's range past Mossgrove, the race island): each a height function
+  // over a box, on while it's in play. Where one is higher than the sea or the coast, it's the ground
+  annexAt(x, z) {
+    let h = -Infinity;
+    for (const a of this.annexes) if (a.on && x > a.x0 && x < a.x1 && z > a.z0 && z < a.z1) h = Math.max(h, a.height(x, z));
+    return h;
+  }
+
+  // walkable for a horse: on the grid, or on an annex
+  onMap(x, z) {
+    const e = HALF - 8;
+    return (Math.abs(x) < e && Math.abs(z) < e) || this.annexAt(x, z) > -1;
+  }
+
   terrain(x, z) {
+    if (this.annexes.length) { const a = this.annexAt(x, z); if (a > -1e9) { const b = this.terrainGrid(x, z); return a > b ? a : b; } }
+    return this.terrainGrid(x, z);
+  }
+
+  terrainGrid(x, z) {
     const fx = (x + HALF) / CELL, fz = (z + HALF) / CELL;
     if (fx < 0 || fz < 0 || fx >= N || fz >= N) return -9;
     const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, H = this.H;
@@ -873,6 +893,7 @@ export class World {
       flower: { geo: tuftGeo, mats: [M.flower], col: 0, cut: true },
       dry: { geo: tuftGeo, mats: [M.dry], col: 0, cut: true },
     };
+    this.plantDefs = defs;   // (annex.js plants its own pines and trees from these)
     const L = {}, PLANTS = new Set(['tree', 'pine', 'cactus', 'bush']);   // a charging Barkback knocks these down
     for (const k in defs) L[k] = [];
     const nScatter = Math.round(9500 * ((ISLAND_R + 15) / 230) ** 2);
@@ -945,6 +966,24 @@ export class World {
       if (def.cut) this.cuttable.push({ im, list, key });
     }
     this.counts = Object.fromEntries(Object.entries(L).map(([k, v]) => [k, v.length]));
+  }
+
+  // plants from the scatter's kinds, somewhere else (annex.js): one instanced mesh under parent. With solid false the
+  // trunks' solids come back as a list to add later (land still rising)
+  addPlants(key, list, parent = this.group, solid = true) {
+    const def = this.plantDefs[key], later = [];
+    if (!def || !list.length) return later;
+    const m4 = new THREE.Matrix4(), qt = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), p = new THREE.Vector3();
+    const im = new THREE.InstancedMesh(def.geo, def.mats, list.length);
+    list.forEach((o, i) => {
+      qt.setFromEuler(e.set(0, o.ry, 0));
+      m4.compose(p.set(o.x, o.y, o.z), qt, sc.setScalar(o.s));
+      im.setMatrixAt(i, m4);
+      if (def.col) { const a = [o.x, o.z, def.col * o.s, o.y - 1, o.y + def.top * o.s, { noCam: !!def.noCam, kind: key, im, idx: i, o }]; if (solid) this.addCyl(...a); else later.push(a); }
+    });
+    im.frustumCulled = false;
+    parent.add(im);
+    return later;
   }
 
   // a sword swing meets the scenery in front: bushes and cacti come apart; trees, rocks and ice only shed a little

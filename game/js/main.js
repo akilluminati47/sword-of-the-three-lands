@@ -37,6 +37,7 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { Coop } from './coop.js';
 import { setupTouch } from './touch.js';
 import * as binds from './binds.js';
+import { Fortress, FORT } from './fortress.js';
 
 const $ = (id) => document.getElementById(id);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -742,6 +743,11 @@ const oska = npcs.list.find((n) => n.f.key === 'oska'), bram = npcs.list.find((n
 const grunts = new Grunts(scene, world, fx, enemies, sfx, { goblin: gobSrc, archer: archSrc, skeleton: npcs.pristine.skel }, gltf.animations, heroRest, XT);
 const foeShadows = new Shadows(scene, world);
 const hall = new GharnHall(scene, fx, grunts, gharnSrcHall, gltf.animations, heroRest, glowSprite);   // (Bram's telling: Gharn in his hall)
+// Gharn's true fortress past Mossgrove (fortress.js): Elder Bram's last "!" raises it; its roof door needs his key
+const fortress = new Fortress({ world, scene, fx, sfx, grunts, glow: glowSprite });
+fortress.hooks.doorPrompt = () => (G.fortKey ? 'E / A  UNLOCK THE DOOR' : 'E / A  INSPECT THE DOOR');
+fortress.hooks.shut = () => hud.toast('THE GUARDS DROP THE GATE! NO WAY IN DOWN HERE');
+window.__game.fortress = fortress;
 const past = new SquarePast({ scene, world, fx, sfx, npcs, gharnScene: gharnSrcPast, clips: gltf.animations, heroRest, xt: XT, colors: BIOMES.map((b) => b.color), ground: (x, z) => world.ground(x, z, HUB_H + 4) });
 window.__game.grunts = grunts; window.__game.hall = hall; window.__game.past = past; window.__game.chain = chain; window.__game.shadows = foeShadows; window.__game.XT = XT;
 grunts.hooks.dead = (c) => {
@@ -1021,7 +1027,7 @@ function snapshot() {
     coins: G.coins, jars: G.jars.slice(), jarsBought: G.jarsBought, oskaIntro: !!G.oskaIntro, freeJar: !!G.freeJar, freeJarGot: !!G.freeJarGot, hasMap: !!G.hasMap, mapPaid: !!G.mapPaid, heard: G.heard, toBram: !!G.toBram, bramHunt: !!G.bramHunt, tildaFish: G.tildaFish || 0, tildaFishN: G.tildaFishN || 0, stinkersSold: G.stinkersSold || 0, potionJar: !!G.potionJar, mapSeen: wmap.save(), holesFound: grottos.holes.map((h, i) => (h.found ? i : -1)).filter((i) => i >= 0), tildaAsk: !!G.tildaAsk, tildaGiven: G.tildaGiven || 0, stinkers: G.stinkers || 0, metOllo: !!G.metOllo, bootsOn: G.bootsOn !== false,
     olloSpent: G.olloSpent || 0, fish: G.fishCaught || 0, fairies: G.fairiesJarred || 0, at: Date.now(), layout: binds.current(),
     hasHorse: !!G.hasHorse, hasOcarina: !!G.hasOcarina, horse: G.hasHorse ? [steed.pos.x, steed.pos.y, steed.pos.z, steed.yaw] : null,
-    kipHay: !!G.kipHay, darkCleared: !!G.darkCleared, hasPegasus: !!G.hasPegasus, pegasus: G.hasPegasus ? [pegasus.pos.x, pegasus.pos.y, pegasus.pos.z, pegasus.yaw] : null,
+    kipHay: !!G.kipHay, darkCleared: !!G.darkCleared, fort: { revealed: !!G.fortRevealed, door: !!G.fortDoorSeen, quest: G.keyQuest || 0, key: !!G.fortKey, open: !!G.fortOpen, deal: !!G.keyDealHeard }, events: { tAsk: !!G.tourneyAsk, aWon: !!G.archeryWon, aRuns: G.archeryRuns || 0, rAsk: !!G.raceAsk, rWon: !!G.raceWon, rRuns: G.raceRuns || 0 }, hasPegasus: !!G.hasPegasus, pegasus: G.hasPegasus ? [pegasus.pos.x, pegasus.pos.y, pegasus.pos.z, pegasus.yaw] : null,
     // (saved inside a grotto: you'll be standing beside its hole)
     ...(G.inGrotto ? { pos: grottos.exitOf(G.grottoHole).toArray() } : {}),
     ...(G.summit ? { checkpoint: null } : {}),   // (saved on the summit: back at the sky landing)
@@ -1452,6 +1458,11 @@ function bootFromSave(d) {
   G.hasMap = !!d.hasMap; G.mapPaid = !!d.mapPaid; G.heard = d.heard || {}; G.toBram = !!d.toBram; G.bramHunt = !!d.bramHunt;
   G.tildaFish = d.tildaFish || 0; G.tildaFishN = d.tildaFishN || 0; G.stinkersSold = d.stinkersSold || 0; G.potionJar = d.potionJar ?? (d.jarsBought > 0); wmap.load(d.mapSeen); G.mapPct = wmap.pct; for (const i of d.holesFound || []) if (grottos.holes[i]) grottos.holes[i].found = true; G.tildaAsk = !!d.tildaAsk; G.tildaGiven = d.tildaGiven || 0; villageFairies();
   G.metOllo = !!d.metOllo;
+  const fo = d.fort || {}, ev = d.events || {};
+  Object.assign(G, { fortRevealed: !!fo.revealed, fortDoorSeen: !!fo.door, keyQuest: fo.quest || 0, fortKey: !!fo.key, fortOpen: !!fo.open, keyDealHeard: !!fo.deal,
+    tourneyAsk: !!ev.tAsk, archeryWon: !!ev.aWon, archeryRuns: ev.aRuns || 0, raceAsk: !!ev.rAsk, raceWon: !!ev.rWon, raceRuns: ev.rRuns || 0 });
+  if (G.fortRevealed) { fortress.build(false); if (G.fortOpen) fortress.open(true); }
+  purseWide();
   G.olloSpent = d.olloSpent || 0;
   G.fishCaught = d.fish || 0;
   G.fairiesJarred = d.fairies || 0;
@@ -1603,6 +1614,39 @@ function bramLoreBeats(bram) {
     { until: (t) => t > 0.05, enter: outOfPast },
     ...talkBeats(ctx, bram, ['The seal lets no hand through but the true hero\'s. Only you can carry the sigils home.']),
   ];
+}
+
+// Elder Bram's last "!": everything done, he raises Gharn's true fortress out of the sea past Mossgrove
+function fortressRevealBeats(bram) {
+  const say = (text, tick, enter, auto) => ({ say: 'ELDER BRAM', text, color: bram.f.color, pitch: bram.f.voice, tick, enter, auto });
+  const cam = fortress.L(318, -46, 24), look = fortress.L(450, 4, 22);
+  let shook = 0;
+  return [
+    ...talkBeats(ctx, bram, ['Three lands free. The keep gone, the sky quiet. You did all of it, child.', 'But Gharn is not finished. That keep was never his true home.', 'Look past Mossgrove, out to sea. Watch.']),
+    say('His fortress. It has slept under the waves all these years.', (dt, t) => {
+      fortress.reveal(Math.min(1, t / FORT.rise));
+      camera.position.copy(cam); G.camLook = look.clone(); camera.lookAt(look);
+      if (t < FORT.rise) { fx.shake = Math.max(fx.shake, 0.25); if ((shook += dt) > 0.25) { shook = 0; fx.dust(fortress.L(330 + Math.random() * 180, (Math.random() - 0.5) * 160, 2), 10, 0x8a8a8a); } }
+    }, () => { G.fortRevealed = true; G.farSee = 340; fortress.build(true); G.talking = null; sfx('quake', { vol: 1 }); sfx('roar', { rate: 0.5, vol: 0.6 }); camera.position.copy(cam); G.camLook = look.clone(); camera.lookAt(look); }, FORT.rise + 2.5),
+    say('His army pours out of that gate. Don\'t try the front, child: his guards will shut it in your face.', (dt) => { fortress.reveal(1); shot(fortress.L(372, 30, 18), fortress.L(428, 0, 12), dt, 2); }),
+    say('But the walls are only stone. Your winged horse could carry you over them, to the roof.', (dt) => { shot(fortress.L(400, 50, 46), fortress.L(462, 0, FORT.B + FORT.ROOF), dt, 2); }),
+    { until: (t) => t > 0.05, enter: () => { fortress.reveal(1); G.farSee = 0; } },
+    ...talkBeats(ctx, bram, ['Go carefully. Whatever he keeps up there, he guards it well.']),
+  ];
+}
+// the door on the fortress roof: locked (to Bram with it), or Gharn's key turns it
+function fortDoor() {
+  const near = (dt) => { const p = player.pos, a = player.facing + 0.7; shot(V(p.x + Math.sin(a) * 3, p.y + 1.8, p.z + Math.cos(a) * 3), p.clone().add(V(0, 1.4, 0)), dt, 4); };
+  const pip = (text) => ({ say: 'PIP', text, ...PIP, tick: near });
+  player.faceTo(fortress.door.x, fortress.door.z, 99, 1);
+  if (!G.fortKey) {
+    sfx('lock');
+    startStory([pip('Locked! That lock is as big as a shield.'), pip('Only Gharn\'s own key could open this. Elder Bram might know where it went.')], () => { G.fortDoorSeen = true; });
+    return;
+  }
+  fortress.open();
+  G.fortOpen = true;
+  startStory([pip('It turned! The door\'s open...'), pip('It\'s pitch dark down there. And cold. Something is breathing.'), pip('Not today, hero. Not until we\'re ready. (To be continued!)')]);
 }
 
 function sigilSpellBeats(bram, held) {
@@ -2269,6 +2313,7 @@ function leaveKeep() {
 
 // ---------------------------------------------------------------- money, jars, stinkers and Ollo's carpet
 function setCoins(n) { G.coins = Math.max(0, Math.min(999, n)); hud.coins(G.coins); }
+function purseWide() { hud.wide = G.keyQuest >= 2 && !G.fortKey; hud.coinN = null; hud.coins(G.coins); }
 G.coins = 0; G.jars = []; G.jarsBought = 0;
 hud.coins(0); hud.jars([]);
 // a stinker: the title's swirl, small, steaming; scoop it into an empty jar, sell it to Ollo
@@ -2425,9 +2470,11 @@ G.heard = {};
 function newsOf(n) {
   const k = n.f.key, st = npcs.stage(G);
   // Ollo: only once Oska has sent you for the free jar (or the winged horse is for sale)
-  if (k === 'ollo') return G.freeJar && !G.freeJarGot ? 'freejar' : pegasusForSale() ? 'pegasus' : '';
+  if (k === 'ollo') return G.freeJar && !G.freeJarGot ? 'freejar' : G.keyQuest === 1 ? 'key' : G.archeryWon && !G.fortKey && !G.keyDealHeard ? 'deal' : pegasusForSale() ? 'pegasus' : '';
   // Oska: only his "oi" at Ollo, and only if you haven't met Ollo yet (meet Ollo first and he's named his prices: no free jar)
-  if (k === 'oska') return !G.oskaIntro && !G.metOllo ? 'owes' : '';
+  if (k === 'oska') return !G.oskaIntro && !G.metOllo ? 'owes' : G.keyQuest >= 2 && !G.tourneyAsk ? 'tourney' : '';
+  if (k === 'saffron') return G.tourneyAsk && !G.archeryWon ? 'tourney' : '';
+  if (k === 'bramble') return G.raceAsk && !G.raceWon ? 'race' : '';
   // Tilda and Wren mark only their jobs: Tilda's fish and Wren's fairies once you own a jar, Wren's map
   if (k === 'tilda') {
     if (G.jars.length && !G.tildaFish) return 'fish?';
@@ -2441,9 +2488,9 @@ function newsOf(n) {
     if (G.tildaAsk && G.jars.includes('pixie')) return 'pixie';
     return '';
   }
-  if (k === 'kip') return G.hasHorse && G.hasPegasus && !G.kipHay ? 'hay' : '';   // (just tips; then his ask to mind the brown horse)
+  if (k === 'kip') return G.hasHorse && G.hasPegasus && !G.kipHay ? 'hay' : G.keyQuest >= 2 && G.kipHay && !G.raceAsk ? 'race' : '';   // (just tips; then his ask to mind the brown horse)
   if (k === 'bram' && !G.bossDone) return !G.metBram ? 'sigils' : G.sigilHeld ? 'handin' : '';   // (the sword's tale; sigils to hand in)
-  if (k === 'bram') { if (G.toBram) return 'gharn'; if (G.swordDrawn && G.huntOn && !G.beastsDone && !G.bramHunt) return 'hunt'; }
+  if (k === 'bram') { if (G.toBram) return 'gharn'; if (G.won && !G.fortRevealed) return 'fortress'; if (G.fortDoorSeen && !G.keyQuest) return 'door'; if (G.swordDrawn && G.huntOn && !G.beastsDone && !G.bramHunt) return 'hunt'; }
   if (n.f.lines || k === 'ollo' || G.won) return '';
   return 'st:' + st + (st === 'hunt' && G.beastsDone ? '+' : '');   // (their chapter's lines)
 }
@@ -2765,6 +2812,16 @@ function shopItems() {
   const horsePrice = (G.stinkersSold || 0) >= 5 ? Math.round(PRICE.horse / 2) : PRICE.horse;
   if (!G.hasHorse) list.push({ t: `HORSE &middot; ${horsePrice} GEMS`, a: () => { if (!pay(horsePrice)) return; closeShop(); buyHorse(); } });
   if (pegasusForSale()) list.push({ t: `WINGED HORSE &middot; ${PRICE.pegasus} GEMS`, a: () => { if (!pay(PRICE.pegasus)) return; closeShop(); buyPegasus(); } });
+  if (G.keyQuest >= 2 && !G.fortKey) {
+    const price = G.keyDealHeard ? 999 : 1000;
+    list.push({ t: `GHARN'S KEY &middot; ${price} GEMS`, a: () => {
+      if (price > 999) { sfx('deny'); say('"1000. YOUR PURSE ONLY HOLDS 999, HERO. FIND A DEAL."'); return; }
+      if (!pay(price)) return;
+      G.fortKey = true; purseWide(); closeShop();
+      const key = XT.BossKey.clone(); key.traverse((m) => { if (m.isMesh) { m.material = [].concat(m.material).map((x) => { const y = x.clone(); y.uniforms?.uColor?.value.multiply(new THREE.Color(0.55, 0.5, 0.62)); return y; }); if (m.material.length === 1) m.material = m.material[0]; } });
+      holdUp('key', "GHARN'S KEY", ['Gharn\'s own key! It\'s heavy... and cold.', 'The door on his fortress roof. Fly up there and open it!'], null, key);
+    } });
+  }
   if (G.jars.includes('fish')) list.push({ t: `SELL A FISH &middot; +${PRICE.fish} GEMS`, a: sell('fish', PRICE.fish, '', '"A FINE FISH! SUPPER IS SORTED."') });
   if (G.jars.includes('poop')) list.push({ t: `SELL A STINKER &middot; +${PRICE.stinker} GEMS`, a: () => {
     sell('poop', PRICE.stinker, '', '"OOH, A RIPE ONE! PLEASURE DOING BUSINESS."')();
@@ -3898,6 +3955,17 @@ function updatePlay(dt, gdt, inp) {
     const h = grottos.holeAt(player.pos);
     if (h) { fallInto(h); return; }
   }
+  if (folk && (inp.roll || inp.use) && folk.f.shop && (G.keyQuest === 1 || (G.archeryWon && !G.fortKey && !G.keyDealHeard))) {
+    G.metOllo = true;
+    audio.music('ollo', 1.2);
+    const deal = G.keyQuest !== 1;
+    G.heard.ollo = newsOf(folk);
+    if (deal) { G.keyDealHeard = true; G.heard.ollo = newsOf(folk); }
+    else { G.keyQuest = 2; purseWide(); }
+    startStory(talkBeats(ctx, folk, deal ? ['Oska told me. You won the tournament!', 'Fine, fine. For the champion: 999 gems. One gem off! I\'m practically giving it away.']
+      : ['Gharn\'s key? Funny you should ask...', 'It\'s right here on my rug! Dug it out of a dune myself. Well, Oska\'s lot did.', 'One thousand gems. Not a gem less. Hah!']), openShop);
+    return;
+  }
   if (folk && (inp.roll || inp.use) && folk.f.shop) {
     const first = !G.metOllo;
     G.metOllo = true;
@@ -4000,6 +4068,22 @@ function updatePlay(dt, gdt, inp) {
     startStory(kipHayBeats(folk), () => { G.kipHay = true; buildHay(); steedToHay(); hud.banner("KIP'S HAY", 'Ride the white horse, the brown one grazes here'); });
     return;
   }
+  if (folk && (inp.roll || inp.use) && folk.f.key === 'bram' && G.won && !G.fortRevealed) { startStory(fortressRevealBeats(folk), () => { fortress.reveal(1); G.farSee = 0; hud.banner("GHARN'S FORTRESS", 'Past the Mossgrove coast'); }); return; }
+  if (folk && (inp.roll || inp.use) && folk.f.key === 'bram' && G.fortDoorSeen && !G.keyQuest) {
+    G.keyQuest = 1;
+    startStory(talkBeats(ctx, folk, ['A lock as big as a shield... that is Gharn\'s own door.', 'Only one key ever fit it. His goblins lost it in the Sunscar, long ago.', 'Ollo deals in every lost thing in three lands. Ask him.']));
+    return;
+  }
+  if (folk && (inp.roll || inp.use) && folk.f.key === 'oska' && G.keyQuest >= 2 && !G.tourneyAsk) {
+    G.tourneyAsk = true; G.heard.oska = newsOf(folk);
+    startStory(talkBeats(ctx, folk, ['Gharn\'s key? Ha! My lot dug that out of his old camp in the Sunscar. Sold it to Ollo.', 'Tell you what. There\'s an archery tournament in the dunes. Win it, and I\'ll have a word with Ollo.', 'Saffron runs it, in the Sunscar village. And no fire arrows. Oi.']));
+    return;
+  }
+  if (folk && (inp.roll || inp.use) && folk.f.key === 'kip' && G.keyQuest >= 2 && G.kipHay && !G.raceAsk) {
+    G.raceAsk = true; G.heard.kip = newsOf(folk);
+    startStory(talkBeats(ctx, folk, ['A horse race! On the island past the snow! The winner gets 500 gems!', 'Bramble in Mossgrove takes you there. He\'s got a boat!', 'But no flying. They\'re SUPER strict about that.']));
+    return;
+  }
   if (folk && (inp.roll || inp.use) && folk.f.key === 'bram' && G.toBram) {
     G.toBram = false;
     startStory([...talkBeats(ctx, folk, ['All three beasts... gone! You did it, child.', 'But listen. That grinding, from the keep... the gate!', 'Gharn is riding out. Go, quickly!']), ...gateBeats(ctx, rider)], startGharn);
@@ -4085,6 +4169,13 @@ function updatePlay(dt, gdt, inp) {
     ghosts.update(gdt, player, G.time);
     throne.update(gdt, player, G.time);
   } else roam(dt);
+  // Gharn's fortress: its gate, his army, the archers on the roof, the door
+  if (fortress.on && !G.inKeep && !G.inGrotto && !G.summit) {
+    const fp = fortress.update(gdt, G.time, player);
+    if (fortress.near) grunts.update(gdt, player, G.time, gruntSees);
+    G.fortSee = fortress.near ? 240 : 0;
+    if (fp) { hud.prompt(fp); if (inp.use) { fortDoor(); return; } }
+  }
   // the beam up to the sky base
   if (G.skyOpen && !G.skyDone && !G.inKeep && player.state === 'free' && isle.pad.visible) {
     const pp = isle.pad.position;
@@ -4346,8 +4437,10 @@ function updateAtmosphere(dt, at) {
   U.uFogCol.value.copy(atm.fog).lerp(new THREE.Color(0.75, 0.78, 0.95), flash * 0.6);
   U.uSunCol.value.copy(atm.sun).lerp(new THREE.Color(1.3, 1.3, 1.5), flash * 0.7);
   U.uAmb.value.copy(atm.amb).lerp(new THREE.Color(0.9, 0.92, 1.1), flash * 0.7);
-  U.uFogNear.value = atm.near;
-  U.uFogFar.value = atm.far;
+  // (a long view: Gharn's fortress rising, or standing over you)
+  const see = Math.max(G.farSee || 0, G.fortSee || 0);
+  U.uFogNear.value = see ? Math.max(atm.near, see * 0.35) : atm.near;
+  U.uFogFar.value = see ? Math.max(atm.far, see) : atm.far;
   sky.material.uniforms.uZen.value.copy(atm.zen).lerp(new THREE.Color(0.6, 0.6, 0.85), flash * 0.8);
   renderer.setClearColor(atm.fog);
 }

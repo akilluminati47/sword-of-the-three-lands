@@ -13,7 +13,6 @@
 // Each carrot spent kicks its legs, slowly, the kicks adding up.
 import * as THREE from 'three';
 import { HorseModel } from './horse.js';
-import { HALF } from './world.js';
 import { ps1Mat } from './ps1.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -222,7 +221,7 @@ export class Steed {
     const F = V(Math.sin(this.yaw), 0, Math.cos(this.yaw));
     const step = F.clone().multiplyScalar(this.speed * dt), nx = this.pos.x + step.x, nz = this.pos.z + step.z;
     const g0 = W.ground(this.pos.x, this.pos.z, this.pos.y + 1.2), g1 = W.ground(nx, nz, this.pos.y + 1.2), t1 = W.terrain(nx, nz);
-    const edge = HALF - 8, out = Math.abs(nx) > edge || Math.abs(nz) > edge;
+    const out = !W.onMap(nx, nz);
     const blocked = out || (this.flying ? g1 - this.pos.y > 0.2 : (g1 - this.pos.y > 0.75 && this.grounded) || t1 < 0.2);
     if (!blocked) { this.pos.x = nx; this.pos.z = nz; } else { this.speed *= 0.3; if (this.speed > 3) this.hooks.bump?.(); if (this.homeTo && !this.riding && !(this.detourT > 0)) { this.detour = (Math.random() < 0.5 ? 1 : -1) * 1.1; this.detourT = 0.9; } }
     W.resolve(this.pos, 0.8, this.pos.y, 1.6);

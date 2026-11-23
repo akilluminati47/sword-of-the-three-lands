@@ -2027,7 +2027,51 @@ def save_loops():
     with open(p, "w") as fp: json.dump(have, fp, indent=1, sort_keys=True)
 
 
+
+def events_bank():
+    """The tournament and the race: fired clay struck by an arrow (a dull thunk with a short ceramic ring), clay
+    shattering (the crack, then shards skittering), a crowd cheering, a horn for the start, a short fanfare"""
+    d = 0.5
+    hit = np.zeros(n_(d))
+    at(hit, impact(150, 0.9, 1.1, 0.3) * 0.8, 0.0)
+    at(hit, modal(1320, 0.35, [(1, 1, 0.05), (2.41, 0.55, 0.03), (3.9, 0.3, 0.02)]) * 0.45, 0.0)   # the clay rings
+    save("clayhit", verb(hit, 0.15), 0.8)
+    d = 1.1
+    brk = np.zeros(n_(d))
+    at(brk, impact(120, 1.6, 1.2, 0.35) * 0.9, 0.0)
+    for k in range(14):                                                                  # shards
+        f = rng.uniform(1700, 4200)
+        at(brk, modal(f, 0.12, [(1, 1, 0.02), (1.7, 0.5, 0.012)]) * rng.uniform(0.15, 0.35), 0.05 + rng.uniform(0, 0.6))
+    at(brk, lp(noise(0.6), 2500) * np.exp(-tt(0.6) / 0.15) * 0.4, 0.04)                  # the dusty crumble
+    save("claybreak", verb(brk, 0.2), 0.85)
+    d = 2.6
+    crowd = np.zeros(n_(d))
+    for k in range(18):                                                                  # many voices, each a shaped "hey"
+        f0 = rng.uniform(140, 320); dd = rng.uniform(0.6, 1.6)
+        v = bp(noise(dd), f0 * rng.uniform(2.5, 4.5), f0) * np.sin(np.pi * np.clip(tt(dd) / dd, 0, 1)) ** 0.7
+        at(crowd, v * rng.uniform(0.3, 0.7), rng.uniform(0, 0.8))
+    at(crowd, bp(noise(d), 1200, 900) * np.sin(np.pi * tt(d) / d) * 0.35, 0.0)          # the roar under it
+    for k in range(10):                                                                  # claps
+        at(crowd, hp(noise(0.03), 1500) * np.exp(-tt(0.03) / 0.008) * 0.4, rng.uniform(0.2, 2.2))
+    save("crowd", verb(crowd, 0.3), 0.8)
+    d = 1.8
+    t = tt(d)
+    f = 196 * (1 + 0.02 * np.minimum(1, t / 0.08))
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    buzz = sum(np.sin(ph * h) / h ** 0.8 for h in range(1, 12))
+    e = np.minimum(1, t / 0.06) * np.exp(-np.maximum(0, t - 1.2) / 0.15)
+    save("horn", verb(lp(buzz * e, 2200), 0.3), 0.8)
+    d = 1.6
+    fan = np.zeros(n_(d))
+    for k, (m, t0) in enumerate([(72, 0.0), (76, 0.14), (79, 0.28), (84, 0.42)]):
+        f = 440.0 * 2 ** ((m - 69) / 12)
+        at(fan, modal(f, 1.1 if k == 3 else 0.4, [(1, 1, 0.4), (2, 0.5, 0.3), (3, 0.3, 0.2)]) * 0.5, t0)
+    save("fanfare", verb(fan, 0.3), 0.8)
+
 if __name__ == "__main__":
+    if "events" in sys.argv:
+        events_bank()
+        raise SystemExit
     if "score2" in sys.argv:
         score2_bank()
         raise SystemExit

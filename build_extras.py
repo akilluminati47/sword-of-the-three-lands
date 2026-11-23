@@ -2,7 +2,7 @@
 (lathe/tube/prism, painted nearest textures):
   Extra_Fish (Body + Tail pivot), Extra_Column (Florentine: plinth, fluted shaft, flared capital, abacus),
   Extra_Arch (a round arch to span two columns), Extra_Fountain (two basins on a pedestal, a finial),
-  Extra_Hole (a ring of rough stones round a pit), Extra_CoinPile, Extra_Parasol, Extra_Crown, Extra_Vase.
+  Extra_Hole (a ring of rough stones round a pit), Extra_CoinPile, Extra_Parasol, Extra_Crown, Extra_Vase, Extra_Target.
 Exports game/assets/extras.glb.
 
 blender -b --python build_extras.py
@@ -336,6 +336,22 @@ def make_all():
     leaves = [prism([(0, 0), (0.025, 0.12), (0.0, 0.2), (-0.025, 0.12)], 0.01, Matrix.Translation((0, 0, 0.4)) @ Matrix.Rotation(math.radians(a_), 4, 'Z') @ Matrix.Rotation(math.radians(70), 4, 'X') @ Matrix.Rotation(math.radians(18), 4, 'Y'))
               for a_ in (0, 120, 240)]
     k.part("X_Carrot", combine(withmat(root, 0), withmat(combine(*leaves), 1)), [orange, leaf], r, smooth=False)
+    x += 1
+    # ---- the Sunscar tournament's target: a giant fired-clay bullseye. Five stacked discs, each a little thicker, so
+    # every ring stands proud of the one round it: a terracotta rim, cream slip, umber, slip again, an ochre boss.
+    # The face looks -Y (three.js +Z), its centre 2.2 m up, on a wooden A-frame with a prop leg behind
+    r = k.root("Extra_Target", x)
+    clay = lambda nm, c, n: pmat("Extra " + nm, c, plain("extra_" + nm.lower().replace(" ", "_"), c, n))
+    rings = [(1.6, 0.30, clay("Terracotta", (0.74, 0.36, 0.21), 0.24)), (1.24, 0.335, clay("Clay Slip", (0.93, 0.83, 0.62), 0.14)),
+             (0.94, 0.365, clay("Clay Umber", (0.42, 0.2, 0.12), 0.2)), (0.64, 0.395, clay("Clay Slip2", (0.95, 0.86, 0.66), 0.12)),
+             (0.34, 0.44, clay("Clay Ochre", (0.8, 0.24, 0.12), 0.18))]
+    circ = lambda R_, n=20: [(R_ * math.cos(a_), R_ * math.sin(a_)) for a_ in np.linspace(0, 2 * math.pi, n + 1)[:-1]]
+    discs = [withmat(prism(circ(R_, 20 if R_ > 0.5 else 12), d_, Matrix.Translation((0, 0.2 - d_ / 2, 2.2)) @ Matrix.Rotation(math.pi / 2, 4, 'X')), i)
+             for i, (R_, d_, _) in enumerate(rings)]
+    legs = [withmat(tube([(sx * 1.15, 0.55, 0.0), (sx * 0.55, 0.32, 3.1)], [0.07, 0.06], 5), 5) for sx in (-1, 1)]
+    bar = withmat(tube([(-0.95, 0.47, 1.0), (0.95, 0.47, 1.0)], [0.05, 0.05], 5), 5)
+    prop = withmat(tube([(0.0, 1.5, 0.0), (0.0, 0.34, 2.7)], [0.065, 0.055], 5), 5)
+    k.part("X_Target", combine(*discs, *legs, bar, prop), [m_ for _, _, m_ in rings] + [M["wood"]], r, smooth=False)
     return coll
 
 

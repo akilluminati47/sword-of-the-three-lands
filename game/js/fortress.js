@@ -1,0 +1,247 @@
+// Gharn's true fortress: once every land is free, Elder Bram shows where the goblin king really lives. A range rises
+// out of the sea past Mossgrove's coast (annex.js): a wooded neck of land from the forest, a ring of peaks, and in
+// the valley behind them a great castle. Its gate pours out Gharn's army (goblins, again and again) until you come
+// near: then the guards drop the portcullis and nothing more comes out, and nobody gets in. The walls are too tall
+// to climb; the keep's flat roof, guarded by archers, is for the winged horse. On the roof a squat tower, and in it
+// a door with a lock the size of a shield, watched by skeletons. That door needs Gharn's own key (main.js: the key
+// quest). Inside: not yet.
+import * as THREE from 'three';
+import { Annex, sm } from './annex.js';
+import { ps1Mat } from './ps1.js';
+
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const angDiff = (a, b) => { let d = a - b; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
+export const FORT = { B: 8, ROOF: 30, rise: 7.5 };   // the valley floor, the keep's roof above it, how long it takes to rise
+
+export class Fortress {
+  constructor({ world, scene, fx, sfx, grunts, glow }) {
+    Object.assign(this, { world, scene, fx, sfx, grunts, glow });
+    const W = world, c0 = W.centers[0], end = W.river[W.river.length - 1];
+    // out past Mossgrove's coast, on the side away from where the river meets the sea
+    const aR = Math.atan2(end[1], end[0]), a = c0 + (angDiff(aR, c0) > 0 ? -0.42 : 0.42);
+    this.d = V(Math.cos(a), 0, Math.sin(a)); this.t = V(-Math.sin(a), 0, Math.cos(a));
+    this.on = false; this.gateOpen = true; this.gateY = 1; this.army = []; this.garrison = []; this.guards = [];
+    this.spawnT = 3; this.shutT = 0; this.hooks = {};
+    const B = FORT.B;
+    this.F = this.L(458, 0);
+    this.gate = this.L(428, 0); this.gate.y = B;
+    this.mouth = this.L(420, 0); this.mouth.y = B;
+    this.roofY = B + FORT.ROOF;
+    this.door = this.L(466.6, 0); this.door.y = this.roofY;
+    // the box of land it covers
+    const cs = [[225, -140], [225, 140], [535, -140], [535, 140]].map(([u, v]) => this.L(u, v));
+    const box = { x0: Math.min(...cs.map((p) => p.x)), x1: Math.max(...cs.map((p) => p.x)), z0: Math.min(...cs.map((p) => p.z)), z1: Math.max(...cs.map((p) => p.z)) };
+    this.annex = new Annex(world, { ...box, cell: 5, raw: (x, z) => this.raw(x, z), mat: (x, z, h, sl) => this.mat(x, z, h, sl), tint: [0.9, 1.0, 0.92] });
+  }
+
+  // u: out from the island's centre, v: across
+  L(u, v, y = 0) { return V(this.d.x * u + this.t.x * v, y, this.d.z * u + this.t.z * v); }
+  uv(x, z) { return [x * this.d.x + z * this.d.z, x * this.t.x + z * this.t.z]; }
+
+  raw(x, z) {
+    const n = this.world.noise, [u, v] = this.uv(x, z), B = FORT.B;
+    let h = -9;
+    // the neck of land from Mossgrove's coast, rising gently
+    if (u < 350) {
+      const w = 22 + n.fbm(u * 0.03, 3.1, 2) * 6, top = 3.4 + Math.max(0, u - 225) / 125 * (B - 3.4) + n.fbm(x * 0.05, z * 0.05, 2) * 0.7;
+      h = Math.max(h, top - 12.4 * (1 - sm(w + 12, w, Math.abs(v))));
+    }
+    // the valley, its ring of peaks (a pass where the neck comes in), cliffs down to the sea
+    const du = u - 430, dist = Math.hypot(du, v), ang = Math.atan2(v, du);
+    const pass = sm(0.55, 0.3, Math.abs(angDiff(ang, Math.PI)));   // (toward the island: the way in)
+    const rim = 88 + n.fbm(Math.cos(ang) * 2 + 7, Math.sin(ang) * 2, 3) * 14;
+    if (dist < rim + 40) {
+      let g = B + n.fbm(x * 0.03, z * 0.03, 2) * 1.2;
+      const peaks = (n.ridged(x * 0.012 + 4, z * 0.012 - 2, 5) ** 1.6) * 46 + 10;
+      g += peaks * sm(rim - 30, rim - 4, dist) * (1 - pass * sm(rim - 30, rim, dist) * 0.92);
+      g = g * sm(rim + 34, rim + 14, dist) + -9 * (1 - sm(rim + 34, rim + 14, dist));
+      h = Math.max(h, g);
+    }
+    // the castle stands on a flat
+    const fu = Math.abs(u - 458), fv = Math.abs(v);
+    if (fu < 46 && fv < 40) h = h + (B - h) * sm(46, 36, fu) * sm(40, 32, fv);
+    // the road: from the neck to the gate, eased flat
+    if (u > 230 && u < 430 && Math.abs(v) < 6) h = h + ((3.4 + Math.min(1, (u - 225) / 125) * (B - 3.4)) - h) * sm(6, 2.5, Math.abs(v)) * 0.8;
+    return h;
+  }
+
+  mat(x, z, h, slope) {
+    const [u, v] = this.uv(x, z);
+    if (u > 228 && u < 430 && Math.abs(v) < 2.6) return 5;
+    if (Math.abs(u - 458) < 34 && Math.abs(v) < 30) return 7;
+    if (h > 50) return 3;
+    if (slope > 0.9 || h > 20) return 4;
+    return 1;
+  }
+
+  // set it up: rising true starts it under the sea (reveal() lifts it), false: already standing (a loaded save)
+  build(rising) {
+    if (this.on) return;
+    this.on = true;
+    const A = this.annex, W = this.world;
+    A.on = true;
+    A.setLift(rising ? -70 : 0);
+    A.build();
+    const g = A.group, M = W.M, B = FORT.B;
+    const purple = ps1Mat({ color: 0x5a2a78 }), iron = ps1Mat({ color: 0x4a4852 }), roofM = ps1Mat({ color: 0x2a2234 }), wallM = M.stone;
+    const yaw = Math.atan2(this.d.x, this.d.z);
+    const put = (geo, mat, u, v, y, ry = 0) => { const m = new THREE.Mesh(geo, mat); const p = this.L(u, v, y); m.position.copy(p); m.rotation.y = yaw + ry; g.add(m); return m; };
+    // a wall: a box along u (or across), and its solid
+    const wall = (u0, u1, v0, v1, y0, y1, mat = wallM) => {
+      const u = (u0 + u1) / 2, v = (v0 + v1) / 2, hu = Math.abs(u1 - u0) / 2, hv = Math.abs(v1 - v0) / 2;
+      put(new THREE.BoxGeometry(hv * 2, y1 - y0, hu * 2), mat, u, v, (y0 + y1) / 2);
+      const p = this.L(u, v);
+      return A.box(p.x, p.z, hv, hu, yaw, y0, y1);
+    };
+    const tower = (u, v, r, h, cap = true) => {
+      put(new THREE.CylinderGeometry(r, r * 1.08, h, 10), wallM, u, v, B - 2 + h / 2);
+      if (cap) put(new THREE.ConeGeometry(r * 1.25, r * 1.6, 10), roofM, u, v, B - 2 + h + r * 0.8);
+      const p = this.L(u, v);
+      A.cyl(p.x, p.z, r, B - 3, B - 2 + h);
+    };
+    // the curtain wall: front (with the gate), back, two sides; towers at the corners and either side of the gate
+    const H = 18;
+    wall(426.5, 429.5, -27, -4.5, B - 2, B + H); wall(426.5, 429.5, 4.5, 27, B - 2, B + H);
+    wall(486.5, 489.5, -27, 27, B - 2, B + H);
+    wall(426.5, 489.5, -28.5, -25.5, B - 2, B + H); wall(426.5, 489.5, 25.5, 28.5, B - 2, B + H);
+    put(new THREE.BoxGeometry(9, H - 10, 3), wallM, 428, 0, B + 10 + (H - 10) / 2);   // over the gate
+    for (const [u, v] of [[428, -27], [428, 27], [488, -27], [488, 27]]) tower(u, v, 5, 26);
+    for (const s of [-1, 1]) tower(428, s * 8, 3.6, 23);
+    // merlons along the wall tops
+    for (let v = -24; v <= 24; v += 3) { if (Math.abs(v) < 6) continue; put(new THREE.BoxGeometry(1.4, 1.6, 1.4), wallM, 427.6, v, B + H + 0.8); }
+    // the gate: a dark arch and the portcullis (down: a solid; up: gone)
+    put(new THREE.BoxGeometry(9, 10, 0.4), M.dark, 429.8, 0, B + 5);
+    const pc = this.portcullis = new THREE.Group();
+    for (let i = -4; i <= 4; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.22, 10.4, 0.22), iron); b.position.set(i, 0, 0); pc.add(b); }
+    for (let j = 0; j < 5; j++) { const b = new THREE.Mesh(new THREE.BoxGeometry(9, 0.22, 0.22), iron); b.position.set(0, -4.5 + j * 2.2, 0); pc.add(b); }
+    for (let i = -4; i <= 4; i++) { const sp = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.5, 4), iron); sp.position.set(i, -5.4, 0); sp.rotation.x = Math.PI; pc.add(sp); }
+    pc.position.copy(this.L(427.4, 0, B + 5 + 9)); pc.rotation.y = yaw;
+    g.add(pc);
+    { const p = this.L(428, 0); this.gateSolid = { args: [p.x, p.z, 4.5, 1.6, yaw, B - 1, B + 11] }; }
+    // the keep: a great block, its flat roof the plateau the archers hold; crenellated, a brazier at each corner
+    const k0 = 447, k1 = 477, kv = 13, R = this.roofY;
+    wall(k0, k1, -kv, kv, B - 2, R);
+    for (let u = k0 + 1.5; u <= k1 - 1.5; u += 3) for (const s of [-1, 1]) { put(new THREE.BoxGeometry(1.2, 1.4, 1.2), wallM, u, s * (kv - 0.6), R + 0.7); const p = this.L(u, s * (kv - 0.6)); A.box(p.x, p.z, 0.6, 0.6, yaw, R, R + 1.4); }
+    for (let v = -kv + 1.5; v <= kv - 1.5; v += 3) for (const u of [k0 + 0.6, k1 - 0.6]) { put(new THREE.BoxGeometry(1.2, 1.4, 1.2), wallM, u, v, R + 0.7); const p = this.L(u, v); A.box(p.x, p.z, 0.6, 0.6, yaw, R, R + 1.4); }
+    this.flames = [];
+    for (const [u, v] of [[k0 + 2.5, -kv + 2.5], [k0 + 2.5, kv - 2.5], [k1 - 2.5, -kv + 2.5], [k1 - 2.5, kv - 2.5]]) {
+      put(new THREE.CylinderGeometry(0.15, 0.2, 1.2, 6), iron, u, v, R + 0.6);
+      put(new THREE.CylinderGeometry(0.55, 0.25, 0.4, 8), iron, u, v, R + 1.3);
+      if (this.glow) { const f = this.glow(0xff8a30, 2.2); f.position.copy(this.L(u, v, R + 1.8)); g.add(f); this.flames.push(f); }
+    }
+    // his banners down the keep's front
+    for (const v of [-8, 0, 8]) { const b = put(new THREE.PlaneGeometry(3, 12), purple, k0 - 0.05, v, R - 8, Math.PI); b.material.side = THREE.DoubleSide; put(new THREE.BoxGeometry(3.4, 0.3, 0.3), M.gold, k0 - 0.2, v, R - 1.9); }
+    for (const v of [-14, 14]) { const b = put(new THREE.PlaneGeometry(2.4, 9), purple, 425.9, v, B + 11, Math.PI); b.material.side = THREE.DoubleSide; }
+    // the roof tower and its door (faces the gate)
+    wall(467, 473, -3.5, 3.5, R, R + 5.5, M.dark);
+    put(new THREE.ConeGeometry(5.2, 4, 4), roofM, 470, 0, R + 7.5, Math.PI / 4);
+    const door = this.doorMesh = new THREE.Group();
+    const planks = new THREE.Mesh(new THREE.BoxGeometry(2.6, 3.6, 0.2), M.wood); door.add(planks);
+    for (const y of [-1.2, 0, 1.2]) { const s = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.18, 0.26), iron); s.position.y = y; door.add(s); }
+    const lock = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.1, 0.3), M.gold); lock.position.set(0, -0.1, -0.15); door.add(lock);
+    const hole = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.42, 0.32), M.dark); hole.position.set(0, -0.2, -0.17); door.add(hole);
+    door.position.copy(this.L(466.85, 0, R + 1.8)); door.rotation.y = yaw;
+    g.add(door);
+    this.doorDark = put(new THREE.BoxGeometry(2.4, 3.4, 0.1), M.dark, 467.05, 0, R + 1.8);
+    // pines in the valley and along the neck; a few up the lower slopes
+    let s = 9001; const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+    A.plant('pine', 2600, (x, z, h) => { const [u, v] = this.uv(x, z); return !(u > 222 && u < 432 && Math.abs(v) < 7) && !(Math.abs(u - 458) < 40 && Math.abs(v) < 36) && h < 26; }, rnd);
+    A.plant('tree', 500, (x, z, h) => { const [u, v] = this.uv(x, z); return u < 330 && Math.abs(v) > 7 && h < 12; }, rnd);
+    if (!rising) A.settle();
+    this.setGate(true, true);
+  }
+
+  // the land comes up out of the sea (u 0..1); at the top, everything solid lands
+  reveal(u) {
+    const k = sm(0, 1, u);
+    this.annex.setLift(-70 * (1 - k));
+    if (u >= 1 && this.annex.later.length) this.annex.settle();
+  }
+
+  setGate(open, now = false) {
+    if (this.gateOpen === open && !now) return;
+    this.gateOpen = open;
+    if (!open && !this.gateSolid.s) this.gateSolid.s = this.world.addBox(...this.gateSolid.args);
+    if (this.gateSolid.s) this.gateSolid.s.off = open;
+    if (now) this.gateY = open ? 1 : 0;
+  }
+
+  spawn(kind, u, v, y, o = {}) {
+    const p = this.L(u, v); p.y = y ?? this.world.ground(p.x, p.z, FORT.B + 3);
+    const c = this.grunts.spawn(kind, p, { yaw: Math.atan2(-this.d.x, -this.d.z), ...o });
+    if (c) c.fort = true;
+    return c;
+  }
+
+  remove(c) {
+    this.scene.remove(c.root);
+    this.grunts.list = this.grunts.list.filter((x) => x !== c);
+    this.grunts.enemies.list = this.grunts.enemies.list.filter((e) => e !== c.e);
+  }
+
+  // what the fortress does each frame; returns a prompt for the door
+  update(dt, t, player) {
+    if (!this.on || this.annex.lift !== 0) return '';
+    const p = player.pos, B = FORT.B, dGate = Math.hypot(p.x - this.gate.x, p.z - this.gate.z), dF = Math.hypot(p.x - this.F.x, p.z - this.F.z);
+    this.near = dF < 260;
+    // the garrison: archers on the roof, skeletons at the door, two guards inside the gate (only while you're near)
+    if (this.near && !this.garrison.length) {
+      const R = this.roofY;
+      for (const [u, v] of [[449.5, -10.5], [449.5, 10.5], [474.5, -10.5], [474.5, 10.5]]) { const c = this.spawn('archer', u, v, R); if (c) this.garrison.push(c); }
+      for (const v of [-2.6, 0, 2.6]) { const c = this.spawn('skeleton', 463.5, v, R, { respawn: true }); if (c) this.garrison.push(c); }
+      for (const v of [-2.4, 2.4]) { const c = this.spawn('goblin', 433, v, B); if (c) { c.guard = true; this.guards.push(c); this.garrison.push(c); } }
+    } else if (dF > 330 && this.garrison.length) {
+      for (const c of [...this.garrison, ...this.army]) this.remove(c);
+      this.garrison = []; this.guards = []; this.army = [];
+    }
+    if (!this.near) return '';
+    // the gate: come near on the ground and the guards drop it; go well away and it opens again
+    const low = p.y < B + 8;
+    if (this.gateOpen && low && dGate < 30) {
+      this.setGate(false);
+      this.sfx('gob_grunt', { rate: 1.2, vol: 1 }); setTimeout(() => this.sfx('gate', { vol: 1.1, rate: 0.8 }), 250);
+      for (const c of this.guards) { c.g.play('Point', 0.1); setTimeout(() => c.g.play('IdleRelaxed', 0.3), 1500); }
+      this.hooks.shut?.();
+    } else if (!this.gateOpen && dGate > 90) { this.shutT += dt; if (this.shutT > 4) { this.shutT = 0; this.setGate(true); } }
+    else this.shutT = 0;
+    const want = this.gateOpen ? 1 : 0;
+    if (this.gateY !== want) {
+      this.gateY += Math.sign(want - this.gateY) * dt * (want ? 0.4 : 3.5);
+      this.gateY = Math.min(1, Math.max(0, this.gateY));
+      if (!want && this.gateY === 0) { this.fx.dust(this.gate.clone(), 14); this.fx.shake = Math.max(this.fx.shake, 0.35); this.sfx('slam', { rate: 0.7 }); }
+    }
+    this.portcullis.position.y = B + 5 + 9 * this.gateY + this.annex.lift;
+    // Gharn's army: out of the open gate, a goblin every few seconds, marching on you from afar
+    for (const c of this.army) if (c.state === 'gone') this.remove(c);
+    this.army = this.army.filter((c) => c.state !== 'gone');
+    const alive = this.army.filter((c) => !c.e.dead);
+    this.spawnT -= dt;
+    if (this.gateOpen && this.gateY > 0.9 && dGate < 170 && alive.length < 5 && this.spawnT <= 0) {
+      this.spawnT = 5 + Math.random() * 3;
+      const c = this.spawn('goblin', 422, (Math.random() - 0.5) * 5, B);
+      if (c) { this.army.push(c); this.sfx('gob_grunt', { rate: 1.4, vol: 0.6 }); }
+    }
+    for (const c of alive) {   // the march: straight at you till it's close enough to see you, then its own way
+      const e = c.e, dx = p.x - e.pos.x, dz = p.z - e.pos.z, d = Math.hypot(dx, dz);
+      if (c.state !== 'idle' || d < 11 || Math.abs(p.y - e.pos.y) > 6) continue;
+      const sp = c.K.speed * 0.9, nx = e.pos.x + (dx / d) * sp * dt, nz = e.pos.z + (dz / d) * sp * dt, gy = this.world.ground(nx, nz, e.pos.y + 1);
+      if (Math.abs(gy - e.pos.y) < 1.2) { e.pos.x = nx; e.pos.z = nz; e.pos.y = gy; }
+      c.yaw = e.yaw = Math.atan2(dx, dz); c.root.rotation.y = c.yaw; c.root.position.copy(e.pos);
+      if (c.g.cur !== c.g.acts.Run) c.g.play('Run', 0.2);
+    }
+    // the flames on the roof
+    this.flames.forEach((f, i) => f.scale.setScalar(2.1 + Math.sin(t * 9 + i * 1.3) * 0.2));
+    // the door, from the roof
+    const dd = Math.hypot(p.x - this.door.x, p.z - this.door.z);
+    if (!this.doorOpen && dd < 3.2 && Math.abs(p.y - this.roofY) < 1.5 && player.state === 'free') return this.hooks.doorPrompt?.() || '';
+    return '';
+  }
+
+  // the key turns: the door swings in on the dark
+  open(quiet = false) {
+    this.doorOpen = true;
+    this.doorMesh.visible = false;
+    if (quiet) return;
+    this.sfx('unlock'); setTimeout(() => this.sfx('door', { rate: 0.8 }), 300);
+  }
+}

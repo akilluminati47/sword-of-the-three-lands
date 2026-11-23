@@ -209,7 +209,9 @@ export class Hud {
     const e = $('coins');
     if ((this.coinN ?? 0) < n) { e.parentElement.classList.remove('pop'); void e.offsetWidth; e.parentElement.classList.add('pop'); }
     this.coinN = n;
-    e.innerHTML = t3d(String(n));
+    // (wide: four places, the unused ones dim: Gharn's key costs more than the purse holds)
+    if (this.wide) { const s = String(n).padStart(4, '0'), k = s.length - String(n).length; e.innerHTML = `<span class="dimz">${t3d(s.slice(0, k))}</span>${t3d(s.slice(k))}`; }
+    else e.innerHTML = t3d(String(n));
     if (this.icons?.gem && !this.gemSet) { this.gemSet = true; $('purse').querySelector('i.gem').innerHTML = `<img src="${this.icons.gem}" alt="">`; }
   }
 
