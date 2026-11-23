@@ -444,13 +444,29 @@ export class Keep {
     this.secretTorches(r, [[-4.5, HALF - 0.3, 'far'], [4.5, HALF - 0.3, 'far']], 4.6, 6.6, 'magic');
   }
 
+  // a brazier on its tripod: cold, you can jump up on it; a fire arrow lights it (the room brightens), and then it
+  // throws anyone who stands in the fire
+  standBrazier(r, p, sc = 1, lit = false) {
+    this.prop('Brazier', p, 0, sc);
+    const h = 1.12 * sc, rad = 0.46 * sc;
+    this.world.addCyl(p.x, p.z, rad, p.y - 0.2, p.y + h);
+    const fl = this.flame(p.clone().add(V(0, h + 0.3 * sc, 0)), 0.9 * sc);
+    fl.m.visible = fl.g.visible = lit;
+    const b = { r, p: p.clone(), top: p.y + h, rad, fl, lit };
+    (this.braz ||= []).push(b);
+    return b;
+  }
+
+  // how much of a room's fire burns (0..1: its braziers lit)
+  litLevel(r) { const list = (this.braz || []).filter((b) => b.r === r); return list.length ? list.filter((b) => b.lit).length / list.length : 0; }
+
   room_kill(r) {
-    for (const [u, w] of [[-4, -4], [4, -4], [-4, 4], [4, 4]]) this.prop('Brazier', this.L(r, u, w), 0, 1);
+    for (const [u, w] of [[-4, -4], [4, -4], [-4, 4], [4, 4]]) this.standBrazier(r, this.L(r, u, w), 1);
     r.guards = [[-4, 2], [4, 2], [0, 5], [-2, -1], [2, -1]].slice(0, 4 + Math.floor(this.R() * 2));
   }
 
   room_guard(r) {
-    for (const [u, w] of [[-4.5, -4], [4.5, -4], [-4.5, 4], [4.5, 4]]) this.prop('Brazier', this.L(r, u, w), 0, 1);
+    for (const [u, w] of [[-4.5, -4], [4.5, -4], [-4.5, 4], [4.5, 4]]) this.standBrazier(r, this.L(r, u, w), 1);
     this.balcony(r, -6.4, 1.5, 3.6);
     r.archers = [this.L(r, -6.7, 1.5, 3.6)];
     r.gang = [[-2.5, 0], [2.5, 0.5], [0, 3], [-1, -2.5], [2, -2]];
@@ -468,7 +484,7 @@ export class Keep {
     r.planks = [];
     for (let i = 0; i < 6; i++) {
       const w = -0.6 + i * 0.95 + 0.48, u = Math.sin((i / 5) * Math.PI * 2) * 0.75, bc = this.L(r, u, w);
-      const pl = along ? this.box(2.3, 0.5, 1.15, M.trim, bc.x, this.Y - 0.25, bc.z) : this.box(1.15, 0.5, 2.3, M.trim, bc.x, this.Y - 0.25, bc.z);
+      const pl = along ? this.box(2.3, 0.5, 1.15, M.trim, bc.x, this.Y - 0.265, bc.z) : this.box(1.15, 0.5, 2.3, M.trim, bc.x, this.Y - 0.265, bc.z);   // (a hair under the floor: where the end planks lie on the lips, the floor shows, no flicker)
       pl.s.off = true; pl.m.visible = false;
       r.planks.push(pl);
     }
@@ -515,7 +531,7 @@ export class Keep {
     const n = 17, span = farFrom - nearTo + 1.2, step = span / n;
     for (let i = 0; i < n; i++) {
       const w = nearTo - 0.6 + (i + 0.5) * step, u = Math.sin((i / (n - 1)) * Math.PI * 3) * 0.8, bc = this.L(r, u, w);
-      const pl = along ? this.box(2.3, 0.5, step + 0.15, M.trim, bc.x, this.Y - 0.25, bc.z) : this.box(step + 0.15, 0.5, 2.3, M.trim, bc.x, this.Y - 0.25, bc.z);
+      const pl = along ? this.box(2.3, 0.5, step + 0.15, M.trim, bc.x, this.Y - 0.265, bc.z) : this.box(step + 0.15, 0.5, 2.3, M.trim, bc.x, this.Y - 0.265, bc.z);   // (a hair under the floor: no flicker at the lips)
       pl.s.off = true; pl.m.visible = false;
       r.planks.push(pl);
     }
@@ -565,6 +581,7 @@ export class Keep {
     r.brazier = this.L(r, 0, 0);
     this.prop('Brazier', r.brazier, 0, 1.3);
     this.cyl(r.brazier, 0.5, 1.4);
+    (this.braz ||= []).push({ r, p: r.brazier.clone(), top: r.brazier.y + 1.4, rad: 0.5, fl: { m: { visible: true, position: r.brazier.clone().add(V(0, 1.75, 0)) }, g: {} }, lit: true, keep: true });   // (already burning)
     r.flame = this.flame(r.brazier.clone().add(V(0, 1.75, 0)), 1.4);
     // unlit torches on walls with no door, a little high
     const slots = [];
@@ -1157,6 +1174,12 @@ export class Keep {
     if (!this.active) return false;
     const r = this.roomAt(p.pos);
     if (!r) return false;
+    if (p.fire) for (const b of this.braz || []) if (b.r === r && !b.lit && p.pos.distanceTo(b.fl.m.position) < 0.9) {
+      b.lit = true; b.fl.m.visible = b.fl.g.visible = true;
+      this.sfx('torch'); this.fx.sparks(b.fl.m.position.clone(), 0xffa040, 14, 4);
+      this.hooks.brazier?.(r, this.litLevel(r));
+      return true;
+    }
     if (r.eyes) for (const e of r.eyes) if (!e.hit && p.pos.distanceTo(e.p) < 0.85) {
       if (e.fire && !p.fire) { this.sfx('clank', { rate: 1.5 }); this.fx.sparks(e.p.clone(), 0xffffff, 8, 4); this.hooks.needFire?.(); return true; }
       e.hit = true;
@@ -1270,6 +1293,7 @@ export class Keep {
   update(dt, t, player, inp) {
     this.player = player;
     if (!this.active) return '';
+    for (const b of this.braz || []) if (b.lit && b.r === this.cur && player.grounded && Math.abs(player.pos.y - b.top) < 0.3 && Math.hypot(player.pos.x - b.p.x, player.pos.z - b.p.z) < b.rad + 0.15) { this.hooks.burn?.(b); break; }
     const r = this.roomAt(player.pos);
     if (r && r !== this.cur) this.enterRoom(r, player);
     let prompt = '';

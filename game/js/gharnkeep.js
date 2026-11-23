@@ -14,7 +14,7 @@
 // Beaten, the curse holds his bones together: a dark skeleton warrior. Only the hammer cracks him, and only once
 // he's stunned, and only blocking his charge with the shield stuns him.
 import * as THREE from 'three';
-import { ps1Mat } from './ps1.js';
+import { tiledDisk, ps1Mat } from './ps1.js';
 import { puppet } from './puppet.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -88,13 +88,13 @@ export class GharnKeep {
     const flags = ps1Mat({ map: tex.tiles, color: 0xb8a8c0 }), runner = ps1Mat({ color: 0x5a2a78 });
     const uvW = (geo, f) => { const p = geo.attributes.position, uv = geo.attributes.uv; for (let k = 0; k < uv.count; k++) { const [u, v] = f(p.getX(k), p.getY(k), p.getZ(k)); uv.setXY(k, u, v); } return geo; };
     // floors: the room's flags, the hallway's, a purple runner down the hall
-    const fl = uvW(new THREE.CircleGeometry(R + 1, 32), (x, y) => [x / 2.4, y / 2.4]); fl.rotateX(-Math.PI / 2);
+    const fl = tiledDisk(R + 1, 2.4, 40, 14);   // (in many small pieces: the flags lie flat, no swimming)
     put(fl, flags, 0, 0, 0);
     solidBox(0, 0, R + 1, R + 1, 0, -2, 0);
-    const hf = uvW(new THREE.PlaneGeometry(9, 46), (x, y) => [x / 2.4, y / 2.4]); hf.rotateX(-Math.PI / 2);
+    const hf = uvW(new THREE.PlaneGeometry(9, 46, 4, 20), (x, y) => [x / 2.4, y / 2.4]); hf.rotateX(-Math.PI / 2);
     put(hf, flags, 0, 0.01, 41);
     solidBox(0, 41, 4.5, 23, 0, -2, 0);
-    const rn = new THREE.PlaneGeometry(4, 44); rn.rotateX(-Math.PI / 2); put(rn, runner, 0, 0.03, 41);
+    const rn = new THREE.PlaneGeometry(4, 44, 2, 18); rn.rotateX(-Math.PI / 2); put(rn, runner, 0, 0.03, 41);
     // the room's wall: rough rock all round (a gap for the hallway), the solids behind it
     const N = 28, gap = Math.asin(4.6 / (R + 0.6)) + 0.05;
     const wall = uvW(new THREE.CylinderGeometry(R + 0.6, R + 0.9, 14, 40, 3, true, gap, Math.PI * 2 - gap * 2), (x, y, z) => [Math.atan2(x, z) * (R + 0.6) / 2.4, y / 2.4]);
@@ -113,11 +113,11 @@ export class GharnKeep {
     const gd = put(dome.clone(), this.glowMat, 0, 13.5, 0); gd.scale.set(0.985, 0.6 * 0.985, 0.985);
     // the hallway: rock walls and roof, braziers burning and banners down both sides
     for (const s of [-1, 1]) {
-      const wg = uvW(new THREE.PlaneGeometry(46, 8), (x, y) => [x / 2.4, y / 2.4]);
+      const wg = uvW(new THREE.PlaneGeometry(46, 8, 20, 4), (x, y) => [x / 2.4, y / 2.4]);
       put(wg, rockF, s * 4.6, 4, 41, -s * Math.PI / 2);
       solidBox(s * 4.9, 41, 0.4, 23, 0, -1, 9);
     }
-    const rf = uvW(new THREE.PlaneGeometry(9.2, 46), (x, y) => [x / 2.4, y / 2.4]); rf.rotateX(Math.PI / 2); put(rf, rockF, 0, 8, 41);
+    const rf = uvW(new THREE.PlaneGeometry(9.2, 46, 4, 20), (x, y) => [x / 2.4, y / 2.4]); rf.rotateX(Math.PI / 2); put(rf, rockF, 0, 8, 41);
     const end = uvW(new THREE.PlaneGeometry(9.2, 8), (x, y) => [x / 2.4, y / 2.4]); put(end, rockF, 0, 4, 64, Math.PI); solidBox(0, 64.4, 5.3, 0.4, 0, -1, 9);
     this.flames = [];
     for (let z = 24, i = 0; z < 62; z += 4.5, i++) for (const s of [-1, 1]) {
@@ -138,6 +138,9 @@ export class GharnKeep {
     put(new THREE.CylinderGeometry(4.2, 4.6, 1.0, 12), M.dark, 0, 0.5, -15.5);
     put(new THREE.BoxGeometry(2.2, 0.6, 1.6), iron, 0, 1.3, -17);
     put(new THREE.BoxGeometry(2.2, 3.6, 0.3), iron, 0, 3.0, -17.8);
+    { const dp = this.at(0, 0, -15.5); W.addCyl(dp.x, dp.z, 4.4, GK.y - 1, GK.y + 1.0); }   // (the dais: step up on it)
+    solidBox(0, -17, 1.1, 0.8, 0, 1.0, 1.6);   // (the seat)
+    solidBox(0, -17.8, 1.1, 0.15, 0, 1.0, 4.8);   // (its back)
     // four pillars, a brazier on each (out: fire arrows light them)
     this.braziers = [];
     for (let k = 0; k < 4; k++) {
@@ -154,6 +157,8 @@ export class GharnKeep {
     this.chand = this.ring.g;
     g.add(this.chand); g.add(this.ring.links);
     this.hangChand();
+    // pots down the hallway, by the walls, on the way to his gate
+    for (let k = 0; k < 6; k++) { const z = 27 + k * 5.6, x = (k % 2 ? 1 : -1) * 3.25, p = this.at(x, 0, z); W.addPot(p.x, GK.y, p.z, 1.1, ['heart', 'magic', 'blue'][k % 3], g); }
     // pots round the wall: hearts and magic (the fire arrows want magic)
     for (let k = 0; k < 8; k++) {
       const a = Math.PI / 8 + k * Math.PI / 4, x = Math.sin(a) * (R - 1.4), z = Math.cos(a) * (R - 1.4);

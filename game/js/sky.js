@@ -28,11 +28,12 @@ const carpetMat = () => (CARPET ||= ps1Mat({ color: 0x8a1a2a }));   // (a red ru
 // (z 0.04), never on it, so the two never fight; the plate's face is at 0.2 raised, the ring's rim at 0.18
 const PLATE_SINK = 0.12;
 const NAMES = { entry: 'SKY LANDING', bootvault: 'BOOT VAULT', floatgap: 'THE DRIFT', wisp: 'STORM HALL', pegs: 'PEG HALL',
-  heavy: 'WEIGHT ROOM', chains: 'CHAIN HALL', combo: 'THE ANVIL', shell: 'IRON NEST', shade: 'MIRROR HALL' };
-const ORDER = ['entry', 'bootvault', 'floatgap', 'wisp', 'pegs', 'heavy', 'chains', 'combo', 'shell', 'shade'];
-const DIN = [0, 0, 0, 0, 1, 0, 0, 3, 3, 0];   // the way in to each room (pit rooms run straight through)
-// door out of each room; the mirror hall's is the boss door (its key is up the chain hall's balcony)
-const REQ = ['open', 'open', 'open', 'barred', 'open', 'barred', 'open', 'barred', 'boss'];
+  heavy: 'WEIGHT ROOM', window: 'LANTERN WINDOW', chains: 'CHAIN HALL', combo: 'THE ANVIL', shell: 'IRON NEST', shade: 'MIRROR HALL' };
+const ORDER = ['entry', 'bootvault', 'floatgap', 'wisp', 'pegs', 'heavy', 'window', 'chains', 'combo', 'shell', 'shade'];
+const DIN = [0, 0, 0, 0, 1, 0, 0, 0, 3, 3, 0];   // the way in to each room (pit rooms run straight through)
+// door out of each room; the mirror hall's is the boss door (its key is up the chain hall's balcony); the lantern
+// window's bars lift when its high brazier burns
+const REQ = ['open', 'open', 'open', 'barred', 'open', 'barred', 'barred', 'open', 'barred', 'boss'];
 
 // the boss record the enemy system hits (sword, arrows, reflected bolts all land in onHit)
 function bossRecord(boss, kind, T, pos, root, mats, centerY) {
@@ -127,6 +128,7 @@ export class SkyBase extends Keep {
   room_entry(r) {
     for (const [u, w] of [[-5, -2], [5, -2], [-5, 4], [5, 4]]) { this.prop('Pillar', this.L(r, u, w), 0, 1.2); this.cyl(this.L(r, u, w), 0.85, 6); }
     for (const s of [-1, 1]) this.banner(this.L(r, s * 7.4, 1, 3.5), this.yawIn(r) + s * Math.PI / 2);
+    this.chestAt(r, 4.6, 4.6, 'map', false);   // (the map and compass, first of all)
     const pad = this.L(r, 0, -4.5);
     this.skyProp('Lift', pad, 0, 0.9);
     this.beamAt(pad);
@@ -166,6 +168,7 @@ export class SkyBase extends Keep {
     this.balconyChest = 'boss';
     this.room_swing(r);
     this.balconyChest = null;
+    if (r.long) this.grapplePost(r, -6.2, -1.9, 4.0, -6.0, -0.5); else this.grapplePost(r, -6.2, 1.2, 4.0, -6.0, 2.6);   // (or bite this post and zip up)
     if (!r.long && this.freeSide(r, 1) === 1) this.archerUp(r, -1.5, -LEDGE, 1);   // an archer across the pit from the chest
   }
 
@@ -236,6 +239,57 @@ export class SkyBase extends Keep {
     for (const [u, w] of [[-5, 5], [5, 5]]) this.prop('Brazier', this.L(r, u, w), 0, 1);
     r.crabs = [[-3, 2], [3, 2], [0, -2]];
     this.archerAt(r, -6.2, 2.5);
+  }
+
+  // the lantern window: a pit with a pillar in the middle. Pound the plate by the door in and steps rise to the
+  // pillar's top; from up there (only from there: the window's iron grate turns low shots) a fire arrow lights the
+  // brazier in the high window, and the bars on the far door lift. Float across to it
+  room_window(r) {
+    const M = this.M, Y = this.Y, c = r.c;
+    this.pitRoom(r, -4.6, 5);
+    const top = 2.6;
+    const col = new THREE.Mesh(tiledCyl(1.7, 1.5, top + LEDGE + 0.2, 8), M.wall);
+    col.position.copy(this.L(r, 0, 0.4, (top - LEDGE) / 2 - 0.1));
+    this.group.add(col);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(1.85, 1.75, 0.3, 10), M.trim);
+    cap.position.copy(this.L(r, 0, 0.4, top - 0.15));
+    this.group.add(cap);
+    const cp = this.L(r, 0, 0.4);
+    this.world.addCyl(cp.x, cp.z, 1.75, Y - 30, Y + top);
+    r.perch = this.L(r, 0, 0.4, top);
+    // the steps up (risen by the plate): out over the pit from the near floor's edge
+    for (let k = 0; k < 3; k++) {
+      const w = -3.7 + k * 1.25, y = Y - 0.5 + 0.75 * (k + 1), p = this.L(r, 1.6, w);
+      const along = DIRS[r.din][0] === 0, m = along ? this.box(1.5, 1, 1.2, M.trim, p.x, y, p.z) : this.box(1.2, 1, 1.5, M.trim, p.x, y, p.z);
+      m.s.off = true; m.m.visible = false; m.y1 = y;
+      this.steps.push({ ...m, r, k, y, show: 0 });
+    }
+    this.plate(r, this.L(r, 1.6, -6.4));
+    this.plates[this.plates.length - 1].lift = true;
+    // the high window: an iron grate, the brazier behind it, its flame out
+    const side = this.freeSide(r, 1) || 1, wp = this.L(r, side * (HALF - 0.35), 0.4, 5.4);
+    const yaw = this.yawIn(r) + (side > 0 ? -Math.PI / 2 : Math.PI / 2);
+    this.prop('Brazier', wp.clone().add(V(0, -1.1, 0)), 0, 0.8);
+    const fl = this.flame(wp.clone().add(V(0, 0.2, 0)), 1.0);
+    fl.m.visible = fl.g.visible = false;
+    const grate = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.4, 4, 4), new THREE.MeshBasicMaterial({ color: 0x2a2a32, wireframe: true }));
+    grate.position.copy(wp).add(V(Math.sin(yaw) * 0.9, 0, Math.cos(yaw) * 0.9));
+    grate.rotation.y = yaw;
+    this.group.add(grate);
+    r.torches = [{ p: wp.clone().add(V(0, 0.2, 0)), fl, lit: false, high: Y + top - 0.4 }];   // (high: shot from below that, it rings off the grate)
+    r.spawn = [[-4, -6.5]];
+    r.crabs = null;
+  }
+
+  // an arrow in the lantern window: the grate turns a low shot; from up on the pillar, fire lights it
+  onArrow(p) {
+    const r = this.roomAt(p.pos);
+    const t = r?.type === 'window' ? r.torches?.[0] : null;
+    if (t && !t.lit && p.pos.distanceTo(t.p) < 1.0 && (this.player?.pos.y ?? 1e9) < t.high) {
+      this.sfx('clank', { rate: 1.4 }); this.fx.sparks(t.p.clone(), 0xffffff, 8, 4); this.hooks.lowShot?.(r);
+      return true;
+    }
+    return super.onArrow(p);
   }
 
   room_heavy(r) {
@@ -312,7 +366,7 @@ export class SkyBase extends Keep {
       pl.down = true;
       this.sfx('plate');
       this.fx.ring(pl.p.clone().add(V(0, 0.3, 0)), 0xffa040, 3, 0.5);
-      this.solve(pl.r);
+      if (pl.lift) { this.raiseSteps(pl.r); this.hooks.lift?.(pl.r); } else this.solve(pl.r);
       any = true;
     }
     return any;
@@ -579,14 +633,56 @@ export class IronShell {
     this.body = N('Sky_ShellBody'); this.head = N('Sky_ShellHead'); this.belly = N('Sky_ShellBelly');
     this.jaws = [N('Sky_ShellJawL'), N('Sky_ShellJawR')];
     this.legs = [0, 1, 2, 3, 4, 5].map((i) => N('Sky_ShellLeg' + i));
+    this.horns = this.makeHorns();
     this.mats = [];
     this.g.traverse((o) => { if (o.isMesh) this.mats.push(o.material); });
-    this.hpMax = 24;
+    this.hpMax = 48;   // (twice the old shell: the horns make it a proper fight)
     this.pos = V(0, 0, 0);
     this.yaw = 0;
     this.hooks = {};
     this.state = 'dormant';
     this.e = bossRecord(this, 'shell', { r: 1.5, h: 1.8, goo: 0xffa040, name: 'IRON SHELL' }, this.pos, this.root, this.mats, () => 0.9);
+  }
+
+  // a hercules beetle's horns, on its head: a long one arching forward off the crown and curving down, a short one
+  // from under the jaws curving up to meet it. Sized from the head; on its back it digs them in to lever itself over
+  makeHorns() {
+    const head = this.head || this.body;
+    if (!head) return null;
+    this.g.updateMatrixWorld(true);
+    const hb = new THREE.Box3().setFromObject(head), bb = this.body ? new THREE.Box3().setFromObject(this.body) : hb;
+    const hc = hb.getCenter(V(0, 0, 0)), bc = bb.getCenter(V(0, 0, 0)), sz = hb.getSize(V(0, 0, 0));
+    const f = hc.clone().sub(bc).setY(0); if (f.lengthSq() < 1e-6) f.set(0, 0, 1); f.normalize();   // (which way it faces)
+    const s = Math.max(sz.x, sz.y, sz.z), front = hc.clone().addScaledVector(f, Math.max(sz.x, sz.z) * 0.45);
+    const at = (base, fw, up) => base.clone().addScaledVector(f, fw * s).add(V(0, up * s, 0));
+    const mat = ps1Mat({ color: 0x2e323a }), tip = ps1Mat({ color: 0x8a929e });   // (dark iron, polished tips)
+    const g = new THREE.Group();
+    const horn = (pts, r0, r1) => {
+      const curve = new THREE.CatmullRomCurve3(pts), geo = new THREE.TubeGeometry(curve, 10, 1, 5, false);
+      const pos = geo.attributes.position, n = 11, rs = 6;   // (taper: rings from thick to thin)
+      for (let i = 0; i < n; i++) {
+        const k = i / (n - 1), c = curve.getPoint(k), r = r0 + (r1 - r0) * k;
+        for (let j = 0; j < rs; j++) { const q = i * rs + j, v = V(pos.getX(q), pos.getY(q), pos.getZ(q)).sub(c).multiplyScalar(r); pos.setXYZ(q, c.x + v.x, c.y + v.y, c.z + v.z); }
+      }
+      geo.computeVertexNormals();
+      const m = new THREE.Mesh(geo, mat);
+      const t = new THREE.Mesh(new THREE.ConeGeometry(r1 * 1.6, r1 * 6, 5), tip);
+      const a = curve.getPoint(1), d = curve.getTangent(1);
+      t.position.copy(a); t.quaternion.setFromUnitVectors(V(0, 1, 0), d);
+      g.add(m, t);
+    };
+    const crown = hc.clone().add(V(0, sz.y * 0.45, 0)).addScaledVector(f, -sz.z * 0.1);
+    horn([crown, at(crown, 0.45, 0.42), at(crown, 1.15, 0.34), at(crown, 1.55, 0.02)], s * 0.13, s * 0.025);   // the long one
+    const chin = front.clone().add(V(0, -sz.y * 0.15, 0));
+    horn([chin, at(chin, 0.5, 0.04), at(chin, 0.85, 0.28), at(chin, 1.0, 0.48)], s * 0.1, s * 0.02);   // the short one
+    for (const k of [0.45, 0.75]) {   // two teeth under the long horn
+      const t = new THREE.Mesh(new THREE.ConeGeometry(s * 0.05, s * 0.2, 4), tip);
+      t.position.copy(at(crown, 0.45 + k * 0.9, 0.38 - k * 0.25)); t.rotation.x = Math.PI; g.add(t);
+    }
+    for (const m of g.children) { if (m.geometry?.type === 'TubeGeometry') m.geometry.translate(-crown.x, -crown.y, -crown.z); else m.position.sub(crown); }
+    g.position.copy(crown);   // (its pivot at the horns' root: they tip from the crown)
+    head.attach(g);   // (made in the model's frame; it rides the head from here)
+    return g;
   }
 
   setup(room, y) {
@@ -655,6 +751,7 @@ export class IronShell {
     this.root.rotation.y = this.yaw;
     const k = this.flipT;   // 0 upright, 1 on its back
     this.g.rotation.z = Math.PI * k;
+    if (this.horns) this.horns.rotation.x = this.state === 'right' ? -Math.sin(Math.PI * k) * 0.5 : this.state === 'flipped' ? Math.sin(t * 6) * 0.12 : 0;   // (on its back they flail; righting, they dig in)
     this.g.position.y = Math.sin(Math.PI * k) * 1.2 + k * 1.75;
     const walk = ['stalk', 'charge'].includes(this.state) ? (this.state === 'charge' ? 14 : 7) : 0;
     this.legs.forEach((L, i) => {
@@ -725,8 +822,9 @@ export class IronShell {
       case 'flipped':
         if (this.t > 5.5) { this.go('right'); this.hooks.recover?.(); }
         break;
-      case 'right':
+      case 'right':   // the horns dig into the floor and lever it back over
         this.flipT = Math.max(0, 1 - this.t / 0.6);
+        if (!this.done) { this.done = true; this.fx.dust(this.pos.clone(), 16, 0x8a8aa0); this.sfx('rockhit', { rate: 0.6 }); }
         if (this.flipT <= 0) {
           this.go('stalk');
           if (phase2 && !this.angry) { this.angry = true; this.hooks.phase2?.(); }

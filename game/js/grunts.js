@@ -120,7 +120,7 @@ export class Grunts {
       buckler.scale.setScalar(1 / ws);
       off.add(buckler);
     }
-    const c = { kind, K, g, root, rig, mats, weapon, buckler, flip: !!o.flip, state: 'idle', t: rnd(0, 2), cool: 1, stun: 0, yaw: o.yaw ?? rnd(0, 6.28), home: pos.clone(), room: o.room, respawn: !!o.respawn, mate: null, block: 0 };
+    const c = { kind, K, g, root, rig, mats, weapon, buckler, flip: !!o.flip, patrol: o.patrol || null, pi: 0, state: 'idle', t: rnd(0, 2), cool: 1, stun: 0, yaw: o.yaw ?? rnd(0, 6.28), home: pos.clone(), room: o.room, respawn: !!o.respawn, mate: null, block: 0 };
     const e = {
       isBoss: true, boss: { onHit: (...a) => this.onHit(c, ...a) }, kind, T: { r: K.r, scale: 1, h: K.h, biome: 0, goo: K.goo, heavy: false, name: K.name },
       pos: pos.clone(), vel: V(0, 0, 0), vy: 0, yaw: c.yaw, hp: K.hp, state: 'idle', dead: false, flash: 0, guarding: false, mats, root,
@@ -240,6 +240,7 @@ export class Grunts {
             if (sees || (canSee(c) && d < 26 && this.world.rayBlock(e.center, player.pos.clone().add(V(0, 1, 0)), 14) >= 1)) this.nextDraw(c, player);
             break;
           }
+          if (c.patrol && !sees) { this.go(c, 'patrol'); c.g.play('Walk', 0.2); break; }
           if (c.g.cur !== c.g.acts.IdleRelaxed) c.g.play('IdleRelaxed', 0.3);
           if (sees) {
             this.go(c, 'emote');
@@ -270,6 +271,13 @@ export class Grunts {
           const to = c.shiftTo.clone().sub(e.pos).setY(0), dd = to.length();
           if (dd < 0.15 || c.t > 1.4) { e.vel.set(0, 0, 0); this.nextDraw(c, player); break; }
           to.normalize().multiplyScalar(1.6); e.vel.x = to.x; e.vel.z = to.z;
+          break;
+        }
+        case 'patrol': {   // its round: corner to corner (seeing you, it stops to taunt, then comes)
+          const tgt = c.patrol[c.pi % c.patrol.length], tx = tgt.x - e.pos.x, tz = tgt.z - e.pos.z;
+          face = Math.atan2(tx, tz); want = K.speed * 0.42;
+          if (Math.hypot(tx, tz) < 0.7) { c.pi++; c.home.copy(c.patrol[c.pi % c.patrol.length]); }
+          if (sees) { this.go(c, 'emote'); c.g.play('Taunt', 0.15); this.sfx('ghost_laugh', { rate: 1.6, vol: 0.55 }); }
           break;
         }
         case 'emote':

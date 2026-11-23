@@ -1593,7 +1593,8 @@ export class CameraRig {
       this.recenter -= dt;
       this.yaw += wrap(player.facing + Math.PI - this.yaw) * (1 - Math.exp(-dt * 12));
     }
-    if (this.snap) { this.target.copy(look); this.snap = false; }
+    const snapped = this.snap;   // (a cut: no easing out of whatever wall the last view left the camera behind)
+    if (this.snap) { this.target.copy(look); this.snap = false; this.curDist = dist; }
     else this.target.lerp(look, 1 - Math.exp(-dt * 10));
     this.curDist = this.curDist ?? dist;
     this.curDist += (dist - this.curDist) * (1 - Math.exp(-dt * 5));
@@ -1602,7 +1603,7 @@ export class CameraRig {
     // pull in when a wall, rock or roof gets between camera and hero; ease back out
     const f = world.rayBlock(this.target, this.target.clone().addScaledVector(dir, this.curDist));
     const want = f < 1 ? Math.max(0.6, this.curDist * f - 0.25) : this.curDist;
-    this.occ = this.occ ?? want;
+    this.occ = snapped ? want : this.occ ?? want;
     this.occ += (want - this.occ) * (1 - Math.exp(-dt * (want < this.occ ? 22 : 3)));
     let d = Math.min(this.curDist, this.occ);
     const p = this.target.clone().addScaledVector(dir, d);
