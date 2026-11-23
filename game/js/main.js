@@ -5050,7 +5050,7 @@ function saveContinue() {
   else if (G.inGharn) { at = fortress.door.clone().addScaledVector(fortress.d, -3); face = Math.atan2(fortress.d.x, fortress.d.z); }   // (his hall: back on his roof, by the door)
   at.y = G.inGharn ? fortress.roofY + 0.1 : world.ground(at.x, at.z, world.terrain(at.x, at.z) + 3);
   G.inKeep = G.inSky = false; G.inGrotto = null;
-  Object.assign(d, { pos: at.toArray(), facing: face, inKeep: false, inSky: false, hearts: player.maxHearts, checkpoint: null, stage: stageLabel() });
+  Object.assign(d, { pos: at.toArray(), facing: face, inKeep: false, inSky: false, hearts: Math.min(3, player.maxHearts), checkpoint: null, stage: stageLabel() });
   [G.inKeep, G.inSky, G.inGrotto] = was;
   const slot = pickSlot();
   writeSave(slot, d);
