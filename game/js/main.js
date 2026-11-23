@@ -403,6 +403,29 @@ window.__game = { G, world, player, rig, enemies, boss, castle, proj, fx, seed, 
     if (opts.hammer) G.hasHammer = true;
     if (opts.sky) enterSky();
   } };
+  window.__game.debugJump = (key) => {
+    const k = String(key || '').toLowerCase();
+    if (k === 'act1' || k === 'start') return;
+    if (k === 'sigils') { G.metBram = true; G.got = [true, true, true]; for (let i = 0; i < 3; i++) { world.take(i); world.place(i); } return; }
+    if (k === 'boss' || k === 'carapace') { window.__game.debugJump('sigils'); G.bossDone = true; return; }
+    if (k === 'sword') { window.__game.debugJump('boss'); G.swordDrawn = true; world.takeSword(); player.equipLegend(); fx.setTrail(true); hud.legend = true; return; }
+    if (k === 'gharn') { window.__game.debugJump('sword'); return; }
+    if (k === 'bow' || k === 'keepgate') { window.__game.debugJump('sword'); G.hasBow = G.gateOpen = true; rider.state = 'gone'; rider.root.visible = rider.rig.visible = false; return; }
+    if (k === 'keep') { window.__game.debugJump('bow'); enterKeep(); return; }
+    if (k === 'throne' || k === 'bram') { window.__game.debugJump('bow'); G.throneDone = true; return; }
+    if (k === 'beast1') { window.__game.debugJump('throne'); G.huntOn = true; G.beasts = [true, false, false]; return; }
+    if (k === 'beast2') { window.__game.debugJump('throne'); G.huntOn = true; G.beasts = [true, true, false]; return; }
+    if (k === 'beast3') { window.__game.debugJump('throne'); G.huntOn = true; G.beasts = [true, true, true]; return; }
+    if (k === 'beasts') { window.__game.debugJump('beast3'); G.beastsDone = true; if (G.throneDone) { G.skyOpen = true; castle.start(); castle.progress = 1; castle.sink(); castle.sinkT = 99; isle.show(true); } else G.toBram = true; return; }
+    if (k === 'sky') { window.__game.debugJump('beasts'); if (!G.skyOpen) { G.skyOpen = true; castle.start(); castle.progress = 1; castle.sink(); castle.sinkT = 99; isle.show(true); } enterSky(); return; }
+    if (k === 'wisp' || k === 'shell' || k === 'shade') { window.__game.debugJump('sky'); return; }
+    if (k === 'skydone' || k === 'finalsky') { window.__game.debugJump('sky'); G.skyDone = true; ctx.skyFall(); return; }
+    if (k === 'final' || k === 'won') { window.__game.debugJump('skydone'); window.__game.theEnd?.(); return; }
+    if (k === 'race') { G.raceAsk = true; return; }
+    if (k === 'archery') { G.tourneyAsk = true; return; }
+    if (k === 'fortress') { G.won = true; G.fortRevealed = true; return; }
+    if (k === 'coop') { return; }
+  };
 $('loading').classList.add('hidden');
 refreshHints();
 
@@ -982,7 +1005,7 @@ function start() {
   audio.music('overworld');
   if (input.device !== 'pad') lockPointer();   // (on a pad the mouse stays free: one click turns the sound on)
   if (audio.locked && input.device === 'pad') setTimeout(() => { if (audio.locked) hud.toast('CLICK OR PRESS A KEY FOR SOUND'); }, 1500);
-  if (qs.has('skip')) { G.state = 'play'; afterIntro(); if (qs.has('debug')) setTimeout(() => { const d = qs.get('debug'); if (d === 'act2') window.__game.act2(); else if (d === 'sky') window.__game.act2({ sky: true }); else if (d === 'final') window.__game.theEnd?.(); }, 600); return; }
+  if (qs.has('skip')) { G.state = 'play'; afterIntro(); if (qs.has('debug')) setTimeout(() => { window.__game.debugJump?.(qs.get('debug')); }, 600); return; }
   startStory(introBeats(ctx), afterIntro);
   G.cine.skip = () => {   // Esc / Start: wake up already
     const th = world.treehouse, [x, z] = th.W(-0.05, -0.55);
