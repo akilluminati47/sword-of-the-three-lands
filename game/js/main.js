@@ -1034,7 +1034,7 @@ const anySave = () => [0, 1, 2].some((i) => readSave(i));
 
 function stageLabel() {
   if (G.won) return 'THE END';
-  if (G.inSky) return 'THE SKY BASE';
+  if (G.inSky) return (G.shadeDark ? 'THE SHADE' : 'THE SKY BASE');
   if (G.inKeep) return 'THE KEEP';
   if (G.inGharn) return 'GHARN\\'S HALL';
   if (G.racing) return 'THE RACE';
