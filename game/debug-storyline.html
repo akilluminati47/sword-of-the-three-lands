@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sword of the Three Lands — Storyline Debug</title>
+<style>
+  body { font-family: monospace; background: #0a0e24; color: #e8dcc0; margin: 20px; }
+  h1 { color: #ffd060; }
+  ul { list-style: none; padding-left: 20px; }
+  li { margin: 4px 0; }
+  .done { color: #7cff7a; text-decoration: line-through; }
+  button { background: #1a1030; color: #9fd0ff; border: 1px solid #e8dcc0; padding: 4px 8px; margin: 2px; cursor: pointer; }
+  button:hover { background: #2a2050; }
+  .stage { font-weight: bold; color: #ffd060; }
+</style>
+</head>
+<body>
+<h1>Storyline Debug Checklist</h1>
+<p>Click items to mark done. Open the game in another tab: <a href="index.html" target="_blank">index.html</a></p>
+<p>Jump to milestone (opens game with debug skip):
+  <a href="index.html?skip&debug=act1" target="_blank">Act 1</a> |
+  <a href="index.html?skip&debug=act2" target="_blank">Act 2</a> |
+  <a href="index.html?skip&debug=sky" target="_blank">Sky</a> |
+  <a href="index.html?skip&debug=final" target="_blank">Final</a>
+</p>
+<ul id="tree"></ul>
+<script>
+const tree = [
+  { stage: 'Act 1: Sigils', items: ['Wake in treehouse', 'Collect sigil 1', 'Collect sigil 2', 'Collect sigil 3', 'Defeat Carapace Thief (bossDone)', 'Draw sword (swordDrawn)'] },
+  { stage: 'Act 2: Gharn & Keep', items: ['Fight Lord Gharn', 'Obtain bow (hasBow)', 'Enter keep (inKeep)', 'Defeat throne boss (throneDone)', 'Elder Bram gives hunt', 'Hunt beast 1', 'Hunt beast 2', 'Hunt beast 3', 'Beasts done (beastsDone)'] },
+  { stage: 'Act 3: Sky Base', items: ['Sky opens (skyOpen)', 'Ride beam', 'Enter sky base (inSky)', 'Defeat Wisp', 'Defeat Iron Shell', 'Defeat Shade', 'Sky done (skyDone)', 'Close portal & remove marker'] },
+  { stage: 'Finale', items: ['G.won', 'Treehouse spawn', 'Purple potion consumed'] },
+  { stage: 'Side tasks', items: ['Race (G.racing)', 'Archery (archery.on)', 'Gharn fortress revealed', 'Co-op lobbies'] },
+];
+const ul = document.getElementById('tree');
+tree.forEach(g => {
+  const li = document.createElement('li');
+  li.innerHTML = `<span class="stage">${g.stage}</span><ul>` + g.items.map(it => `<li><button onclick="this.classList.toggle('done'); this.textContent = this.classList.contains('done') ? '✓ ' + '${it}' : '${it}'">${it}</button></li>`).join('') + `</ul>`;
+  ul.appendChild(li);
+});
+</script>
+</body>
+</html>

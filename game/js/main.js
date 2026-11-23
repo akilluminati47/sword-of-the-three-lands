@@ -982,7 +982,7 @@ function start() {
   audio.music('overworld');
   if (input.device !== 'pad') lockPointer();   // (on a pad the mouse stays free: one click turns the sound on)
   if (audio.locked && input.device === 'pad') setTimeout(() => { if (audio.locked) hud.toast('CLICK OR PRESS A KEY FOR SOUND'); }, 1500);
-  if (qs.has('skip')) { G.state = 'play'; afterIntro(); return; }
+  if (qs.has('skip')) { G.state = 'play'; afterIntro(); if (qs.has('debug')) setTimeout(() => { const d = qs.get('debug'); if (d === 'act2') window.__game.act2(); else if (d === 'sky') window.__game.act2({ sky: true }); else if (d === 'final') window.__game.theEnd?.(); }, 600); return; }
   startStory(introBeats(ctx), afterIntro);
   G.cine.skip = () => {   // Esc / Start: wake up already
     const th = world.treehouse, [x, z] = th.W(-0.05, -0.55);
@@ -5096,6 +5096,7 @@ function updateGameOver(dt, inp) {
   if (inp.confirm || inp.use) goItems()[G.goSel].a();
 }
 
+window.__game.theEnd = theEnd;
 function updateEnding(dt) {
   G.endT += dt;
   player.update(dt, null, 0, world, enemies);
