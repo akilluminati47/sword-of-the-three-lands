@@ -855,7 +855,8 @@ export class Shade {
     if (['dormant', 'idle', 'die', 'dead', 'break'].includes(this.state)) return;
     if (move.reflected || (move.fire && this.phase2)) { this.stagger(at); return; }
     if (this.state === 'floored' || this.state === 'stagger') {
-      if (!G.nightLight) { this.hooks.noLight?.(at); return; }
+      const G = window.__game?.G;
+      if (!G?.nightLight) { this.hooks.noLight?.(at); return; }
       this.damage(move.dmg, at); return;
     }
     // parried
