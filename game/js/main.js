@@ -128,6 +128,7 @@ const npcs = new NPCs(scene, world, folkGltf, gltf.animations, heroRest);
 const beasts = [0, 1, 2].map((k) => new Beast(k, scene, world, fx, enemies, proj, sfx, beastGltf));
 const gharnSrc2 = SkeletonUtils.clone(gharnGltf.scene);   // (a second Gharn and horse for the summit, before the first takes his)
 const gharnSrc3 = SkeletonUtils.clone(gharnGltf.scene);
+const gharnSrcBlack = SkeletonUtils.clone(gharnGltf.scene);   // (the black horse at Kip's green bale, after everything)
 const gharnSrcHall = SkeletonUtils.clone(gharnGltf.scene);
 const gharnSrcPast = SkeletonUtils.clone(gharnGltf.scene);
 const gharnSrcRace = RIDERS.map(() => SkeletonUtils.clone(gharnGltf.scene));   // (the race's rival horses)
@@ -163,7 +164,10 @@ const warlord = new Warlord(scene, fx, enemies, sfx, gharnSrc2, gltf.animations,
 const steed = new Steed(scene, world, fx, sfx, gharnSrc3);
 const pegasus = new Steed(scene, world, fx, sfx, gharnSrc3, { prefix: 'Pegasus', wings: XT.Wing, trot: 8.6, gallop: 17.5, fly: true, scale: 0.68, stamina: 12, wide: true });
 for (const w of pegasus.m.wings) recolor(w.pivot, (r, g, b) => { const l = (r + g + b) / 3; return b > g * 1.5 && r > g * 1.3 ? [186, 188, 198] : l < 18 ? [246, 246, 250] : l < 24.5 ? [212, 214, 222] : [236, 237, 242]; });
-const MOUNTS = [steed, pegasus], riding = () => MOUNTS.find((m) => m.riding) || null;
+// the black horse: the brown one's build, black all over, twelve carrots; she lives at her own green bale by Kip's
+const blackHorse = new Steed(scene, world, fx, sfx, gharnSrcBlack, { stamina: 12, trot: 8.2, gallop: 16.8 });   // (as quick as the winged one on the ground: she can win)
+recolor(blackHorse.root, (r, g, b) => { const l = (r + g + b) / 3; return l > 170 ? [46, 46, 52] : [16 + l * 0.17, 16 + l * 0.16, 20 + l * 0.18]; });
+const MOUNTS = [steed, pegasus, blackHorse], riding = () => MOUNTS.find((m) => m.riding) || null;
 audio.onSfx = (name, vol = 1) => {
   const r = RUMBLE[name.startsWith('hoof') ? (riding() ? 'hoof' : '') : name.replace(/\d+$/, '')];
   if (r) { const k = Math.max(0.4, Math.min(1.2, vol)); input.rumble(r[0] * k, r[1] * k, r[2]); }
@@ -1127,7 +1131,7 @@ function snapshot() {
     pos: safePos().toArray(), facing: Number.isFinite(player.facing) ? player.facing : 0, checkpoint: G.checkpoint && G.checkpoint.toArray().every(Number.isFinite) ? G.checkpoint.toArray() : null, keep: keep.snapshot(),
     throneDone: !!G.throneDone, huntOn: !!G.huntOn, skyOpen: !!G.skyOpen, inSky: !!G.inSky, hasBoots: !!G.hasBoots, hasHammer: !!G.hasHammer,
     wispDone: !!G.wispDone, shellDone: !!G.shellDone, sky: skyBase.snapshot(),
-    coins: G.coins, jars: G.jars.slice(), jarsBought: G.jarsBought, oskaIntro: !!G.oskaIntro, freeJar: !!G.freeJar, freeJarGot: !!G.freeJarGot, hasMap: !!G.hasMap, mapPaid: !!G.mapPaid, heard: G.heard, toBram: !!G.toBram, bramHunt: !!G.bramHunt, tildaFish: G.tildaFish || 0, tildaFishN: G.tildaFishN || 0, stinkersSold: G.stinkersSold || 0, potionJar: !!G.potionJar, mapSeen: wmap.save(), holesFound: grottos.holes.map((h, i) => (h.found ? i : -1)).filter((i) => i >= 0), tildaAsk: !!G.tildaAsk, tildaGiven: G.tildaGiven || 0, stinkers: G.stinkers || 0, metOllo: !!G.metOllo, bootsOn: G.bootsOn !== false,
+    coins: G.coins, jars: G.jars.slice(), jarsBought: G.jarsBought, oskaIntro: !!G.oskaIntro, freeJar: !!G.freeJar, freeJarGot: !!G.freeJarGot, hasMap: !!G.hasMap, mapPaid: !!G.mapPaid, heard: G.heard, toBram: !!G.toBram, bramHunt: !!G.bramHunt, post: { jb: G.jarsBroken || 0, jl: G.jarsLost || 0, jr: G.jarsReplaced || 0, kit: G.kitAsk || 0, kitDone: !!G.kitDone, bag1: !!G.bag1, bag2: !!G.bag2, purse: G.purse || 999, brw: !!G.blackRaceWon, brr: G.blackRaceRuns || 0 }, tildaFish: G.tildaFish || 0, tildaFishN: G.tildaFishN || 0, stinkersSold: G.stinkersSold || 0, potionJar: !!G.potionJar, mapSeen: wmap.save(), holesFound: grottos.holes.map((h, i) => (h.found ? i : -1)).filter((i) => i >= 0), tildaAsk: !!G.tildaAsk, tildaGiven: G.tildaGiven || 0, stinkers: G.stinkers || 0, metOllo: !!G.metOllo, bootsOn: G.bootsOn !== false,
     olloSpent: G.olloSpent || 0, fish: G.fishCaught || 0, fairies: G.fairiesJarred || 0, at: Date.now(), layout: binds.current(),
     hasHorse: !!G.hasHorse, hasOcarina: !!G.hasOcarina, horse: G.hasHorse ? [steed.pos.x, steed.pos.y, steed.pos.z, steed.yaw] : null,
     kipHay: !!G.kipHay, darkCleared: !!G.darkCleared, gharnDone: !!G.gharnDone, fort: { revealed: !!G.fortRevealed, door: !!G.fortDoorSeen, quest: G.keyQuest || 0, key: !!G.fortKey, open: !!G.fortOpen, deal: !!G.keyDealHeard }, events: { tAsk: !!G.tourneyAsk, aWon: !!G.archeryWon, aRuns: G.archeryRuns || 0, rAsk: !!G.raceAsk, rWon: !!G.raceWon, rRuns: G.raceRuns || 0, rWins: G.raceWins || 0, fAsk: !!G.fishAsk, fRuns: G.fishRuns || 0, fWins: G.fishWins || 0, fWon: !!G.fishWon }, hasPegasus: !!G.hasPegasus, pegasus: G.hasPegasus ? [pegasus.pos.x, pegasus.pos.y, pegasus.pos.z, pegasus.yaw] : null,
@@ -1552,6 +1556,8 @@ function bootFromSave(d) {
   G.wispDone = !!d.wispDone;
   G.shellDone = !!d.shellDone;
   if (G.hasHammer && d.item === 'hammer') player.setItem('hammer');
+  { const q = d.post || {};   // (the post-game: Kit's jars, Kib's bags, the dune race)
+    Object.assign(G, { jarsBroken: q.jb || 0, jarsLost: q.jl || 0, jarsReplaced: q.jr || 0, kitAsk: q.kit || 0, kitDone: !!q.kitDone, bag1: !!q.bag1, bag2: !!q.bag2, purse: q.purse || 999, blackRaceWon: !!q.brw, blackRaceRuns: q.brr || 0 }); }
   setCoins(d.coins || 0);
   G.jars = (d.jars || []).slice(0, 3);
   G.jarsBought = d.jarsBought || G.jars.length;
@@ -1721,13 +1727,15 @@ function bramLoreBeats(bram) {
 }
 
 // ---------------------------------------------------------------- the horse race (race.js)
-function enterRace(mount, fee) {
+function enterRace(mount, fee, rush = false) {
   if (G.coins < fee) { sfx('deny'); hud.toast('NOT ENOUGH GEMS'); return; }
   setCoins(G.coins - fee); sfx('gem');
   const on = riding(); if (on && on !== mount) on.dismount(player);
   G.raceFrom = { p: player.pos.clone(), f: player.facing };
+  race.theme = mount === blackHorse ? 'dunes' : 'snow';   // (the black horse races the dunes: the same course, in sand)
   race.build((seed * 7919 + (G.raceRuns || 0) * 104729 + 11) >>> 0);
-  race.pick(G.raceRuns ? 2 : 0);   // (after the first: one or two of Gharn's riders, waiting on the island)
+  if (race.theme === 'dunes') race.pick(G.blackRaceWon ? 1 + (Math.random() < 0.5 ? 1 : 0) : 0, ['skeleton']);   // (villagers; skeleton guests once she's won it, never goblins)
+  else race.pick(G.raceRuns ? 2 : 0);   // (after the first: one or two of Gharn's riders, waiting on the island)
   G.raceMount = mount; G.voyage = true;
   mount.owned = true; mount.leaveHay?.(); mount.homeTo = null; mount.atHay = false;
   const P = race.port(), sailors = race.sailors(), outYaw = Math.atan2(P.out.x, P.out.z);
@@ -1743,20 +1751,35 @@ function enterRace(mount, fee) {
   };
   const sayB = (text, secs, tick, enter) => ({ say: 'BRAMBLE', text, color: '#c8ff9a', pitch: 1.4, auto: secs, tick, enter });
   const side = V(P.out.z, 0, -P.out.x);
+  // a horse up the jetty, the gangway, into stall k, starting t0 s into the scene (waiting at the bank till then)
+  const board = (m, k, t, t0, dt) => {
+    const g = race.gangAt(), st = race.stallAt(k), u = t - t0, back = P.S.clone().addScaledVector(P.out, -2 - k * 2.2);
+    let p, sp = 4;
+    if (u < 0) { p = back; sp = 0; }
+    else if (u < 3) p = P.S.clone().lerp(P.E, u / 3);
+    else if (u < 4.3) p = P.E.clone().lerp(g, (u - 3) / 1.3);
+    else if (u < 5.4) p = g.clone().lerp(st, (u - 4.3) / 1.1);
+    else { p = st; sp = 0; }
+    if (u < 3) p.y = u < 0 ? world.ground(p.x, p.z, P.jy + 3) : P.jy;
+    const to = (u < 0 ? P.S : u < 3 ? P.E : u < 4.3 ? g : st).clone().sub(p);
+    race.aboard(m, p, sp && to.lengthSq() > 0.01 ? Math.atan2(to.x, to.z) : u < 0 ? Math.atan2(P.out.x, P.out.z) : race.ship.rotation.y, dt, t, sp);
+  };
+  const gap = 1.25, heroT0 = sailors.length * gap, inYaw0 = Math.atan2(-P.out.x, -P.out.z);
   startStory([
-    // up the jetty and the gangway to the trireme riding at anchor off the river's mouth
-    sayB('All aboard! She can\'t come in to the bank, it\'s too shallow. Up the plank!', 6.5, (dt, t) => {
+    // the trireme rows in off the sea and drops anchor off the river's mouth
+    sayB(rush ? 'Saddled up already? Here she comes: straight aboard!' : 'Here she comes! She rows in for every race.', 5.5, (dt, t) => {
+      const u = Math.min(1, t / 5), e = 1 - (1 - u) ** 2, at = P.A.clone().addScaledVector(P.out, (1 - e) * 90);
+      const turn = Math.max(0, (u - 0.55) / 0.45), yaw = inYaw0 + wrapA(P.yaw - inYaw0) * turn * turn * (3 - 2 * turn);
+      race.shipAt(at, yaw, t, 1 - u); race.plank(false);
+      sailors.forEach((b, k) => { board(b.s, k + 1, 0, 1, dt); race.seat(b); });
+      board(mount, 0, 0, 1, dt); seatHero(mount);
+      shot(P.E.clone().addScaledVector(side, 22).addScaledVector(P.out, -16).add(V(0, 9, 0)), at.clone().add(V(0, 5, 0)), dt, 2.5);
+    }),
+    // up the jetty and the gangway to the trireme riding at anchor: the riders first, the hero last
+    sayB('All aboard! She can\'t come in to the bank, it\'s too shallow. Up the plank!', 6.5 + heroT0, (dt, t) => {
       race.shipAt(P.A, P.yaw, t, 0); race.plank(true);
-      deck(dt, t, true);
-      const g = race.gangAt(), st = race.stallAt(0);
-      let p, sp = 4;
-      if (t < 3) p = P.S.clone().lerp(P.E, t / 3);
-      else if (t < 4.3) p = P.E.clone().lerp(g, (t - 3) / 1.3);
-      else if (t < 5.4) p = g.clone().lerp(st, (t - 4.3) / 1.1);
-      else { p = st; sp = 0; }
-      if (t < 3) p.y = P.jy;
-      const to = (t < 3 ? P.E : t < 4.3 ? g : st).clone().sub(p);
-      race.aboard(mount, p, sp && to.lengthSq() > 0.01 ? Math.atan2(to.x, to.z) : race.ship.rotation.y, dt, t, sp);
+      sailors.forEach((b, k) => { board(b.s, k + 1, t, k * gap, dt); race.seat(b); });
+      board(mount, 0, t, heroT0, dt);
       seatHero(mount);
       shot(P.E.clone().addScaledVector(side, 16).addScaledVector(P.out, -6).add(V(0, 7, 0)), P.E.clone().addScaledVector(P.out, 4).add(V(0, 2.5, 0)), dt, 2.5);
     }, () => {
@@ -1788,8 +1811,8 @@ function enterRace(mount, fee) {
     G.racing = true; G.raceGo = false; G.raceCount = 3.99; G.raceT = 0;
     $('archhud').classList.remove('hidden');
     rig.yaw = mount.yaw + Math.PI; rig.snap = true;
-    audio.music('race_snow', 1); G.raceGrove = false;
-    hud.banner('THE ISLAND RACE', 'No flying!');
+    audio.music(race.theme === 'dunes' ? 'ollo' : 'race_snow', 1); G.raceGrove = race.theme === 'dunes';   // (Ollo's song, all the way, on the dunes)
+    hud.banner(race.theme === 'dunes' ? 'THE DUNE RACE' : 'THE ISLAND RACE', 'No flying!');
   });
 }
 // the hero in the saddle of m, wherever m is
@@ -1839,7 +1862,7 @@ function raceEnd(kind) {
   const podium = order.slice(0, 3);
   startStory([
     // down off the horses, which line up past the line
-    say(place === 1 ? 'The winner! The hero takes the island race!' : `The hero finishes ${['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth'][place]}!`, atRows, { enter: () => {
+    say(place === 1 ? (race.theme === 'dunes' ? 'The winner! The hero and the black horse take the dune race!' : 'The winner! The hero takes the island race!') : race.theme === 'dunes' ? `The black horse comes in ${['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth'][place]}! The sand slows everyone.` : `The hero finishes ${['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth'][place]}!`, atRows, { enter: () => {
       race.cheer(); sfx(place === 1 ? 'fanfare' : 'crowd', { vol: 0.9 });
       order.forEach((o, k) => {
         const m = horseOf(o), p = P.rows[k];
@@ -1885,7 +1908,7 @@ function raceEnd(kind) {
     for (const s of sips) s.done(); sips = [];
     for (const g of gems) g.removeFromParent();
     if (place === 1) G.raceWins = (G.raceWins || 0) + 1;
-    raceHome(mount, prize, first, { place });
+    raceHome(mount, prize, first, { place, dunes: race.theme === 'dunes' });
   });
 }
 // home again on the trireme: everyone down off their horses on deck, the horses at their hay, the riders standing
@@ -1893,6 +1916,8 @@ function raceEnd(kind) {
 // hero rides down the gangway and the jetty to the bank, Pip saying what she makes of the day
 function raceHome(mount, prize, first, how = {}) {
   if (first) G.raceWon = true;
+  const dunesFirst = how.dunes && how.place === 1 && !G.blackRaceWon;
+  if (how.dunes) { G.blackRaceRuns = (G.blackRaceRuns || 0) + 1; if (how.place === 1) G.blackRaceWon = true; }
   G.raceRuns = (G.raceRuns || 0) + 1;
   for (const b of race.bots) race.play(b.n, 'Ride', 0.2);
   race.stop();
@@ -1930,6 +1955,9 @@ function raceHome(mount, prize, first, how = {}) {
   };
   // what Pip makes of it
   const pip = how.dq ? ['Disqualified...', 'I told you! Keep those wings folded on the course.']
+    : dunesFirst ? [`${prize} gems! The black horse won the dune race!`, 'Kib will want to hear about this. Let\'s go see him!']
+      : how.dunes && how.place === 1 ? [`${prize} gems! She loves the sand.`, 'Ollo\'s song all the way. I could hum it in my sleep.']
+        : how.dunes ? ['The dunes are hard going. Kick every second and a half.', 'She\'ll win it next time. She\'s a sand horse!']
     : first ? [`${prize} gems! We won the island race!`, G.keyQuest >= 2 && !G.fortKey ? 'Ollo\'s key is getting closer and closer!' : 'We\'re rich! Well... richer.']
       : how.place === 1 ? [`${prize} gems, and another win!`, 'They\'ll start hiding when they see us coming.']
         : how.place <= 3 ? ['On the carpet! Not bad at all.', 'A steadier kick, every second and a half, and we\'ll win it.']
@@ -3054,7 +3082,9 @@ function breakJar() {
   fx.shatter(at, [0xcfe4ff, 0xffffff, 0x9fc8ff], 14, 3.5);
   sfx('jarbreak');
   player.setItem('sword'); hud.item('sword');
-  pipSay('The jar shattered! Ollo sells another.', 'jarbroke', 20);
+  G.jarsBroken = (G.jarsBroken || 0) + 1; G.jarsLost = (G.jarsLost || 0) + 1;
+  if (G.kitAsk === 1 && G.jarsBroken === 3) pipSay('Three jars smashed! Kit will want to hear about this.', 'kit3');
+  else pipSay('The jar shattered! Ollo sells another.', 'jarbroke', 20);
 }
 // the jar in the hand, kept on the sword hand's grip
 let handJar = null;
@@ -3260,8 +3290,9 @@ function leaveKeep() {
 }
 
 // ---------------------------------------------------------------- money, jars, stinkers and Ollo's carpet
-function setCoins(n) { G.coins = Math.max(0, Math.min(999, n)); hud.coins(G.coins); }
-function purseWide() { hud.wide = G.keyQuest >= 2 && !G.fortKey; hud.coinN = null; hud.coins(G.coins); }
+const purseCap = () => G.purse || 999;   // (999; Kib's big gem bag 1999; the giant one 4999)
+function setCoins(n) { G.coins = Math.max(0, Math.min(purseCap(), n)); hud.coins(G.coins); }
+function purseWide() { hud.wide = (G.keyQuest >= 2 && !G.fortKey) || purseCap() > 999; hud.coinN = null; hud.coins(G.coins); }
 G.coins = 0; G.jars = []; G.jarsBought = 0;
 hud.coins(0); hud.jars([]);
 // a stinker: the title's swirl, small, steaming; scoop it into an empty jar, sell it to Ollo
@@ -3278,11 +3309,53 @@ function spawnPoop(p) {
   poops.push({ g, t: Math.random() * 5 });
   sfx('splat', { rate: 1.3, vol: 0.5 });
 }
-window.__game.enterGharn = (inside) => enterGharn(inside); window.__game.olloKey = () => OLLO_KEY; window.__game.spawnPoop = spawnPoop; window.__game.dropGems = (p, n) => dropGems(p, n); window.__game.pickups = pickups;   // (debug)
+window.__game.enterGharn = (inside) => enterGharn(inside); window.__game.blackHorse = blackHorse; window.__game.postGame = () => postGame(); window.__game.setCoins = (n) => setCoins(n); window.__game.openShop = () => openShop(); window.__game.olloF = () => OLLO_JARS.f; window.__game.crewSlots = () => CREW.slots; window.__game.olloKey = () => OLLO_KEY; window.__game.spawnPoop = spawnPoop; window.__game.dropGems = (p, n) => dropGems(p, n); window.__game.pickups = pickups;   // (debug)
 // a glass jar with something in it, for holding up and for the carpet
 const glassMat = ps1Mat({ color: 0xcfe4ff, transparent: true, opacity: 0.45, emissive: true, fog: true }), corkMat = ps1Mat({ color: 0xc89a5a });
 const fillMat = { potion: ps1Mat({ color: 0xb040ff, emissive: true }), poop: ps1Mat({ color: 0x6a3c18 }), fish: ps1Mat({ map: T.water, color: 0x8ad0ff, transparent: true, opacity: 0.7, emissive: true }) };
 const JAR_SIZE = 1.7;   // every jar in the game, in a hand or on Ollo's carpet: one size
+// burlap: a little woven weave, PS1-sized
+const burlapTex = (() => {
+  const w = 16, d = new Uint8Array(w * w * 4);
+  for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4, over = ((x >> 1) + (y >> 1)) % 2 === 0, f = (over ? 1 : 0.78) * (0.9 + 0.1 * Math.sin(x * 7.1 + y * 3.3)) * (x % 2 && y % 2 ? 0.9 : 1);
+    d[i] = 172 * f; d[i + 1] = 126 * f; d[i + 2] = 74 * f; d[i + 3] = 255;
+  }
+  const t = new THREE.DataTexture(d, w, w, THREE.RGBAFormat);
+  t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true;
+  return t;
+})();
+// a gem sack: burlap gathered at a rope-tied neck, gems at its mouth, a green gem sewn on the front
+function makeGemSack(big = false) {
+  const g = new THREE.Group(), cloth = ps1Mat({ map: burlapTex, color: big ? 0xe0bc90 : 0xc8a078 }), rope = ps1Mat({ color: 0x7a5a34 });
+  const prof = [[0.001, 0], [0.12, 0.006], [0.175, 0.04], [0.195, 0.1], [0.185, 0.17], [0.135, 0.23], [0.065, 0.27], [0.052, 0.29], [0.08, 0.33], [0.1, 0.36], [0.06, 0.372]].map(([r, h]) => new THREE.Vector2(r * (big ? 1.18 : 1), h * (big ? 1.12 : 1)));
+  const lg = new THREE.LatheGeometry(prof, 9), uv = lg.attributes.uv;
+  for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * 3, uv.getY(k) * 2);
+  g.add(new THREE.Mesh(lg, cloth));
+  const ny = 0.285 * (big ? 1.12 : 1);
+  const tie = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.015, 4, 9), rope); tie.rotation.x = Math.PI / 2; tie.position.y = ny; g.add(tie);
+  for (const sd of [-1, 1]) { const end = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.09, 4), rope); end.position.set(sd * 0.03, ny - 0.04, 0.065); end.rotation.z = sd * 0.5; g.add(end); }
+  for (const [x, z, v] of [[0.03, 0.012, 20], [-0.035, 0.02, 5], [0.0, -0.035, 1], ...(big ? [[0.045, -0.03, 20], [-0.02, -0.01, 5]] : [])]) {
+    const gm = XT.Gem.clone(); gm.traverse((o) => { if (o.isMesh) o.material = gemMat[v]; }); gm.scale.setScalar(0.32); gm.position.set(x, 0.36 * (big ? 1.12 : 1), z); g.add(gm);
+  }
+  const badge = XT.Gem.clone(); badge.traverse((o) => { if (o.isMesh) o.material = gemMat[1]; }); badge.scale.setScalar(0.5); badge.position.set(0, 0.14, 0.19 * (big ? 1.18 : 1)); badge.rotation.x = Math.PI / 2; g.add(badge);
+  g.userData.holdScale = 1.45;
+  return g;
+}
+// the float boots, for holding up: two gold boots, little wings at the heels
+function makeBootsProp() {
+  const g = new THREE.Group(), gold = ps1Mat({ color: 0xf0c040 }), wing = ps1Mat({ color: 0xfff2c0, side: THREE.DoubleSide });
+  for (const sd of [-1, 1]) {
+    const b = new THREE.Group(); b.position.x = sd * 0.075;
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.15, 7), gold); leg.position.y = 0.11; b.add(leg);
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.05, 0.15), gold); foot.position.set(0, 0.03, 0.035); b.add(foot);
+    const w = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.07).translate(0.055, 0, 0), wing); w.position.set(sd * 0.045, 0.15, -0.03); w.rotation.y = sd > 0 ? -0.35 : Math.PI + 0.35; b.add(w);
+    g.add(b);
+  }
+  g.userData.holdScale = 1.6;
+  return g;
+}
+const propOf = (src, sc) => { const m = src.clone(true); m.userData.holdScale = sc; m.visible = true; m.traverse((o) => { o.visible = true; }); return m; };
 function makeJar(kind) {
   const g = new THREE.Group();
   const glass = new THREE.Mesh(jarGeo, glassMat);
@@ -3426,6 +3499,8 @@ function newsOf(n) {
   if (k === 'saffron') return G.tourneyAsk && !G.archeryWon ? 'tourney' : '';
   if (k === 'bramble') return G.raceAsk && !G.raceWon ? 'race' : '';
   // Tilda and Wren mark only their jobs: Tilda's fish and Wren's fairies once you own a jar, Wren's map
+  if (k === 'kit') return !G.kitAsk ? 'crew' : G.kitAsk === 1 && (G.jarsBroken || 0) >= 3 && !G.kitDone ? 'jars' : '';
+  if (k === 'kib') return !G.bag1 ? 'bag' : G.blackRaceWon && !G.bag2 ? 'bag2' : '';
   if (k === 'tilda') {
     if (G.jars.length && !G.tildaFish) return 'fish?';
     if (G.tildaFish === 1 && G.jars.includes('fish')) return 'fish!';
@@ -3448,6 +3523,7 @@ function newsOf(n) {
 const bangs = new Map();
 function updateBangs(dt) {
   updateTildaHole();
+  if (!CREW.built && postGame()) buildCrew();
   updateOlloKey();
   for (const n of [...npcs.list]) {
     let b = bangs.get(n);
@@ -3496,19 +3572,19 @@ function makeMapProp() {
   return g;
 }
 // the hero holds a thing up over his head and the text says what it is
-function holdUp(kind, title, lines, after, model = null) {
+function holdUp(kind, title, lines, after, model = null, sub = '') {
   if (player.armed) player.setArmed(false);
   if (['bow', 'chain', 'hammer', 'jar'].includes(player.item)) { player.stowed = player.item === 'jar' ? null : player.item; player.item = 'sword'; player.aiming = false; hud.item('sword'); }
   if (handJar) handJar.visible = false;
   const jar = model || makeJar(kind);
-  jar.scale.setScalar(model ? 2.2 : JAR_SIZE);
+  jar.scale.setScalar(model ? (model.userData.holdScale ?? 2.2) : JAR_SIZE);
   scene.add(jar);
   const hand = player.bone('handL');
   const place = () => { player.model.updateMatrixWorld(true); hand.getWorldPosition(jar.position); jar.position.y += 0.08; jar.rotation.y += 0.03; jar.userData.fairy?.userData.wings.forEach((w, i) => { w.rotation.y = (i ? -1 : 1) * (0.3 + Math.sin(G.time * 40) * 0.6); }); };
   let ot = 0;
   const near = (dt) => { ot += dt; place(); const p = player.pos, a = player.facing + 0.5; shot(V(p.x + Math.sin(a) * 2.6, p.y + 1.5, p.z + Math.cos(a) * 2.6), p.clone().add(V(0, 1.4, 0)), dt, 4); };
   startStory([
-    { enter: () => { player.clearLayers(0.05); player.layer('Raise', { ts: 1, fadeIn: 0.12, keep: true }); hud.banner(title, ''); sfx(kind === 'poop' ? 'scoop' : kind === 'fish' ? 'fish' : kind === 'pixie' ? 'fairy' : 'sigil', { vol: 0.8 }); if (kind === 'ocarina') setTimeout(() => sfx('horsecall', { vol: 0.5 }), 300); }, until: (t) => t > 1.5, tick: near },
+    { enter: () => { player.clearLayers(0.05); player.layer('Raise', { ts: 1, fadeIn: 0.12, keep: true }); hud.banner(title, sub); sfx(kind === 'poop' ? 'scoop' : kind === 'fish' ? 'fish' : kind === 'pixie' ? 'fairy' : 'sigil', { vol: 0.8 }); if (kind === 'ocarina') setTimeout(() => sfx('horsecall', { vol: 0.5 }), 300); }, until: (t) => t > 1.5, tick: near },
     ...lines.map((text) => ({ say: 'PIP', text, ...PIP, tick: near })),
   ], () => { scene.remove(jar); player.toFree(0.2); after?.(); });
 }
@@ -3672,6 +3748,7 @@ const olloAt = (() => {
   return best;
 })();
 const ollo = npcs.addMerchant(olloAt, Math.atan2(-olloAt.x, -olloAt.z));
+const OLLO_JARS = [];   // (his jars on the carpet; three more once you've bought three replacements)
 {
   // the carpet: red, a gold border, a woven diamond in the middle; his wares at the front edge
   const W = 32, d = new Uint8Array(W * W * 4);
@@ -3688,13 +3765,53 @@ const ollo = npcs.addMerchant(olloAt, Math.atan2(-olloAt.x, -olloAt.z));
   rug.rotation.y = yaw;
   rug.material.polygonOffset = true; rug.material.polygonOffsetFactor = -2;
   scene.add(rug);
+  OLLO_JARS.f = f; OLLO_JARS.sd = sd;
   [['empty', -0.6], ['potion', 0], ['empty', 0.6]].forEach(([k, u]) => {
-    const j = makeJar(k);
+    const j = makeJar(k); j.userData.kind = k; OLLO_JARS.push(j);
     j.scale.setScalar(JAR_SIZE);
     j.position.copy(olloAt).addScaledVector(f, 1.7).addScaledVector(sd, u);
     j.position.y = world.ground(j.position.x, j.position.z, HUB_H + 4) + 0.05;
     scene.add(j);
   });
+}
+// a jar bought: a new one held up; one bought to replace a broken (or given away) jar has its own lines, and the
+// third such replacement fills Ollo's carpet: three more jars, the front three full
+const REPLACE_LINES = [
+  ['A new jar to replace the broken one. Try not to swing it at a rock!'],
+  ['Another replacement? Ollo looks thrilled.'],
+  ['A third new jar! Ollo says breakers are his best customers.'],
+];
+const REPLACE_MORE = [['Jar number {n}! Ollo has started a tally.'], ['Another new jar. Handle with care... or don\'t.'], ['A fresh jar! Ollo waves it off like an old friend.']];
+function jarBought() {
+  const rep = (G.jarsLost || 0) > (G.jarsReplaced || 0);
+  if (!rep) { holdUp('empty', 'EMPTY JAR', ['An empty jar! Scoop a stinker, catch a fish or a fairy, or buy a potion.']); return; }
+  const n = G.jarsReplaced = (G.jarsReplaced || 0) + 1;
+  const lines = n <= 3 ? REPLACE_LINES[n - 1] : REPLACE_MORE[n % 3].map((x) => x.replace('{n}', n));
+  holdUp('empty', n === 1 ? 'REPLACEMENT JAR' : `REPLACEMENT JAR #${n}`, lines, n === 3 ? () => olloMoreScene() : null);
+}
+function olloMoreJars(anim) {
+  if (OLLO_JARS.more || !OLLO_JARS.f) return;
+  OLLO_JARS.more = true;
+  const { f, sd } = OLLO_JARS;
+  OLLO_JARS.slice(0, 3).forEach((j, k) => {   // the front row: filled
+    if (j.userData.kind === 'potion') return;
+    const n = makeJar('potion'); n.userData.kind = 'potion'; n.scale.setScalar(JAR_SIZE); n.position.copy(j.position); n.rotation.copy(j.rotation); scene.add(n); scene.remove(j); OLLO_JARS[k] = n;
+    if (anim) fx.sparks(n.position.clone().add(V(0, 0.3, 0)), 0xd080ff, 10, 2);
+  });
+  [-0.6, 0, 0.6].forEach((u) => {   // three more behind them
+    const j = makeJar('empty'); j.userData.kind = 'empty'; j.scale.setScalar(JAR_SIZE);
+    j.position.copy(olloAt).addScaledVector(f, 1.2).addScaledVector(sd, u); j.position.y = world.ground(j.position.x, j.position.z, HUB_H + 4) + 0.05;
+    scene.add(j); OLLO_JARS.push(j);
+    if (anim) fx.sparks(j.position.clone().add(V(0, 0.3, 0)), 0xffffff, 8, 2);
+  });
+}
+function olloMoreScene() {
+  const c = OLLO_JARS[1]?.position.clone() || olloAt.clone(), f = OLLO_JARS.f || V(0, 0, 1);
+  const cam = c.clone().addScaledVector(f, 3.4).add(V(1.4, 1.6, 0)), look = c.clone().add(V(0, 0.2, 0)).addScaledVector(f, -0.3);
+  startStory([
+    { until: (t) => t > 1.4, enter: () => { olloMoreJars(true); sfx('gembig', { vol: 0.6 }); }, tick: (dt) => shot(cam, look, dt, 4) },
+    { say: 'OLLO', text: 'Three replacements! Business is booming. Three more jars on the rug, and the front ones full!', color: ollo.f.color, pitch: ollo.f.voice, tick: (dt) => shot(cam, look, dt, 4) },
+  ]);
 }
 // the shop: on the pause screen's menu
 const PRICE = { jar: 30, potion: 69, first: 99, stinker: 10, fish: 25, horse: 300, pegasus: 600 };
@@ -3825,7 +3942,7 @@ function shopItems() {
   const cap = jarCap(), list = [];
   if (G.freeJar && !G.freeJarGot) list.push({ t: 'FREE EMPTY JAR &middot; 0 GEMS', a: () => { G.freeJarGot = true; G.jarsBought = (G.jarsBought || 0) + 1; G.jars.push('empty'); hud.jars(G.jars); sfx('gem'); closeShop(); holdUp('empty', 'EMPTY JAR', ['Gee thanks guys, where did they say they were from again? Oistralia?']); } });
   if (!G.potionJar && G.jars.length < cap) list.push({ t: `POTION IN A JAR &middot; ${PRICE.first} GEMS`, a: () => { if (!pay(PRICE.first)) return; G.potionJar = true; G.jarsBought = (G.jarsBought || 0) + 1; G.jars.push('potion'); hud.jars(G.jars); closeShop(); holdUp('potion', 'POTION IN A JAR', ['Ollo\'s first jar comes full: a purple potion!', 'Hearts AND magic, all of it. Pick it on the wheel (Tab / LB), then J / X to drink it.', 'Empty, it\'s a club too! Scoop a stinker, catch a fish or a fairy.']); } });
-  else if (G.potionJar && G.jars.length < cap) list.push({ t: `EMPTY JAR &middot; ${PRICE.jar} GEMS`, a: () => { if (!pay(PRICE.jar)) return; G.jarsBought = Math.max(G.jarsBought + 1, G.jars.length + 1); G.jars.push('empty'); hud.jars(G.jars); closeShop(); holdUp('empty', 'EMPTY JAR', ['An empty jar! Scoop a stinker, catch a fish or a fairy, or buy a potion.']); } });
+  else if (G.potionJar && G.jars.length < cap) list.push({ t: `EMPTY JAR &middot; ${PRICE.jar} GEMS`, a: () => { if (!pay(PRICE.jar)) return; G.jarsBought = Math.max(G.jarsBought + 1, G.jars.length + 1); G.jars.push('empty'); hud.jars(G.jars); closeShop(); jarBought(); } });
   if (G.jars.includes('empty')) list.push({ t: `PURPLE POTION &middot; ${PRICE.potion} GEMS`, a: () => { if (!pay(PRICE.potion)) return; G.jars[G.jars.indexOf('empty')] = 'potion'; hud.jars(G.jars); closeShop(); holdUp('potion', 'PURPLE POTION', ['Purple potion! Hearts AND magic, all of it. Pick it on the wheel (Tab / LB), then J / X to drink it.']); } });
   const horsePrice = (G.stinkersSold || 0) >= 5 ? Math.round(PRICE.horse / 2) : PRICE.horse;
   if (!G.hasHorse) list.push({ t: `HORSE &middot; ${horsePrice} GEMS`, a: () => { if (!pay(horsePrice)) return; closeShop(); buyHorse(); } });
@@ -3833,7 +3950,7 @@ function shopItems() {
   if (G.keyQuest >= 2 && !G.fortKey) {
     const price = G.keyDealHeard ? 999 : 1000;
     list.push({ t: `GHARN'S KEY &middot; ${price} GEMS`, a: () => {
-      if (price > 999) { sfx('deny'); say('"1000. YOUR PURSE ONLY HOLDS 999, HERO. FIND A DEAL."'); return; }
+      if (price > purseCap()) { sfx('deny'); say('"1000. YOUR PURSE ONLY HOLDS 999, HERO. FIND A DEAL."'); return; }
       if (!pay(price)) return;
       G.fortKey = true; purseWide(); closeShop();
       const key = XT.BossKey.clone(); key.traverse((m) => { if (m.isMesh) { m.material = [].concat(m.material).map((x) => { const y = x.clone(); y.uniforms?.uColor?.value.multiply(new THREE.Color(0.55, 0.5, 0.62)); return y; }); if (m.material.length === 1) m.material = m.material[0]; } });
@@ -4280,23 +4397,14 @@ skyBase.hooks.pegs = () => pipSay('The pegs are down!', 'pegs', 20);
 skyBase.hooks.lift = () => pipSay('Steps! Up onto that pillar!', 'liftsteps', 30);
 skyBase.hooks.lowShot = () => pipSay('The grate turns it! Shoot from up on the pillar, with fire!', 'lowshot', 25);
 const itemNear = (dt) => shot(player.pos.clone().add(V(Math.sin(player.facing + 2.3) * 3.4, 1.9, Math.cos(player.facing + 2.3) * 3.4)), player.pos.clone().add(V(0, 1.2, 0)), dt, 3);
-skyBase.hooks.boots = () => {
-  G.hasBoots = true;
-  player.state = 'cine';
-  startStory([
-    { enter: () => { player.layer('Raise', { ts: 1, fadeIn: 0.15 }); sfx('sigil'); sfx('float'); hud.banner('FLOAT BOOTS', 'Walk off an edge'); }, until: (t) => t > 2.2, tick: itemNear },
-    { say: 'PIP', text: 'Float boots! Walk off an edge and they hold you up.', ...PIP, tick: itemNear },
-    { say: 'PIP', text: 'Each step drinks magic, so watch the green bar.', ...PIP, tick: itemNear },
-  ], () => player.toFree(0.2));
+skyBase.hooks.boots = () => {   // (held up over his head, like everything you find)
+  G.hasBoots = true; sfx('float');
+  holdUp('boots', 'FLOAT BOOTS', ['Float boots! Walk off an edge and they hold you up.', 'Each step drinks magic, so watch the green bar.'], null, makeBootsProp(), 'Walk off an edge');
 };
 skyBase.hooks.hammer = () => {
-  G.hasHammer = true;
-  player.state = 'cine';
-  startStory([
-    { enter: () => { player.layer('Raise', { ts: 1, fadeIn: 0.15 }); sfx('sigil'); sfx('pound', { vol: 0.6 }); hud.banner('QUAKE HAMMER', 'Hold RB / LB / TAB to switch'); }, until: (t) => t > 2.2, tick: itemNear },
-    { say: 'PIP', text: 'The Quake Hammer! Attack to bring it down. The whole floor shakes!', ...PIP, tick: itemNear },
-    { say: 'PIP', text: 'Pound pegs flat, press heavy switches, and flip anything in armor.', ...PIP, tick: itemNear },
-  ], () => { player.setItem('hammer'); hud.item('hammer'); player.toFree(0.2); });
+  G.hasHammer = true; sfx('pound', { vol: 0.6 });
+  holdUp('hammer', 'QUAKE HAMMER', ['The Quake Hammer! Attack to bring it down. The whole floor shakes!', 'Pound pegs flat, press heavy switches, and flip anything in armor.'],
+    () => { player.setItem('hammer'); hud.item('hammer'); }, propOf(skyTpl.Hammer, 0.55), 'Hold RB / LB / TAB to switch');
 };
 
 // the Storm Wisp
@@ -4410,6 +4518,90 @@ function buildHay(pop = false) {
   HAY.slots = [slot(F, 1.55), slot(F.clone().negate(), 1.55), slot(R, 1.95)];
   if (pop) { fx.dust(p.clone(), 14, 0xd8c070); sfx('thunk', { rate: 0.8 }); }
   return HAY;
+}
+// after all three games and Gharn's bones: Kip's two friends, a second green bale (torn open, on the far side of the
+// whole one), and the black horse that lives at it
+const postGame = () => !!(G.archeryWon && G.raceWon && G.fishWon && G.gharnDone);
+const CREW = { built: false, kit: null, kib: null, slots: null };
+function crewTint(n, fn) {   // their own clothes: the reds of Kip's build, changed (the face kept as it is)
+  recolor(n.rig, (r, g, b) => (r > g * 1.35 && r > b * 1.35 && r > 80 ? fn(r, g, b).map((v) => Math.max(0, Math.min(255, v))) : [r, g, b]));
+  n.rig.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) if (/^Folk Face/.test(m.name)) { n.face = m; if (n.mouth) m.uniforms.tMap.value = n.mouth[0]; } });
+}
+function buildCrew() {
+  if (CREW.built || !postGame()) return;
+  CREW.built = true;
+  if (!HAY.g) buildHay();
+  const g = HAY.g, hay = ps1Mat({ map: T.hay }), fresh = ps1Mat({ map: T.hayFresh });
+  const box = (w, h, d, m, x, y, z, ry = 0) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.rotation.y = ry; g.add(b); return b; };
+  box(1.2, 0.48, 0.62, hay, -1.98, 0.24, -0.02, 0.06);   // torn, the green showing
+  box(1.06, 0.1, 0.5, fresh, -1.98, 0.52, -0.02, 0.06);
+  for (const [x, z, sc] of [[-2.42, 0.25, 0.18], [-1.52, -0.26, 0.15], [-2.25, -0.24, 0.13]]) box(sc, 0.12, sc * 0.8, hay, x, 0.55, z, x * 3);
+  for (const [x, z] of [[-1.6, 0.72], [-2.5, 0.66]]) box(0.22, 0.03, 0.14, fresh, x, 0.015, z, x * 5);
+  const yaw = g.rotation.y, p = g.position, F = V(Math.sin(yaw), 0, Math.cos(yaw)), R = V(F.z, 0, -F.x), c = p.clone().addScaledVector(R, -1.98);
+  world.addCyl(c.x, c.z, 0.72, p.y - 1, p.y + 0.6);
+  const slot = (dir, d) => { const at = c.clone().addScaledVector(dir, d), app = c.clone().addScaledVector(dir, d + 2.8); for (const q of [at, app]) q.y = world.ground(q.x, q.z, p.y + 2); return { at, app, face: Math.atan2(-dir.x, -dir.z), taken: null }; };
+  CREW.slots = [slot(F, 1.55), slot(F.clone().negate(), 1.55), slot(R.clone().negate(), 1.95)];   // (its front, its back, its open end)
+  const mk = (key, name, color, at, faceTo, tint, lines) => {
+    const f = { key, name, h: 1.02, voice: key === 'kib' ? 1.58 : 1.44, color, idle: 'IdleRelaxed', kid: true, lines };
+    const n = npcs.build(f, at.clone(), SkeletonUtils.clone(npcs.pristine.kip));
+    if (!n) return null;
+    crewTint(n, tint);
+    n.yaw = n.homeYaw = Math.atan2(faceTo.x - at.x, faceTo.z - at.z); n.hailed = true;
+    world.addCyl(at.x, at.z, 0.34, at.y - 1, at.y + f.h, { noCam: true });
+    npcs.list.push(n);
+    return n;
+  };
+  const kitAt = c.clone().addScaledVector(R, -1.4).addScaledVector(F, 1.6); kitAt.y = world.ground(kitAt.x, kitAt.z, p.y + 2);
+  CREW.kit = mk('kit', 'KIT', '#8ac8ff', kitAt, CREW.slots[0].at, (r, g, b) => [b * 0.6, g * 0.9, r * 1.05], ['Kip, Kib and me: the horse crew!', 'She loves the green bale best.']);
+  const kip = npcs.list.find((n) => n.f.key === 'kip'), kh = (kip?.home || V(4, 0, 12)).clone(), kibAt = kh.clone().add(V(Math.cos(kip?.homeYaw || 0) * 1.2, 0, -Math.sin(kip?.homeYaw || 0) * 1.2));
+  kibAt.y = world.ground(kibAt.x, kibAt.z, kh.y + 2);
+  CREW.kib = mk('kib', 'KIB', '#a8ff8a', kibAt, kibAt.clone().add(V(Math.sin(kip?.homeYaw || 0), 0, Math.cos(kip?.homeYaw || 0))), (r, g, b) => [g * 0.7, r * 0.85, b * 0.6], ['Kip says I count the carrots. I ate two.', 'Every horse in Hollowmere knows my name!']);
+  blackHorse.owned = true;
+  blackHome(true);
+}
+function blackHome(snap) {   // back to her bale (snap: straight there)
+  const s = CREW.slots?.[0];
+  if (!s) return;
+  blackHorse.awayT = 0;
+  if (snap) blackHorse.place(s.at.clone(), s.face);
+  blackHorse.goToHay(s);
+  if (snap) { blackHorse.homeLeg = 1; blackHorse.atHay = true; blackHorse.idleT = 0; }
+}
+// Kit's jar quest: break three jars, then sell him three to break himself (30 gems), and drink his last potion
+function kitTrade(kit) {
+  const smashed = [];
+  let pot = null, hand = 0, sip = null;
+  const cam = (dt) => { const m = kit.pos.clone().lerp(player.pos, 0.5), a = Math.atan2(player.pos.x - kit.pos.x, player.pos.z - kit.pos.z) + Math.PI / 2; shot(m.clone().add(V(Math.sin(a) * 3.4, 1.5, Math.cos(a) * 3.4)), m.clone().add(V(0, 0.75, 0)), dt, 4); };
+  const K = (text, extra = {}) => ({ say: 'KIT', text, color: kit.f.color, pitch: kit.f.voice, tick: cam, ...extra });
+  const heal = () => { player.hearts = player.maxHearts; hud.hearts(player.hearts, player.maxHearts); if (G.hasMagic) setMP(MP_MAX); sfx('heal'); fx.sparks(player.pos.clone().add(V(0, 1.2, 0)), 0xff9ae0, 18, 3); hud.toast('HEARTS AND MAGIC FULL!'); };
+  startStory([
+    K('Three empty jars! Thirty gems for all three. Deal!', { enter: () => {
+      for (let k = 0; k < 3; k++) G.jars.splice(G.jars.indexOf('empty'), 1);
+      G.jarsLost = (G.jarsLost || 0) + 3; hud.jars(G.jars);
+      if (player.item === 'jar') { player.setItem('sword'); hud.item('sword'); }
+      setCoins(G.coins + 30); sfx('gem'); hud.toast('+30 GEMS');
+    } }),
+    { until: (t) => t > 2.5, enter: () => { G.talking = null; }, tick: (dt, t) => {   // smash, smash, smash
+      cam(dt);
+      for (let k = 0; k < 3; k++) if (t > 0.4 + k * 0.7 && !smashed[k]) {
+        smashed[k] = 1; npcs.once(kit, k === 2 ? 'Cheer' : 'Nod');
+        const at = kit.pos.clone().add(V(0, 0.15, 0)).addScaledVector(V(Math.sin(kit.yaw), 0, Math.cos(kit.yaw)), 0.55);
+        fx.shatter(at, [0xcfe4ff, 0xffffff, 0x9fc8ff], 14, 3.5); sfx('jarbreak', { rate: 1 + k * 0.12 });
+      }
+    } },
+    K('WOW. Best. Day. Ever.', { enter: () => { G.talking = kit; npcs.once(kit, 'Cheer'); } }),
+    K('Here: my last potion. Go on, drink it!', { enter: () => { npcs.play(kit, 'Raise', 0.15); pot = makeJar('potion'); pot.scale.setScalar(JAR_SIZE); scene.add(pot); hand = 0; },
+      tick: (dt) => {
+        cam(dt);
+        if (!pot) return;
+        hand = Math.min(1, hand + dt * 0.8);
+        const from = kit.bones.handR.getWorldPosition(V()), to = player.bone('handR').getWorldPosition(V());
+        pot.position.copy(from).lerp(to, hand * hand * (3 - 2 * hand)).add(V(0, Math.sin(hand * Math.PI) * 0.3, 0));
+        if (hand >= 1) { pot.removeFromParent(); pot = null; sip = sipper(player); }
+      } }),
+    { until: (t) => t > 3.4, enter: () => { G.talking = null; npcs.play(kit, kit.f.idle, 0.3); if (pot) { pot.removeFromParent(); pot = null; } sip ||= sipper(player); sip?.drink(); setTimeout(heal, 1500); }, tick: cam },
+    K('Ha! Now you\'re a jar breaker AND a potion drinker.', { enter: () => { sip?.done(); sip = null; G.talking = kit; player.clearLayers(0.2); } }),
+  ], () => { sip?.done(); G.kitDone = true; G.heard.kit = newsOf(kit); });
 }
 // the brown horse at the bales, head down, grazing
 function steedToHay() {
@@ -5179,16 +5371,11 @@ function roomPan(r) {
   hud.letterbox(false);
 }
 keep.hooks.solved = (dr) => { pipToast('The bars are up!', 12); if (dr?.bars) miniShot(dr.bars.position.clone().add(V(0, 1.6, 0))); };
-keep.hooks.map = () => { sfx('sigil', { vol: 0.7 }); hud.banner('MAP & COMPASS', 'The keep is on your map now'); G.mapT = 0; };
+keep.hooks.map = () => { G.mapT = 0; holdUp('map', 'MAP & COMPASS', ['The map and the compass! SELECT / M shows every room. The compass points the way on.'], null, makeMapProp(), 'The rooms are on your map now'); };
 keep.hooks.chain = (c) => {
-  G.hasChain = true;
-  player.state = 'cine';
-  const near = (dt) => shot(player.pos.clone().add(V(Math.sin(player.facing + 2.3) * 3.4, 1.9, Math.cos(player.facing + 2.3) * 3.4)), player.pos.clone().add(V(0, 1.2, 0)), dt, 3);
-  startStory([
-    { enter: () => { player.layer('Raise', { ts: 1, fadeIn: 0.15 }); sfx('sigil'); sfx('chain_bite', { vol: 0.8 }); hud.banner('CHAINSHOT', 'Hold RB / LB / TAB to switch'); }, until: (t) => t > 2.2, tick: near },
-    { say: 'PIP', text: 'The Chainshot! Its claw bites anything with the gold rings, and hauls you over.', ...PIP, tick: near },
-    { say: 'PIP', text: 'Hold attack to aim, let go to fire. Rings in reach turn your sight gold!', ...PIP, tick: near },
-  ], () => { player.setItem('chain'); hud.item('chain'); player.toFree(0.2); });
+  G.hasChain = true; sfx('chain_bite', { vol: 0.8 });
+  holdUp('chain', 'CHAINSHOT', ['The Chainshot! Its claw bites anything with the gold rings, and hauls you over.', 'Hold attack to aim, let go to fire. Rings in reach turn your sight gold!'],
+    () => { player.setItem('chain'); hud.item('chain'); }, propOf(keep.tpl.Chainshot || chain.gun, 1.2), 'Hold RB / LB / TAB to switch');
 };
 keep.hooks.toast = (t) => pipToast(t, 25);
 // a lit brazier underfoot: it throws you (half a heart), like a horse bucking you off
@@ -5204,7 +5391,7 @@ keep.hooks.secret = (r) => { pipSay('A chest! Over there!', 'secret', 10); if (r
 keep.hooks.magic = (c) => { spawnJar(c.p.clone().add(V(0, 1.4, 0)), true); hud.banner('MAGIC JAR', 'Magic refilled'); };
 keep.hooks.guards = () => pipSay('The bars slammed shut! Beat them all!', 'bars', 30);
 keep.hooks.crystal = () => pipSay('Quick, the bars are up!', 'crystal', 20);
-keep.hooks.key = (n) => { hud.keys(n); hud.banner('SMALL KEY', 'It opens one lock'); };
+keep.hooks.key = (n) => { hud.keys(n); holdUp('key', 'SMALL KEY', [(G.smallKeys = (G.smallKeys || 0) + 1) === 1 ? 'A small key! It opens one locked door.' : 'A small key!'], null, propOf(keep.tpl.Key, 2), 'It opens one lock'); };
 keep.hooks.keys = (n) => hud.keys(n);
 keep.hooks.lever = (r) => { pipToast('A bridge slid out!', 12); if (r?.bridge) setTimeout(() => miniShot(r.bridge.m.position.clone(), 1.6, 3), 450); };
 keep.hooks.gems = (c) => { dropGems(c.p.clone().add(V(0, 1.2, 0)), 30); hud.banner('GEMS', '+30'); };
@@ -5376,7 +5563,14 @@ function updatePlay(dt, gdt, inp) {
       if (!m.owned) continue;
       if (m.awayT > 0 && m === steed && G.kipHay && HAY.g) { m.awayT = 0; const s = haySlotFor(m); if (s) m.goToHay(s); }   // (sent off: back to Kip's bales)
       // left standing in Hollowmere a moment: off to a free place at the hay on its own
-      if (G.kipHay && HAY.slots && !m.riding && !m.homeTo && m.root.visible && !(m.awayT > 0) && !m.flying && inHollowmere(m.pos)) {
+      if (m === blackHorse && CREW.slots && !m.riding && !(m.awayT > 0)) {   // she lives at her green bale: leave her and she goes home
+        const home = CREW.slots[0].at, dh = m.pos.distanceTo(home);
+        if (!m.root.visible) blackHome(true);
+        else if (!m.homeTo && dh > 1.5) {
+          m.idleHome = (m.idleHome || 0) + dt;
+          if (m.idleHome > 3) { m.idleHome = 0; if (dh < 45) blackHome(false); else if (m.pos.distanceTo(player.pos) > 25) blackHome(true); }
+        } else m.idleHome = 0;
+      } else if (G.kipHay && HAY.slots && m !== blackHorse && !m.riding && !m.homeTo && m.root.visible && !(m.awayT > 0) && !m.flying && inHollowmere(m.pos)) {
         m.idleHome = (m.idleHome || 0) + dt;
         if (m.idleHome > 2) { m.idleHome = 0; const s = haySlotFor(m); if (s) m.goToHay(s); }
       } else m.idleHome = 0;
@@ -5392,7 +5586,7 @@ function updatePlay(dt, gdt, inp) {
       if (!on && !m.riding && m.near(player.pos) && player.state === 'free' && player.grounded && inp.use) { inp.use = false; m.mount(player); }
       else if (m.riding && inp.use && !m.flying && !G.racing) { inp.use = false; m.dismount(player); }
       hp = m.update(dt, G.time, player, m.riding ? inp : null, rig.yaw) || hp;
-      if (m.riding) G.lastMount = m === pegasus ? 'pegasus' : 'horse';
+      if (m.riding && m !== blackHorse) G.lastMount = m === pegasus ? 'pegasus' : 'horse';
     }
     { const rm = riding(); hud.carrots(rm ? rm.kicks : 0, rm ? rm.o.stamina : 0, !!rm, rm?.winded > 0 || !!rm?.exhausted); player.blob.visible = !rm; for (const m of MOUNTS) m.blob.visible = m.root.visible && !(m.awayT > 0); }
     if (riding()) {
@@ -5498,6 +5692,38 @@ function updatePlay(dt, gdt, inp) {
     } else startStory(talkBeats(ctx, folk, [`${n > 1 ? `${n} fish` : 'A fish'}! Lovely. ${3 - G.tildaFishN} more, please.`]), () => sfx('fish'));
     return;
   }
+  // Kit, by the green bale: the black horse is yours; break three jars; then sell him three
+  if (folk && (inp.roll || inp.use) && folk.f.key === 'kit' && !riding()) {
+    G.heard.kit = newsOf(folk);
+    const broke = G.jarsBroken || 0;
+    if (!G.kitAsk) {
+      G.kitAsk = 1;
+      startStory(talkBeats(ctx, folk, ['I\'m Kit! Kip\'s friend. Kib and me help with the horses now.', 'See the black horse at the green bale? She\'s yours. Free! Just hop on.', 'Leave her anywhere and she trots home to her bale.',
+        broke >= 3 ? 'Wait... you\'ve broken THREE jars already? Tell me everything!' : 'Hey, ever broken a jar? Swing an empty one at a rock! Break three and come tell me.']));
+      G.heard.kit = newsOf(folk);
+      return;
+    }
+    if (G.kitDone) { startStory(talkBeats(ctx, folk, ['Smash! Still the best day ever.'])); return; }
+    if (broke < 3) { startStory(talkBeats(ctx, folk, [`You've broken ${broke}. I want to hear about THREE! Swing an empty jar at a rock or a crystal.`])); return; }
+    const empties = G.jars.filter((j) => j === 'empty').length;
+    if (empties < 3) { startStory(talkBeats(ctx, folk, ['THREE broken jars! I want to break some too!', `Bring me three empty jars and I'll buy them. Thirty gems! You've got ${empties}.`])); return; }
+    kitTrade(folk);
+    return;
+  }
+  // Kib, with Kip: a bigger gem bag; after the dune race on the black horse, the biggest
+  if (folk && (inp.roll || inp.use) && folk.f.key === 'kib' && !riding() && (!G.bag1 || (G.blackRaceWon && !G.bag2))) {
+    G.heard.kib = newsOf(folk);
+    if (!G.bag1) {
+      G.bag1 = true; G.purse = Math.max(purseCap(), 1999); purseWide();
+      startStory(talkBeats(ctx, folk, ['You\'re the one with ALL the gems! Your purse must be bursting.', 'Here! Kip and me sewed you a bigger bag.']),
+        () => holdUp('sack', 'BIG GEM BAG', ['A bigger gem bag! It holds 1999 gems now.', 'Kib sewed a gem on the front. Fancy!'], null, makeGemSack(), 'Holds 1999 gems'));
+    } else {
+      G.bag2 = true; G.purse = Math.max(purseCap(), 4999); purseWide();
+      startStory(talkBeats(ctx, folk, ['You won the dune race on our black horse?!', 'Then you need the BIGGEST bag. Here!']),
+        () => holdUp('sack', 'GIANT GEM BAG', ['The giant gem bag! 4999 gems fit in this one.', 'We could live in it.'], null, makeGemSack(true), 'Holds 4999 gems'));
+    }
+    return;
+  }
   // Tilda, once you've a hammer: her Fish Grotto (the first time she tells you about it; after that, a game whenever)
   if (folk && (inp.roll || inp.use) && folk.f.key === 'tilda' && G.hasHammer && TILDA_HOLE && !riding()) {
     G.heard.tilda = newsOf(folk);
@@ -5588,6 +5814,14 @@ function updatePlay(dt, gdt, inp) {
     startStory(talkBeats(ctx, folk, ['A horse race! On the island past the snow! The winner gets 500 gems!', 'Bramble in Mossgrove takes you there. He\'s got a boat!', 'But no flying. They\'re SUPER strict about that.']));
     return;
   }
+  if (folk && (inp.roll || inp.use) && folk.f.key === 'bramble' && G.raceAsk && G.talkMount && lockTalk) {   // (locked on, in the saddle: straight to the ship on this horse)
+    G.heard.bramble = newsOf(folk);
+    const m = G.talkMount, fee = G.raceRuns ? 50 : 100;
+    G.talkMount = null;
+    if (m === pegasus && !G.hasPegasus) return;
+    enterRace(m, fee, true);
+    return;
+  }
   if (folk && (inp.roll || inp.use) && folk.f.key === 'bramble' && G.raceAsk) {
     G.heard.bramble = newsOf(folk);
     const first = !G.raceRuns, fee = first ? 100 : 50, prize = racePrize();
@@ -5596,6 +5830,7 @@ function updatePlay(dt, gdt, inp) {
     () => askChoice(`THE RACE \u00b7 ${fee} GEMS`, [
       { t: 'THE BROWN HORSE', dim: !G.hasHorse, why: 'YOU HAVE NO BROWN HORSE', a: () => enterRace(steed, fee) },
       { t: 'THE WINGED HORSE', dim: !G.hasPegasus, why: 'YOU HAVE NO WINGED HORSE', a: () => enterRace(pegasus, fee) },
+      ...(blackHorse.owned ? [{ t: 'THE BLACK HORSE: THE DUNES', a: () => enterRace(blackHorse, fee) }] : []),
       { t: 'NOT NOW' }]));
     return;
   }
@@ -6273,6 +6508,7 @@ const DEBUG = [
   { act: 'The last stand', key: 'gharn', name: 'Gharn comes down (horde cleared)', has: (d) => { d.fort = { ...d.fort, open: true }; }, at: roofAt, go: () => { G.debugClearHorde = true; enterGharn(true); } },
   { key: 'bones', name: 'His bones rise', at: roofAt, go: () => { enterGharnQuiet(); gk.fight(); G.gkStage = 'fight'; gk.e.hp = 1; gk.go('stun'); gk.hurt(1, gk.e.center); } },
   { key: 'end', name: 'The end of him, and THE END', at: roofAt, go: () => { enterGharnQuiet(); gk.fight(); gk.skeleton(); G.gkStage = 'bones'; if (G.hasHammer) { player.setItem('hammer'); hud.item('hammer'); } gk.go('sstun'); gk.e.hp = 1; gk.hurt(1, gk.e.center); } },
+  { key: 'crew', name: 'Kip\'s crew and the black horse', has: (d) => { d.gharnDone = true; d.won = true; d.events = { ...(d.events || {}), aWon: true, aRuns: 1, rWon: true, rRuns: 1, rWins: 1, fAsk: true, fWon: true, fRuns: 1, fWins: 1 }; d.coins = 600; jarsOf('empty', 'empty', 'empty')(d); d.tildaFish = 2; }, at: npcAt('kip') },
 ];
 // a dungeon cleared up to a room: everything you can reach without going through it solved, its chests open (the
 // map and compass among them), its doors open; the room itself and what lies past it as they were

@@ -32,6 +32,7 @@ export class Race {
     const W = world, c2 = W.centers[2];
     this.d = V(Math.cos(c2), 0, Math.sin(c2)); this.t = V(-Math.sin(c2), 0, Math.cos(c2));
     this.on = false; this.hooks = {};
+    this.theme = 'snow';   // ('dunes': the black horse's race: the same course, in sand)
     // the three rivals' horses (their own copies of the horse) and riders
     this.bots = RIDERS.map((r, i) => {
       const s = new Steed(scene, world, fx, sfx, srcs[i]);
@@ -126,6 +127,11 @@ export class Race {
 
   raw(x, z) {
     const { i, d } = this.near(x, z), n = this.world.noise, th = this.H[i];
+    if (this.theme === 'dunes') {
+      const dune = th + 1 + n.fbm(x * 0.014, z * 0.014, 3) * 5 + Math.sin(x * 0.045 + z * 0.02 + n.fbm(x * 0.01, z * 0.01, 2) * 3) * 2.6 * sm(20, 60, d) + (n.fbm(x * 0.006 + 7, z * 0.006, 2) ** 2) * 18 * sm(36, 90, d);
+      const h = th + (dune - th) * sm(RACE.W + 6, RACE.W + 28, d), coast = 70 + n.fbm(x * 0.01, z * 0.01, 2) * 18;
+      return h * sm(coast + 10, coast - 12, d) + -9 * (1 - sm(coast + 10, coast - 12, d));
+    }
     const k = i / this.P.length, wood = sm(WOOD - 0.04, WOOD + 0.04, k);
     const hills = th + 1 + n.fbm(x * 0.02, z * 0.02, 3) * (4 - wood * 1.5) + (n.ridged(x * 0.012 + 3, z * 0.012, 4) ** 2) * 26 * sm(30, 80, d) * (1 - wood * 0.85);
     let h = th + (hills - th) * sm(RACE.W + 6, RACE.W + 28, d);
@@ -137,6 +143,7 @@ export class Race {
   mat(x, z, h, slope) {
     const { i, d } = this.near(x, z), k = i / this.P.length;
     if (d < RACE.W - 0.5) return 5;
+    if (this.theme === 'dunes') return slope > 1.3 ? 4 : 2;   // (sand, and the odd bare rock)
     if (slope > 1.0) return 4;
     if (k > WOOD + (this.world.noise.n2(x * 0.03, z * 0.03) * 0.03)) return 1;   // the Mossgrove-like woods to the end
     return 3;
@@ -146,7 +153,8 @@ export class Race {
   build(seed) {
     this.teardown();
     this.generate(seed);
-    const W = this.world, A = (this.annex = new Annex(W, { ...this.box, cell: 5, raw: (x, z) => this.raw(x, z), mat: (x, z, h, sl) => this.mat(x, z, h, sl), tint: [0.98, 1, 1.04] }));
+    const dunes = this.theme === 'dunes';
+    const W = this.world, A = (this.annex = new Annex(W, { ...this.box, cell: 5, raw: (x, z) => this.raw(x, z), mat: (x, z, h, sl) => this.mat(x, z, h, sl), tint: dunes ? [1.05, 1, 0.92] : [0.98, 1, 1.04] }));
     A.on = true;
     A.build();
     const g = A.group;
@@ -191,14 +199,22 @@ export class Race {
     }
     // pines on the hills, trees by the town
     let s = seed >>> 0; const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
-    A.plant('pine', 4200, (x, z) => { const { i, d } = this.near(x, z); return d > RACE.W + 4 && i / n < WOOD; }, rnd);
-    A.plant('tree', 3200, (x, z) => { const { i, d } = this.near(x, z); return d > RACE.W + 4 && i / n >= WOOD - 0.02 && !(i / n > 0.95 && d < 34); }, rnd);
-    A.plant('bush', 1600, (x, z) => { const { i, d } = this.near(x, z); return d > RACE.W + 2 && i / n >= WOOD && !(i / n > 0.95 && d < 34); }, rnd);
+    if (dunes) {   // cacti, sandstone, a few spires, dry grass: nothing near the road (it's a wide one)
+      const off = (m) => (x, z) => { const { i, d } = this.near(x, z); return d > RACE.W + m && !(i / n > 0.95 && d < 34); };
+      A.plant('cactus', 1500, off(9), rnd);
+      A.plant('rockD', 900, off(10), rnd);
+      A.plant('spire', 60, off(30), rnd);
+      A.plant('dry', 2200, off(4), rnd);
+    } else {
+      A.plant('pine', 4200, (x, z) => { const { i, d } = this.near(x, z); return d > RACE.W + 4 && i / n < WOOD; }, rnd);
+      A.plant('tree', 3200, (x, z) => { const { i, d } = this.near(x, z); return d > RACE.W + 4 && i / n >= WOOD - 0.02 && !(i / n > 0.95 && d < 34); }, rnd);
+      A.plant('bush', 1600, (x, z) => { const { i, d } = this.near(x, z); return d > RACE.W + 2 && i / n >= WOOD && !(i / n > 0.95 && d < 34); }, rnd);
+    }
     A.settle();
     // the forest folk's town: an arch over the line, houses round a green, a palisade behind
     const fin = this.finishI = this.P.length - 1 - Math.round(RACE.finish / (this.len / n));
     const fp = this.side(fin, 0), ft = this.T[fin], fyaw = Math.atan2(ft.x, ft.z);
-    const arch = new THREE.Group(), plaster = W.M.plaster, roof = ps1Mat({ color: 0x5a8a3a });
+    const arch = new THREE.Group(), plaster = W.M.plaster, roof = ps1Mat({ color: dunes ? 0xc0643a : 0x5a8a3a });
     for (const sd of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.8, 6, 0.8), wood); p.position.set(sd * (RACE.W + 1), 3, 0); arch.add(p); }
     const beam = new THREE.Mesh(new THREE.BoxGeometry(RACE.W * 2 + 3, 1.2, 0.6), wood); beam.position.y = 6.2; arch.add(beam);
     const flag = new THREE.Mesh(new THREE.PlaneGeometry(RACE.W * 2, 1.1), chequer()); flag.position.set(0, 6.2, 0.32); flag.material.side = THREE.DoubleSide; arch.add(flag);
@@ -231,7 +247,8 @@ export class Race {
   // the start: the hero (on `mount`) and the three rivals on the line; folk at the finish
   // who rides: the island's own villagers, and on later races (mix) one or two of Gharn's riders in their place. The
   // villagers sail out and back with you; Gharn's riders are only ever on the island
-  pick(mix = 0) {
+  pick(mix = 0, kinds = null) {
+    const pool = kinds ? GRUNT_RIDERS.filter((x) => kinds.includes(x.kind)) : GRUNT_RIDERS;
     this.bots.forEach((b, k) => {
       b.folk ||= this.rider(b.r, k);
       if (b.n && b.n !== b.folk) this.hide(b.n);
@@ -239,7 +256,7 @@ export class Race {
     });
     const picks = this.bots.map((_, k) => k).sort(() => Math.random() - 0.5).slice(0, mix);
     for (const k of picks) {
-      const b = this.bots[k], g = GRUNT_RIDERS[Math.floor(Math.random() * GRUNT_RIDERS.length)];
+      const b = this.bots[k], g = pool[Math.floor(Math.random() * pool.length)];
       b.gr ||= {};
       b.gr[g.name] ||= this.gruntRider(g);
       if (b.gr[g.name]) { this.hide(b.n); b.n = b.gr[g.name]; b.name = g.name; b.sails = false; }
