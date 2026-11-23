@@ -3309,7 +3309,7 @@ function spawnPoop(p) {
   poops.push({ g, t: Math.random() * 5 });
   sfx('splat', { rate: 1.3, vol: 0.5 });
 }
-window.__game.enterGharn = (inside) => enterGharn(inside); window.__game.blackHorse = blackHorse; window.__game.postGame = () => postGame(); window.__game.setCoins = (n) => setCoins(n); window.__game.openShop = () => openShop(); window.__game.olloF = () => OLLO_JARS.f; window.__game.crewSlots = () => CREW.slots; window.__game.olloKey = () => OLLO_KEY; window.__game.spawnPoop = spawnPoop; window.__game.dropGems = (p, n) => dropGems(p, n); window.__game.pickups = pickups;   // (debug)
+window.__game.enterGharn = (inside) => enterGharn(inside); window.__game.bangs = () => [...npcs.list].filter((n) => !n.puppet && !n.f.noTalk).map((n) => [n.f.name, newsOf(n)]).filter(([, b]) => b); window.__game.shopList = () => shopItems().map((i) => i.t.replace(/&middot;/g, '·')).filter((t) => t !== 'LEAVE'); window.__game.blackHorse = blackHorse; window.__game.postGame = () => postGame(); window.__game.setCoins = (n) => setCoins(n); window.__game.openShop = () => openShop(); window.__game.olloF = () => OLLO_JARS.f; window.__game.crewSlots = () => CREW.slots; window.__game.olloKey = () => OLLO_KEY; window.__game.spawnPoop = spawnPoop; window.__game.dropGems = (p, n) => dropGems(p, n); window.__game.pickups = pickups;   // (debug)
 // a glass jar with something in it, for holding up and for the carpet
 const glassMat = ps1Mat({ color: 0xcfe4ff, transparent: true, opacity: 0.45, emissive: true, fog: true }), corkMat = ps1Mat({ color: 0xc89a5a });
 const fillMat = { potion: ps1Mat({ color: 0xb040ff, emissive: true }), poop: ps1Mat({ color: 0x6a3c18 }), fish: ps1Mat({ map: T.water, color: 0x8ad0ff, transparent: true, opacity: 0.7, emissive: true }) };

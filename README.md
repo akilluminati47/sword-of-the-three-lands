@@ -22,6 +22,8 @@ an ocarina, jars, potions, Wren's map, gems, heart containers and boss keys.
 
 **After the end:** Elder Bram raises Gharn's true fortress out of the sea. Its roof door needs Gharn's key: win the Sunscar archery tournament and the island horse race (a trireme takes you; no flying!) to afford it. Behind the door, Gharn's last stand: every item you own has a part to play.
 
+**Fish Grotto:** Tilda's ice-fishing match under her hole: break crystals with the hammer, slide fish to your corner. Win all three games and beat Gharn for a black horse and the dune race.
+
 **Co-op:** up to three heroes online (light the treehouse lamp). Progress follows the host, or is shared.
 
 Keyboard, pad or touch. To share a world, add `?seed=1234` to the link.

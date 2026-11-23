@@ -1,0 +1,665 @@
+{
+ "start": {
+  "bangs": [
+   [
+    "ELDER BRAM",
+    "sigils"
+   ],
+   [
+    "WREN",
+    "map"
+   ],
+   [
+    "OSKA",
+    "owes"
+   ]
+  ],
+  "shop": [
+   "POTION IN A JAR · 99 GEMS",
+   "HORSE · 300 GEMS"
+  ]
+ },
+ "bram": {
+  "bangs": [
+   [
+    "ELDER BRAM",
+    "sigils"
+   ],
+   [
+    "WREN",
+    "map"
+   ],
+   [
+    "OSKA",
+    "owes"
+   ]
+  ],
+  "shop": [
+   "POTION IN A JAR · 99 GEMS",
+   "HORSE · 300 GEMS"
+  ]
+ },
+ "sigil1": {
+  "bangs": [
+   [
+    "WREN",
+    "fairies?"
+   ],
+   [
+    "TILDA",
+    "fish?"
+   ]
+  ],
+  "shop": [
+   "PURPLE POTION · 69 GEMS",
+   "HORSE · 300 GEMS"
+  ]
+ },
+ "sigils": {
+  "bangs": [
+   [
+    "ELDER BRAM",
+    "handin"
+   ],
+   [
+    "WREN",
+    "fairies?"
+   ],
+   [
+    "TILDA",
+    "fish?"
+   ]
+  ],
+  "shop": [
+   "HORSE · 300 GEMS"
+  ]
+ },
+ "thief": {
+  "bangs": [
+   [
+    "WREN",
+    "fairies?"
+   ],
+   [
+    "TILDA",
+    "fish?"
+   ]
+  ],
+  "shop": [
+   "HORSE · 300 GEMS"
+  ]
+ },
+ "sword": {
+  "bangs": [
+   [
+    "ELDER BRAM",
+    "st:castle"
+   ],
+   [
+    "WREN",
+    "fairies?"
+   ],
+   [
+    "TILDA",
+    "fish?"
+   ]
+  ],
+  "shop": [
+   "EMPTY JAR · 30 GEMS",
+   "HORSE · 300 GEMS"
+  ]
+ },
+ "boar": {
+  "bangs": [
+   [
+    "ELDER BRAM",
+    "hunt"
+   ],
+   [
+    "WREN",
+    "fairies?"
+   ],
+   [
+    "TILDA",
+    "fish?"
+   ]
+  ],
+  "shop": [
+   "EMPTY JAR · 30 GEMS",
+   "HORSE · 300 GEMS"
+  ]
+ },
+ "maw": {
+  "bangs": [
+   [
+    "ELDER BRAM",
+    "hunt"
+   ],
+   [
+    "WREN",
+    "fairies?"
+   ],
+   [
+    "TILDA",
+    "fish?"
+   ]
+  ],
+  "shop": [
+   "EMPTY JAR · 30 GEMS",
+   "HORSE · 300 GEMS"
+  ]
+ },
+ "yak": {
+  "bangs": [
+   [
+    "ELDER BRAM",
+    "hunt"
+   ],
+   [
+    "WREN",
+    "fairies?"
+   ],
+   [
+    "TILDA",
+    "fish?"
+   ]
+  ],
+  "shop": [
+   "EMPTY JAR · 30 GEMS",
+   "HORSE · 300 GEMS"
+  ]
+ },
+ "rider": {
+  "bangs": [
+   [
+    "ELDER BRAM",
+    "gharn"
+   ],
+   [
+    "WREN",
+    "fairies?"
+   ],
+   [
+    "TILDA",
+    "fish?"
+   ]
+  ],
+  "shop": [
+   "PURPLE POTION · 69 GEMS",
+   "HORSE · 300 GEMS"
+  ]
+ },
+ "keep": {
+  "bangs": [
+   [
+    "ELDER BRAM",
+    "st:bow"
+   ],
+   [
+    "WREN",
+    "fairies?"
+   ],
+   [
+    "TILDA",
+    "fish?"
+   ]
+  ],
+  "shop": [
+   "EMPTY JAR · 30 GEMS",
+   "PURPLE POTION · 69 GEMS",
+   "HORSE · 300 GEMS"
+  ]
+ },
+ "sisters": {
+  "bangs": [
+   [
+    "ELDER BRAM",
+    "st:bow"
+   ],
+   [
+    "WREN",
+    "fairies?"
+   ],
+   [
+    "TILDA",
+    "fish?"
+   ]
+  ],
+  "shop": [
+   "EMPTY JAR · 30 GEMS",
+   "PURPLE POTION · 69 GEMS",
+   "HORSE · 300 GEMS"
+  ]
+ },
+ "throne": {
+  "bangs": [
+   [
+    "ELDER BRAM",
+    "st:bow"
+   ],
+   [
+    "WREN",
+    "fairies?"
+   ],
+   [
+    "TILDA",
+    "fish?"
+   ]
+  ],
+  "shop": [
+   "EMPTY JAR · 30 GEMS",
+   "PURPLE POTION · 69 GEMS",
+   "HORSE · 300 GEMS"
+  ]
+ },
+ "skyrise": {
+  "bangs": [
+   [
+    "ELDER BRAM",
+    "sky"
+   ],
+   [
+    "WREN",
+    "fairies?"
+   ],
+   [
+    "TILDA",
+    "fish?"
+   ]
+  ],
+  "shop": [
+   "EMPTY JAR · 30 GEMS",
+   "HORSE · 300 GEMS"
+  ]
+ },
+ "wisp": {
+  "bangs": [
+   [
+    "ELDER BRAM",
+    "st:sky"
+   ],
+   [
+    "WREN",
+    "fairies?"
+   ],
+   [
+    "TILDA",
+    "fish?"
+   ]
+  ],
+  "shop": [
+   "EMPTY JAR · 30 GEMS",
+   "HORSE · 300 GEMS"
+  ]
+ },
+ "shell": {
+  "bangs": [
+   [
+    "ELDER BRAM",
+    "st:sky"
+   ],
+   [
+    "WREN",
+    "fairies?"
+   ],
+   [
+    "TILDA",
+    "fish?"
+   ]
+  ],
+  "shop": [
+   "EMPTY JAR · 30 GEMS",
+   "HORSE · 300 GEMS"
+  ]
+ },
+ "shade": {
+  "bangs": [
+   [
+    "ELDER BRAM",
+    "st:sky"
+   ],
+   [
+    "WREN",
+    "fairies?"
+   ],
+   [
+    "TILDA",
+    "fish?"
+   ]
+  ],
+  "shop": [
+   "EMPTY JAR · 30 GEMS",
+   "HORSE · 300 GEMS"
+  ]
+ },
+ "summit": {
+  "bangs": [
+   [
+    "ELDER BRAM",
+    "st:sky"
+   ],
+   [
+    "WREN",
+    "fairies?"
+   ],
+   [
+    "TILDA",
+    "fish?"
+   ]
+  ],
+  "shop": [
+   "EMPTY JAR · 30 GEMS",
+   "HORSE · 300 GEMS"
+  ]
+ },
+ "freed": {
+  "bangs": [
+   [
+    "ELDER BRAM",
+    "st:sky"
+   ],
+   [
+    "WREN",
+    "fairies?"
+   ],
+   [
+    "TILDA",
+    "fish?"
+   ]
+  ],
+  "shop": [
+   "EMPTY JAR · 30 GEMS",
+   "HORSE · 300 GEMS"
+  ]
+ },
+ "icefish": {
+  "bangs": [
+   [
+    "ELDER BRAM",
+    "st:sky"
+   ],
+   [
+    "WREN",
+    "fairies?"
+   ],
+   [
+    "TILDA",
+    "icefish"
+   ]
+  ],
+  "shop": [
+   "EMPTY JAR · 30 GEMS",
+   "HORSE · 300 GEMS"
+  ]
+ },
+ "horse": {
+  "bangs": [
+   [
+    "ELDER BRAM",
+    "fortress"
+   ],
+   [
+    "WREN",
+    "fairies?"
+   ],
+   [
+    "TILDA",
+    "icefish"
+   ]
+  ],
+  "shop": [
+   "EMPTY JAR · 30 GEMS",
+   "HORSE · 300 GEMS"
+  ]
+ },
+ "pegasus": {
+  "bangs": [
+   [
+    "ELDER BRAM",
+    "fortress"
+   ],
+   [
+    "WREN",
+    "fairies?"
+   ],
+   [
+    "TILDA",
+    "icefish"
+   ]
+  ],
+  "shop": [
+   "EMPTY JAR · 30 GEMS",
+   "WINGED HORSE · 600 GEMS"
+  ]
+ },
+ "hay": {
+  "bangs": [
+   [
+    "ELDER BRAM",
+    "fortress"
+   ],
+   [
+    "KIP",
+    "hay"
+   ],
+   [
+    "WREN",
+    "fairies?"
+   ],
+   [
+    "TILDA",
+    "icefish"
+   ]
+  ],
+  "shop": [
+   "EMPTY JAR · 30 GEMS"
+  ]
+ },
+ "reveal": {
+  "bangs": [
+   [
+    "ELDER BRAM",
+    "fortress"
+   ],
+   [
+    "WREN",
+    "fairies?"
+   ],
+   [
+    "TILDA",
+    "icefish"
+   ]
+  ],
+  "shop": [
+   "EMPTY JAR · 30 GEMS"
+  ]
+ },
+ "door": {
+  "bangs": [
+   [
+    "WREN",
+    "fairies?"
+   ],
+   [
+    "TILDA",
+    "icefish"
+   ]
+  ],
+  "shop": [
+   "EMPTY JAR · 30 GEMS"
+  ]
+ },
+ "bramkey": {
+  "bangs": [
+   [
+    "ELDER BRAM",
+    "door"
+   ],
+   [
+    "WREN",
+    "fairies?"
+   ],
+   [
+    "TILDA",
+    "icefish"
+   ]
+  ],
+  "shop": [
+   "EMPTY JAR · 30 GEMS"
+  ]
+ },
+ "ollokey": {
+  "bangs": [
+   [
+    "WREN",
+    "fairies?"
+   ],
+   [
+    "TILDA",
+    "icefish"
+   ]
+  ],
+  "shop": [
+   "EMPTY JAR · 30 GEMS"
+  ]
+ },
+ "tourney": {
+  "bangs": [
+   [
+    "KIP",
+    "race"
+   ],
+   [
+    "WREN",
+    "fairies?"
+   ],
+   [
+    "TILDA",
+    "icefish"
+   ],
+   [
+    "SAFFRON",
+    "tourney"
+   ]
+  ],
+  "shop": [
+   "EMPTY JAR · 30 GEMS",
+   "GHARN'S KEY · 1000 GEMS"
+  ]
+ },
+ "race": {
+  "bangs": [
+   [
+    "WREN",
+    "fairies?"
+   ],
+   [
+    "TILDA",
+    "icefish"
+   ],
+   [
+    "OLLO",
+    "deal"
+   ],
+   [
+    "BRAMBLE",
+    "race"
+   ]
+  ],
+  "shop": [
+   "EMPTY JAR · 30 GEMS",
+   "GHARN'S KEY · 1000 GEMS"
+  ]
+ },
+ "deal": {
+  "bangs": [
+   [
+    "WREN",
+    "fairies?"
+   ],
+   [
+    "TILDA",
+    "icefish"
+   ],
+   [
+    "OLLO",
+    "deal"
+   ]
+  ],
+  "shop": [
+   "EMPTY JAR · 30 GEMS",
+   "GHARN'S KEY · 1000 GEMS"
+  ]
+ },
+ "hall": {
+  "bangs": [
+   [
+    "WREN",
+    "fairies?"
+   ],
+   [
+    "TILDA",
+    "icefish"
+   ]
+  ],
+  "shop": []
+ },
+ "gharn": {
+  "bangs": [
+   [
+    "WREN",
+    "fairies?"
+   ],
+   [
+    "TILDA",
+    "icefish"
+   ]
+  ],
+  "shop": []
+ },
+ "bones": {
+  "bangs": [
+   [
+    "WREN",
+    "fairies?"
+   ],
+   [
+    "TILDA",
+    "icefish"
+   ]
+  ],
+  "shop": []
+ },
+ "end": {
+  "bangs": [
+   [
+    "WREN",
+    "fairies?"
+   ],
+   [
+    "TILDA",
+    "icefish"
+   ]
+  ],
+  "shop": []
+ },
+ "crew": {
+  "bangs": [
+   [
+    "WREN",
+    "fairies?"
+   ],
+   [
+    "KIT",
+    "crew"
+   ],
+   [
+    "KIB",
+    "bag"
+   ]
+  ],
+  "shop": [
+   "PURPLE POTION · 69 GEMS"
+  ]
+ }
+}

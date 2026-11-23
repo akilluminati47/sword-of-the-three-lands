@@ -15,21 +15,22 @@
   li li { display: flex; align-items: center; gap: 10px; margin: 7px 0; }
   .test { background: #1a1030; color: #9fd0ff; border: 1px solid #e8dcc0; padding: 5px 9px; cursor: pointer; font-family: inherit; font-size: 11px; }
   .test:hover { background: #2a2050; color: #ffd060; }
-  .chk { flex: none; width: 16px; height: 16px; border: 2px solid #e8dcc0; background: #000; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; color: #7cff7a; font-size: 12px; }
-  .chk.done::after { content: '\2713'; }
+  li li { flex-wrap: wrap; }
   .n { font-size: 10px; opacity: .55; width: 26px; text-align: right; }
   .name { font-size: 12px; line-height: 1.6; }
-  li.done .name { opacity: .5; }
-  #reset { display: block; margin: 26px auto 0; }
+  .pts { flex-basis: 100%; margin: 2px 0 6px 36px; font-family: monospace; font-size: 12px; line-height: 1.5; }
+  .bang { color: #ffd060; }
+  .bang b { color: #ff7060; }
+  .shop { color: #9fe8a0; opacity: .85; }
+  .none { opacity: .4; }
   .dev { margin-top: 26px; padding-top: 14px; border-top: 2px solid rgba(232, 220, 192, .3); font-size: 9px; opacity: .6; }
 </style>
 </head>
 <body>
 <div class="wrap">
 <h1>TEST JUMPS</h1>
-<p>Each jump loads the items, hearts and gems you'd have by then,<br>and drops you just before the scene.</p>
+<p>Each jump loads the items, hearts and gems you'd have by then,<br>and drops you just before the scene.<br>Under each: who has a <b style="color:#ff7060">!</b> right then, and what Ollo sells (for 100%).</p>
 <ul id="tree"></ul>
-<button class="test" id="reset">CLEAR TICKS</button>
 <p class="dev">A developer tool for testing the game. Not intended for players.<br>Jumps save to their own hidden slot, never yours.</p>
 </div>
 <script>
@@ -81,27 +82,35 @@ const tree = [
     ['crew', "Kip's crew and the black horse"],
   ]],
 ];
-const KEY = 'sotl_debug_ticks', ticks = JSON.parse(localStorage.getItem(KEY) || '{}');
+// what each "!" is about (newsOf in ../js/main.js)
+const WHY = { sigils: 'the sigils', handin: 'hand in a sigil', owes: 'Ollo owes you', freejar: 'FREE JAR', deal: 'the key deal', tourney: 'the tournament',
+  race: 'the race', hay: 'mind the horse', map: 'a map', mapped: 'map done: paid', 'fairies?': 'fairy quest', pixie: 'a fairy for her', 'fish?': 'fish quest',
+  'fish!': 'hand in fish', icefish: 'Fish Grotto', crew: 'the black horse', jars: 'BROKEN JARS', bag: 'gem bag', bag2: 'giant gem bag', sky: 'the sky base',
+  fortress: 'the fortress', door: 'the roof door', hunt: 'the hunt', gharn: 'Gharn' };
+const nice = (name) => name.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
 const ul = document.getElementById('tree');
 let n = 0;
-for (const [stage, items] of tree) {
-  const li = document.createElement('li');
-  li.innerHTML = `<span class="stage">${stage}</span><ul>` + items.map(([k, name]) =>
-    `<li data-k="${k}" class="${ticks[k] ? 'done' : ''}"><span class="n">${++n}</span><button class="test" data-go="${k}">TEST</button>` +
-    `<span class="chk${ticks[k] ? ' done' : ''}"></span><span class="name">${name}</span></li>`).join('') + '</ul>';
-  ul.appendChild(li);
-}
+const draw = (pts) => {
+  ul.innerHTML = '';
+  n = 0;
+  for (const [stage, items] of tree) {
+    const li = document.createElement('li');
+    li.innerHTML = `<span class="stage">${stage}</span><ul>` + items.map(([k, name]) => {
+      const p = pts?.[k];
+      const bangs = p ? (p.bangs.length ? p.bangs.map(([who, why]) => `<b>!</b> ${nice(who)} (${WHY[why] || (why.startsWith('st:') ? 'what next' : why)})`).join(' &middot; ') : '<span class="none">no "!"</span>') : '';
+      const shop = p ? (p.shop.length ? 'Ollo: ' + p.shop.map((t) => t.toLowerCase().replace(/^\w/, (c) => c.toUpperCase())).join(', ') : '<span class="none">Ollo: nothing new</span>') : '';
+      return `<li data-k="${k}"><span class="n">${++n}</span><button class="test" data-go="${k}">TEST</button><span class="name">${name}</span>` +
+        (p ? `<span class="pts"><span class="bang">${bangs}</span><br><span class="shop">${shop}</span></span>` : '') + '</li>';
+    }).join('') + '</ul>';
+    ul.appendChild(li);
+  }
+};
+draw(null);
+fetch('points.json').then((r) => (r.ok ? r.json() : null)).then((p) => p && draw(p)).catch(() => {});
 ul.addEventListener('click', (e) => {
   const go = e.target.closest('[data-go]');
-  if (go) { window.open(`../?debug=${go.dataset.go}`, '_blank'); return; }
-  const c = e.target.closest('.chk');
-  if (!c) return;
-  const row = c.closest('li'), k = row.dataset.k;
-  ticks[k] = !ticks[k];
-  c.classList.toggle('done', ticks[k]); row.classList.toggle('done', ticks[k]);
-  localStorage.setItem(KEY, JSON.stringify(ticks));
+  if (go) window.open(`../?debug=${go.dataset.go}`, '_blank');
 });
-document.getElementById('reset').onclick = () => { localStorage.removeItem(KEY); location.reload(); };
 </script>
 </body>
 </html>
