@@ -227,6 +227,7 @@ export class NPCs {
   near(p) {
     let best = null, bd = 2.1;
     for (const n of this.list) {
+      if (n.f.noTalk) continue;   // (the tournament's crowd and archers)
       const d = Math.hypot(n.pos.x - p.x, n.pos.z - p.z);
       if (d < bd && Math.abs(n.pos.y - p.y) < 1.2) { bd = d; best = n; }
     }

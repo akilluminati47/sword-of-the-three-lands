@@ -38,6 +38,7 @@ import { Coop } from './coop.js';
 import { setupTouch } from './touch.js';
 import * as binds from './binds.js';
 import { Fortress, FORT } from './fortress.js';
+import { Archery, ARROWS, RIVALS, potion } from './archery.js';
 
 const $ = (id) => document.getElementById(id);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -166,7 +167,7 @@ chain.points = () => (G.inKeep ? (G.inSky ? skyBase.grapples : [...keep.grapples
 const CHAIN_HIT = { dmg: 1, kb: -5, up: 1, arc: 360, range: 1, tech: true };
 // magic: the last supper sister's lantern lights your arrows; fire arrows burn it, green jars refill it
 const MP_MAX = 32, MP_COST = 4;
-player.canFire = () => !!G.hasMagic && G.mp >= MP_COST;
+player.canFire = () => !!G.hasMagic && G.mp >= MP_COST && !G.mpLock;   // (mpLock: a fire arrow at the tournament)
 function setMP(v) { G.mp = Math.max(0, Math.min(MP_MAX, v)); hud.mp(G.mp, MP_MAX, !!G.hasMagic); }
 // a small foe on the line takes a knock and freezes where it stands, pulsing, for the hero to beat on; an archer
 // loses its bow to the claw (no harm done) and draws a sword. Bosses shrug it off.
@@ -185,6 +186,7 @@ chain.hooks.foe = (a, b) => {
 };
 chain.hooks.arrive = () => sfx('land', { rate: 0.8 });
 proj.onArrow = (p) => {
+  if (archery.on && archery.onArrow(p)) return true;
   if (G.inGrotto) { const h = grottos.arrowAt(p.pos); if (h) { grottoHit(h); return true; } return false; }
   return G.inSky ? skyBase.onArrow(p) || wisp.onArrow(p) : keep.onArrow(p) || ghosts.onArrow(p) || throne.onArrow(p);
 };
@@ -748,6 +750,10 @@ const fortress = new Fortress({ world, scene, fx, sfx, grunts, glow: glowSprite 
 fortress.hooks.doorPrompt = () => (G.fortKey ? 'E / A  UNLOCK THE DOOR' : 'E / A  INSPECT THE DOOR');
 fortress.hooks.shut = () => hud.toast('THE GUARDS DROP THE GATE! NO WAY IN DOWN HERE');
 window.__game.fortress = fortress;
+// the Sunscar archery tournament (archery.js)
+const archery = new Archery({ world, scene, fx, sfx, npcs, XT, glow: glowSprite, bow: rider.bow });
+archery.hooks.hit = (pts) => { hud.toast(pts === 10 ? 'BULLSEYE! +10' : pts ? `+${pts}` : 'OI! A FIRE ARROW SCORES NOTHING'); if (pts === 10) sfx('fanfare', { vol: 0.5, rate: 1.2 }); };
+window.__game.archery = archery;
 const past = new SquarePast({ scene, world, fx, sfx, npcs, gharnScene: gharnSrcPast, clips: gltf.animations, heroRest, xt: XT, colors: BIOMES.map((b) => b.color), ground: (x, z) => world.ground(x, z, HUB_H + 4) });
 window.__game.grunts = grunts; window.__game.hall = hall; window.__game.past = past; window.__game.chain = chain; window.__game.shadows = foeShadows; window.__game.XT = XT;
 grunts.hooks.dead = (c) => {
@@ -1178,6 +1184,7 @@ function menuItems() {
   ];
   if (MENU.page === 'settings') return [...settingItems(), { t: 'BACK', a: () => menuBack() }];
   if (MENU.page === 'remap') return remapItems();
+  if (MENU.page === 'choice') return MENU.choices || [];
   if (MENU.page === 'shop') return shopItems();
   const slots = [0, 1, 2].map((i) => (MENU.page === 'save'
     ? { t: slotLabel(i), a: () => { if (writeSave(i, snapshot())) { G.slot = i; MENU.msg = `SAVED TO SLOT ${i + 1}`; sfx('sigil', { vol: 0.6 }); } else MENU.msg = 'COULD NOT SAVE'; renderMenu(); } }
@@ -1616,6 +1623,82 @@ function bramLoreBeats(bram) {
   ];
 }
 
+// ---------------------------------------------------------------- the Sunscar tournament (archery.js)
+const ORD = ['', 'FIRST', 'SECOND', 'THIRD', 'FOURTH'];
+const SAFF = { color: '#ffc86a', pitch: 0.95 };
+function archHud() {
+  const left = archery.targets.filter((t) => t.alive).length;
+  $('archhud').innerHTML = t3d(`ROUND ${archery.i + 1} \u00b7 TARGETS ${5 - left}/5 \u00b7 ARROWS ${Math.max(0, ARROWS - archery.shots)} \u00b7 SCORE ${archery.score}`);
+}
+function archeryPlace(i) {
+  const R = archery.plan()[i];
+  player.toFree(0.1);
+  player.spawn(R.S.clone(), Math.atan2(R.dir.x, R.dir.z));
+  rig.yaw = Math.atan2(-R.dir.x, -R.dir.z); rig.snap = true;
+  hud.flash('flash', 0.8);
+}
+function startArchery() {
+  const on = riding(); if (on) on.dismount(player);
+  G.archFrom = { p: player.pos.clone(), f: player.facing, item: player.item };
+  G.mpKept = null;
+  archery.start();
+  archeryPlace(0);
+  if (G.hasBow) { player.setItem('bow'); hud.item('bow'); }
+  $('archhud').classList.remove('hidden'); archHud();
+  audio.music('dunes', 1);
+  hud.banner('THE SUNSCAR TOURNAMENT', `Round 1 \u00b7 ${ARROWS} arrows`);
+}
+function archeryRound() {
+  const c = archery.card(), i = archery.i, last = i === 2;
+  const near = (dt) => { const p = player.pos, a = player.facing + 2.6; shot(V(p.x + Math.sin(a) * 4, p.y + 2.2, p.z + Math.cos(a) * 4), p.clone().add(V(0, 1.2, 0)), dt, 3); };
+  const say = (text) => ({ say: 'SAFFRON', text, ...SAFF, tick: near });
+  const them = RIVALS.map((r, k) => `${r.name.replace(/\b(\w)(\w*)/g, (m, a, b) => a + b.toLowerCase())} ${c.them[k]}`).join(', ');
+  const lines = [say(`Round ${i + 1}! ${c.hits} of 5 broken, ${c.shots} arrow${c.shots === 1 ? '' : 's'}: ${c.you} points${c.spare ? ` (${c.spare} spare, +${c.spare * 3})` : ''}.`), say(`${them}.`)];
+  if (!last) lines.push(say(`After ${i + 1}: you ${archery.total}, ${RIVALS.map((r, k) => `${r.name.split(' ').pop().toLowerCase().replace(/^\w/, (x) => x.toUpperCase())} ${archery.cards[k]}`).join(', ')}. On to the next mesa!`));
+  startStory(lines, () => {
+    if (!last) { archery.round(i + 1); archeryPlace(i + 1); archHud(); hud.banner(`ROUND ${i + 2}`, i + 1 === 2 ? 'Two of them move!' : `${ARROWS} arrows`); return; }
+    archeryFinale();
+  });
+}
+function archeryFinale() {
+  const L = archery.lineup(), place = archery.place(), first = place === 1 && !G.archeryWon;
+  $('archhud').classList.add('hidden');
+  player.spawn(L.hero.clone(), Math.atan2(L.face.x - L.hero.x, L.face.z - L.hero.z));
+  hud.flash('flash', 0.8);
+  let pot = null;
+  const wide = (dt) => shot(L.cam, L.look, dt, 3);
+  const say = (text, extra = {}) => ({ say: 'SAFFRON', text, ...SAFF, tick: wide, ...extra });
+  const board = [[archery.total, 'you'], ...RIVALS.map((r, k) => [archery.cards[k], r.name.toLowerCase().replace(/\b\w/g, (x) => x.toUpperCase())])].sort((a, b) => b[0] - a[0]);
+  const osk = npcs.list.find((n) => n.f.key === 'oska');
+  startStory([
+    say('The scores are in!', { enter: () => { archery.cheer(); sfx('crowd', { vol: 0.9 }); player.clearLayers(0.1); } }),
+    say(`${board.map(([s, n], k) => `${ORD[k + 1].toLowerCase().replace(/^\w/, (x) => x.toUpperCase())}: ${n === 'you' ? 'the hero' : n}, ${s}`).join('. ')}.`),
+    say(place === 1 ? 'Champion of the Sunscar: the hero!' : `The hero takes ${ORD[place].toLowerCase()} place!`, { enter: () => { sfx(place === 1 ? 'fanfare' : 'crowd', { vol: 0.9 }); if (place === 1) archery.cheer(); } }),
+    say('Raise your potions! To the archers!', { auto: 3.4, enter: () => {
+      archery.potions(true);
+      pot = potion(); pot.scale.setScalar(1.6); player.bone('handR').add(pot);
+      player.layer('Raise', { ts: 1, fadeIn: 0.15, keep: true });
+      setTimeout(() => { sfx('drink', { vol: 0.9 }); sfx('crowd', { vol: 0.7 }); }, 900);
+    } }),
+    { say: 'OSKA', text: first ? 'Ha! Champion! I\'ll have a word with Ollo about that key. One gem off, eh?' : place === 1 ? 'Champion again! Saffron\'s purse is yours: 100 gems.' : place === 2 ? 'Second! Not bad at all. 50 gems for that.' : place === 3 ? 'Third. 20 gems, and practice.' : 'Last? Oi. Come back and try again.',
+      color: '#ffb84a', pitch: 0.86, tick: wide, enter: () => { pot?.removeFromParent(); pot = null; archery.potions(false); player.clearLayers(0.2); } },
+  ], () => endArchery(place, first));
+}
+function endArchery(place, first) {
+  if (first) G.archeryWon = true;
+  else if (G.archeryWon || place > 1) { const prize = [0, 100, 50, 20, 0][place]; if (prize) { setCoins(G.coins + prize); sfx('gembig'); hud.toast(`+${prize} GEMS`); } }
+  G.archeryRuns = (G.archeryRuns || 0) + 1;
+  archery.stop();
+  $('archhud').classList.add('hidden');
+  G.mpLock = false; if (G.mpKept != null) { setMP(G.mpKept); G.mpKept = null; }
+  const back = G.archFrom;
+  player.toFree(0.1);
+  if (back) { player.spawn(back.p.clone(), back.f); if (back.item && back.item !== player.item) { player.setItem(back.item); hud.item(back.item); } }
+  rig.snap = true; hud.flash('flash', 0.8);
+  audio.music('overworld', 1);
+  if (first) hud.banner('TOURNAMENT CHAMPION', 'Ollo owes Oska a favour');
+}
+
 // Elder Bram's last "!": everything done, he raises Gharn's true fortress out of the sea past Mossgrove
 function fortressRevealBeats(bram) {
   const say = (text, tick, enter, auto) => ({ say: 'ELDER BRAM', text, color: bram.f.color, pitch: bram.f.voice, tick, enter, auto });
@@ -1913,6 +1996,10 @@ rider.hooks.defeated = () => { hud.bossBar(false); startStory(fleeBeats(ctx, rid
 // the hero's arrows
 // a drawn arrow: the fuller the draw, the faster, flatter and harder; fire costs magic
 player.hooks.shoot = (draw, fire) => {
+  if (archery.on && !archery.finale) {
+    archery.shot(fire);
+    if (fire) { sfx('oi', { vol: 1 }); hud.toast('OSKA: OI! NO FIRE ARROWS! (NO MAGIC TILL IT\'S OVER)'); G.mpKept ??= G.mp; setMP(0); G.mpLock = true; fire = false; }   // (it flies a plain arrow)
+  }
   if (fire) {
     if (G.mp < MP_COST) { sfx('deny'); hud.toast('NOT ENOUGH MAGIC'); return; }
     setMP(G.mp - MP_COST);
@@ -2882,6 +2969,16 @@ function buyHorse() {
     o.scale.setScalar(0.75);
     holdUp('ocarina', 'OCARINA', ['An ocarina! Pick it in the item wheel to play its tune.', 'Your horse hears it from anywhere outside the dungeons.'], undefined, o);
   });
+}
+// a question with a few answers, in the menu (closes before the answer runs)
+function askChoice(title, opts) {
+  G.state = 'shop';
+  $('pause').classList.remove('hidden');
+  openMenu('choice', 'shop');
+  MENU.title = title;
+  MENU.choices = opts.map((o) => ({ t: o.t, dim: o.dim, a: () => { if (o.dim) { sfx('deny'); MENU.msg = o.why || ''; renderMenu(); return; } closeShop(); o.a?.(); } }));
+  renderMenu();
+  document.exitPointerLock?.();
 }
 function closeShop() { $('pause').classList.add('hidden'); G.state = 'play'; lockPointer(); if (G.state === 'play') audio.music(G.won || G.throneDone ? 'overworld' : G.bossDone ? 'storm' : 'overworld', 1.8); }
 
@@ -3853,8 +3950,13 @@ function updatePlay(dt, gdt, inp) {
   if (fallNet()) return;
   if (G.mapOpen) { updateBigMap(inp, dt); return; }
   if (inp.map && ['free', 'ride'].includes(player.state)) { openMap(); return; }
-  if (inp.wheelHeld && !['cine', 'zip', 'climb'].includes(player.state) && !chain.busy) { updateWheel(inp); return; }
+  if (inp.wheelHeld && !['cine', 'zip', 'climb'].includes(player.state) && !chain.busy && !archery.on && !G.racing) { updateWheel(inp); return; }
   G.time += dt;
+  if (archery.on) {
+    if (player.item !== 'bow' && player.state === 'free') { player.setItem('bow'); hud.item('bow'); }
+    if (archery.update(dt, G.time, player) === 'done') { archeryRound(); return; }
+    archHud();
+  }
   const nearSword = G.bossDone && !G.swordDrawn && Math.hypot(player.pos.x, player.pos.z) < 2.6 && player.pos.y > HUB_H + 1.2;
   const calm = player.state === 'free' && player.grounded && !player.target;
   const folk = calm ? npcs.near(player.pos) : null;
@@ -4084,6 +4186,17 @@ function updatePlay(dt, gdt, inp) {
     startStory(talkBeats(ctx, folk, ['A horse race! On the island past the snow! The winner gets 500 gems!', 'Bramble in Mossgrove takes you there. He\'s got a boat!', 'But no flying. They\'re SUPER strict about that.']));
     return;
   }
+  if (folk && (inp.roll || inp.use) && folk.f.key === 'saffron' && G.tourneyAsk) {
+    G.heard.saffron = newsOf(folk);
+    const first = !G.archeryRuns;
+    startStory(talkBeats(ctx, folk, first ? ['The tournament! Oska sent you? Good, good.', 'Three rounds, up on three mesas. Eight arrows a round: break the clay, and the middle scores best.', 'Every arrow you don\'t need is worth three more. Off we go!']
+      : ['Back for another round? The archers are always ready.']), () => startArchery());
+    return;
+  }
+  if (folk && (inp.roll || inp.use) && folk.f.key === 'oska' && G.archeryWon && !riding()) {
+    startStory(talkBeats(ctx, folk, ['The champion! Fancy another go at the Sunscar tournament?']), () => askChoice('THE TOURNAMENT', [{ t: 'TAKE ME THERE', a: () => startArchery() }, { t: 'NOT NOW' }]));
+    return;
+  }
   if (folk && (inp.roll || inp.use) && folk.f.key === 'bram' && G.toBram) {
     G.toBram = false;
     startStory([...talkBeats(ctx, folk, ['All three beasts... gone! You did it, child.', 'But listen. That grinding, from the keep... the gate!', 'Gharn is riding out. Go, quickly!']), ...gateBeats(ctx, rider)], startGharn);
@@ -4192,7 +4305,7 @@ function updatePlay(dt, gdt, inp) {
       if (inp.use) { enterKeep(); return; }
     }
   }
-  enemies.update(gdt, player, G.time);
+  if (!archery.on && !G.racing) enemies.update(gdt, player, G.time);   // (the tournament and the race: no bugs)
   boss.update(gdt, player, G.time);
   for (const b of beasts) {
     b.update(gdt, player, G.time);

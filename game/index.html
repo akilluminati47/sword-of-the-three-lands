@@ -340,6 +340,8 @@
   #tb-tip { bottom: calc(var(--pb) + var(--td) + 6px + env(safe-area-inset-bottom)); }
   #tb-song { left: calc(16px + 2 * (var(--td) + 6px) + env(safe-area-inset-left)); bottom: calc(var(--pb) + var(--td) + 6px + env(safe-area-inset-bottom)); }
   #coins .dimz { opacity: .28; }
+  #archhud { position: absolute; left: 0; right: 0; top: calc(var(--u) * 46); text-align: center; font-size: calc(var(--u) * 7.5); pointer-events: none; }
+  #archhud.hidden { display: none; }
   /* arranging the buttons (REMAP CONTROLS > MOVE TOUCH BUTTONS): all of them, over the dimmed game */
   #touchlayer.arranging { display: block !important; z-index: 60; background: rgba(0, 0, 0, .5); }
   #touchlayer.arranging .tbtn { display: flex !important; visibility: visible !important; outline: 2px dashed rgba(255, 228, 150, .7); outline-offset: 3px; }
@@ -390,6 +392,7 @@
   <div id="time" class="hidden">0:00</div>
   <div id="banner"></div>
   <div id="toast"></div>
+  <div id="archhud" class="hidden"></div>
   <div id="prompt"></div>
   <div id="item"></div>
   <div id="bossbar" class="hidden"><div id="bossname"></div><div id="bosstrack"><div id="bossfill"></div></div></div>
