@@ -119,6 +119,8 @@ export class Chainshot {
       if (segDist(a, b, pt.p) < (pt.r || 0.75)) { this.pos.copy(pt.p); this.bite(pt, player); return; }
     }
     if (this.hooks.foe?.(a, b)) { this.pos.copy(b); this.glance(true); return; }
+    const potSo = (world.grid.get(world.cellKey(b.x, b.z)) || []).find((s) => s.kind === 'pot' && !s.off && b.y > s.y0 && b.y < world.topAt(s, b.x, b.z) && world.inside(s, b.x, b.z, 0));
+    if (potSo) { potSo.off = true; potSo.m.visible = false; potSo.offT = 0; (window.__game?.sceneryHit || (() => {}))({ kind: 'pot', p: new THREE.Vector3(potSo.x, b.y, potSo.z), s: potSo }); }
     if (world.pointSolid(b)) { this.glance(true); return; }
     this.pos.copy(b);
     if (this.pos.distanceTo(this.start) > CHAIN_RANGE) this.glance(false);

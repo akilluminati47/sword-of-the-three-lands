@@ -589,6 +589,7 @@ function quake(p, k = 1, hurt = true) {
 }
 // the hammer meets the scenery: trees go over, crystals shatter (a fairy inside, often), rocks crack smaller
 // with each pound, bushes and cacti come apart
+window.__game.sceneryHit = sceneryHit;
 function poundHit(h) {
   if (h.res === 'fell') {
     for (let k = 0; k < 14; k++) fx.sprite(h.p.clone().add(V(rnd(-1, 1), rnd(1.5, 3.5), rnd(-1, 1))), Math.random() < 0.7 ? (h.kind === 'pine' ? 0x2a5a3a : 0x4a8a2a) : 0x6a4a2a, { v: V(rnd(-0.6, 0.6), -rnd(0.4, 1.0), rnd(-0.6, 0.6)), life: 1.3, size: 0.18 });
@@ -606,6 +607,8 @@ function poundHit(h) {
   } else if (h.kind === 'cactus') {
     fx.shatter(h.p, [0x4a8a3a, 0x6aa84a, 0x3a6a2a], 18, 5);
     sfx('thunk', { rate: 1.1 });
+  } else if (h.kind === 'pot') {
+    sceneryHit(h);
   } else {
     fx.dust(h.p.clone().setY(h.p.y - 0.5), 10, ROCK[h.kind] || 0x9a9aa8);
     fx.sparks(h.p, ROCK[h.kind] || 0xffffff, 10, 5);
@@ -669,7 +672,7 @@ player.hooks.charging = (t, kind) => {
 player.hooks.move = (name) => { if (moveData.moves[name]?.charged) sfx('whoosh', { vol: 1.2, rate: 0.8 }); };
 player.hooks.land = (v) => { if (v < -6) { fx.dust(player.pos.clone(), 5); sfx('land'); } };
 player.hooks.dodge = () => fx.dust(player.pos.clone(), 4);
-player.hooks.roll = () => { fx.dust(player.pos.clone(), 5); sfx('roll'); };
+player.hooks.roll = () => { fx.dust(player.pos.clone(), 5); sfx('roll'); for (const h of world.strike(player.pos, player.facing, 1.5, false, new Set())) if (h.kind === 'pot') sceneryHit(h); };
 player.hooks.bounce = () => { fx.dust(player.pos.clone(), 6, 0xffd0d8); sfx('bounce'); };
 player.hooks.draw = () => sfx('draw');
 player.hooks.item = (k) => hud.item(k);
@@ -2576,11 +2579,13 @@ player.hooks.ignite = () => { sfx('firehum', { vol: 0.75 }); sfx('fire', { rate:
 const earVol = (p, near = 4, far = 34) => Math.max(0, Math.min(1, 1 - (p.distanceTo(camera.position) - near) / (far - near)));
 // a fire arrow into a snow crystal: it bursts (a fairy inside, often), like the hammer's shock or a shield bash
 proj.onSolid = (p) => {
+  const so = (world.grid.get(world.cellKey(p.pos.x, p.pos.z)) || []).find((s) => s.kind === 'pot' && !s.off && p.pos.y > s.y0 && p.pos.y < world.topAt(s, p.pos.x, p.pos.z) && world.inside(s, p.pos.x, p.pos.z, 0));
+  if (so) { so.off = true; so.m.visible = false; so.offT = 0; sceneryHit({ kind: 'pot', p: new THREE.Vector3(so.x, p.pos.y, so.z), s: so }); }
   if (!p.fire || G.inKeep || G.inGrotto) return;
-  const so = world.iceAt(p.pos);
-  if (!so) return;
-  const at = V(so.x, p.pos.y, so.z);
-  world.shatterIce(so, at);
+  const ice = world.iceAt(p.pos);
+  if (!ice) return;
+  const at = V(ice.x, p.pos.y, ice.z);
+  world.shatterIce(ice, at);
   fx.sparks(at, 0xff7020, 12, 4);
   poundHit({ kind: 'ice', p: at, res: 'gone' });
 };

@@ -1257,6 +1257,7 @@ export class World {
           so.im.instanceMatrix.needsUpdate = true;
           out.push({ kind: 'bush', p: new THREE.Vector3(so.x, so.o.y + 0.5 * so.o.s, so.z), res: 'gone' });
         } else if (so.kind === 'cactus' || so.kind.startsWith('rock') || so.kind === 'spire') out.push({ kind: so.kind, p: at, res: this.damage(so, dx, dz, so.kind === 'cactus' ? 3 : 1) });
+        else if (so.kind === 'pot') { so.off = true; so.m.visible = false; so.offT = 0; out.push({ kind: 'pot', p: new THREE.Vector3(so.x, so.y0 + 0.2, so.z), s: so }); }
       }
     }
     return out;
