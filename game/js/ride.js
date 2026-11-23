@@ -223,7 +223,11 @@ export class Steed {
     const g0 = W.ground(this.pos.x, this.pos.z, this.pos.y + 1.2), g1 = W.ground(nx, nz, this.pos.y + 1.2), t1 = W.terrain(nx, nz);
     const out = !W.onMap(nx, nz);
     const blocked = out || (this.flying ? g1 - this.pos.y > 0.2 : (g1 - this.pos.y > 0.75 && this.grounded) || t1 < 0.2);
-    if (!blocked) { this.pos.x = nx; this.pos.z = nz; } else { this.speed *= 0.3; if (this.speed > 3) this.hooks.bump?.(); if (this.homeTo && !this.riding && !(this.detourT > 0)) { this.detour = (Math.random() < 0.5 ? 1 : -1) * 1.1; this.detourT = 0.9; } }
+    // blocked straight on: slide along it (a fence brushed at an angle), else stop short
+    const ok = (x, z) => { const g2 = W.ground(x, z, this.pos.y + 1.2); return W.onMap(x, z) && !(this.flying ? g2 - this.pos.y > 0.2 : (g2 - this.pos.y > 0.75 && this.grounded) || W.terrain(x, z) < 0.2); };
+    const slid = blocked && this.riding && !out && (ok(nx, this.pos.z) ? (this.pos.x = nx, true) : ok(this.pos.x, nz) ? (this.pos.z = nz, true) : false);
+    if (slid) this.speed *= 1 - Math.min(0.5, dt * 4);
+    else if (!blocked) { this.pos.x = nx; this.pos.z = nz; } else { this.speed *= 0.3; if (this.speed > 3) this.hooks.bump?.(); if (this.homeTo && !this.riding && !(this.detourT > 0)) { this.detour = (Math.random() < 0.5 ? 1 : -1) * 1.1; this.detourT = 0.9; } }
     W.resolve(this.pos, 0.8, this.pos.y, 1.6);
     let g = W.ground(this.pos.x, this.pos.z, this.pos.y + 1.2);
     let beat = null;

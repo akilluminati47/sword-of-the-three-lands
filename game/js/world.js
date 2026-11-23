@@ -478,6 +478,7 @@ export class World {
     water.renderOrder = 1;
     water.frustumCulled = false;
     this.group.add(water);
+    this.water = water;   // (the race island borrows it)
   }
 
   // ---------------------------------------------------------------- solids (land on tops, walls below)

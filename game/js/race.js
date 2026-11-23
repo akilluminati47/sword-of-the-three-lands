@@ -1,0 +1,354 @@
+// The horse race (Bramble runs it from Mossgrove; Kip tells you about it). A ship comes up the river, you and the
+// horse you chose go aboard, and it sails round to an island off Frostreach. Every race is a new course, generated
+// from a seed: a fenced track winding through snow-covered hills, a few log hurdles across half its width (go round,
+// or leap them), ending under an arch in the forest folk's town, a big crowd at the line. Three riders race you;
+// they keep their own pace (fast enough that the brown horse can't stay with them), ease off when they're well
+// ahead and push when they fall behind. The winged horse is quicker on the ground... but flying is out: leave the
+// ground on wings and you're disqualified.
+import * as THREE from 'three';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { Annex, sm } from './annex.js';
+import { Steed } from './ride.js';
+import { ps1Mat } from './ps1.js';
+import { recolor } from './horse.js';
+
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+export const RACE = { W: 11, finish: 26 };   // the track's half width (room for six abreast); the line, this far before the end
+export const RIDERS = [
+  { name: 'ROWAN', speed: 14.7, body: 'wren', coat: (r, g, b) => [r * 0.35, g * 0.33, b * 0.35] },   // (a black horse)
+  { name: 'BIRCH', speed: 15.0, body: 'kip', coat: (r, g, b) => { const l = (r + g + b) / 3; return [l * 1.1, l * 1.1, l * 1.12]; } },   // (a grey)
+  { name: 'HAZEL', speed: 15.3, body: 'tilda', coat: (r, g, b) => [r * 1.08, g * 0.72, b * 0.5] },   // (a chestnut)
+  { name: 'ASH', speed: 14.9, body: 'oska', coat: (r, g, b) => [r * 0.9, g * 0.82, b * 0.7] },   // (a dun)
+  { name: 'WILLOW', speed: 15.5, body: 'ollo', coat: (r, g, b) => { const l = (r + g + b) / 3; return [l * 1.25 + 20, l * 1.22 + 18, l * 1.2 + 16]; } },   // (a white-grey)
+];
+
+export class Race {
+  constructor({ world, scene, fx, sfx, npcs, srcs, glow }) {
+    Object.assign(this, { world, scene, fx, sfx, npcs, glow });
+    const W = world, c2 = W.centers[2];
+    this.d = V(Math.cos(c2), 0, Math.sin(c2)); this.t = V(-Math.sin(c2), 0, Math.cos(c2));
+    this.on = false; this.hooks = {};
+    // the three rivals' horses (their own copies of the horse) and riders
+    this.bots = RIDERS.map((r, i) => {
+      const s = new Steed(scene, world, fx, sfx, srcs[i]);
+      recolor(s.root, (R, G, B) => r.coat(R, G, B).map((v) => Math.max(0, Math.min(255, v))));
+      return { r, s, n: null, sAlong: 0, lane: 0, v: 0, leapT: -1, done: false, time: 0 };
+    });
+    this.ship = makeShip();
+    this.ship.visible = false;
+    scene.add(this.ship);
+  }
+
+  L(u, v, y = 0) { return V(this.d.x * u + this.t.x * v, y, this.d.z * u + this.t.z * v); }
+  uv(x, z) { return [x * this.d.x + z * this.d.z, x * this.t.x + z * this.t.z]; }
+
+  // a new course (seeded): a road that wanders from the dock, never turning tighter than ~45 m round, never
+  // crossing back near itself, kept out at sea off Frostreach, and drawn in to the town at the end (~1.3-1.6 km)
+  generate(seed) {
+    for (let k = 0; k < 40; k++) if (this.walk((seed + k * 7907) >>> 0)) break;   // (a course that comes back near itself: another)
+    this.finishSetup(seed);
+  }
+
+  // one try: true if no two stretches of road come within 34 m of each other
+  walk(seed) {
+    let s = seed >>> 0 || 1;
+    const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+    const wrapA = (a) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2)), cl = (v, a) => Math.max(-a, Math.min(a, v));
+    const step = 8, Kmax = 1 / 45, total = 1300 + rnd() * 300;
+    let p = this.L(440, -170 + rnd() * 60), hd = Math.atan2(this.d.z, this.d.x) + 0.5 * (rnd() < 0.5 ? 1 : -1), curv = 0;
+    const goal = this.L(640 + rnd() * 80, 120 + rnd() * 80), pts = [p.clone()];
+    for (let len = 0; len < total; len += step) {
+      curv = cl(curv + (rnd() - 0.5) * 0.012, Kmax);
+      let want = curv;
+      const [u, v] = this.uv(p.x, p.z), toGoal = wrapA(Math.atan2(goal.z - p.z, goal.x - p.x) - hd);
+      want += cl(toGoal, 1) * Kmax * sm(0.45, 0.95, len / total) * 1.2;   // home toward the town
+      if (u < 430 || u > 830 || Math.abs(v) > 320) want += cl(wrapA(Math.atan2(this.L(620, 0).z - p.z, this.L(620, 0).x - p.x) - hd), 1) * Kmax * 1.5;   // (keep out at sea, on the island)
+      for (let k = 0; k < pts.length - 22; k += 2) {   // (never near the road behind)
+        const q = pts[k], dd = Math.hypot(q.x - p.x, q.z - p.z);
+        if (dd < 55) { const away = wrapA(Math.atan2(p.z - q.z, p.x - q.x) - hd); want += cl(away, 1) * Kmax * 1.5 * (1 - dd / 55); }
+      }
+      hd += cl(want, Kmax * 1.2) * step;
+      p = p.clone().add(V(Math.cos(hd) * step, 0, Math.sin(hd) * step));
+      pts.push(p.clone());
+    }
+    this.pts = pts; this.rnd = rnd;   // (kept even if it fails: the last try is used if none pass)
+    for (let i = 0; i < pts.length; i++) for (let j = i + 9; j < pts.length; j++) if (Math.hypot(pts[i].x - pts[j].x, pts[i].z - pts[j].z) < 34) return false;
+    return true;
+  }
+
+  finishSetup(seed) {
+    const pts = this.pts, rnd = this.rnd;
+    const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+    this.len = curve.getLength();
+    const n = Math.ceil(this.len / 4);
+    this.P = curve.getSpacedPoints(n);   // every ~4 m
+    this.T = this.P.map((p, i) => this.P[Math.min(n, i + 1)].clone().sub(this.P[Math.max(0, i - 1)]).setY(0).normalize());
+    // the track's own height: rolling, never steep
+    const a1 = rnd() * 6, a2 = rnd() * 6;
+    this.H = this.P.map((p, i) => 6 + Math.sin(i * 0.045 + a1) * 2.2 + Math.sin(i * 0.11 + a2) * 0.8);
+    // hurdles: logs across half the track, every 130-170 m, alternating sides
+    this.hurdles = [];
+    for (let at = 220, side = rnd() < 0.5 ? -1 : 1; at < this.len - 160; at += 230 + rnd() * 70, side = -side) this.hurdles.push({ i: Math.round(at / (this.len / n)), side });
+    // the box it covers
+    const xs = this.P.map((p) => p.x), zs = this.P.map((p) => p.z), m = 95;
+    this.box = { x0: Math.min(...xs) - m, x1: Math.max(...xs) + m, z0: Math.min(...zs) - m, z1: Math.max(...zs) + m };
+    this.seed = seed;
+  }
+
+  // nearest track sample to (x, z) (a window round `hint` when given), and how far off the line
+  near(x, z, hint = -1) {
+    let bi = 0, bd = 1e9;
+    const a = hint < 0 ? 0 : Math.max(0, hint - 12), b = hint < 0 ? this.P.length : Math.min(this.P.length, hint + 12);
+    for (let i = a; i < b; i++) { const p = this.P[i], d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < bd) { bd = d; bi = i; } }
+    return { i: bi, d: Math.sqrt(bd) };
+  }
+
+  raw(x, z) {
+    const { i, d } = this.near(x, z), n = this.world.noise, th = this.H[i];
+    const k = i / this.P.length, town = sm(0.86, 0.93, k);
+    const hills = th + 1 + n.fbm(x * 0.02, z * 0.02, 3) * 4 + (n.ridged(x * 0.012 + 3, z * 0.012, 4) ** 2) * 26 * sm(30, 80, d) * (1 - town * 0.8);
+    let h = th + (hills - th) * sm(RACE.W + 6, RACE.W + 28, d);
+    // the coast: land a good way round the track, then down to the sea
+    const coast = 70 + n.fbm(x * 0.01, z * 0.01, 2) * 18;
+    return h * sm(coast + 10, coast - 12, d) + -9 * (1 - sm(coast + 10, coast - 12, d));
+  }
+
+  mat(x, z, h, slope) {
+    const { i, d } = this.near(x, z), k = i / this.P.length;
+    if (d < RACE.W - 0.5) return 5;
+    if (slope > 1.0) return 4;
+    if (k > 0.88 && d < 60) return 1;   // the forest folk's clearing at the end
+    return 3;
+  }
+
+  // lay the course: the land, the fences, the hurdles, pines, the town at the end with its crowd; the ship's dock
+  build(seed) {
+    this.teardown();
+    this.generate(seed);
+    const W = this.world, A = (this.annex = new Annex(W, { ...this.box, cell: 5, raw: (x, z) => this.raw(x, z), mat: (x, z, h, sl) => this.mat(x, z, h, sl), tint: [0.98, 1, 1.04] }));
+    A.on = true;
+    A.build();
+    const g = A.group;
+    this.solids = [];
+    const solid = (...a) => { const so = W.addBox(...a); this.solids.push(so); return so; };
+    // water under it all
+    const water = W.water.clone(); water.position.set((this.box.x0 + this.box.x1) / 2, 0, (this.box.z0 + this.box.z1) / 2); g.add(water);
+    // the fences: a post every 6 m both sides, two rails between
+    const wood = W.M.wood, n = this.P.length, step = Math.max(1, Math.round(6 / (this.len / n)));
+    const posts = [], rails = [];
+    for (let i = 0; i < n - step; i += step) for (const sd of [-1, 1]) {
+      const a = this.side(i, sd * (RACE.W + 0.4), true), b = this.side(i + step, sd * (RACE.W + 0.4), true);
+      posts.push(a);
+      rails.push([a, b]);
+      const mid = a.clone().lerp(b, 0.5), len = a.distanceTo(b), yaw = Math.atan2(b.x - a.x, b.z - a.z);
+      solid(mid.x, mid.z, 0.12, len / 2, yaw, Math.min(a.y, b.y) - 1, Math.max(a.y, b.y) + 3.2);   // (taller than a horse can step up: a wall, never a floor)
+    }
+    const postGeo = new THREE.BoxGeometry(0.2, 1.4, 0.2), railGeo = new THREE.BoxGeometry(0.08, 0.12, 1);
+    const pim = new THREE.InstancedMesh(postGeo, wood, posts.length), rim = new THREE.InstancedMesh(railGeo, wood, rails.length * 2);
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = V(1, 1, 1);
+    posts.forEach((p, k) => { m4.compose(p.clone().add(V(0, 0.7, 0)), q.identity(), sc.set(1, 1, 1)); pim.setMatrixAt(k, m4); });
+    rails.forEach(([a, b], k) => {
+      const yaw = Math.atan2(b.x - a.x, b.z - a.z), len = a.distanceTo(b), pitch = -Math.atan2(b.y - a.y, Math.hypot(b.x - a.x, b.z - a.z));
+      q.setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'));
+      for (const [j, y] of [[0, 0.55], [1, 1.1]]) { m4.compose(a.clone().lerp(b, 0.5).add(V(0, y, 0)), q, sc.set(1, 1, len)); rim.setMatrixAt(k * 2 + j, m4); }
+    });
+    pim.frustumCulled = rim.frustumCulled = false;
+    g.add(pim, rim);
+    // the hurdles: a log on two crossed trestles across one half of the track
+    const logM = ps1Mat({ color: 0x7a5232 });
+    for (const h of this.hurdles) {
+      const HL = RACE.W * 0.36, c = this.side(h.i, h.side * (RACE.W - HL)), tg = this.T[h.i];   // (a third of the width, from one fence)
+      const across = V(tg.z, 0, -tg.x), ty = Math.atan2(tg.x, tg.z);
+      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.3, HL * 2 + 0.4, 7), logM);
+      log.quaternion.setFromUnitVectors(V(0, 1, 0), across); log.position.copy(c).add(V(0, 0.85, 0)); g.add(log);
+      for (const e of [-1, 1]) {
+        const tr = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.1, 1.2), wood);
+        tr.position.copy(c).addScaledVector(across, e * (HL - 0.4)).add(V(0, 0.55, 0));
+        tr.rotation.y = ty; g.add(tr);
+      }
+      h.c = c; h.so = solid(c.x, c.z, HL, 0.4, ty, c.y - 1, c.y + 0.95);
+    }
+    // pines on the hills, trees by the town
+    let s = seed >>> 0; const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+    A.plant('pine', 2200, (x, z) => { const { i, d } = this.near(x, z); return d > RACE.W + 4 && i / n < 0.88; }, rnd);
+    A.plant('tree', 500, (x, z) => { const { i, d } = this.near(x, z); return d > RACE.W + 4 && i / n >= 0.86 && !(i / n > 0.95 && d < 34); }, rnd);
+    A.settle();
+    // the forest folk's town: an arch over the line, houses round a green, a palisade behind
+    const fin = this.finishI = this.P.length - 1 - Math.round(RACE.finish / (this.len / n));
+    const fp = this.side(fin, 0), ft = this.T[fin], fyaw = Math.atan2(ft.x, ft.z);
+    const arch = new THREE.Group(), plaster = W.M.plaster, roof = ps1Mat({ color: 0x5a8a3a });
+    for (const sd of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.8, 6, 0.8), wood); p.position.set(sd * (RACE.W + 1), 3, 0); arch.add(p); }
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(RACE.W * 2 + 3, 1.2, 0.6), wood); beam.position.y = 6.2; arch.add(beam);
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(RACE.W * 2, 1.1), chequer()); flag.position.set(0, 6.2, 0.32); flag.material.side = THREE.DoubleSide; arch.add(flag);
+    arch.position.copy(fp); arch.rotation.y = fyaw; g.add(arch);
+    this.town = [];
+    for (let k = 0; k < 9; k++) {
+      const a = (k / 9) * Math.PI * 1.6 - Math.PI * 0.8, r = 26 + (k % 2) * 6;
+      const p = this.side(Math.min(n - 1, fin + 6), 0).add(V(Math.sin(fyaw + a) * r, 0, Math.cos(fyaw + a) * r));
+      p.y = W.ground(p.x, p.z, 80);
+      if (this.near(p.x, p.z).d < RACE.W + 5) continue;
+      const hs = new THREE.Group(), body = new THREE.Mesh(new THREE.BoxGeometry(4.2, 3.2, 3.6), plaster), rf = new THREE.Mesh(new THREE.ConeGeometry(3.6, 2.4, 4), roof);
+      body.position.y = 1.6; rf.position.y = 4.4; rf.rotation.y = Math.PI / 4; hs.add(body, rf);
+      hs.position.copy(p); hs.rotation.y = Math.atan2(fp.x - p.x, fp.z - p.z); g.add(hs);
+      this.solids.push(W.addBox(p.x, p.z, 2.1, 1.8, hs.rotation.y, p.y - 1, p.y + 3.2));
+      this.town.push(p);
+    }
+    // the dock: planks out from the start into the water
+    const st = this.side(2, 0), back = this.T[0].clone().negate();
+    const dock = new THREE.Mesh(new THREE.BoxGeometry(4, 0.4, 26), wood);
+    dock.position.copy(st).addScaledVector(back, 16); dock.position.y = 1.4; dock.rotation.y = Math.atan2(back.x, back.z); g.add(dock);
+    this.dockAt = st.clone().addScaledVector(back, 34); this.dockAt.y = 0;
+    this.built = true;
+  }
+
+  // a point across the track at sample i (level: at the track's own height, for the fences)
+  side(i, off, level = false) { const p = this.P[i], t = this.T[i], q = V(p.x + t.z * off, 0, p.z - t.x * off); q.y = level ? this.H[i] : this.world.ground(q.x, q.z, this.H[i] + 3); return q; }
+
+  // the start: the hero (on `mount`) and the three rivals on the line; folk at the finish
+  start(mount, player) {
+    this.on = true; this.mount = mount; this.t0 = null; this.order = []; this.dq = false; this.heroI = 2;
+    const lanes = [-8.5, -5.1, -1.7, 1.7, 5.1, 8.5], botLanes = [0, 1, 3, 4, 5];
+    const at = (i, off) => this.side(i, off), yaw0 = Math.atan2(this.T[3].x, this.T[3].z);
+    mount.place(at(3, lanes[2]), yaw0);
+    this.bots.forEach((b, k) => {
+      b.s.place(at(3 - (k % 2), lanes[botLanes[k]]), yaw0);
+      b.s.owned = false;
+      b.sAlong = 3 * (this.len / this.P.length); b.lane = lanes[botLanes[k]]; b.v = 0; b.leapT = -1; b.done = false; b.time = 0; b.breath = 6 + k * 3;
+      if (!b.n) b.n = this.rider(b.r, k);
+    });
+    this.makeCrowd();
+  }
+
+  rider(r, k) {
+    const P = this.npcs.pristine;
+    const n = this.npcs.build({ key: 'racer' + k, name: r.name, h: 1.4, voice: 1, color: '#fff', idle: 'Ride', noTalk: true }, V(0, -100, 0), SkeletonUtils.clone(P[r.body] || P.wren));
+    if (!n) return null;
+    n.puppet = true;
+    if (n.blob) n.blob.visible = false;
+    n.root.updateMatrixWorld(true);
+    n.hips = n.bones.hips ? n.bones.hips.getWorldPosition(V()).y - n.root.position.y : 0.85;
+    this.npcs.list.push(n);
+    return n;
+  }
+
+  makeCrowd() {
+    if (!this.crowd) {
+      const P = this.npcs.pristine, bodies = ['wren', 'tilda', 'kip', 'oska', 'ollo'].filter((k) => P[k]);
+      this.crowd = [];
+      for (let k = 0; k < 18; k++) {
+        const n = this.npcs.build({ key: 'rfan' + k, name: '', h: 1.5, voice: 1, color: '#fff', idle: k % 4 ? 'IdleRelaxed' : 'ArmsCrossed', noTalk: true }, V(0, -100, 0), SkeletonUtils.clone(P[bodies[k % bodies.length]]));
+        if (n) { n.puppet = true; this.npcs.list.push(n); this.crowd.push(n); }
+      }
+    }
+    const fin = this.finishI, fp = this.side(fin, 0);
+    this.crowd.forEach((n, k) => {
+      const sd = k % 2 ? 1 : -1, row = Math.floor(k / 6), along = (Math.floor(k / 2) % 3) * 2.2 - 3;
+      const i = Math.max(0, Math.min(this.P.length - 1, fin + Math.round(along / 4)));
+      const p = this.side(i, sd * (RACE.W + 1.6 + row * 1.4));
+      n.pos.copy(p); n.home.copy(p); n.yaw = n.homeYaw = Math.atan2(fp.x - p.x, fp.z - p.z); n.root.position.copy(p); n.root.rotation.y = n.yaw;
+      if (n.blob) { n.blob.visible = true; n.blob.position.set(p.x, p.y + 0.03, p.z); }
+    });
+  }
+
+  // progress along the course, in metres
+  along(i) { return i * (this.len / (this.P.length - 1)); }
+
+  // each frame of the race: the rivals ride, the hero's place is worked out, the line is watched
+  update(dt, t, player, go) {
+    if (!this.on) return null;
+    const hero = this.near(this.mount.pos.x, this.mount.pos.z, this.heroI);
+    this.heroI = hero.i;
+    const heroS = this.along(hero.i), finS = this.along(this.finishI);
+    if (this.mount.flying && go && !this.dq) { this.dq = true; return 'dq'; }
+    for (const b of this.bots) {
+      if (!go) { b.s.m.animate(dt, 0, t, {}); this.seat(b); continue; }
+      b.time += dt;
+      // pace: their own speed, a breather now and then, pushing when you're ahead, easing when they're far ahead
+      let want = b.r.speed;
+      b.breath -= dt;
+      if (b.breath < 0) { want *= 0.88; if (b.breath < -1.8) b.breath = 9 + Math.random() * 6; }
+      const gap = heroS - b.sAlong;
+      if (gap > 25) want *= 1 + Math.min(0.1, (gap - 25) / 300);
+      else if (gap < -60) want *= 0.95;
+      if (b.done) want = Math.max(0, b.v - 6 * dt);
+      b.v += (want - b.v) * (1 - Math.exp(-dt * (b.v < 6 ? 0.8 : 1.6)));
+      b.sAlong = Math.min(this.len - 2, b.sAlong + b.v * dt);
+      const fi = b.sAlong / (this.len / (this.P.length - 1)), i = Math.min(this.P.length - 2, Math.floor(fi)), u = fi - i;
+      // round the hurdles to the open side; a leap if it's right in the way
+      let lane = b.lane;
+      for (const h of this.hurdles) { const ds = this.along(h.i) - b.sAlong; if (ds > -6 && ds < 45 && b.lane * h.side > -1) lane = -h.side * (2 + (Math.abs(b.lane) % 5)); }
+      b.off = (b.off ?? b.lane) + (lane - (b.off ?? b.lane)) * (1 - Math.exp(-dt * 1.2));
+      const a = this.side(i, b.off), c = this.side(i + 1, b.off), p = a.clone().lerp(c, u);
+      const tg = this.T[i].clone().lerp(this.T[i + 1], u), yaw = Math.atan2(tg.x, tg.z);
+      b.s.pos.copy(p); b.s.yaw = yaw; b.s.sync();
+      b.s.m.animate(dt, b.v, t, {});
+      if (Math.random() < dt * 10 && b.v > 9) this.fx.dust(p.clone().addScaledVector(tg, -0.8), 1);
+      this.seat(b);
+      if (!b.done && b.sAlong >= finS) { b.done = true; this.order.push(b); this.sfx('crowd', { vol: 0.5 }); this.hooks.botIn?.(b); }
+    }
+    if (!go) return null;
+    // the crowd at the line cheers as riders come by
+    if (heroS > finS - 60 && !this.cheered) { this.cheered = true; this.cheer(); }
+    if (heroS >= finS && !this.heroIn) { this.heroIn = true; this.place = 1 + this.order.length; return 'finish'; }
+    this.place = 1 + this.bots.filter((b) => b.sAlong > heroS).length;
+    this.left = Math.max(0, finS - heroS);
+    return null;
+  }
+
+  // a rider in the saddle
+  seat(b) {
+    const n = b.n;
+    if (!n) return;
+    const F = V(Math.sin(b.s.yaw), 0, Math.cos(b.s.yaw));
+    n.pos.copy(b.s.pos).add(V(0, b.s.seatY - n.hips + 0.08, 0)).addScaledVector(F, 0.05);
+    n.yaw = b.s.yaw; n.root.position.copy(n.pos); n.root.rotation.y = n.yaw;
+  }
+
+  cheer() { for (const n of this.crowd || []) setTimeout(() => this.npcs.play(n, Math.random() < 0.6 ? 'Cheer' : 'Wave', 0.15), Math.random() * 600); }
+
+  stop() {
+    this.on = false; this.cheered = false; this.heroIn = false;
+    for (const b of this.bots) { b.s.root.visible = false; b.s.blob.visible = false; if (b.n) { b.n.pos.set(0, -100, 0); b.n.root.position.copy(b.n.pos); } }
+    for (const n of this.crowd || []) { n.pos.set(0, -100, 0); n.root.position.copy(n.pos); if (n.blob) n.blob.visible = false; }
+  }
+
+  // take the course down (its land, its solids) before a new one goes up
+  teardown() {
+    if (!this.annex) return;
+    const W = this.world;
+    W.group.remove(this.annex.group);
+    W.annexes = W.annexes.filter((a) => a !== this.annex);
+    for (const so of this.solids || []) if (so) so.off = true;
+    // (the pines' and trees' solids: off too)
+    for (const [gx, list] of W.grid) for (const so of list) if (so.im && this.annex.group.children.includes(so.im)) so.off = true;
+    this.annex = null; this.built = false;
+  }
+}
+
+// the ship that carries you there: a broad hull, a deck, a mast with a big square sail (Mossgrove green), a stern
+// castle, rails
+export function makeShip() {
+  const g = new THREE.Group(), hullM = ps1Mat({ color: 0x6a4428 }), deckM = ps1Mat({ color: 0xa07848 }), sailM = ps1Mat({ color: 0xe8e0c8, side: THREE.DoubleSide }), trim = ps1Mat({ color: 0x3f7a34 });
+  const shape = new THREE.Shape();
+  shape.moveTo(-2.4, -6); shape.lineTo(2.4, -6); shape.lineTo(2.8, 2); shape.quadraticCurveTo(2.4, 6.5, 0, 8.5); shape.quadraticCurveTo(-2.4, 6.5, -2.8, 2); shape.lineTo(-2.4, -6);
+  const hull = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 2.4, bevelEnabled: false }), hullM);
+  hull.rotation.x = Math.PI / 2; hull.position.y = 1.6; g.add(hull);
+  const deck = new THREE.Mesh(new THREE.ShapeGeometry(shape), deckM); deck.rotation.x = -Math.PI / 2; deck.position.y = 1.62; g.add(deck);
+  const band = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.3, bevelEnabled: false }), trim); band.rotation.x = Math.PI / 2; band.position.y = 1.0; band.scale.set(1.02, 1.02, 1); g.add(band);
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 11, 6), hullM); mast.position.set(0, 7, 1.5); g.add(mast);
+  const yard = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 6.4, 5), hullM); yard.rotation.z = Math.PI / 2; yard.position.set(0, 10.6, 1.5); g.add(yard);
+  const sail = new THREE.Mesh(new THREE.PlaneGeometry(6, 5.2, 4, 3), sailM); sail.position.set(0, 7.9, 1.62); g.add(sail);
+  const stripe = new THREE.Mesh(new THREE.PlaneGeometry(6, 0.9), trim); stripe.position.set(0, 7.9, 1.6); stripe.material.side = THREE.DoubleSide; g.add(stripe);
+  const castle = new THREE.Mesh(new THREE.BoxGeometry(4.6, 1.4, 3), deckM); castle.position.set(0, 2.3, -4.4); g.add(castle);
+  for (const s of [-1, 1]) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.6, 9), hullM); r.position.set(s * 2.5, 2.0, 1); g.add(r); }
+  g.userData.deckY = 1.62;
+  return g;
+}
+
+function chequer() {
+  const c = document.createElement('canvas'); c.width = 32; c.height = 4;
+  const x = c.getContext('2d');
+  for (let i = 0; i < 16; i++) for (let j = 0; j < 2; j++) { x.fillStyle = (i + j) % 2 ? '#111' : '#f4f0e0'; x.fillRect(i * 2, j * 2, 2, 2); }
+  const t = new THREE.CanvasTexture(c); t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter;
+  return ps1Mat({ map: t });
+}

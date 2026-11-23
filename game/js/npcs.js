@@ -26,7 +26,7 @@ const SETTLERS = [
   [{ key: 'holly', base: 'tilda', name: 'HOLLY', voice: 1.18, color: '#bfefff', lines: ['Frostreach is quiet without the brute. Cozy, even.', 'Our chimneys are the warmest in the lands!'] },
     { key: 'tor', base: 'oska', body: 'ollo', name: 'TOR', voice: 0.85, color: '#9fd0ff', lines: ['I carved a horn into a bench. Sit anytime.', 'Up there in the sky... is that a castle?'] }],
 ];
-const CLIPS = ['IdleRelaxed', 'OldIdle', 'Talk', 'Talk2', 'Wave', 'Cheer', 'Nod', 'Surprised', 'ArmsCrossed', 'Cower', 'Kneel', 'Whirlwind',
+const CLIPS = ['IdleRelaxed', 'Ride', 'OldIdle', 'Talk', 'Talk2', 'Wave', 'Cheer', 'Nod', 'Surprised', 'ArmsCrossed', 'Cower', 'Kneel', 'Whirlwind',
   'Sprint', 'Run', 'Point', 'Hurt', 'Raise', 'ArmsFolded', 'TalkOpen'];
 // Oska, asked again: his sword is not for sale
 const OSKA_SWORD = ['This blade? Not for sale. Not to you, not to Ollo, not to anyone.', 'Eyeing the sword again? It stays on my back.',

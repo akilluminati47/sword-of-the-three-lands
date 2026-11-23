@@ -39,6 +39,7 @@ import { setupTouch } from './touch.js';
 import * as binds from './binds.js';
 import { Fortress, FORT } from './fortress.js';
 import { Archery, ARROWS, RIVALS, potion } from './archery.js';
+import { Race, RACE, RIDERS } from './race.js';
 
 const $ = (id) => document.getElementById(id);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -124,7 +125,8 @@ const beasts = [0, 1, 2].map((k) => new Beast(k, scene, world, fx, enemies, proj
 const gharnSrc2 = SkeletonUtils.clone(gharnGltf.scene);   // (a second Gharn and horse for the summit, before the first takes his)
 const gharnSrc3 = SkeletonUtils.clone(gharnGltf.scene);
 const gharnSrcHall = SkeletonUtils.clone(gharnGltf.scene);
-const gharnSrcPast = SkeletonUtils.clone(gharnGltf.scene);   // (Gharn and his winged horse in the square, long ago)   // (Gharn in his hall, in Bram's telling)   // (and a horse for the hero, from Ollo)
+const gharnSrcPast = SkeletonUtils.clone(gharnGltf.scene);
+const gharnSrcRace = RIDERS.map(() => SkeletonUtils.clone(gharnGltf.scene));   // (the race's rival horses)   // (Gharn and his winged horse in the square, long ago)   // (Gharn in his hall, in Bram's telling)   // (and a horse for the hero, from Ollo)
 const gobScene = SkeletonUtils.clone(gharnGltf.scene);
 const gobSrc = gobScene.getObjectByName('Rig_grunt') || gobScene.getObjectByName('Rig_gharn');   // the club goblins: bare-chested grunts
 const archSrc = SkeletonUtils.clone(gharnGltf.scene).getObjectByName('Rig_gharn');                // the archers: the minion armour (his body)
@@ -754,6 +756,9 @@ window.__game.fortress = fortress;
 const archery = new Archery({ world, scene, fx, sfx, npcs, XT, glow: glowSprite, bow: rider.bow });
 archery.hooks.hit = (pts) => { hud.toast(pts === 10 ? 'BULLSEYE! +10' : pts ? `+${pts}` : 'OI! A FIRE ARROW SCORES NOTHING'); if (pts === 10) sfx('fanfare', { vol: 0.5, rate: 1.2 }); };
 window.__game.archery = archery;
+// the horse race off Frostreach (race.js)
+const race = new Race({ world, scene, fx, sfx, npcs, srcs: gharnSrcRace, glow: glowSprite });
+window.__game.race = race; window.__game.steed = steed; window.__game.pegasus = pegasus;
 const past = new SquarePast({ scene, world, fx, sfx, npcs, gharnScene: gharnSrcPast, clips: gltf.animations, heroRest, xt: XT, colors: BIOMES.map((b) => b.color), ground: (x, z) => world.ground(x, z, HUB_H + 4) });
 window.__game.grunts = grunts; window.__game.hall = hall; window.__game.past = past; window.__game.chain = chain; window.__game.shadows = foeShadows; window.__game.XT = XT;
 grunts.hooks.dead = (c) => {
@@ -933,8 +938,9 @@ function updateLock(inp) {
 }
 
 // ---------------------------------------------------------------- flow
-function lockPointer() { if (input.device !== 'touch') canvas.requestPointerLock?.()?.catch?.(() => {}); }   // (touch has no pointer to lock)
-canvas.addEventListener('click', () => { audio.init(); if (G.state === 'play') lockPointer(); else if (G.state === 'pause') setPause(false); else if (G.state === 'cine') G.click = true; else if (G.state === 'title') G.click = true; });
+// the mouse is only captured when you click into the game (never on its own after a scene, a menu or the map)
+function lockPointer(click = false) { if (click && input.device !== 'touch') canvas.requestPointerLock?.()?.catch?.(() => {}); }   // (touch has no pointer to lock)
+canvas.addEventListener('click', () => { audio.init(); if (G.state === 'play') lockPointer(true); else if (G.state === 'pause') setPause(false); else if (G.state === 'cine') G.click = true; else if (G.state === 'title') G.click = true; });
 npcs.onHail = (n) => { hud.toast(`${n.f.name}: "IT'S THE HERO!"`); sfx('blip', { rate: n.f.voice }); };
 document.addEventListener('pointerlockchange', () => {
   if (G.state === 'play' && document.pointerLockElement !== canvas && G.hadLock && !G.mapOpen) setPause(true);   // (the map frees the mouse itself)
@@ -1015,6 +1021,8 @@ function stageLabel() {
 
 // where a save may put you: here, if it's a real place on solid ground; else the last checkpoint; else the start
 function safePos() {
+  if (G.racing && G.raceFrom) return G.raceFrom.p.clone();
+  if (archery.on && G.archFrom) return G.archFrom.p.clone();
   const p = player.pos, floorY = G.inKeep ? dun.Y : 0;
   const ok = [p.x, p.y, p.z].every(Number.isFinite) && p.y > floorY - 6 && p.y < floorY + 400 && player.state !== 'dead';
   if (ok && (player.grounded || player.state === 'ride')) return p.clone();
@@ -1621,6 +1629,106 @@ function bramLoreBeats(bram) {
     { until: (t) => t > 0.05, enter: outOfPast },
     ...talkBeats(ctx, bram, ['The seal lets no hand through but the true hero\'s. Only you can carry the sigils home.']),
   ];
+}
+
+// ---------------------------------------------------------------- the horse race (race.js)
+function enterRace(mount, fee) {
+  if (G.coins < fee) { sfx('deny'); hud.toast('NOT ENOUGH GEMS'); return; }
+  setCoins(G.coins - fee); sfx('gem');
+  const on = riding(); if (on && on !== mount) on.dismount(player);
+  G.raceFrom = { p: player.pos.clone(), f: player.facing };
+  race.build((seed * 7919 + (G.raceRuns || 0) * 104729 + 11) >>> 0);
+  G.raceMount = mount;
+  mount.owned = true; mount.leaveHay?.(); mount.homeTo = null; mount.atHay = false;
+  // up the river to the ship: the nearest stretch of Mossgrove's river below its lake, then out to sea
+  const R = world.river, from = G.raceFrom.p;
+  let ri = R.findIndex((p) => p[2] > 0.55), best = 1e9;
+  for (let i = ri; i < R.length; i++) { const d = Math.hypot(R[i][0] - from.x, R[i][1] - from.z); if (d < best) { best = d; ri = i; } }
+  const path = R.slice(Math.min(ri, R.length - 6)).map(([x, z]) => V(x, 0, z));
+  const curve = new THREE.CatmullRomCurve3(path), ship = race.ship;
+  const dock = race.dockAt, toDock = race.side(2, 0).sub(dock).setY(0).normalize(), sea0 = dock.clone().addScaledVector(toDock, -80);
+  const aboard = (dt, t, at, dir) => {   // the ship at `at` facing `dir`; horse and hero on its deck
+    ship.position.copy(at); ship.position.y = Math.sin(t * 1.3) * 0.12; ship.rotation.y = Math.atan2(dir.x, dir.z); ship.rotation.z = Math.sin(t * 0.9) * 0.03;
+    mount.pos.copy(at).add(V(0, ship.userData.deckY + ship.position.y, 0)).addScaledVector(dir, 0.6); mount.yaw = ship.rotation.y; mount.sync(); mount.m.animate(dt, 0, t, {});
+    const F = dir.clone();
+    player.pos.copy(mount.pos).add(V(0, mount.seatY - (mount.hipsH || 0.95) + 0.06, 0)).addScaledVector(F, 0.05); player.facing = mount.yaw;
+  };
+  const sayB = (text, secs, tick, enter) => ({ say: 'BRAMBLE', text, color: '#c8ff9a', pitch: 1.4, auto: secs, tick, enter });
+  startStory([
+    sayB('All aboard! Next stop: the race island!', 7.5, (dt, t) => {
+      const u = Math.min(1, t / 7.5), at = curve.getPointAt(u), dir = curve.getTangentAt(u).setY(0).normalize();
+      aboard(dt, t, at, dir);
+      shot(at.clone().addScaledVector(dir, -14).add(V(-dir.z * 9, 7, dir.x * 9)), at.clone().add(V(0, 3, 0)), dt, 3);
+    }, () => {
+      ship.visible = true; hud.flash('flash', 0.6);
+      if (!mount.riding) { player.toFree(0.05); mount.root.visible = true; mount.mount(player); mount.mountT = 1; }
+      const at = curve.getPointAt(0); camera.position.copy(at.clone().add(V(10, 8, 10))); G.camLook = at.clone();
+    }),
+    sayB('Land ho! The riders are waiting at the line.', 6.5, (dt, t) => {
+      const u = Math.min(1, t / 6), at = sea0.clone().lerp(dock, u * (2 - u));
+      aboard(dt, t, at, toDock);
+      shot(at.clone().addScaledVector(toDock, 18).add(V(-toDock.z * 10, 6, toDock.x * 10)), at.clone().add(V(0, 3, 0)), dt, 3);
+    }, () => { hud.flash('flash', 0.7); const at = sea0.clone(); camera.position.copy(at.clone().addScaledVector(toDock, 18).add(V(0, 6, 0))); G.camLook = at.clone(); }),
+  ], () => {   // (after the scene: the scene's end would have knocked the hero out of the saddle)
+    ship.visible = false; hud.flash('flash', 0.6);
+    race.start(mount, player);
+    remount(mount);
+    G.racing = true; G.raceGo = false; G.raceCount = 3.99; G.raceT = 0;
+    $('archhud').classList.remove('hidden');
+    rig.yaw = mount.yaw + Math.PI; rig.snap = true;
+    audio.music('rider', 1);
+    hud.banner('THE ISLAND RACE', 'No flying!');
+  });
+}
+// back in the saddle, straight away (no climb)
+function remount(m) {
+  m.riding = false;
+  player.toFree(0.05);
+  m.mount(player);
+  m.mountT = 1;
+  player.pos.copy(m.pos).add(V(0, m.seatY - (m.hipsH || 0.95) + 0.06, 0));
+}
+race.hooks.botIn = (b) => { if (!race.heroIn) hud.toast(`${b.r.name} CROSSES THE LINE!`); };
+function raceEnd(kind) {
+  G.racing = false; G.raceGo = false;
+  $('archhud').classList.add('hidden');
+  const mount = G.raceMount, dq = kind === 'dq', place = dq ? race.bots.length + 1 : race.place;
+  const first = !dq && place === 1 && !G.raceWon, prize = dq || place !== 1 ? 0 : G.raceWon ? 250 : 500;
+  const fp = race.side(race.finishI, 0), ft = race.T[race.finishI];
+  const cam = fp.clone().addScaledVector(ft, 12).add(V(ft.z * 9, 4, -ft.x * 9)), look = fp.clone().add(V(0, 1.5, 0));
+  const wide = (dt) => shot(cam, look, dt, 2.5);
+  let pot = null;
+  const say = (text, extra = {}) => ({ say: 'FERN', text, color: '#9cff7a', pitch: 1.05, tick: dq ? (dt) => { const p = player.pos; shot(p.clone().add(V(4, 3, 4)), p.clone().add(V(0, 1.5, 0)), dt, 3); } : wide, ...extra });
+  const names = race.order.map((b) => b.r.name.toLowerCase().replace(/^\w/, (x) => x.toUpperCase()));
+  if (!dq) for (const b of race.bots) if (!b.done) b.v = 0;
+  startStory(dq ? [
+    say('DISQUALIFIED! Wings off the ground on this course? Out you go.', { enter: () => { sfx('deny'); if (mount.flying) mount.flying = false; } }),
+    say('No prize for flyers. Come back and race it properly!'),
+  ] : [
+    say(place === 1 ? 'The winner! The hero takes the island race!' : `The hero finishes ${['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth'][place]}!`, { enter: () => { race.cheer(); sfx(place === 1 ? 'fanfare' : 'crowd', { vol: 0.9 }); } }),
+    say(place === 1 ? `${prize} gems to the champion!` : `${names[0] || 'The others'} took it this time. Ride again!`),
+    say('Potions all round! To the riders!', { auto: 3.4, enter: () => {
+      for (const b of race.bots) if (b.n) { const h = b.n.bones.handR; if (h) { const ws = h.getWorldScale(V()).x || 1, p = potion(); p.scale.setScalar(1 / ws); h.add(p); (b.pots ||= []).push(p); } npcs.play(b.n, 'Raise', 0.2); }
+      pot = potion(); pot.scale.setScalar(1.6); player.bone('handR').add(pot);
+      player.layer('Raise', { mask: undefined, ts: 1, fadeIn: 0.15, keep: true });
+      race.cheer(); setTimeout(() => { sfx('drink', { vol: 0.9 }); sfx('crowd', { vol: 0.8 }); }, 900);
+    } }),
+  ], () => {
+    pot?.removeFromParent();
+    for (const b of race.bots) { for (const p of b.pots || []) p.removeFromParent(); b.pots = []; if (b.n) npcs.play(b.n, 'Ride', 0.2); }
+    if (prize) { setCoins(G.coins + prize); sfx('gembig'); hud.toast(`+${prize} GEMS`); }
+    if (first) G.raceWon = true;
+    G.raceRuns = (G.raceRuns || 0) + 1;
+    race.stop();
+    // home again: back where Bramble stands, still in the saddle
+    const back = G.raceFrom;
+    mount.place(back.p.clone(), back.f);
+    player.clearLayers(0.1);
+    remount(mount);
+    rig.yaw = back.f + Math.PI; rig.snap = true; hud.flash('flash', 0.8);
+    audio.music('overworld', 1);
+    if (first) hud.banner('ISLAND RACE CHAMPION', '+500 gems');
+  });
 }
 
 // ---------------------------------------------------------------- the Sunscar tournament (archery.js)
@@ -3952,6 +4060,19 @@ function updatePlay(dt, gdt, inp) {
   if (inp.map && ['free', 'ride'].includes(player.state)) { openMap(); return; }
   if (inp.wheelHeld && !['cine', 'zip', 'climb'].includes(player.state) && !chain.busy && !archery.on && !G.racing) { updateWheel(inp); return; }
   G.time += dt;
+  if (G.racing) {
+    inp.sword = inp.tech = inp.swordHeld = inp.techHeld = inp.map = false;   // (no blades, no items: ride)
+    if (riding()) inp.use = inp.useHeld = false;
+    if (!G.raceGo) {
+      inp.ix = inp.iy = 0; inp.jump = inp.roll = inp.jumpHeld = inp.rollHeld = false;
+      const was = Math.ceil(G.raceCount); G.raceCount -= dt; const now = Math.ceil(G.raceCount);
+      if (now !== was) { if (now > 0) { hud.toast(String(now)); sfx('tick', { rate: 1.2 }); } else { G.raceGo = true; G.raceT = 0; hud.toast('GO!'); sfx('horn'); sfx('crowd', { vol: 0.5 }); } }
+    } else G.raceT += dt;
+    const r = race.update(dt, G.time, player, G.raceGo);
+    if (r) { raceEnd(r); return; }
+    const tm = Math.floor(G.raceT || 0);
+    $('archhud').innerHTML = t3d(G.raceGo ? `PLACE ${race.place || race.bots.length + 1}/${race.bots.length + 1} \u00b7 ${Math.round(race.left ?? race.len)} M TO GO \u00b7 ${Math.floor(tm / 60)}:${String(tm % 60).padStart(2, '0')}` : 'NO FLYING!');
+  }
   if (archery.on) {
     if (player.item !== 'bow' && player.state === 'free') { player.setItem('bow'); hud.item('bow'); }
     if (archery.update(dt, G.time, player) === 'done') { archeryRound(); return; }
@@ -3998,7 +4119,7 @@ function updatePlay(dt, gdt, inp) {
         continue;
       }
       if (!on && !m.riding && m.near(player.pos) && player.state === 'free' && player.grounded && inp.use) { inp.use = false; m.mount(player); }
-      else if (m.riding && inp.use && !m.flying) { inp.use = false; m.dismount(player); }
+      else if (m.riding && inp.use && !m.flying && !G.racing) { inp.use = false; m.dismount(player); }
       hp = m.update(dt, G.time, player, m.riding ? inp : null, rig.yaw) || hp;
       if (m.riding) G.lastMount = m === pegasus ? 'pegasus' : 'horse';
     }
@@ -4184,6 +4305,17 @@ function updatePlay(dt, gdt, inp) {
   if (folk && (inp.roll || inp.use) && folk.f.key === 'kip' && G.keyQuest >= 2 && G.kipHay && !G.raceAsk) {
     G.raceAsk = true; G.heard.kip = newsOf(folk);
     startStory(talkBeats(ctx, folk, ['A horse race! On the island past the snow! The winner gets 500 gems!', 'Bramble in Mossgrove takes you there. He\'s got a boat!', 'But no flying. They\'re SUPER strict about that.']));
+    return;
+  }
+  if (folk && (inp.roll || inp.use) && folk.f.key === 'bramble' && G.raceAsk) {
+    G.heard.bramble = newsOf(folk);
+    const first = !G.raceRuns, fee = first ? 100 : 50, prize = G.raceWon ? 250 : 500;
+    startStory(talkBeats(ctx, folk, first ? ['You\'re the hero Kip told me about! Here for the race?', `The ship takes you out to the island. ${fee} gems to enter, ${prize} to the winner!`, 'Bring a horse, either one. But NO flying. Wings off the ground and you\'re out!']
+      : [`Another race? A brand new course! ${fee} gems, and ${prize} to the winner.`, 'Still no flying, mind.']),
+    () => askChoice(`THE RACE \u00b7 ${fee} GEMS`, [
+      { t: 'THE BROWN HORSE', dim: !G.hasHorse, why: 'YOU HAVE NO BROWN HORSE', a: () => enterRace(steed, fee) },
+      { t: 'THE WINGED HORSE', dim: !G.hasPegasus, why: 'YOU HAVE NO WINGED HORSE', a: () => enterRace(pegasus, fee) },
+      { t: 'NOT NOW' }]));
     return;
   }
   if (folk && (inp.roll || inp.use) && folk.f.key === 'saffron' && G.tourneyAsk) {
@@ -4551,7 +4683,7 @@ function updateAtmosphere(dt, at) {
   U.uSunCol.value.copy(atm.sun).lerp(new THREE.Color(1.3, 1.3, 1.5), flash * 0.7);
   U.uAmb.value.copy(atm.amb).lerp(new THREE.Color(0.9, 0.92, 1.1), flash * 0.7);
   // (a long view: Gharn's fortress rising, or standing over you)
-  const see = Math.max(G.farSee || 0, G.fortSee || 0);
+  const see = Math.max(G.farSee || 0, G.fortSee || 0, G.racing ? 230 : 0);
   U.uFogNear.value = see ? Math.max(atm.near, see * 0.35) : atm.near;
   U.uFogFar.value = see ? Math.max(atm.far, see) : atm.far;
   sky.material.uniforms.uZen.value.copy(atm.zen).lerp(new THREE.Color(0.6, 0.6, 0.85), flash * 0.8);

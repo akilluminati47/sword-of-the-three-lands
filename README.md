@@ -20,6 +20,8 @@ an ocarina, jars, potions, Wren's map, gems, heart containers and boss keys.
 
 **Save the Three Lands:** Elder Bram tells how Lord Gharn cursed the sword and how the sigils sealed it. Bring them home and draw it.
 
+**After the end:** Elder Bram raises Gharn's true fortress out of the sea. Its roof door needs Gharn's key: win the Sunscar archery tournament and the island horse race (no flying!) to afford it.
+
 **Co-op:** up to three heroes online (light the treehouse lamp). Progress follows the host, or is shared.
 
 Keyboard, pad or touch. To share a world, add `?seed=1234` to the link.
