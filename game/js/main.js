@@ -5103,11 +5103,20 @@ function updateEnding(dt) {
   camera.position.set(c.x + Math.sin(a) * 3.4, c.y + 1.2 + Math.min(G.endT, 4) * 0.25, c.z + Math.cos(a) * 3.4);
   camera.lookAt(c.x, c.y + 1.0, c.z);
   if (G.state === 'ending' && G.endT > 3.5) {
-    G.state = 'end';
-    const s = Math.floor(G.time);
-    $('endstats').innerHTML = `TIME ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}<br>BUGS SMASHED ${G.kills}<br>HEARTS ${player.maxHearts}<br>WORLD ${seed}<br><br>${G.won ? 'THE THREE LANDS ARE FREE' : 'THE HIVE KEEP AWAITS...'}`;
-    $('end').classList.remove('hidden');
-    hud.show(false);
+    G.won = true;
+    try { const i = pickSlot(); if (writeSave(i, snapshot())) G.slot = i; } catch { /* not kept */ }
+    const th = world.treehouse, [x, z] = th.W(-0.05, -0.55);
+    player.clearLayers(0.05);
+    player.spawn(V(x, th.top, z), th.yaw);
+    rig.yaw = th.yaw + Math.PI; rig.pitch = 0; rig.snap = true;
+    player.hearts = player.maxHearts; hud.hearts(player.hearts, player.maxHearts);
+    if (G.hasMagic) setMP(MP_MAX);
+    sfx('drink'); fx.sparks(player.pos.clone().add(V(0, 1.2, 0)), 0xd080ff, 18, 4);
+    hud.banner('THE THREE LANDS ARE FREE', 'A purple potion, and the world is yours');
+    audio.music('overworld', 2);
+    G.state = 'play';
+    hud.show(true);
+    lockPointer();
   }
 }
 
