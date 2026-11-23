@@ -53,10 +53,14 @@ export const TYPES = {
 const BIOME_MIX = [['beetle', 'beetle', 'wasp', 'spitter'], ['crab', 'scarab', 'crab', 'stinger'], ['mite', 'icecrab', 'mite', 'wisp']];
 export { BIOME_MIX };
 
+// (one geometry per shape and size, shared by every foe built from it: summoned foes come and go all game, and a
+// geometry left behind keeps its GPU buffers)
+const GEO = new Map();
+const memo = (k, f) => { let g = GEO.get(k); if (!g) { g = f(); GEO.set(k, g); } return g; };
 const G = {
-  ico: (r) => new THREE.IcosahedronGeometry(r, 0), octa: (r) => new THREE.OctahedronGeometry(r, 0),
-  dodec: (r) => new THREE.DodecahedronGeometry(r, 0), box: (x, y, z) => new THREE.BoxGeometry(x, y, z),
-  cone: (r, h, s) => new THREE.ConeGeometry(r, h, s), cyl: (a, b, h, s) => new THREE.CylinderGeometry(a, b, h, s),
+  ico: (r) => memo(`i${r}`, () => new THREE.IcosahedronGeometry(r, 0)), octa: (r) => memo(`o${r}`, () => new THREE.OctahedronGeometry(r, 0)),
+  dodec: (r) => memo(`d${r}`, () => new THREE.DodecahedronGeometry(r, 0)), box: (x, y, z) => memo(`b${x},${y},${z}`, () => new THREE.BoxGeometry(x, y, z)),
+  cone: (r, h, s) => memo(`c${r},${h},${s}`, () => new THREE.ConeGeometry(r, h, s)), cyl: (a, b, h, s) => memo(`y${a},${b},${h},${s}`, () => new THREE.CylinderGeometry(a, b, h, s)),
 };
 
 function part(parent, geo, mat, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) {

@@ -496,6 +496,41 @@ export class World {
     return s;
   }
 
+  // out of the grid for good (what's torn down: a race course, a broken crystal), so the grid never fills with the dead
+  // dispose of a torn-down group's geometries, materials and textures, keeping anything something else still uses
+  disposeGroup(group, root) {
+    const keepG = new Set(), keepM = new Set(), keepT = new Set();
+    const texOf = (m) => Object.values(m).filter((v) => v && v.isTexture).concat(Object.values(m.uniforms || {}).map((u) => u.value).filter((v) => v && v.isTexture));
+    root.traverse((o) => {
+      if (o === group) return;
+      let p = o; while (p && p !== group) p = p.parent;
+      if (p === group) return;
+      if (o.geometry) keepG.add(o.geometry);
+      for (const m of [].concat(o.material || [])) { keepM.add(m); for (const t of texOf(m)) keepT.add(t); }
+    });
+    group.traverse((o) => {
+      if (o.geometry && !keepG.has(o.geometry)) { o.geometry.dispose(); keepG.add(o.geometry); }
+      for (const m of [].concat(o.material || [])) {
+        if (keepM.has(m)) continue;
+        keepM.add(m);
+        for (const t of texOf(m)) if (!keepT.has(t)) { t.dispose(); keepT.add(t); }
+        m.dispose();
+      }
+    });
+  }
+  removeSolid(s) {
+    if (!s) return;
+    s.off = true;
+    const br = (s.k === 0 ? s.r : Math.hypot(s.hx, s.hz)) + 1.2, g = 8;
+    for (let gx = Math.floor((s.x - br) / g); gx <= Math.floor((s.x + br) / g); gx++)
+      for (let gz = Math.floor((s.z - br) / g); gz <= Math.floor((s.z + br) / g); gz++) {
+        const k = gx * 4096 + gz, list = this.grid.get(k);
+        if (!list) continue;
+        const i = list.indexOf(s);
+        if (i >= 0) list.splice(i, 1);
+        if (!list.length) this.grid.delete(k);
+      }
+  }
   addCyl(x, z, r, y0, y1, extra = {}) { return this.addSolid({ k: 0, x, z, r, y0, y1, ...extra }); }
   addBox(x, z, hx, hz, yaw, y0, y1, extra = {}) { return this.addSolid({ k: 1, x, z, hx, hz, c: Math.cos(yaw), s: Math.sin(yaw), y0, y1, ...extra }); }
   addRoof(x, z, hx, hz, yaw, y0, eave, ridge) { return this.addSolid({ k: 2, x, z, hx, hz, c: Math.cos(yaw), s: Math.sin(yaw), y0, eave, y1: ridge }); }

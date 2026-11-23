@@ -171,17 +171,20 @@ export class IceFish {
   patchLayout() {
     const P = PATCH, Y = ICE_Y, M = this.M, PM = this.PM, d = this.decor;
     while (d.children.length) d.remove(d.children[0]);
-    const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(P.x + x, Y + y, P.z + z); d.add(m); return m; };
+    // (shapes made once, scaled per piece: a new look every visit, no new GPU buffers)
+    const U = this.patchGeo ||= { trunk: new THREE.CylinderGeometry(0.14, 0.22, 1.6, 5), cones: [[1.6, 2.2], [1.25, 2.0], [0.85, 1.7]].map(([r, h]) => new THREE.ConeGeometry(r, h, 7)),
+      cap: new THREE.ConeGeometry(0.55, 0.75, 7), rock: new THREE.DodecahedronGeometry(1, 0), hill: new THREE.SphereGeometry(1, 8, 5) };
+    const add = (geo, mat, x, y, z, sc = 1) => { const m = new THREE.Mesh(geo, mat); m.position.set(P.x + x, Y + y, P.z + z); m.scale.setScalar(sc); d.add(m); return m; };
     const pine = (x, z, s) => {
-      add(new THREE.CylinderGeometry(0.14 * s, 0.22 * s, 1.6 * s, 5), PM.bark, x, 0.8 * s, z);
-      [[1.6, 2.2, 2.2], [1.25, 2.0, 3.3], [0.85, 1.7, 4.3]].forEach(([r, h, y]) => add(new THREE.ConeGeometry(r * s, h * s, 7), PM.needles, x, y * s, z));
-      add(new THREE.ConeGeometry(0.55 * s, 0.75 * s, 7), PM.cap, x, 5.0 * s, z);
+      add(U.trunk, PM.bark, x, 0.8 * s, z, s);
+      [2.2, 3.3, 4.3].forEach((y, i) => add(U.cones[i], PM.needles, x, y * s, z, s));
+      add(U.cap, PM.cap, x, 5.0 * s, z, s);
     };
     const free = (x, z, r) => Math.hypot(x, z - 3) > r && Math.hypot(x, z) > r;   // (clear of the hole and where everyone stands)
     for (let k = 0; k < 46; k++) { const a = rnd(0, Math.PI * 2), r = rnd(9, 30), x = Math.cos(a) * r, z = Math.sin(a) * r; if (free(x, z, 8)) pine(x, z, rnd(0.8, 1.5)); }
-    for (let k = 0; k < 18; k++) { const a = rnd(0, Math.PI * 2), r = rnd(6, 26), x = Math.cos(a) * r, z = Math.sin(a) * r; if (!free(x, z, 6)) continue; const b = add(new THREE.DodecahedronGeometry(rnd(0.5, 1.4), 0), PM.rock, x, 0.2, z); b.rotation.set(rnd(0, 3), rnd(0, 3), 0); b.scale.y = rnd(0.5, 0.9); }
-    for (let k = 0; k < 22; k++) { const a = rnd(0, Math.PI * 2), r = rnd(5, 28), b = add(new THREE.DodecahedronGeometry(rnd(0.8, 2.2), 0), M.bank, Math.cos(a) * r, -0.2, Math.sin(a) * r); b.scale.y = rnd(0.25, 0.45); }
-    for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2 + rnd(-0.1, 0.1), r = rnd(44, 54), b = add(new THREE.SphereGeometry(rnd(9, 16), 8, 5), M.bank, Math.cos(a) * r, -3, Math.sin(a) * r); b.scale.y = rnd(0.35, 0.6); }   // (snowy hills all round)
+    for (let k = 0; k < 18; k++) { const a = rnd(0, Math.PI * 2), r = rnd(6, 26), x = Math.cos(a) * r, z = Math.sin(a) * r; if (!free(x, z, 6)) continue; const b = add(U.rock, PM.rock, x, 0.2, z, rnd(0.5, 1.4)); b.rotation.set(rnd(0, 3), rnd(0, 3), 0); b.scale.y *= rnd(0.5, 0.9); }
+    for (let k = 0; k < 22; k++) { const a = rnd(0, Math.PI * 2), r = rnd(5, 28), b = add(U.rock, M.bank, Math.cos(a) * r, -0.2, Math.sin(a) * r, rnd(0.8, 2.2)); b.scale.y *= rnd(0.25, 0.45); }
+    for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2 + rnd(-0.1, 0.1), r = rnd(44, 54), b = add(U.hill, M.bank, Math.cos(a) * r, -3, Math.sin(a) * r, rnd(9, 16)); b.scale.y *= rnd(0.35, 0.6); }   // (snowy hills all round)
   }
   // the lid: k 0 shut, 1 burst open (its pieces flung out and sunk); the hole grows under it
   openHole(k) {
@@ -279,8 +282,9 @@ export class IceFish {
     }
     if (!at) return null;
     const g = new THREE.Group();
+    this.crysGeo ||= [new THREE.OctahedronGeometry(0.38, 0), new THREE.OctahedronGeometry(0.26, 0)];   // (shared by every crystal)
     for (let k = 0; k < 4; k++) {
-      const s = new THREE.Mesh(new THREE.OctahedronGeometry(0.26 + (k === 0 ? 0.12 : 0), 0), this.M.crys);
+      const s = new THREE.Mesh(this.crysGeo[k === 0 ? 0 : 1], this.M.crys);
       s.scale.y = k === 0 ? 3.2 : 1.9 + k * 0.3; s.position.set(k ? Math.cos(k * 2.1) * 0.32 : 0, s.scale.y * 0.24, k ? Math.sin(k * 2.1) * 0.32 : 0);
       s.rotation.set(k ? Math.cos(k * 2.1) * 0.4 : 0, k, k ? -Math.sin(k * 2.1) * 0.4 : 0);
       g.add(s);
@@ -295,7 +299,7 @@ export class IceFish {
     this.crystals.push(c);
     return c;
   }
-  removeCrystal(c) { this.g?.remove(c.g); if (c.so) c.so.off = true; }
+  removeCrystal(c) { this.g?.remove(c.g); if (c.so) { this.world.removeSolid(c.so); c.so = null; } }
   breakCrystal(c, by) {
     this.removeCrystal(c);
     this.crystals = this.crystals.filter((x) => x !== c);

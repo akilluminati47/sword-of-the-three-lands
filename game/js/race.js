@@ -438,12 +438,16 @@ export class Race {
   // take the course down (its land, its solids) before a new one goes up
   teardown() {
     if (!this.annex) return;
-    const W = this.world;
-    W.group.remove(this.annex.group);
+    const W = this.world, grp = this.annex.group, kids = new Set(grp.children);
     W.annexes = W.annexes.filter((a) => a !== this.annex);
-    for (const so of this.solids || []) if (so) so.off = true;
-    // (the pines' and trees' solids: off too)
-    for (const [gx, list] of W.grid) for (const so of list) if (so.im && this.annex.group.children.includes(so.im)) so.off = true;
+    for (const so of this.solids || []) W.removeSolid(so);
+    // (the pines', trees' and cacti's solids: out of the grid too)
+    const plants = new Set();
+    for (const list of W.grid.values()) for (const so of list) if (so.im && kids.has(so.im)) plants.add(so);
+    for (const so of plants) W.removeSolid(so);
+    W.disposeGroup(grp, this.scene);   // (its terrain, fences, logs, houses, flag: freed; shared plant shapes and materials kept)
+    W.group.remove(grp);
+    this.solids = [];
     this.annex = null; this.built = false;
   }
 }

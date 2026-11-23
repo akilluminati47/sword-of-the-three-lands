@@ -374,6 +374,9 @@
   /* on touch the HUD keeps clear of the thumbs: the item and keys up top, the boss bar under the compass, words higher */
   body.touchmode #item { display: none; }   /* (the ITEM button wears the item instead, like BLINGO's weapon panel) */
   .tbtn img, .tbtn svg { width: 64%; height: 64%; image-rendering: pixelated; pointer-events: none; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .7)); }
+  .tbtn.pic { overflow: visible; }
+  #touchlayer.wheeling .tbtn:not(#tb-wheel), #touchlayer.wheeling #joyBase { opacity: 0 !important; pointer-events: none; }   /* (picking an item: only the wheel) */   /* (a picture of the thing: big and bold, past the rim if it needs to be) */
+  .tbtn.pic img { width: 122%; height: 122%; margin: -11%; filter: drop-shadow(1.5px 0 0 #000) drop-shadow(-1.5px 0 0 #000) drop-shadow(0 1.5px 0 #000) drop-shadow(0 -1.5px 0 #000) drop-shadow(0 3px 3px rgba(0, 0, 0, .65)); }
   body.touchmode #mmap, body.touchmode #kmap { top: calc(var(--u) * 42 + 8px + 54px + env(safe-area-inset-top)); }
   body.touchmode #keys { bottom: auto; top: calc(var(--u) * 70 + 8px); }
   body.touchmode #bossbar { bottom: auto; top: calc(var(--u) * 64 + 8px); }

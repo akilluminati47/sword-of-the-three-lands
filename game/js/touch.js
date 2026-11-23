@@ -18,13 +18,6 @@ const BTN = [
   ['light', 'LIGHT', 'light', 'd'], ['boots', 'BOOTS', 'boots', 'd'], ['tip', 'TIP', 'tip', 'd'], ['song', 'SONG', 'ocarina', 'd'],
 ];
 const SIZES = ['d', 's', 'm', 'l'];   // (a tap while arranging steps through them)
-// the hero's shield, for the LOCK button (it raises the shield too)
-const SHIELD = '<svg viewBox="0 0 40 48"><path d="M4 6 L20 2 L36 6 L36 22 C36 34 28 42 20 46 C12 42 4 34 4 22 Z" fill="#2b4fb8" stroke="#dfe4ee" stroke-width="3"/>'
-  + '<circle cx="20" cy="19" r="4.6" fill="#d8282c"/>' + [0, 1, 2, 3, 4, 5, 6, 7].map((k) => { const a = (k / 8) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); return `<line x1="${(20 + c * 7).toFixed(1)}" y1="${(19 + s * 7).toFixed(1)}" x2="${(20 + c * 10.5).toFixed(1)}" y2="${(19 + s * 10.5).toFixed(1)}" stroke="#d8282c" stroke-width="2.4"/>`; }).join('')
-  + '<path d="M11 31 L20 36 L29 31" fill="none" stroke="#d8282c" stroke-width="3"/></svg>';
-// a horse's head, for USE when one is there to ride
-const HORSE = '<svg viewBox="0 0 40 40"><path d="M30 38 C31 26 30 14 26 8 L27 2 L22 7 C17 9 11 14 6 20 C4 22 4 25 7 26 C10 27 13 26 17 24 C18 30 19 34 20 38 Z" fill="#8a5a32" stroke="#f0e6d0" stroke-width="2"/>'
-  + '<path d="M27 8 C31 14 32 26 31 37" fill="none" stroke="#2a1a0e" stroke-width="3"/><circle cx="17" cy="13" r="1.6" fill="#120a04"/><circle cx="8" cy="22" r="1" fill="#120a04"/></svg>';
 // what the prompt asks for: the verb after the key, for the USE button ('E / A  TAKE IT' -> TAKE)
 const verbOf = (pr) => {
   const m = /^(E \/ A|SHIFT \/ B)\s+(.+)$/.exec(pr || '');
@@ -46,6 +39,7 @@ export function setupTouch(input, { G, hud = null, target = () => null, gear = (
   const key = Object.fromEntries(BTN.map(([id, , act]) => [id, act]));
   const press = (id, down) => input.touchAction(key[id], down);
   const held = new Map();   // touch id -> button id
+  const wheelAt = new Map();   // touch id -> where the finger holding ITEMS was last (its slide picks on the wheel)
   let lockOn = false, lockHad = false, lockLost = 0;
   const setLock = (on) => { lockOn = on; lockHad = false; lockLost = 0; press('lock', on); layer.querySelector('#tb-lock')?.classList.toggle('on', on); };
 
@@ -55,7 +49,7 @@ export function setupTouch(input, { G, hud = null, target = () => null, gear = (
     for (const t of e.changedTouches) {
       const b = t.target.closest?.('.tbtn');
       if (b?.dataset.k === 'lock') { setLock(!lockOn); continue; }   // (a toggle on touch: tap on, tap off)
-      if (b) { held.set(t.identifier, b.dataset.k); b.classList.add('pressed'); press(b.dataset.k, true); continue; }
+      if (b) { held.set(t.identifier, b.dataset.k); b.classList.add('pressed'); press(b.dataset.k, true); if (b.dataset.k === 'wheel') wheelAt.set(t.identifier, { x: t.clientX, y: t.clientY }); continue; }
       startPad(t);
     }
     e.preventDefault();
@@ -64,7 +58,7 @@ export function setupTouch(input, { G, hud = null, target = () => null, gear = (
     for (const t of e.changedTouches) {
       const id = held.get(t.identifier);
       if (id) {
-        held.delete(t.identifier);
+        held.delete(t.identifier); wheelAt.delete(t.identifier);
         if (![...held.values()].includes(id)) { press(id, false); layer.querySelector(`#tb-${id}`)?.classList.remove('pressed'); }
         continue;
       }
@@ -73,6 +67,18 @@ export function setupTouch(input, { G, hud = null, target = () => null, gear = (
   };
   layer.addEventListener('touchend', up);
   layer.addEventListener('touchcancel', up);
+
+  // ---- the volume buttons, where a browser passes them on (most phone browsers keep them for the volume): down
+  // holds the item wheel open (slide a finger or the stick to pick), up pauses
+  const vol = (e) => e.key === 'AudioVolumeDown' || e.code === 'AudioVolumeDown' ? 'down' : e.key === 'AudioVolumeUp' || e.code === 'AudioVolumeUp' ? 'up' : '';
+  addEventListener('keydown', (e) => {
+    const v = vol(e);
+    if (!v) return;
+    e.preventDefault();
+    if (v === 'down') input.touchAction('wheel', true);
+    else if (!e.repeat) { input.touchKey('Escape', true); input.touchKey('Escape', false); }
+  }, true);
+  addEventListener('keyup', (e) => { if (vol(e) === 'down') { e.preventDefault(); input.touchAction('wheel', false); } }, true);
 
   // ---- the stick (bottom-left quarter) and the camera (everywhere else)
   let joyId = null, joyO = { x: 0, y: 0 }, camId = null, camLast = null, camStart = null, pinchId = null, pinchD = 0, pinchAcc = 0;
@@ -106,6 +112,8 @@ export function setupTouch(input, { G, hud = null, target = () => null, gear = (
     e.preventDefault();
     if (arranging) return;
     for (const t of e.changedTouches) {
+      const w = wheelAt.get(t.identifier);
+      if (w) { input.mdx += (t.clientX - w.x) * LOOK; input.mdy += (t.clientY - w.y) * LOOK; w.x = t.clientX; w.y = t.clientY; continue; }
       if (fingers[t.identifier]) { fingers[t.identifier].x = t.clientX; fingers[t.identifier].y = t.clientY; }
       if (t.identifier === joyId) {
         let dx = t.clientX - joyO.x, dy = t.clientY - joyO.y;
@@ -211,18 +219,24 @@ export function setupTouch(input, { G, hud = null, target = () => null, gear = (
     get arranging() { return arranging; },
     update() {
       const gr = gear() || {};
-      let ic = itemBox?.innerHTML || '';   // the ITEM button wears the item in hand (the HUD's item box hides on touch)
-      if (gr.item === 'sword' && !gr.armed && gr.shield) ic = SHIELD;   // (sword put away: RT is the shield bash)
-      if (ic !== icon) { icon = ic; itemBtn.innerHTML = ic || '<span>ITEM</span>'; }
+      // the ITEM button wears what's in hand, as the game renders it (the shield with the sword put away: RT bashes)
+      const src = gr.item === 'jar' ? hud?.jarIcons?.[gr.jar] : gr.item === 'sword' && !gr.armed && gr.shield ? 'assets/icons/shield.png'
+        : gr.item === 'sword' && gr.legend ? 'assets/icons/legend.png' : ['sword', 'bow', 'chain', 'hammer'].includes(gr.item) ? `assets/icons/${gr.item}.png` : null;
+      const ic = src ? `<img src="${src}" alt="">` : '';
+      if (ic !== icon) { icon = ic; itemBtn.innerHTML = ic || '<span>ITEM</span>'; itemBtn.classList.toggle('pic', !!ic); }
       const sw = gr.item === 'jar' ? ({ potion: 'DRINK', pixie: 'FREE', empty: 'SWING' }[gr.jar] || 'SHOW') : ({ bow: 'PUNCH', chain: 'PUNCH', hammer: 'POUND' }[gr.item] || 'SWORD');
       if (sw !== labels.sword) { labels.sword = sw; swordSpan.textContent = sw; swordBtn.classList.toggle('ctx', sw !== 'SWORD'); }
       const on = G.state === 'play';
+      layer.classList.toggle('wheeling', on && !!G.wheel);   // (the item wheel's up: just it, and the finger on it)
       // USE names what it'd do right now (TALK, TAKE, OPEN...); a horse to ride: its picture
       const v = on ? verbOf(hud?.promptRaw) : null;
       const useL = v?.verb === 'TALK' ? 'TALK' : v?.key === 'E / A' ? v.verb : 'USE';
+      if (useL === 'RIDE' && gr.horse !== labels.horse) { labels.horse = gr.horse; labels.use = ''; }
       if (useL !== labels.use) {
         labels.use = useL;
-        useBtn.innerHTML = useL === 'RIDE' ? HORSE : `<span>${useL}</span>`;
+        const hs = useL === 'RIDE' && hud?.icons?.[`${gr.horse || 'horse'}Side`];
+        useBtn.innerHTML = hs ? `<img src="${hs}" alt="">` : `<span>${useL}</span>`;   // (a horse to ride: that horse, side on)
+        useBtn.classList.toggle('pic', !!hs);
         useBtn.classList.toggle('ctx', useL !== 'USE');
       }
       // a touch held on the open screen: sprint (steer with the stick, look with that same finger)

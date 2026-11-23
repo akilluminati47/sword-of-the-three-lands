@@ -1,5 +1,6 @@
 // SWORD OF THE THREE LANDS: find the sigil in each land, beat the Carapace Thief, draw the sword.
 import * as THREE from 'three';
+import './perf.js';   // (matrices only when something moved: see perf.js)
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { U, ps1Mat, PS1Pipeline, makeSky, makeTextures, tiledDisk, tiledCyl } from './ps1.js';
 import { World, BIOMES, HUB, HUB_H, ISLAND_R } from './world.js';
@@ -3511,6 +3512,9 @@ function makeJar(kind) {
   hud.icons.carrot = fit(XT.Carrot, 0, 0, -Math.PI / 4, 48);
   hud.icons.bow = fit(rider.bow, 0.2, 1.2, 0.5, 72);   // (the item slot's bow: drawn from the model in your hands)
   { const hv = pegasus.root.visible; pegasus.root.visible = true; hud.icons.pegasus = fit(pegasus.root, 0.1, -0.9, 0, 72); pegasus.root.visible = hv; }
+  for (const [k, m] of [['horse', steed], ['pegasus', pegasus], ['black', blackHorse]]) {   // (side on, big: the touch USE button by a horse)
+    const hv = m.root.visible; m.root.visible = true; hud.icons[k + 'Side'] = fit(m.root, 0.04, -Math.PI / 2 + 0.18, 0, 128); m.root.visible = hv;
+  }
   U.uSnap.value = snap; U.uSunCol.value.copy(sun); U.uAmb.value.copy(amb);
   r.dispose(); r.forceContextLoss?.();
 }
@@ -5497,6 +5501,7 @@ const GROTTO_ATM = { fog: [0.03, 0.06, 0.07], zen: [0.01, 0.02, 0.03], near: 6, 
 const FOUNTAIN_ATM = { fog: [0.16, 0.08, 0.16], zen: [0.05, 0.02, 0.06], near: 9, far: 34, sun: [0.95, 0.85, 0.95], amb: [0.62, 0.55, 0.66] };
 
 // once the keep is up, dark bugs roam the lands
+const ROAMERS = 10;   // (roaming foes out at once, at most)
 function roam(dt) {
   if (!G.bossDone || G.inKeep || G.inGrotto) return;
   enemies.darkWorld = true;
@@ -5506,6 +5511,12 @@ function roam(dt) {
   const reg = world.region(player.pos.x, player.pos.z).idx;
   if (reg < 0) return;
   const near = enemies.list.filter((e) => !e.dead && !e.isBoss && Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z) < 40).length;
+  // never more than ROAMERS out at once, however long the game's left running: the farthest go first
+  const roamers = enemies.list.filter((e) => e.summoned && e.dark && !e.dead && e.home.y < 300);
+  if (roamers.length >= ROAMERS) {
+    roamers.sort((u, v) => Math.hypot(v.pos.x - player.pos.x, v.pos.z - player.pos.z) - Math.hypot(u.pos.x - player.pos.x, u.pos.z - player.pos.z));
+    for (const e of roamers.slice(0, roamers.length - ROAMERS + 2)) if (Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z) > 30) { e.dead = true; e.root.visible = false; }
+  }
   if (near >= 6) return;
   for (let i = 0; i < 2; i++) {
     const a = Math.random() * Math.PI * 2, d = 16 + Math.random() * 8;
@@ -5655,7 +5666,7 @@ function updatePlay(dt, gdt, inp) {
       }
       if (!on && !m.riding && m.near(player.pos) && player.state === 'free' && player.grounded && inp.use) { inp.use = false; m.mount(player); }
       else if (m.riding && inp.use && !m.flying && !G.racing) { inp.use = false; m.dismount(player); }
-      { const h = m.update(dt, G.time, player, m.riding ? inp : null, rig.yaw); if (h) { hp = h; G.horseAt = m.riding ? null : m.pos.clone().add(V(0, 1.7, 0)); } }
+      { const h = m.update(dt, G.time, player, m.riding ? inp : null, rig.yaw); if (h) { hp = h; G.horseAt = m.riding ? null : m.pos.clone().add(V(0, 1.7, 0)); G.horseKind = m === pegasus ? 'pegasus' : m === blackHorse ? 'black' : 'horse'; } }
       if (m.riding && m !== blackHorse) G.lastMount = m === pegasus ? 'pegasus' : 'horse';
     }
     { const rm = riding(); hud.carrots(rm ? rm.kicks : 0, rm ? rm.o.stamina : 0, !!rm, rm?.winded > 0 || !!rm?.exhausted); player.blob.visible = !rm; for (const m of MOUNTS) m.blob.visible = m.root.visible && !(m.awayT > 0); }
@@ -6409,9 +6420,9 @@ const coop = new Coop({ scene, world, player, gltf, G, hud, sfx, fx, enemies, ke
   snapshot, setCoins, setMP, startStory, shot, gameOver, lockPointer, openMenu, renderMenu, grab, setPause, riding, grunts, grottos, ghosts,
   bosses: { thief: boss, boar: beasts[0], maw: beasts[1], yak: beasts[2], rider, throne, wisp, shell, shade, warlord },
   snapCam: () => { rig.yaw = player.facing + Math.PI; rig.snap = true; } });
-window.__game.coop = coop;
+window.__game.coop = coop; window.__game.renderer = renderer; window.__game.scene = scene;   // (debug: the perf and soak tools)
 // touch: BLINGO-style stick and buttons on phones and tablets (touch.js)
-const touch = setupTouch(input, { G, hud, target: () => player.target, gear: () => ({ item: player.item, armed: player.armed, shield: player.hasShield, jar: G.jars[G.jarIdx] }) });
+const touch = setupTouch(input, { G, hud, target: () => player.target, gear: () => ({ item: player.item, armed: player.armed, shield: player.hasShield, jar: G.jars[G.jarIdx], legend: !!hud.legend, horse: G.horseKind }) });
 window.__game.touch = touch;
 
 // ---------------------------------------------------------------- loop

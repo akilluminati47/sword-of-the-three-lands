@@ -203,9 +203,9 @@ export class Archery {
     this.sfx('clayhit', { vol: 1 }); setTimeout(() => this.sfx('claybreak', { vol: 0.9 }), 60);
     this.fx.sparks(at.clone(), 0xd86a3a, 14, 5);
     this.fx.dust(t.m.position.clone().add(V(0, 1.2, 0)), 10, 0xb4643a);
-    const mats = [0xbc5c34, 0xecd29c, 0x6a3420, 0xcc3c1e].map((c) => ps1Mat({ color: c }));
+    const S = shards();
     for (let k = 0; k < 16; k++) {   // shards of the face and the rim
-      const m = new THREE.Mesh(new THREE.BoxGeometry(0.2 + Math.random() * 0.4, 0.06 + Math.random() * 0.1, 0.18 + Math.random() * 0.3), mats[k % 4]);
+      const m = new THREE.Mesh(S.geos[(k * 5 + Math.floor(Math.random() * 8)) % S.geos.length], S.mats[k % 4]);
       m.position.copy(at).add(V((Math.random() - 0.5) * 2.4, (Math.random() - 0.5) * 2.4, 0));
       this.scene.add(m);
       this.bits.push({ m, v: V((Math.random() - 0.5) * 6, 3 + Math.random() * 5, (Math.random() - 0.5) * 6), s: V(Math.random() * 8, Math.random() * 8, 0), life: 2.4 });
@@ -320,13 +320,22 @@ export class Archery {
   }
 }
 
-// a small purple potion: a round glass belly, a neck, a cork
+// the clay shards' shapes and colours, made once (every broken target throws sixteen)
+let SHARDS = null;
+function shards() {
+  return SHARDS ||= { geos: Array.from({ length: 12 }, (_, i) => new THREE.BoxGeometry(0.2 + ((i * 7) % 12) / 30, 0.06 + ((i * 5) % 10) / 100, 0.18 + ((i * 11) % 12) / 40)),
+    mats: [0xbc5c34, 0xecd29c, 0x6a3420, 0xcc3c1e].map((c) => ps1Mat({ color: c })) };
+}
+// a small purple potion: a round glass belly, a neck, a cork (shapes and colours shared by all of them)
+let POT = null;
 export function potion() {
+  POT ||= { b: new THREE.SphereGeometry(0.08, 8, 6), n: new THREE.CylinderGeometry(0.025, 0.03, 0.08, 6), c: new THREE.CylinderGeometry(0.03, 0.026, 0.035, 6),
+    mb: ps1Mat({ color: 0xb05ae0, emissive: true }), mn: ps1Mat({ color: 0xd8ecff }), mc: ps1Mat({ color: 0x8a5a2a }) };
   const g = new THREE.Group();
-  const b = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), ps1Mat({ color: 0xb05ae0, emissive: true }));
-  const n = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.08, 6), ps1Mat({ color: 0xd8ecff }));
+  const b = new THREE.Mesh(POT.b, POT.mb);
+  const n = new THREE.Mesh(POT.n, POT.mn);
   n.position.y = 0.09;
-  const c = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.026, 0.035, 6), ps1Mat({ color: 0x8a5a2a }));
+  const c = new THREE.Mesh(POT.c, POT.mc);
   c.position.y = 0.145;
   g.add(b, n, c);
   return g;
