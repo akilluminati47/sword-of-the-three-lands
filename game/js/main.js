@@ -794,6 +794,7 @@ grunts.hooks.dead = (c) => {
   } else if (Math.random() < 0.35) spawnHeart(p); else dropGems(p, 1 + Math.floor(Math.random() * 3));
   G.kills = (G.kills || 0) + 1;
 };
+grunts.hooks.noLight = (c) => { hud.toast('PIP GLOWS BRIGHT (N / d-pad up) TO HURT THEM IN THE DARK!'); };
 // rooms that get grunts on the first visit: goblins in the keep's halls; skeletons in the sky base's (they come back)
 const GOB_ROOMS = new Set(['eye', 'torch', 'crystal', 'key', 'lever', 'twist', 'wind', 'chasm']);
 const SKEL_ROOMS = new Set(['bootvault', 'floatgap', 'pegs', 'heavy', 'chains', 'combo']);
@@ -3975,6 +3976,13 @@ shell.hooks.defeated = () => {
 shade.hooks.hp = (hp, max) => hud.bossBar(true, 'SHADE', hp / max);
 shade.hooks.parry = () => { G.hitstop = Math.max(G.hitstop, 0.05); skyToast(shade.phase2 ? 'IT\'S GUARDING! FIRE ARROW, OR BLOCK ITS BEAM BACK' : 'IT PARRIES EVERYTHING! POUND IT DOWN'); };
 shade.hooks.floored = () => { G.slow = Math.max(G.slow, 0.5); hud.toast('IT\'S DOWN! STRIKE!'); };
+shade.hooks.noLight = (at) => {
+  const cam = (dt) => shot(shade.pos.clone().add(V(0, 3.2, 5.5)), shade.pos.clone().add(V(0, 1.1, 0)), dt, 4);
+  startStory([
+    { enter: () => { audio.music(null, 1.2); sfx('shade_laugh', { rate: 1.1, vol: 0.6 }); }, until: (t) => t > 1.4, tick: cam },
+    { say: 'PIP', text: 'It shrugs off the blade in the dark! Hold N (or d-pad up) to make me glow bright, then strike again while it\\'s down.', ...PIP, tick: cam },
+  ], () => { G.nightLight = true; sfx('lighton'); hud.toast('PIP GLOWS BRIGHT'); });
+};
 shade.hooks.hurt = () => { sfx('hit'); G.hitstop = Math.max(G.hitstop, 0.06); };
 shade.hooks.recover = () => hud.toast('IT\'S UP AGAIN!');
 shade.hooks.phase2 = () => { fx.shake = 1.4; hud.toast('THE FLOOR! WALK THE GOLD PATH BETWEEN ISLANDS'); };

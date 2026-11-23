@@ -188,6 +188,7 @@ export class Grunts {
   onHit(c, move, front, breaker, at, nx, nz) {
     const e = c.e;
     if (['dying', 'gone'].includes(c.state)) return;
+    if (c.kind === 'skeleton' && G.shadeDark && !G.nightLight) { this.hooks.noLight?.(c); return; }
     // a skeleton sometimes turns a light blow with its blade
     if ((c.kind === 'skeleton' || c.sword) && front && !breaker && c.state !== 'hurt' && c.state !== 'stunned' && Math.random() < (c.buckler ? 0.6 : 0.3)) {
       this.fx.sparks(at, 0xffffff, 8, 4); this.sfx(c.buckler ? 'block' : 'clank', { rate: c.buckler ? 1.1 : 1.3 }); e.vel.set(nx, 0, nz).multiplyScalar(1.5);
