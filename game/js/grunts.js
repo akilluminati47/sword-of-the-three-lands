@@ -202,7 +202,7 @@ export class Grunts {
     e.vel.set(nx, 0, nz).multiplyScalar((move.kb || 4) * 0.7);
     if (move.up) e.vy = Math.min(6, move.up * 0.6);
     if (c.mate) this.endSquabble(c);
-    if (e.hp <= 0) { this.go(c, 'dying'); c.g.play(c.kind === 'skeleton' ? 'Knockdown' : 'Faint', 0.06); this.sfx(c.kind === 'skeleton' ? 'crumble' : 'gob_hurt', { rate: c.kind === 'skeleton' ? 1.3 : 1.2 }); return; }
+    if (e.hp <= 0) { this.go(c, 'dying'); c.g.play('Faint', 0.06); this.sfx(c.kind === 'skeleton' ? 'crumble' : 'gob_hurt', { rate: c.kind === 'skeleton' ? 1.3 : 1.2 }); return; }
     if (c.state === 'stunned') { e.vel.multiplyScalar(0.15); e.vy = 0; return; }   // (frozen: it takes the blow where it stands)
     this.go(c, 'hurt');
     c.stun = move.bash ? 1.4 : 0.45;

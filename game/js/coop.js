@@ -1323,7 +1323,7 @@ export class Coop {
         if (!c || ['dying', 'gone'].includes(c.state) || !Number.isFinite(m.d)) break;
         c.e.hp -= m.d;
         c.e.flash = 0.13;
-        if (c.e.hp <= 0) { c.remoteKill = true; R.go(c, 'dying'); c.g.play(c.kind === 'skeleton' ? 'Knockdown' : 'Faint', 0.06); }
+        if (c.e.hp <= 0) { c.remoteKill = true; R.go(c, 'dying'); c.g.play('Faint', 0.06); }
         break;
       }
       default: break;
