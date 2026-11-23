@@ -61,7 +61,7 @@ const tree = [
 const ul = document.getElementById('tree');
 tree.forEach(g => {
   const li = document.createElement('li');
-  li.innerHTML = `<span class="stage">${g.stage}</span>` + g.items.map(it => `<li><button class="test" onclick="window.open('index.html?skip&debug=${it.key}','_blank')">TEST</button><span class="chk" onclick="this.classList.toggle('done')"></span><span class="name">${it.name}</span></li>`).join('');
+  li.innerHTML = `<span class="stage">${g.stage}</span><ul>` + g.items.map(it => `<li><button class="test" onclick="window.open('index.html?skip&debug=${it.key}','_blank')">TEST</button><span class="chk" onclick="this.classList.toggle('done')"></span><span class="name">${it.name}</span></li>`).join('') + `</ul>`;
   ul.appendChild(li);
 });
 </script>
