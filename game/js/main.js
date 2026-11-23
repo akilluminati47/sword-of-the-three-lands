@@ -3874,6 +3874,10 @@ window.__game.isle = isle;
 // leaving for good: the shade is gone, the base comes down
 ctx.skyFall = () => {
   G.skyDone = true;
+  isle.crumble();
+  isle.gone = true;
+  isle.shown = false;
+  isle.place(false);
   leaveSky();
   player.spawn(isle.padAt(12), castle.yaw);
   for (const e of enemies.list) if (e.summoned && !e.dead && !e.isBoss) { e.dead = true; e.root.visible = false; }
