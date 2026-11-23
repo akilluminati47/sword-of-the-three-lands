@@ -210,18 +210,24 @@
   #menu .msg { color: #9cff7a; font-size: 11px; text-align: center; }
   .mhint { font-size: 9px !important; opacity: .7; }
   #loadhint { cursor: pointer; pointer-events: auto; color: var(--gold); }
-  #dlg { position: fixed; left: 50%; bottom: 4vh; width: min(760px, calc(100vw - 32px)); box-sizing: border-box; transform: translate(-50%, 12px);
+  #dlg, #pbox { position: fixed; left: 50%; bottom: 4vh; width: min(760px, calc(100vw - 32px)); box-sizing: border-box; transform: translate(-50%, 12px);
     background: linear-gradient(rgba(16, 20, 56, .9), rgba(8, 10, 30, .9)); border: 3px solid #e8dcc0; border-radius: 10px;
     box-shadow: 0 0 0 3px #000, 6px 6px 0 rgba(0,0,0,.5); padding: 22px 22px 26px; min-height: 92px;
     font-size: clamp(10px, 1.7vw, 15px); line-height: 2; opacity: 0; transition: opacity .18s, transform .18s; z-index: 7; pointer-events: none;
     text-shadow: 2px 2px 0 #000; }
-  #dlg.on { opacity: 1; transform: translate(-50%, 0); }
-  #dlgname { position: absolute; left: 16px; top: -16px; background: #1a1030; border: 3px solid #e8dcc0; border-radius: 6px;
+  #dlg.on, #pbox.on { opacity: 1; transform: translate(-50%, 0); }
+  #dlgname, #pname { position: absolute; left: 16px; top: -16px; background: #1a1030; border: 3px solid #e8dcc0; border-radius: 6px;
     padding: 5px 10px; font-size: 11px; box-shadow: 0 0 0 2px #000; }
   #dlgnext { position: absolute; right: 16px; bottom: 8px; color: var(--gold); font-size: 12px; animation: bob .6s ease-in-out infinite alternate; }
   #dlghint { position: absolute; right: 40px; bottom: 6px; font-size: 8px; opacity: .55; line-height: 1; }
   #dlg.auto #dlghint, #dlg.auto #dlgnext { display: none; }   /* Pip mid-play: it goes by itself */
   #dlg.auto { bottom: calc(4vh + 64px); }   /* (above the boss bar and the item slot) */
+  #pbox { bottom: calc(4vh + 56px); width: auto; max-width: calc(100vw - 32px); min-height: 0; padding: 0; background: none; border: 0; box-shadow: none;
+    font-size: 10px; line-height: 1.4; letter-spacing: .5px; white-space: nowrap; text-align: center; z-index: 6; }   /* the button prompt: a hint line, like TAP TO CONTINUE */
+  #pbox #ptext { opacity: .85; }
+  #pname { display: none; }
+  #prompt { display: none !important; }   /* (it reads in #pbox now) */
+  body.touchmode #pbox { max-width: calc(100vw - 380px); white-space: normal; }   /* (between the stick and the buttons) */
   @keyframes bob { from { transform: translateY(0); } to { transform: translateY(4px); } }
   #wheel { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .12s; z-index: 6;
     background: radial-gradient(ellipse at center, rgba(0,0,0,0) 30%, rgba(0,0,0,.78) 100%); display: flex; align-items: center; justify-content: center; gap: 28px; }
@@ -409,6 +415,7 @@
   <div id="bossbar" class="hidden"><div id="bossname"></div><div id="bosstrack"><div id="bossfill"></div></div></div>
 </div>
 <div id="lb"></div>
+<div id="pbox"><div id="pname">PIP</div><div id="ptext"></div></div>
 <div id="dlg"><div id="dlgname"></div><div id="dlgtext"></div><div id="dlghint" data-dev="SHIFT / B next &middot; E / A skip" data-touch="TAP TO CONTINUE">SHIFT next &middot; E skip</div><div id="dlgnext">&#9660;</div></div>
 <div id="wheel"></div>
 <div id="cross"></div>

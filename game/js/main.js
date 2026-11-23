@@ -740,7 +740,7 @@ boss.hooks.defeated = (c) => {
   dropGems(boss.e.pos.clone().add(V(0, 0.8, 0)), 25);
   hud.bossBar(false);
   world.swordBeam.visible = true;   // a beam of light on the stone: the sword waits
-  startStory([...victoryBeats(ctx), ...beastDreadBeats(ctx, beasts)], () => { G.huntOn = true; faceToward(V(0, 0, 0)); hud.banner('NIGHT FALLS', 'Draw the sword'); });
+  startStory([...victoryBeats(ctx), ...beastDreadBeats(ctx, beasts)], () => { G.huntOn = true; faceToward(V(0, 0, 0)); hud.banner('NIGHT FALLS', ''); pipSay('The sword! Let\'s draw it from the stone!', 'drawit'); });
 };
 
 // ---------------------------------------------------------------- friends in the thief fight
@@ -786,7 +786,7 @@ gk.hooks.event = (kind, n) => gkEvent(kind, n);
 window.__game.gk = gk;
 // the Sunscar archery tournament (archery.js)
 const archery = new Archery({ world, scene, fx, sfx, npcs, XT, glow: glowSprite, bow: rider.bow, grunts });
-archery.hooks.hit = (pts) => { hud.toast(pts === 10 ? 'BULLSEYE! +10' : pts ? `+${pts}` : 'OI! A FIRE ARROW SCORES NOTHING'); if (pts === 10) sfx('fanfare', { vol: 0.5, rate: 1.2 }); };
+archery.hooks.hit = (pts) => { if (pts) hud.toast(pts === 10 ? 'BULLSEYE! +10' : `+${pts}`); if (pts === 10) sfx('fanfare', { vol: 0.5, rate: 1.2 }); };
 window.__game.archery = archery;
 // Tilda's Fish Grotto (icefish.js): ice, crystals, fish, three villagers with hammers
 const icefish = new IceFish({ world, scene, fx, sfx, npcs, XT, T, hammer: skyTpl.Hammer, gripRel: player.boneInv(player.handBone).clone().multiply(player.gripM) });
@@ -1001,21 +1001,32 @@ function npcTarget(n) {
   if (!NPC_T.has(n)) NPC_T.set(n, { isNpc: true, npc: n, pos: n.pos, dead: false, state: 'npc', isBoss: false, T: { r: 0.4, scale: 1, h: n.f.h || 1.4, name: n.f.name }, get center() { return n.pos.clone().add(V(0, (n.f.h || 1.4) * 0.8, 0)); } });
   return NPC_T.get(n);
 }
+// on the screen as the camera sees it right now (the narrow view of a phone held upright too): lock-on only ever
+// picks what you can see
+const _ndc = new THREE.Vector3();
+function onScreen(p, m = 0.94) { _ndc.copy(p).project(camera); return _ndc.z > -1 && _ndc.z < 1 && Math.abs(_ndc.x) < m && Math.abs(_ndc.y) < m; }
+// the foe to lock on to: on screen, near, nearest the middle of the view (bosses from further off); never through a
+// floor. Held lock-on uses it to move on to the next one as each goes down
+function pickFoe() {
+  const fx_ = -Math.sin(rig.yaw), fz_ = -Math.cos(rig.yaw);
+  let best = null, bs = 1e9;
+  for (const e of enemies.alive()) {
+    const dx = e.pos.x - player.pos.x, dz = e.pos.z - player.pos.z, d = Math.hypot(dx, dz), front = (dx * fx_ + dz * fz_) / (d || 1);
+    if (d > (e.isBoss ? 30 : 16) || Math.abs(e.pos.y - player.pos.y) > 6 || !onScreen(e.center || e.pos)) continue;
+    const sc = d * (1.7 - front) * (e.isBoss ? 0.5 : 1);
+    if (sc < bs) { bs = sc; best = e; }
+  }
+  return best;
+}
 function updateLock(inp) {
   if (inp.lockPressed) {
     const fx_ = -Math.sin(rig.yaw), fz_ = -Math.cos(rig.yaw);
-    let best = null, bs = 1e9;
-    for (const e of enemies.alive()) {
-      const dx = e.pos.x - player.pos.x, dz = e.pos.z - player.pos.z, d = Math.hypot(dx, dz);
-      if (d > (e.isBoss ? 30 : 16)) continue;
-      const s = d * (1.7 - (dx * fx_ + dz * fz_) / (d || 1)) * (e.isBoss ? 0.5 : 1);
-      if (s < bs) { bs = s; best = e; }
-    }
-    if (!best) {   // no foe near: a villager in front of you
+    let best = pickFoe();
+    if (!best) {   // no foe near: a villager in front of you (on screen)
       let bn = null, bd = 1e9;
       for (const n of [...npcs.list, npcs.merchant].filter((x) => x && x.root.visible && !x.f.noTalk && !x.puppet)) {
         const dx = n.pos.x - player.pos.x, dz = n.pos.z - player.pos.z, d = Math.hypot(dx, dz);
-        if (d > 9 || Math.abs(n.pos.y - player.pos.y) > 3) continue;
+        if (d > 9 || Math.abs(n.pos.y - player.pos.y) > 3 || !onScreen(n.pos.clone().add(V(0, (n.f.h || 1.4) * 0.7, 0)))) continue;
         const sc = d * (1.7 - (dx * fx_ + dz * fz_) / (d || 1));
         if (sc < bd) { bd = sc; bn = n; }
       }
@@ -1026,9 +1037,12 @@ function updateLock(inp) {
   }
   if (!inp.lockHeld) { player.target = null; G.lockHold = false; }
   else if (player.target?.isNpc && (!player.target.npc.root.visible || player.target.npc.pos.distanceTo(player.pos) > 12)) player.target = null;   // (walked off from them)
-  else if (G.lockHold && !player.target) {
-    const n = enemies.nearest(player.pos, 10);
-    if (n) player.target = n;
+  else if (G.lockHold && !player.target?.isNpc) {   // held (or toggled on touch): its foe down, on to the next one on screen
+    const t = player.target;
+    if (!t || t.dead || !enemies.alive().includes(t)) {
+      const n = pickFoe();
+      if (n !== t) { player.target = n; if (n) sfx('lock', { vol: 0.6 }); }
+    }
   }
   marker.visible = !!player.target;
   if (player.target) {
@@ -1042,7 +1056,7 @@ function updateLock(inp) {
 // the mouse is only captured when you click into the game (never on its own after a scene, a menu or the map)
 function lockPointer(click = false) { if (click && input.device !== 'touch') canvas.requestPointerLock?.()?.catch?.(() => {}); }   // (touch has no pointer to lock)
 canvas.addEventListener('click', () => { audio.init(); if (G.state === 'play') lockPointer(true); else if (G.state === 'pause') setPause(false); else if (G.state === 'cine') G.click = true; else if (G.state === 'title') G.click = true; });
-npcs.onHail = (n) => { hud.toast(`${n.f.name}: "IT'S THE HERO!"`); sfx('blip', { rate: n.f.voice }); };
+npcs.onHail = (n) => { autoSay(n.f.name, 'It\'s the hero!', { color: n.f.color, pitch: n.f.voice }, 'hail:' + n.f.key); };   // (in the box, like Pip's lines)
 document.addEventListener('pointerlockchange', () => {
   if (G.state === 'play' && document.pointerLockElement !== canvas && G.hadLock && !G.mapOpen) setPause(true);   // (the map frees the mouse itself)
   G.hadLock = document.pointerLockElement === canvas;
@@ -1826,7 +1840,7 @@ function enterRace(mount, fee, rush = false) {
     $('archhud').classList.remove('hidden');
     rig.yaw = mount.yaw + Math.PI; rig.snap = true;
     audio.music(race.theme === 'dunes' ? 'ollo' : 'race_snow', 1); G.raceGrove = race.theme === 'dunes';   // (Ollo's song, all the way, on the dunes)
-    hud.banner(race.theme === 'dunes' ? 'THE DUNE RACE' : 'THE ISLAND RACE', 'No flying!');
+    hud.banner(race.theme === 'dunes' ? 'THE DUNE RACE' : 'THE ISLAND RACE', ''); pipSay('No flying, remember! Kick every second and a half.', 'raceno', 30);
   });
 }
 // the hero in the saddle of m, wherever m is
@@ -2668,7 +2682,7 @@ function sigilSpellBeats(bram, held) {
     { say: 'PIP', text: all ? 'All three burning! Look at the seal!' : held.length > 1 ? 'Whoa! They\'re burning!' : 'Whoa! It\'s burning!', ...PIP,
       enter: () => { bram.faceTo = null; }, tick: (dt) => watch(dt) },
     ...(all ? [
-      { until: (t) => t > 1.8, enter: () => { fx.shake = Math.max(fx.shake, 0.4); sfx('gate', { vol: 0.8 }); hud.banner('THE SEAL IS BROKEN', 'Draw the sword'); },
+      { until: (t) => t > 1.8, enter: () => { fx.shake = Math.max(fx.shake, 0.4); sfx('gate', { vol: 0.8 }); hud.banner('THE SEAL IS BROKEN', ''); pipSay('The seal\'s broken! Draw the sword!', 'drawit'); },
         tick: (dt) => { G.fairy = fairyAt(); shot(stone.clone().add(V(9, 4.5, 9)), stone.clone().add(V(0, 1.5, 0)), dt, 3); } },
       ...talkBeats(ctx, bram, ['The seal is broken. The Sword of the Three Lands waits for you, child.', 'Go. Draw it.']),
     ] : talkBeats(ctx, bram, [`${left === 1 ? 'One more' : 'Two more'} to find. Bring me the last one.`])),
@@ -2851,7 +2865,7 @@ function onBeastsDone() {
   startStory([
     { say: 'PIP', text: 'All three beasts down! The lands can breathe again.', ...PIP },
     { say: 'PIP', text: 'Let\'s tell Elder Bram!', ...PIP },
-  ], () => hud.banner('THE BEASTS ARE DOWN', 'Tell Elder Bram'));
+  ], () => { hud.banner('THE BEASTS ARE DOWN', ''); pipSay('All three beasts! Let\'s tell Elder Bram.', 'tellbram'); });
 }
 
 // Elder Bram sends the hero after Gharn's beasts; they wake
@@ -2869,7 +2883,7 @@ function buildVillage(k, instant = false) {
   enemies.freeLand(k);
   const hm = world.buildHamlet(k, instant);
   npcs.addVillage(k, hm.folk);
-  if (!instant) hud.toast(`${BIOMES[k].name.toUpperCase()} FOLK ARE BUILDING`);
+  if (!instant) pipSay(`Look! The ${BIOMES[k].name} folk are building a village!`, 'build' + k);
 }
 world.onRise = (p) => { fx.dust(p, 2, 0x8a7a60); if (G.time - (G.buildT || -9) > 0.9) { G.buildT = G.time; sfx('build', { vol: 0.45 }); } };
 
@@ -2900,7 +2914,7 @@ rider.hooks.remount = () => sfx('whoosh', { rate: 0.7 });
 rider.hooks.recover = () => pipSay('He\'s back on his horse! Knock him off again!', 'riderback', 40);
 rider.hooks.phase2 = () => { sfx('gob_grunt', { rate: 0.85 }); pipToast('He\'s angry now!', 60); };
 rider.hooks.dying = () => { G.slow = 1.6; sfx('gob_hurt', { rate: 0.85 }); audio.music(null, 2); };
-rider.hooks.defeated = () => { hud.bossBar(false); startStory(fleeBeats(ctx, rider), () => { G.gateOpen = true; hud.banner('THE HIVE KEEP', 'Enter the gate'); }); };
+rider.hooks.defeated = () => { hud.bossBar(false); startStory(fleeBeats(ctx, rider), () => { G.gateOpen = true; hud.banner('THE HIVE KEEP', ''); pipSay('The gate\'s open! Into the keep!', 'keepgate'); }); };
 
 // the hero's arrows
 // a drawn arrow: the fuller the draw, the faster, flatter and harder; fire costs magic
@@ -2910,7 +2924,7 @@ player.hooks.shoot = (draw, fire) => {
     if (fire) { G.oiWant = true; fire = false; }   // (it flies a plain arrow; Oska takes your magic next frame)
   }
   if (fire) {
-    if (G.mp < MP_COST) { sfx('deny'); hud.toast('NOT ENOUGH MAGIC'); return; }
+    if (G.mp < MP_COST) { sfx('deny'); pipSay('Not enough magic for a fire arrow!', 'nomagic', 8); return; }
     setMP(G.mp - MP_COST);
   }
   const hand = player.bone('handR').getWorldPosition(V(0, 0, 0));
@@ -3151,9 +3165,9 @@ function holdJar(i) {
 player.hooks.jarUse = () => {
   const i = G.jarIdx, k = G.jars[i];
   const fullH = player.hearts >= player.maxHearts, fullM = !G.hasMagic || G.mp >= MP_MAX;
-  if (k === 'potion') { if (fullH && fullM) hud.toast('ALL FULL'); else drinkPotion(i); return true; }
-  if (k === 'pixie') { if (fullH) hud.toast('YOUR HEARTS ARE FULL'); else freeFairy(i); return true; }
-  if (k === 'poop' || k === 'fish') { hud.toast(k === 'poop' ? 'A STINKER. OLLO WANTS IT' : `A FISH. OLLO PAYS ${PRICE.fish}`); return true; }
+  if (k === 'potion') { if (fullH && fullM) pipSay('We\'re all full! Save the potion.', 'jarfull', 6); else drinkPotion(i); return true; }
+  if (k === 'pixie') { if (fullH) pipSay('Your hearts are full. Keep her for later!', 'pixiefull', 6); else freeFairy(i); return true; }
+  if (k === 'poop' || k === 'fish') { pipSay(k === 'poop' ? 'A stinker! Ollo pays gems for those.' : `A fish! Ollo pays ${PRICE.fish} gems for it.`, 'jarsell' + k, 8); return true; }
   return k !== 'empty';   // an empty jar: swing it
 };
 function breakJar() {
@@ -3215,7 +3229,7 @@ function playOcarina(which = 'horse') {
     },
   }];
   if (inside || !owned) {
-    startStory(beats, () => { putAway(); player.toFree(0.2); hud.toast(inside ? 'NO HORSE CAN HEAR YOU IN HERE' : 'A LOVELY TUNE'); });
+    startStory(beats, () => { putAway(); player.toFree(0.2); pipSay(inside ? 'No horse can hear us in here.' : 'What a lovely tune!', 'tune', 6); });
     G.cine.freeze = true;
     return;
   }
@@ -3311,7 +3325,7 @@ function enterKeep() {
   player.toFree(0.1);
   rig.yaw = Math.PI; rig.snap = true;
   G.checkpoint = keep.entry.clone();
-  hud.banner('THE HIVE KEEP', 'Find Lord Gharn');
+  hud.banner('THE HIVE KEEP', ''); pipSay('Gharn\'s in here somewhere. Let\'s find him!', 'findgharn');
   hud.prompt('');
   sfx('door');
   audio.music('keep', 2);
@@ -4221,7 +4235,7 @@ function fallInto(h) {
       tick: (dt, t) => { const r = G.inGrotto; player.pos.set(r.entry.x, r.entry.y + Math.max(0, 0.35 - t) * 9, r.entry.z); player.vy = 0;
         if (t > 0.35 && !G.landT) { G.landT = 1; sfx('land'); fx.dust(r.entry.clone(), 8, 0x8a7a6a); }
         shot(r.entry.clone().add(V(Math.sin(player.facing + Math.PI) * 4, 2.4, Math.cos(player.facing + Math.PI) * 4)), r.entry.clone().add(V(0, 1, 0)), dt, 8); fade(1 - t / 0.5); } },
-  ], () => { fade(0); G.landT = 0; hud.banner(G.inGrotto.fountain ? 'FAIRY FOUNTAIN' : 'GROTTO', G.inGrotto.fountain ? (G.sawFountain ? '' : 'Stand still by the water') : ''); G.sawFountain ||= G.inGrotto.fountain; });
+  ], () => { fade(0); G.landT = 0; hud.banner(G.inGrotto.fountain ? 'FAIRY FOUNTAIN' : 'GROTTO', ''); if (G.inGrotto.fountain && !G.sawFountain) pipSay('Stand still by the water. The fairies will come!', 'fountain'); G.sawFountain ||= G.inGrotto.fountain; });
   G.cine.freeze = true;
 }
 function enterGrotto(i) {
@@ -4271,7 +4285,7 @@ function grottoUpdate(r, inp, dt) {
     const fish = r.fish.filter((f) => !f.caught).sort((a, b) => a.m.position.distanceTo(P) - b.m.position.distanceTo(P))[0];
     if (fish && fish.m.position.distanceTo(P) > 1.8) return '';
     if (fish) {
-      if (!G.jars.includes('empty')) return G.jars.length ? 'FISH! EMPTY A JAR FIRST' : 'FISH! OLLO SELLS JARS';
+      if (!G.jars.includes('empty')) { pipSay(G.jars.length ? 'A fish! Empty a jar first.' : 'A fish! Ollo sells jars to catch it.', 'fishjar', 25); return ''; }
       if (inp.use) {
         fish.caught = true; fish.m.visible = false;
         G.jars[G.jars.indexOf('empty')] = 'fish'; hud.jars(G.jars);
@@ -4281,6 +4295,7 @@ function grottoUpdate(r, inp, dt) {
         holdUp('fish', 'FISH', FISH_LINES[G.fishCaught === 1 ? 0 : 1 + Math.floor(Math.random() * 2)]);
         return true;
       }
+      G.kpAt = fish.m.position;
       return 'E / A  CATCH A FISH';
     }
   }
@@ -4963,7 +4978,7 @@ ghosts.hooks.allDone = () => {
   const near = (dt) => shot(player.pos.clone().add(V(Math.sin(player.facing + 2.4) * 3.4, 2.0, Math.cos(player.facing + 2.4) * 3.4)), player.pos.clone().add(V(0, 1.1, 0)), dt, 3);
   startStory([
     { enter: () => { hud.banner('THE SISTERS ARE GONE', 'The bars rise'); }, until: (t) => t > 1.4, tick: near },
-    { enter: () => { G.hasMagic = true; setMP(MP_MAX); fx.ring(player.pos.clone().add(V(0, 1, 0)), 0xff7020, 3, 0.6); fx.sparks(player.pos.clone().add(V(0, 1.2, 0)), 0xff9030, 24, 5); sfx('sigil'); sfx('fire', { rate: 0.8 }); hud.banner('FIRE ARROWS', 'Hold X / J with the bow'); },
+    { enter: () => { G.hasMagic = true; setMP(MP_MAX); fx.ring(player.pos.clone().add(V(0, 1, 0)), 0xff7020, 3, 0.6); fx.sparks(player.pos.clone().add(V(0, 1.2, 0)), 0xff9030, 24, 5); sfx('sigil'); sfx('fire', { rate: 0.8 }); hud.banner('FIRE ARROWS', ''); pipSay('Fire arrows! Hold the draw (K / RT) past full and it catches fire.', 'firearrows'); },
       until: (t) => t > 2.2, tick: (dt, t) => { near(dt); if (Math.random() < 0.6) fx.sprite(player.pos.clone().add(V((Math.random() - 0.5) * 0.6, 0.6 + Math.random() * 1.2, (Math.random() - 0.5) * 0.6)), 0xff8030, { v: V(0, 1.4, 0), life: 0.4, size: 0.25 }); } },
     { say: 'PIP', text: 'Her lantern flame jumped into your arrows! Hold X or J with the bow to loose a fire arrow.', ...PIP, tick: near },
     { say: 'PIP', text: 'Fire burns magic, that green bar. Green orbs from foes fill it back up.', ...PIP, tick: near },
@@ -5591,18 +5606,20 @@ function updatePlay(dt, gdt, inp) {
   const lockN = lockedOn()?.isNpc ? lockedOn().npc : null, saddle = player.state === 'ride' && riding() && !riding().flying && !G.racing;
   const lockTalk = lockN && (player.state === 'free' || saddle) && Math.hypot(lockN.pos.x - player.pos.x, lockN.pos.z - player.pos.z) < (saddle ? 4.2 : 3.2) && Math.abs(lockN.pos.y - player.pos.y) < 2.2 ? lockN : null;
   const folk = lockTalk || (calm ? npcs.near(player.pos) : null);
-  hud.prompt(nearSword ? 'E / A  DRAW THE SWORD' : folk ? `SHIFT / B  TALK TO ${folk.f.name}` : G.horsePrompt || '');
+  hud.prompt(nearSword ? 'E / A  DRAW THE SWORD' : folk ? `SHIFT / B  TALK TO ${folk.f.name}` : G.horsePrompt || '',
+    nearSword ? V(0, world.ground(0, 0, HUB_H + 4) + 1.4, 0) : folk ? folk.pos.clone().add(V(0, (folk.f.h || 1.5) + 0.2, 0)) : G.horseAt || null);
   if (folk && saddle && (inp.roll || inp.use)) G.talkMount = riding();   // (talking from the saddle: back in it after)
   if (nearSword && inp.use) {
     if (G.beastsDone) startStory([...swordBeats(ctx), ...gateBeats(ctx, rider)], startGharn);
-    else startStory(swordBeats(ctx, false), () => { startHunt(); hud.banner('THE HUNT', 'Three beasts, one in each land'); });
+    else startStory(swordBeats(ctx, false), () => { startHunt(); hud.banner('THE HUNT', ''); pipSay('Three beasts, one in each land. Let\'s hunt!', 'hunt'); });
     return;
   }
   // a stinker underfoot: scoop it into an empty jar
   const pp = !nearSword && !folk && player.state === 'free' && player.grounded ? poops.find((q) => q.g.position.distanceTo(player.pos) < 1.4) : null;
   if (pp) {
     const has = G.jars.includes('empty');
-    hud.prompt(has ? 'E / A  SCOOP THE STINKER' : G.jars.length ? 'A STINKER! EMPTY A JAR FIRST' : 'A STINKER! OLLO SELLS JARS');
+    if (has) hud.prompt('E / A  SCOOP THE STINKER', pp.g.position);
+    else pipSay(G.jars.length ? 'A stinker! Empty a jar first.' : 'A stinker! Ollo sells jars to scoop it.', 'stinkjar', 25);
     if (inp.use && has) { scoop(pp); return; }
   }
   // the treehouse lamp (co-op lobbies), or a fallen hero to pick up
@@ -5638,7 +5655,7 @@ function updatePlay(dt, gdt, inp) {
       }
       if (!on && !m.riding && m.near(player.pos) && player.state === 'free' && player.grounded && inp.use) { inp.use = false; m.mount(player); }
       else if (m.riding && inp.use && !m.flying && !G.racing) { inp.use = false; m.dismount(player); }
-      hp = m.update(dt, G.time, player, m.riding ? inp : null, rig.yaw) || hp;
+      { const h = m.update(dt, G.time, player, m.riding ? inp : null, rig.yaw); if (h) { hp = h; G.horseAt = m.riding ? null : m.pos.clone().add(V(0, 1.7, 0)); } }
       if (m.riding && m !== blackHorse) G.lastMount = m === pegasus ? 'pegasus' : 'horse';
     }
     { const rm = riding(); hud.carrots(rm ? rm.kicks : 0, rm ? rm.o.stamina : 0, !!rm, rm?.winded > 0 || !!rm?.exhausted); player.blob.visible = !rm; for (const m of MOUNTS) m.blob.visible = m.root.visible && !(m.awayT > 0); }
@@ -5646,7 +5663,7 @@ function updatePlay(dt, gdt, inp) {
       rideAttack(inp, dt);
       inp = { ...inp, sword: false, tech: false, swordHeld: false, techHeld: false, jump: false, roll: false };
     }
-    G.horsePrompt = hp;
+    G.horsePrompt = hp; if (!hp) G.horseAt = null;
   } else { G.horsePrompt = ''; player.blob.visible = true; }
   // Pip: a tip on whatever you're locked on to, or what to do next
   if (inp.tip && ['free', 'attack', 'guard'].includes(player.state) && !G.swarm) {
@@ -5660,7 +5677,7 @@ function updatePlay(dt, gdt, inp) {
   const fy = player.state === 'free' && !G.swarm ? fairies.nearest(player.pos, 1.5) : null;
   if (fy) {
     const jar = G.jars.includes('empty');
-    hud.prompt(jar ? 'E / A  TAKE IT \u00b7 J / X  JAR IT' : 'E / A  TAKE IT');
+    hud.prompt(jar ? 'E / A  TAKE IT \u00b7 J / X  JAR IT' : 'E / A  TAKE IT', fy.g.position);
     if (inp.use) { inp.use = false; sfx('fairy'); fairies.fly(fy, () => healAll()); }
     else if ((inp.drink || inp.sword) && jar) { inp.drink = false; jarFairy(fy); return; }
     inp.drink = false;
@@ -5668,13 +5685,13 @@ function updatePlay(dt, gdt, inp) {
   // the d-pad: down swaps the boots, up widens the fairy's light, right plays the ocarina for your horse
   if (G.state === 'play' && ['free', 'ride'].includes(player.state)) {
     if (inp.boots) {
-      if (!G.hasBoots) hud.toast('NO OTHER BOOTS YET');
+      if (!G.hasBoots) pipSay('We don\'t have any other boots yet.', 'noboots', 6);
       else { G.bootsOn = G.bootsOn === false; sfx(G.bootsOn ? 'bootson' : 'bootsoff'); hud.toast(G.bootsOn ? 'FLOAT BOOTS' : 'PLAIN BOOTS'); if (!G.bootsOn) player.hover = null; }
     }
-    if (inp.light) { G.nightLight = !G.nightLight; sfx(G.nightLight ? 'lighton' : 'lightoff'); hud.toast(G.nightLight ? 'PIP GLOWS BRIGHT' : 'PIP DIMS'); }
+    if (inp.light) { G.nightLight = !G.nightLight; sfx(G.nightLight ? 'lighton' : 'lightoff'); pipSay(G.nightLight ? 'Bright as I can!' : 'Dimming down.', 'light'); }
     if (inp.ocarina && player.state === 'free') {
-      if (!G.hasHorse && !G.hasPegasus) hud.toast(G.hasOcarina ? 'NO HORSE TO CALL' : 'NO OCARINA YET');
-      else if (G.inKeep || G.inGrotto || G.summit || G.inSky) hud.toast('NO HORSE CAN HEAR IT IN HERE');
+      if (!G.hasHorse && !G.hasPegasus) pipSay(G.hasOcarina ? 'We don\'t have a horse to call yet.' : 'We\'d need an ocarina for that.', 'nohorse', 6);
+      else if (G.inKeep || G.inGrotto || G.summit || G.inSky) pipSay('No horse can hear it in here.', 'nohear', 6);
       else {
         const both = G.hasHorse && G.hasPegasus, near = both ? MOUNTS.find((m) => m.owned && m.root.visible && !m.riding && m.pos.distanceTo(player.pos) < 14) : null;
         const which = near ? (near === pegasus ? 'horse' : 'pegasus') : G.hasPegasus && (!G.hasHorse || G.lastMount !== 'horse') ? 'pegasus' : 'horse';
@@ -5688,8 +5705,8 @@ function updatePlay(dt, gdt, inp) {
     const fullH = player.hearts >= player.maxHearts, fullM = !G.hasMagic || G.mp >= MP_MAX;
     if (G.jars.includes('potion') && !(fullH && fullM)) drinkPotion();
     else if (G.jars.includes('pixie') && !fullH) freeFairy();
-    else if (G.jars.includes('potion') || G.jars.includes('pixie')) hud.toast(fullH ? 'YOUR HEARTS ARE FULL' : 'ALL FULL');
-    else if (G.jars.length) hud.toast('NOTHING TO DRINK');
+    else if (G.jars.includes('potion') || G.jars.includes('pixie')) pipSay(fullH ? 'Your hearts are full. Save it!' : 'We\'re all full! Save it.', 'drinkfull', 6);
+    else if (G.jars.length) pipSay('Nothing to drink in our jars.', 'nodrink', 6);
   }
   // a hole underfoot: down you go
   if (!G.inKeep && !under() && player.grounded && !player.dead && player.state !== 'cine') {
@@ -5905,7 +5922,7 @@ function updatePlay(dt, gdt, inp) {
   }
   if (folk && (inp.roll || inp.use) && folk.f.key === 'bram' && G.throneDone && !G.skyOpen && !G.won) {   // his magic: the sky base, and the way up
     G.heard.bram = newsOf(folk);
-    startStory(bramSkyBeats(ctx, isle, folk, npcs), () => { G.skyOpen = true; hud.banner('THE SKY BASE', 'Ride the beam'); });
+    startStory(bramSkyBeats(ctx, isle, folk, npcs), () => { G.skyOpen = true; hud.banner('THE SKY BASE', ''); pipSay('The beam! Ride it up to the sky base.', 'ridebeam'); });
     return;
   }
   if (folk && (inp.roll || inp.use) && folk.f.key === 'bram' && G.swordDrawn && G.huntOn && !G.beastsDone) G.bramHunt = true;
@@ -5938,7 +5955,7 @@ function updatePlay(dt, gdt, inp) {
     G.floatT = (G.floatT || 0) - dt;
     if (player.speed < 0.7 && G.floatT <= 0) { G.floatT = 0.45; goldStep(player.pos); sfx('boothum', { vol: 0.45, rate: 0.9 }); }
     if (Math.random() < dt * 10) fx.sprite(player.pos.clone().add(V(rnd(-0.25, 0.25), 0.04, rnd(-0.25, 0.25))), 0xffe080, { v: V(0, -0.5, 0), life: 0.5, size: 0.1 });
-    if (G.mp <= 0.06 && G.time - (G.dryT || -9) > 4) { G.dryT = G.time; hud.toast('OUT OF MAGIC'); }
+    if (G.mp <= 0.06 && G.time - (G.dryT || -9) > 4) { G.dryT = G.time; pipSay('Out of magic! The boots can\'t hold us.', 'dry', 8); }
   }
   G.wasFloat = player.floating;
   updateGold(dt);
@@ -5953,7 +5970,8 @@ function updatePlay(dt, gdt, inp) {
     const rf = riverFish.find((f) => !f.caught && f.m.visible && f.m.position.distanceTo(player.pos) < 1.8);
     if (rf) {
       const jar = G.jars.includes('empty');
-      hud.prompt(jar ? 'E / A  CATCH A FISH' : G.jars.length ? 'FISH! EMPTY A JAR FIRST' : 'FISH! OLLO SELLS JARS');
+      if (jar) hud.prompt('E / A  CATCH A FISH', rf.m.position);
+      else pipSay(G.jars.length ? 'A fish! Empty a jar first.' : 'A fish! Ollo sells jars to catch it.', 'fishjar', 25);
       if (jar && inp.use) { inp.use = false; rf.caught = true; rf.back = 60; rf.m.visible = false; G.jars[G.jars.indexOf('empty')] = 'fish'; hud.jars(G.jars); G.fishCaught = (G.fishCaught || 0) + 1; sfx('splash'); holdUp('fish', 'FISH', FISH_LINES[G.fishCaught === 1 ? 0 : 1 + Math.floor(Math.random() * 2)]); return; }
     }
   }
@@ -5962,15 +5980,16 @@ function updatePlay(dt, gdt, inp) {
     warlord.update(gdt, player, G.time);
     if (player.pos.y < summit.c.y - 6) { player.spawn(summit.spawn.clone(), towardC(summit.spawn)); rig.snap = true; }   // (never off the edge for good)
   } else if (G.inGrotto) {
+    G.kpAt = null;
     const kp = grottoUpdate(G.inGrotto, inp, dt);
     if (kp === true) return;
-    if (kp) hud.prompt(kp);
+    if (kp) hud.prompt(kp, G.kpAt);
   } else if (G.inIce) {
     iceTick(dt);
   } else if (G.inSky) {
     const kp = skyBase.update(dt, G.time, player, inp);
     grunts.update(gdt, player, G.time, gruntSees);
-    if (kp) hud.prompt(kp);
+    if (kp) hud.prompt(kp, skyBase.promptAt);
     drawKeepMap();
     { const fwd = Math.atan2(-Math.sin(rig.yaw), -Math.cos(rig.yaw)), br = skyBase.rooms.find((x) => ['wisp', 'shell', 'shade'].includes(x.type) && !x.solved) || skyBase.rooms.find((x) => x.type === 'shade');
       const a = br ? wrapA(Math.atan2(br.c.x - player.pos.x, br.c.z - player.pos.z) - fwd) : 0;
@@ -5983,9 +6002,9 @@ function updatePlay(dt, gdt, inp) {
   } else if (G.inGharn) {
     gharnTick(dt, gdt, inp);
   } else if (G.inKeep) {
-    const kp = keep.update(dt, G.time, player, inp);
+    const kp = keep.update(dt, G.time, player, inp);   // (keep.promptAt: where it is)
     grunts.update(gdt, player, G.time, gruntSees);
-    if (kp) hud.prompt(kp);
+    if (kp) hud.prompt(kp, keep.promptAt);
     drawKeepMap();
     // the compass points at the throne room once you have it
     const fwd = Math.atan2(-Math.sin(rig.yaw), -Math.cos(rig.yaw)), tr = keep.rooms.find((x) => x.type === 'throne');
@@ -6005,13 +6024,13 @@ function updatePlay(dt, gdt, inp) {
     const fp = fortress.update(gdt, G.time, player);
     if (fortress.near) grunts.update(gdt, player, G.time, gruntSees);
     G.fortSee = fortress.near ? 240 : 0;
-    if (fp) { hud.prompt(fp); if (inp.use) { if (fortress.doorOpen) enterGharn(); else fortDoor(); return; } }
+    if (fp) { hud.prompt(fp, fortress.door.clone().add(V(0, 1.6, 0))); if (inp.use) { if (fortress.doorOpen) enterGharn(); else fortDoor(); return; } }
   }
   // the beam up to the sky base
   if (G.skyOpen && !G.skyDone && !G.inKeep && player.state === 'free' && isle.pad.visible) {
     const pp = isle.pad.position;
     if (Math.hypot(player.pos.x - pp.x, player.pos.z - pp.z) < 2.4 && Math.abs(player.pos.y - pp.y) < 2) {
-      hud.prompt('E / A  RIDE THE BEAM UP');
+      hud.prompt('E / A  RIDE THE BEAM UP', pp.clone().add(V(0, 1.4, 0)));
       if (inp.use) { enterSky(); return; }
     }
   }
@@ -6019,7 +6038,7 @@ function updatePlay(dt, gdt, inp) {
   if (G.gateOpen && !G.throneDone && !G.inKeep && player.state === 'free') {
     const gp = castle.at(0, 21.2);
     if (Math.hypot(player.pos.x - gp.x, player.pos.z - gp.z) < 3) {
-      hud.prompt('E / A  ENTER THE KEEP');
+      hud.prompt('E / A  ENTER THE KEEP', V(gp.x, player.pos.y + 2, gp.z));
       if (inp.use) { enterKeep(); return; }
     }
   }
@@ -6164,6 +6183,7 @@ function updateFairy(dt, t) {
   const f = player.facing;
   let want = player.pos.clone().add(V(Math.cos(f) * -0.45, 1.25 + Math.sin(t * 2.3) * 0.08, -Math.sin(f) * -0.45 - Math.cos(f) * 0.1));
   if (player.target) want = player.target.center.add(V(0, 1.1 * player.target.T.scale * (player.target.isBoss ? 1.8 : 1) + Math.sin(t * 4) * 0.08, 0));
+  else if (G.state === 'play' && hud.promptAt) want = hud.promptAt.clone().lerp(player.pos.clone().add(V(0, 1.4, 0)), 0.18).add(V(Math.sin(t * 2.1) * 0.08, 0.25 + Math.sin(t * 3.3) * 0.08, Math.cos(t * 1.7) * 0.08));   // (by the chest, the lever, whoever you'd talk to)
   else if (G.state === 'play' && player.speed < 0.2 && player.state === 'free') {
     G.idleT = (G.idleT || 0) + dt;
     if (G.idleT > 2.5) {
@@ -6385,13 +6405,13 @@ function updateSnow(dt) {
 }
 
 // ---------------------------------------------------------------- co-op: the treehouse lamp's lobbies (coop.js, lobby-worker/)
-const coop = new Coop({ scene, world, player, gltf, G, hud, sfx, fx, enemies, keep, skyBase, seed, audio, MENU, MP_MAX, PIP,
+const coop = new Coop({ scene, world, player, gltf, G, hud, sfx, fx, enemies, keep, skyBase, seed, audio, MENU, MP_MAX, PIP, pipSay: (t, k, e) => pipSay(t, k, e),
   snapshot, setCoins, setMP, startStory, shot, gameOver, lockPointer, openMenu, renderMenu, grab, setPause, riding, grunts, grottos, ghosts,
   bosses: { thief: boss, boar: beasts[0], maw: beasts[1], yak: beasts[2], rider, throne, wisp, shell, shade, warlord },
   snapCam: () => { rig.yaw = player.facing + Math.PI; rig.snap = true; } });
 window.__game.coop = coop;
 // touch: BLINGO-style stick and buttons on phones and tablets (touch.js)
-const touch = setupTouch(input, { G, hud, target: () => player.target });
+const touch = setupTouch(input, { G, hud, target: () => player.target, gear: () => ({ item: player.item, armed: player.armed, shield: player.hasShield, jar: G.jars[G.jarIdx] }) });
 window.__game.touch = touch;
 
 // ---------------------------------------------------------------- loop
@@ -6469,6 +6489,7 @@ function tick(now) {
   updateFlights(dt);
   coop.update(dt, camera);   // the other heroes, and what this one sends them
   touch.update();
+  $('pbox').classList.toggle('on', G.state === 'play' && !!hud.promptRaw && !box.open);
   // wherever the screen shakes, the pad in use rumbles with it (even with screen shake off)
   if (fx.shake > (G.lastShake || 0) + 0.05) { const k = Math.min(1, fx.shake); input.rumble(0.25 + k * 0.5, k * 0.9, 90 + k * 280); }
   if (!SET.shake) fx.shake = 0;

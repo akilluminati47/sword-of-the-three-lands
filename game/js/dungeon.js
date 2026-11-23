@@ -1017,7 +1017,7 @@ export class Keep {
     const T = r.trial;
     let prompt = '';
     if (player.state === 'free' && player.grounded && player.pos.distanceTo(T.lever) < 1.9) {
-      prompt = T.t > 0 ? 'E / A  START THE CLOCK AGAIN' : 'E / A  PULL THE LEVER';
+      prompt = T.t > 0 ? 'E / A  START THE CLOCK AGAIN' : 'E / A  PULL THE LEVER'; this.promptAt = T.lever.clone().add(V(0, 1, 0));
       if (inp?.use) { player.faceTo(T.lever.x, T.lever.z, 99, 0); this.pullTrial(r); }
     }
     if (T.t > 0) {
@@ -1297,6 +1297,7 @@ export class Keep {
     const r = this.roomAt(player.pos);
     if (r && r !== this.cur) this.enterRoom(r, player);
     let prompt = '';
+    this.promptAt = null;   // (where the prompt's thing is: Pip flies there)
     // doors: bars slide up when open (the crystal's come back down)
     for (const dr of this.doors) {
       if (!dr.bars) continue;
@@ -1306,12 +1307,12 @@ export class Keep {
       dr.bars.visible = dr.lift < 3.3;
       if (dr.lock) dr.lock.visible = !dr.opened;
       if (dr.req === 'locked' && !dr.opened && !dr.lockedIn && player.state === 'free' && player.pos.distanceTo(dr.bars.position) < 2.6) {
-        prompt = this.keys > 0 ? 'E / A  UNLOCK' : 'LOCKED. FIND A SMALL KEY';
+        if (this.keys > 0) { prompt = 'E / A  UNLOCK'; this.promptAt = V(dr.bars.position.x, this.Y + 1.6, dr.bars.position.z); } else this.hooks.toast?.('Locked. We need a small key.');
         if (inp.use && this.keys > 0) { this.keys--; this.sfx('unlock'); this.openDoor(dr); this.hooks.keys?.(this.keys); }
       }
       if (dr.req === 'boss' && !dr.opened && !dr.lockedIn && player.state === 'free' && player.pos.distanceTo(dr.bars.position) < 2.8) {   // (shut behind you in a boss fight: no prompt)
         const busy = dr.ra.type === 'shell' && !dr.ra.solved;
-        prompt = busy ? 'NOT WHILE IT LIVES' : this.bossKey ? 'E / A  OPEN THE BOSS DOOR' : 'THE BOSS KEY OPENS THIS';
+        if (busy) this.hooks.toast?.('Not while it\'s still alive!'); else if (this.bossKey) { prompt = 'E / A  OPEN THE BOSS DOOR'; this.promptAt = V(dr.bars.position.x, this.Y + 1.8, dr.bars.position.z); } else this.hooks.toast?.('The boss key opens this one.');
         if (inp.use && this.bossKey && !busy) { this.bossKey = false; this.sfx('unlock'); this.sfx('gate', { vol: 0.7 }); this.openDoor(dr, true); this.hooks.bossDoor?.(dr); }
       }
       if (dr.glow) dr.glow.visible = !dr.opened;
@@ -1374,7 +1375,7 @@ export class Keep {
     if (!r) return prompt;
     // lever
     if (r.lever && !r.solved && player.state === 'free' && player.pos.distanceTo(r.lever.p) < 1.9) {
-      prompt = 'E / A  PULL THE LEVER';
+      prompt = 'E / A  PULL THE LEVER'; this.promptAt = r.lever.p.clone().add(V(0, 1, 0));
       if (inp.use) {
         r.solved = true;
         player.faceTo(r.lever.p.x, r.lever.p.z, 99, 0);
@@ -1395,7 +1396,7 @@ export class Keep {
     }
     // chest
     if (r.chest && !r.chest.open && !r.chest.hidden && player.state === 'free' && player.grounded && player.pos.distanceTo(r.chest.p) < (r.chest.big ? 2.5 : 1.9)) {
-      prompt = 'E / A  OPEN';
+      prompt = 'E / A  OPEN'; this.promptAt = r.chest.p.clone().add(V(0, 0.9, 0));
       if (inp.use) this.openChest(r, player);
     }
     this.shows = (this.shows || []).filter((s) => {
@@ -1411,13 +1412,13 @@ export class Keep {
       const b = L0.base, dx = player.pos.x - b.x, dz = player.pos.z - b.z, flat = Math.hypot(dx, dz);
       const into = player.inDir.mag > 0.4 && (player.inDir.mx * (L0.top.x - b.x) + player.inDir.mz * (L0.top.z - b.z)) > 0;
       const hgt = player.pos.y - b.y;
-      if (player.grounded && flat < 1.3 && hgt < 0.5) { prompt = 'E / A  CLIMB'; if (inp.use || (into && flat < 0.9)) this.startClimb(r, player, 0); }
+      if (player.grounded && flat < 1.3 && hgt < 0.5) { prompt = 'E / A  CLIMB'; this.promptAt = L0.base.clone().add(V(0, 1.6, 0)); if (inp.use || (into && flat < 0.9)) this.startClimb(r, player, 0); }
       else if (!player.grounded && flat < 0.85 && hgt > 0.4 && hgt < L0.top.y - b.y - 0.2) this.startClimb(r, player, hgt);   // caught mid-jump
     }
-    if (this.climb) { const cp = this.updateClimb(dt, player, inp); if (cp) prompt = cp; }
+    if (this.climb) { const cp = this.updateClimb(dt, player, inp); if (cp) { prompt = cp; this.promptAt = null; } }
     // the way out
     if (r.type === 'entry' && player.pos.distanceTo(r.exitDoor.pos) < 2.6 && player.state === 'free') {
-      prompt = this.exitText || 'E / A  LEAVE THE KEEP';
+      prompt = this.exitText || 'E / A  LEAVE THE KEEP'; this.promptAt = r.exitDoor.pos.clone().add(V(0, 1.6, 0));
       if (inp.use) { this.hooks.leave?.(); return ''; }   // gone: nothing else in here may touch the hero this frame
     }
     // wind hall: gusts across the walk, pillars give shelter

@@ -916,7 +916,7 @@ export class Coop {
   gate(kind) {
     if (this.applying || !this.guestGated) return false;
     const now = performance.now();
-    if (now - this.gateT > 2500) { this.gateT = now; this.hud.toast(kind === 'chest' ? 'ONLY HERO 1 OPENS CHESTS' : 'ONLY HERO 1 CAN TAKE THAT'); this.sfx('deny'); }
+    if (now - this.gateT > 2500) { this.gateT = now; this.pipSay?.(kind === 'chest' ? 'Only Hero 1 can open chests.' : 'Only Hero 1 can take that.', 'coopgate', 3); this.sfx('deny'); }
     return true;
   }
   // progression taken here: tell the others
@@ -935,7 +935,7 @@ export class Coop {
   play(dt, inp, calm) {
     const P = this.player, L = this.lampPos;
     if (calm && Math.hypot(P.pos.x - L.x, P.pos.z - L.z) < 1.9 && Math.abs(P.pos.y - (L.y - 0.62)) < 1.2) {
-      this.hud.prompt(this.on ? 'E / A  THE LAMP (CO-OP)' : 'E / A  LIGHT THE LAMP (CO-OP)');
+      this.hud.prompt(this.on ? 'E / A  THE LAMP (CO-OP)' : 'E / A  LIGHT THE LAMP (CO-OP)', L);
       if (inp.use) { inp.use = false; this.lamp(); return 'stop'; }
     }
     // a fallen hero close by: hold E / A to pick them up
@@ -945,7 +945,7 @@ export class Coop {
       if (near) {
         this.revT = inp.useHeld ? this.revT + dt : 0;
         const k = Math.min(1, this.revT / 1.2);
-        this.hud.prompt(k > 0 ? `PICKING UP HERO ${near.slot} ${'▮'.repeat(1 + Math.floor(k * 6))}` : `HOLD E / A  PICK UP HERO ${near.slot}`);
+        this.hud.prompt(k > 0 ? `PICKING UP HERO ${near.slot} ${'▮'.repeat(1 + Math.floor(k * 6))}` : `HOLD E / A  PICK UP HERO ${near.slot}`, near.pos.clone().setY(near.pos.y + 1));
         inp.use = false;
         if (k >= 1) {
           this.revT = 0;

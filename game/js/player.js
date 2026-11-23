@@ -679,7 +679,7 @@ export class Player {
 
   updateLoco(dt) {
     const sp = this.speed, T = Object.fromEntries(LOCO.map((n) => [n, 0]));
-    const lockLike = this.target || (this.blocking && this.shieldMode !== 'run') ? 1 : 0;   // (running behind the shield: plain running)
+    const lockLike = this.target || this.lockMode || (this.blocking && this.shieldMode !== 'run') ? 1 : 0;   // (running behind the shield: plain running)
     this.lockW += (lockLike - this.lockW) * (1 - Math.exp(-dt * 10));
     const fw = 1 - this.lockW, lw = this.lockW, idle = this.idleKind();
     if (fw > 0) {
@@ -936,6 +936,7 @@ export class Player {
       }
     } else { this.inDir = { mx: 0, mz: 0, mag: 0 }; this.noInputT += dt; this.hold.sword = this.hold.tech = 0; this.jumpHeld = false; }
     if (this.target && (this.target.dead || this.target.state === 'dying')) this.target = null;
+    this.lockMode = !!lockHeld && ['free', 'dodge', 'attack', 'pound'].includes(this.state);
 
     // shield: only with the sword put away (not with the bow, the chain, the hammer or a jar). LT holds it up and
     // strafes; RT held runs behind it, or ducks under it standing still. Stays up through hops and flips
@@ -1083,7 +1084,7 @@ export class Player {
     const { mx, mz, mag } = this.inDir;
     let target;
     if (this.aiming) target = SPD.walk * 0.75 * mag;
-    else if (this.target || this.blocking) target = (this.target ? SPD.lock : SPD.run) * mag;
+    else if (this.target || this.blocking || this.lockMode) target = (this.target ? SPD.lock : SPD.run) * mag;
     else if (this.sneaking) target = SPD.sneak * mag;
     else if (this.rollHeld && mag > 0.5) target = SPD.sprint;
     else if (mag < 0.6) target = SPD.walk * mag / 0.6;
@@ -1102,7 +1103,7 @@ export class Player {
     }
     if (this.aiming) this.facing += wrap(Math.atan2(this.aimDir.x, this.aimDir.z) - this.facing) * (1 - Math.exp(-dt * 18));
     else if (this.target) this.faceTo(this.target.pos.x, this.target.pos.z, 14, dt);
-    else if (mag > 0.05 && !(this.blocking && this.shieldMode !== 'run')) this.facing += wrap(Math.atan2(mx, mz) - this.facing) * (1 - Math.exp(-dt * (this.speed > SPD.run + 0.5 ? 6 : 13)));
+    else if (mag > 0.05 && !this.lockMode && !(this.blocking && this.shieldMode !== 'run')) this.facing += wrap(Math.atan2(mx, mz) - this.facing) * (1 - Math.exp(-dt * (this.speed > SPD.run + 0.5 ? 6 : 13)));
 
     if (!this.chg) {
       const hk = this.hold.sword > 0.45 ? 'sword' : this.hold.tech > 0.45 ? 'tech' : null;
@@ -1182,7 +1183,7 @@ export class Player {
 
   jumpOrDodge() {
     const li = this.localInput();
-    if ((this.target || (this.blocking && this.shieldMode !== 'run')) && li.mag > 0.3) {
+    if ((this.target || this.lockMode || (this.blocking && this.shieldMode !== 'run')) && li.mag > 0.3) {
       if (li.f < -0.45) return this.startDodge('back');
       if (Math.abs(li.s) > 0.45) return this.startDodge(li.s > 0 ? 'right' : 'left');
       if (li.f > 0.45 && this.armed) return this.startMove('LeapChop');
@@ -1199,7 +1200,7 @@ export class Player {
 
   startRoll() {
     const li = this.localInput();
-    if ((this.target || this.blocking) && li.mag > 0.3) {
+    if ((this.target || this.blocking || this.lockMode) && li.mag > 0.3) {
       if (li.f < -0.45) return this.startDodge('back');
       if (Math.abs(li.s) > 0.45) return this.startDodge(li.s > 0 ? 'right' : 'left');
     }

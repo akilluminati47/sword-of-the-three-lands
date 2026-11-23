@@ -111,12 +111,16 @@ export class Hud {
   letterbox(on) { $('lb').classList.toggle('on', on); }
   card(title, sub = '') { this.fade('card', `${this.plate(title) || t3d(title)}<small>${t3d(devText(sub))}</small>`, 3200); }
 
-  prompt(text) {
+  // the button prompt (and what it's about: `at`, a point Pip flies to); it reads in Pip's box at the bottom
+  prompt(text, at = null) {
     this.promptRaw = text;   // (the touch buttons read what it asks for)
+    this.promptAt = text ? at : null;
     const k = DEV.mode + text;
     if (this.p === k) return;
     this.p = k;
     $('prompt').innerHTML = t3d(devText(text));
+    // (on touch the button itself says what it does: TALK, OPEN... so the box drops the button's name)
+    $('ptext').textContent = DEV.mode === 'touch' ? devText(text).replace(/^(USE|ROLL|SWORD|JUMP|ITEM|LOCK)\s+/, '').replace(/\bROLL\b/g, 'TAP') : devText(text);
   }
 
   time(sec) {

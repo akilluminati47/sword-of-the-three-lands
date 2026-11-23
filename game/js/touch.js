@@ -4,14 +4,15 @@
 // .touchAction), so every action, prompt and hold works the same as on a keyboard or pad, whatever the layout. Shown only
 // in play while touch is the device in use (body.touchmode.playing). The player can move and resize them (arrange(),
 // from pause > Settings > REMAP CONTROLS); where they put them is kept in the layout (binds.js).
-//   right corner: SWORD, JUMP (large) · USE, ROLL (medium) · ITEM (RT), LOCK (LT), ITEMS (the wheel) (small)
+//   right corner: SWORD, JUMP (large) · USE (medium) · ITEM (RT), LOCK (LT), ITEMS (the wheel) (small); no ROLL: a tap
+//   on the open screen rolls, a touch held there sprints
 //   left: the d-pad as a small cross (LIGHT, BOOTS, TIP, SONG) above the stick · top right: pause, MAP
 import { touchFor, setTouch, setAll, current, listeners } from './binds.js';
 
 const BTN = [
   // id, label, action (binds.js), size (css class)
   ['sword', 'SWORD', 'sword', 'l'], ['jump', 'JUMP', 'jump', 'l'],
-  ['use', 'USE', 'use', 'm'], ['roll', 'ROLL', 'roll', 'm'],
+  ['use', 'USE', 'use', 'm'],
   ['item', 'ITEM', 'tech', 's'], ['lock', 'LOCK', 'lock', 's'], ['wheel', 'ITEMS', 'wheel', 's'],
   ['pause', '❚❚', 'pause', 's'], ['map', 'MAP', 'map', 's'],
   ['light', 'LIGHT', 'light', 'd'], ['boots', 'BOOTS', 'boots', 'd'], ['tip', 'TIP', 'tip', 'd'], ['song', 'SONG', 'ocarina', 'd'],
@@ -21,7 +22,10 @@ const SIZES = ['d', 's', 'm', 'l'];   // (a tap while arranging steps through th
 const SHIELD = '<svg viewBox="0 0 40 48"><path d="M4 6 L20 2 L36 6 L36 22 C36 34 28 42 20 46 C12 42 4 34 4 22 Z" fill="#2b4fb8" stroke="#dfe4ee" stroke-width="3"/>'
   + '<circle cx="20" cy="19" r="4.6" fill="#d8282c"/>' + [0, 1, 2, 3, 4, 5, 6, 7].map((k) => { const a = (k / 8) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); return `<line x1="${(20 + c * 7).toFixed(1)}" y1="${(19 + s * 7).toFixed(1)}" x2="${(20 + c * 10.5).toFixed(1)}" y2="${(19 + s * 10.5).toFixed(1)}" stroke="#d8282c" stroke-width="2.4"/>`; }).join('')
   + '<path d="M11 31 L20 36 L29 31" fill="none" stroke="#d8282c" stroke-width="3"/></svg>';
-// what the prompt asks for: the verb after the key, for the USE and ROLL buttons ('E / A  TAKE IT' -> TAKE)
+// a horse's head, for USE when one is there to ride
+const HORSE = '<svg viewBox="0 0 40 40"><path d="M30 38 C31 26 30 14 26 8 L27 2 L22 7 C17 9 11 14 6 20 C4 22 4 25 7 26 C10 27 13 26 17 24 C18 30 19 34 20 38 Z" fill="#8a5a32" stroke="#f0e6d0" stroke-width="2"/>'
+  + '<path d="M27 8 C31 14 32 26 31 37" fill="none" stroke="#2a1a0e" stroke-width="3"/><circle cx="17" cy="13" r="1.6" fill="#120a04"/><circle cx="8" cy="22" r="1" fill="#120a04"/></svg>';
+// what the prompt asks for: the verb after the key, for the USE button ('E / A  TAKE IT' -> TAKE)
 const verbOf = (pr) => {
   const m = /^(E \/ A|SHIFT \/ B)\s+(.+)$/.exec(pr || '');
   if (!m) return null;
@@ -32,7 +36,7 @@ const HOLD_SPRINT = 0.25;   // a touch on the open screen held this long (s): sp
 const JOY_R = 50;     // how far the knob travels (px)
 const LOOK = 2.1;     // camera turn per pixel dragged (in mouse units)
 
-export function setupTouch(input, { G, hud = null, target = () => null }) {
+export function setupTouch(input, { G, hud = null, target = () => null, gear = () => ({}) }) {
   const layer = document.createElement('div');
   layer.id = 'touchlayer';
   layer.innerHTML = '<div id="joyBase" class="home"><div id="joyKnob"></div></div>'
@@ -201,20 +205,26 @@ export function setupTouch(input, { G, hud = null, target = () => null }) {
   // each frame: shown in play only; the map, boots and song buttons once you have them
   let was = '', icon = null;
   const itemBox = document.getElementById('item'), itemBtn = layer.querySelector('#tb-item');
-  const useBtn = layer.querySelector('#tb-use'), rollBtn = layer.querySelector('#tb-roll'), useSpan = useBtn.querySelector('span'), rollSpan = rollBtn.querySelector('span'), labels = { use: 'USE', roll: 'ROLL' };
-  layer.querySelector('#tb-lock').innerHTML = `${SHIELD}<span class="nm">LOCK</span>`;
+  const useBtn = layer.querySelector('#tb-use'), swordBtn = layer.querySelector('#tb-sword'), swordSpan = swordBtn.querySelector('span'), labels = { use: 'USE', sword: 'SWORD' };
   return {
     arrange,
     get arranging() { return arranging; },
     update() {
-      const ic = itemBox?.innerHTML || '';   // the ITEM button shows the item in hand (the HUD's item box hides on touch)
-      if (ic !== icon) { icon = ic; itemBtn.innerHTML = ic ? `${ic}<span class="nm">ITEM</span>` : '<span>ITEM</span>'; }
+      const gr = gear() || {};
+      let ic = itemBox?.innerHTML || '';   // the ITEM button wears the item in hand (the HUD's item box hides on touch)
+      if (gr.item === 'sword' && !gr.armed && gr.shield) ic = SHIELD;   // (sword put away: RT is the shield bash)
+      if (ic !== icon) { icon = ic; itemBtn.innerHTML = ic || '<span>ITEM</span>'; }
+      const sw = gr.item === 'jar' ? ({ potion: 'DRINK', pixie: 'FREE', empty: 'SWING' }[gr.jar] || 'SHOW') : ({ bow: 'PUNCH', chain: 'PUNCH', hammer: 'POUND' }[gr.item] || 'SWORD');
+      if (sw !== labels.sword) { labels.sword = sw; swordSpan.textContent = sw; swordBtn.classList.toggle('ctx', sw !== 'SWORD'); }
       const on = G.state === 'play';
-      // USE and ROLL name what they'd do right now (TALK, TAKE, OPEN, RIDE...)
-      const v = on ? verbOf(hud?.promptRaw) : null, talk = v?.verb === 'TALK';
-      const useL = talk ? 'TALK' : v?.key === 'E / A' ? v.verb : 'USE', rollL = talk ? 'TALK' : 'ROLL';
-      if (useL !== labels.use) { labels.use = useL; useSpan.textContent = useL; useBtn.classList.toggle('ctx', useL !== 'USE'); }
-      if (rollL !== labels.roll) { labels.roll = rollL; rollSpan.textContent = rollL; rollBtn.classList.toggle('ctx', rollL !== 'ROLL'); }
+      // USE names what it'd do right now (TALK, TAKE, OPEN...); a horse to ride: its picture
+      const v = on ? verbOf(hud?.promptRaw) : null;
+      const useL = v?.verb === 'TALK' ? 'TALK' : v?.key === 'E / A' ? v.verb : 'USE';
+      if (useL !== labels.use) {
+        labels.use = useL;
+        useBtn.innerHTML = useL === 'RIDE' ? HORSE : `<span>${useL}</span>`;
+        useBtn.classList.toggle('ctx', useL !== 'USE');
+      }
       // a touch held on the open screen: sprint (steer with the stick, look with that same finger)
       input.touchSprint = on && camId !== null && !!camStart && performance.now() - camStart.t > HOLD_SPRINT * 1000;
       // the lock toggle lets go by itself once its fight is over (nothing left to lock on to for a moment), and in scenes
