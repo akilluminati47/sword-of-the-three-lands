@@ -1,4 +1,4 @@
-// Gharn's hall, for a flashback in Elder Bram's telling: a dark round hall far above the world (built when the scene
+// Gharn's hall, for a flashback in Elder Bram's telling: a long hallway of braziers and banners, then a dark round hall far above the world (built when the scene
 // starts, torn down after), torches on the pillars, his purple banners, Gharn on a dais haranguing a crowd of goblins
 // and skeletons who cheer and rattle back. Nothing here plays outside the cutscene.
 import * as THREE from 'three';
@@ -67,6 +67,31 @@ export class GharnHall {
       b.material.side = THREE.DoubleSide;
       g.add(b);
     }
+    // the hallway in: from the far door to the hall's mouth, braziers and his banners down both walls
+    const HW = 2.4, z0 = 12.5, z1 = 48;
+    const corr = (w, h, d, x, y, z, m) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); g.add(b); return b; };
+    corr(HW * 2 + 0.6, 0.4, z1 - z0, 0, -0.2, (z0 + z1) / 2, stone);                     // floor
+    corr(HW * 2 - 1.2, 0.05, z1 - z0, 0, 0.02, (z0 + z1) / 2, purple);                   // the long runner
+    for (const s of [-1, 1]) corr(0.6, 6.5, z1 - z0, s * (HW + 0.3), 3.2, (z0 + z1) / 2, dark);   // walls
+    corr(HW * 2 + 1.2, 0.5, z1 - z0, 0, 6.4, (z0 + z1) / 2, dark);                       // ceiling
+    corr(HW * 2 + 1.2, 6.5, 0.6, 0, 3.2, z1 + 0.3, dark);                                // the far door's wall
+    const gold = ps1Mat({ color: 0xc8a040 });
+    for (let z = z0 + 2.5, i = 0; z < z1 - 1; z += 4.2, i++) {
+      for (const s of [-1, 1]) {
+        if (i % 2 === 0) {   // a brazier: a stem, a bowl, a flame
+          corr(0.22, 1.1, 0.22, s * (HW - 0.45), 0.55, z, iron);
+          const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.22, 0.3, 8), iron);
+          bowl.position.set(s * (HW - 0.45), 1.2, z); g.add(bowl);
+          const f = this.glowSprite(0xff8a30, 1.3); f.position.set(s * (HW - 0.45), 1.55, z); g.add(f); this.flames.push(f);
+        } else {             // a banner on the wall: his purple, a gold bar and his mark
+          const b = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 3.6), purple);
+          b.position.set(s * (HW - 0.01), 3.6, z); b.rotation.y = -s * Math.PI / 2; b.material.side = THREE.DoubleSide; g.add(b);
+          corr(0.08, 0.12, 1.5, s * (HW - 0.04), 5.45, z, gold);
+          const mark = new THREE.Mesh(new THREE.CircleGeometry(0.32, 3), gold);
+          mark.position.set(s * (HW - 0.03), 3.9, z); mark.rotation.y = -s * Math.PI / 2; g.add(mark);
+        }
+      }
+    }
     this.scene.add(g);
     // Gharn on the dais: his own copy (not the boss's)
     const rig = SkeletonUtils.clone(this.gharnScene).getObjectByName('Rig_gharn');
@@ -118,6 +143,12 @@ export class GharnHall {
       const f = this.flames[Math.floor(Math.random() * this.flames.length)];
       this.fx.sprite(f.getWorldPosition(V(0, 0, 0)), 0xffa040, { v: V((Math.random() - 0.5) * 0.4, 0.9, (Math.random() - 0.5) * 0.4), life: 0.8, size: 0.12 });
     }
+  }
+
+  // the way in: down the hallway (u 0..1) to the room's mouth, looking on to Gharn on his dais
+  walkIn(u) {
+    const k = u * u * (3 - 2 * u), z = 45 - k * 36;
+    return [this.at(0, 2.3 + Math.sin(u * Math.PI) * 0.15, z), this.at(0, 2.2, -6)];
   }
 
   // where the eye goes: the dais, the crowd

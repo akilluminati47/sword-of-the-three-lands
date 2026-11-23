@@ -1506,11 +1506,10 @@ function grab(k) {
   G.got[k] = true;
   world.take(k);
   const n = G.got.filter(Boolean).length;
-  if (G.metBram && n < 3) placeSigil(k);   // (his magic sets it at once; the last one, and any found before you've
-  syncHeld();                             //  met him, wait with you for him to set)
+  syncHeld();   // (every sigil is carried home: Elder Bram sets them at the stone, never on pickup)
   hud.setSigil(k, true);
-  hud.banner(BIOMES[k].sigil, !G.metBram ? 'Show Elder Bram' : n === 3 ? 'Take it to Elder Bram' : `${n} / 3`);
-  if (n === 3 && !G.metBram && !coop.applying) setTimeout(pipThreeSigils, 1600);   // (all three, and Bram never met: Pip has words)
+  hud.banner(BIOMES[k].sigil, !G.metBram ? 'Show Elder Bram' : `${n} / 3 \u00b7 Take it to Elder Bram`);
+  if (!coop.applying) setTimeout(n === 3 && !G.metBram ? pipThreeSigils : () => pipSigil(n), 1600);   // (Pip has words on each)
   hud.flash();
   sfx('sigil');
   player.hearts = player.maxHearts;
@@ -1526,17 +1525,32 @@ const syncHeld = () => { G.sigilHeld = heldSigils().length; };
 // in every land (the hero looks round at the folk); Lord Gharn in his hall, rousing his goblins and skeletons, laying
 // his dark spell on the sword; Bram's staff raised, the sigil spell, three sigils flung out to the three lands so no
 // hand but the hero's can ever draw it. Then the task.
+// (the flashback's storm goes when it ends, or is skipped)
+function pastStorm() { if (past.stormWas) { [G.storm, G.stormWant] = past.stormWas; past.stormWas = null; } }
 function bramLoreBeats(bram) {
   const say = (text, tick, enter) => ({ say: 'ELDER BRAM', text, color: bram.f.color, pitch: bram.f.voice, tick, enter });
   const vo = (text, secs, tick, enter) => ({ say: 'ELDER BRAM', text, color: bram.f.color, pitch: bram.f.voice, auto: secs, tick, enter });
   const gy = world.ground(0, 0, HUB_H + 4), stone = V(0, gy, 0);
   const onStone = (k0) => (dt, t) => { const u = Math.min(1, t / 7); shot(V(1.5 - u * 0.35, gy + 1.45 - u * 0.1, 1.8 - u * 0.4), stone.clone().add(V(0, 1.05, 0)), dt, k0 || 3); };
   const folk = npcs.list.filter((n) => ['wren', 'oska', 'tilda', 'kip', 'ollo'].includes(n.f.key) && n.root.visible);
-  const villagers = (dt, t) => {   // over the hero's shoulder, his head turning from one villager to the next
-    const n = folk[Math.floor(t / 1.6) % Math.max(1, folk.length)];
-    if (n) player.faceTo(n.pos.x, n.pos.z, 3, dt);
-    const F = V(Math.sin(player.facing), 0, Math.cos(player.facing)), R = V(F.z, 0, -F.x);
-    shot(player.pos.clone().addScaledVector(F, -2.6).addScaledVector(R, -0.9).add(V(0, 1.9, 0)), player.pos.clone().addScaledVector(F, 6).add(V(0, 1.2, 0)), dt, 2.5);
+  // four spots round the square, in turn round the hero: each line looks at two. The hero turns to the first, then the
+  // second; the camera, set once behind him for the pair, eases across from one to the other and holds (no swinging)
+  const ang = (n) => Math.atan2(n.pos.x - player.pos.x, n.pos.z - player.pos.z);
+  const spots = folk.slice().sort((a, b) => ang(a) - ang(b)).slice(0, 4);
+  const villagers = (i0) => {
+    let cam = null;
+    return (dt, t) => {
+      const a = spots[i0] || spots[0], b = spots[i0 + 1] || a;
+      if (!a) return;
+      const on = t < 1.9 ? a : b;
+      player.faceTo(on.pos.x, on.pos.z, 3, dt);
+      if (!cam) {   // behind the hero, facing between the two
+        const mid = a.pos.clone().lerp(b.pos, 0.5), F = mid.clone().sub(player.pos).setY(0).normalize(), R = V(F.z, 0, -F.x);
+        cam = player.pos.clone().addScaledVector(F, -2.2).addScaledVector(R, -1.5).add(V(0, 1.55, 0));
+      }
+      const u = Math.min(1, Math.max(0, (t - 1.2) / 1.6)), k = u * u * (3 - 2 * u);
+      shot(cam, a.pos.clone().lerp(b.pos, k).add(V(0, 0.4, 0)), dt, 3);   // (the hero on the left, the folk beyond)
+    };
   };
   const inHall = (cam, lookAt) => (dt, t) => { hall.update(dt, G.time + t); shot(hall.at(...cam), hall.at(...lookAt), dt, 3); };
   // the square long ago: the film runs on its own clock while the lines go by
@@ -1547,10 +1561,12 @@ function bramLoreBeats(bram) {
     for (const n of npcs.list) if (n.root.visible) { hidden.push(n); n.root.visible = false; if (n.blob) n.blob.visible = false; }
     player.root.visible = false; fairy.visible = false; G.fairy = null;
     past.build();
+    past.stormWas = [G.storm, G.stormWant]; G.storm = G.stormWant = 1; G.lightT = 0.6;   // (that day was a storm: his magic)
     const [cp, cl] = horseCam(); camera.position.copy(cp); G.camLook = cl.clone(); camera.lookAt(cl);
   };
   const outOfPast = () => {
     past.teardown(); hud.flash('flash', 0.5);
+    pastStorm();
     for (const n of hidden) { n.root.visible = true; }
     player.root.visible = true; fairy.visible = true;
   };
@@ -1565,11 +1581,12 @@ function bramLoreBeats(bram) {
     ...talkBeats(ctx, bram, ["Ah, you're awake! Come, child. There's something you must see."]),
     say('The Sword of the Three Lands. A hundred years it has slept in that stone.', onStone(), () => { G.talking = null; }),
     say("No ordinary blade. It's the one thing in all the lands a goblin king fears.", onStone()),
-    say('And now the bugs. They pour out of the earth in every land, chewing fields and roofs.', villagers),
-    say('Our folk hardly dare leave the square.', villagers),
+    say('And now the bugs. They pour out of the earth in every land, chewing fields and roofs.', villagers(0)),
+    say('Our folk hardly dare leave the square.', villagers(2)),
     // Gharn in his hall
-    say("That's Lord Gharn's doing. The goblin king, in his hall past the mountains.", inHall([2.6, 3.4, 6.5], [0, 2.4, -6]),
-      () => { hall.build(); hud.flash('flash', 0.6); sfx('magic', { rate: 0.6, vol: 0.7 }); }),
+    say("That's Lord Gharn's doing. The goblin king, in his hall past the mountains.",
+      (dt, t) => { hall.update(dt, G.time + t); const [p, l] = hall.walkIn(Math.min(1, t / 6.5)); camera.position.copy(p); G.camLook = l.clone(); camera.lookAt(l); },
+      () => { hall.build(); hud.flash('flash', 0.6); sfx('magic', { rate: 0.6, vol: 0.7 }); const [p, l] = hall.walkIn(0); camera.position.copy(p); G.camLook = l.clone(); camera.lookAt(l); }),
     { say: 'LORD GHARN', text: 'Bugs! Into every land! Chew it all to dust!', ...GHARN,
       enter: () => { hall.gh.play('Point', 0.1); hall.cheer(); sfx('gob_grunt', { rate: 1.3, vol: 0.9 }); setTimeout(() => sfx('ghost_laugh', { rate: 1.5, vol: 0.5 }), 400); },
       tick: inHall([1.6, 2.4, -2.2], [0, 2.5, -6]) },
@@ -1627,6 +1644,23 @@ function sigilSpellBeats(bram, held) {
   ];
 }
 // all three sigils in hand, and Elder Bram never spoken to: Pip, at the hero's shoulder
+// Pip on each sigil found: how many, and that they go to Elder Bram (a few lines, close on the hero)
+function pipSigil(n) {
+  if (G.state !== 'play' || player.state !== 'free') { setTimeout(() => pipSigil(n), 800); return; }
+  const near = (dt) => {
+    G.fairy = player.pos.clone().add(V(Math.sin(player.facing + 0.6) * 0.7, 1.55, Math.cos(player.facing + 0.6) * 0.7));
+    const a = player.facing + 0.9;
+    shot(player.pos.clone().add(V(Math.sin(a) * 2.4, 1.4, Math.cos(a) * 2.4)), player.pos.clone().add(V(0, 1.2, 0)), dt, 4);
+  };
+  const held = heldSigils().length;
+  const lines = !G.metBram
+    ? ['A sigil! Ooh, it\'s warm.', `That's ${n} of 3. Elder Bram in the village knows about these. Let's show him!`]
+    : n === 3
+      ? ['That\'s all three sigils!', 'Back to Elder Bram! He sets them at the stone, and the seal on the sword comes down.']
+      : [`That's ${n} of 3!`, held > 1 ? `We're carrying ${held} now. Only Elder Bram can set them, so take them home.` : 'Hold on to it. Only Elder Bram can set it, at the stone.', n === 1 ? 'Two lands to go!' : 'One land left!'];
+  startStory(lines.map((text, i) => ({ say: 'PIP', text, ...PIP, tick: near, enter: i ? undefined : () => sfx('fairy', { vol: 0.6, rate: 1.2 }) })));
+  G.cine.freeze = true;
+}
 function pipThreeSigils() {
   if (G.state !== 'play' || player.state !== 'free') { setTimeout(pipThreeSigils, 800); return; }
   const near = (dt) => {
@@ -2392,7 +2426,8 @@ function newsOf(n) {
   const k = n.f.key, st = npcs.stage(G);
   // Ollo: only once Oska has sent you for the free jar (or the winged horse is for sale)
   if (k === 'ollo') return G.freeJar && !G.freeJarGot ? 'freejar' : pegasusForSale() ? 'pegasus' : '';
-  if (k === 'oska' && !G.oskaIntro && (G.bossDone || !G.metOllo)) return 'owes';
+  // Oska: only his "oi" at Ollo, and only if you haven't met Ollo yet (meet Ollo first and he's named his prices: no free jar)
+  if (k === 'oska') return !G.oskaIntro && !G.metOllo ? 'owes' : '';
   // Tilda and Wren mark only their jobs: Tilda's fish and Wren's fairies once you own a jar, Wren's map
   if (k === 'tilda') {
     if (G.jars.length && !G.tildaFish) return 'fish?';
@@ -3922,7 +3957,7 @@ function updatePlay(dt, gdt, inp) {
     }
     return;
   }
-  if (folk && (inp.roll || inp.use) && folk.f.key === 'oska' && (!G.metOllo || G.bossDone) && !G.oskaIntro && npcs.merchant) {
+  if (folk && (inp.roll || inp.use) && folk.f.key === 'oska' && !G.metOllo && !G.oskaIntro && npcs.merchant) {
     G.oskaIntro = true;
     G.freeJar = true;
     const ollo = npcs.merchant, osk = folk;
@@ -3958,7 +3993,7 @@ function updatePlay(dt, gdt, inp) {
           : n === 2 ? ['Two already! You didn\'t wait for an old man, did you?', 'Let my magic set these two in their braziers. Watch.']
             : ['And you carry all three already? Before an old man said a word?', 'The old songs said the true hero would find the way alone. Stand by me, child. Watch.'];
     const lore = first ? bramLoreBeats(folk) : [];
-    startStory([...lore, ...talkBeats(ctx, folk, lines), ...(held.length ? sigilSpellBeats(folk, held) : [])], () => { hall.teardown(); if (past.on) { past.teardown(); for (const n of npcs.list) n.root.visible = true; player.root.visible = true; fairy.visible = true; } G.heard.bram = newsOf(folk); });
+    startStory([...lore, ...talkBeats(ctx, folk, lines), ...(held.length ? sigilSpellBeats(folk, held) : [])], () => { hall.teardown(); if (past.on) { past.teardown(); pastStorm(); for (const n of npcs.list) n.root.visible = true; player.root.visible = true; fairy.visible = true; } G.heard.bram = newsOf(folk); });
     return;
   }
   if (folk && (inp.roll || inp.use) && folk.f.key === 'kip' && G.hasHorse && G.hasPegasus && !G.kipHay && !riding()) {

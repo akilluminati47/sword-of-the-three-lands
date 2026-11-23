@@ -1,5 +1,5 @@
 // The square, long ago (a flashback in Elder Bram's telling), as one timed film. Back then the three sigils burned in
-// their braziers round the sword, and the square was full of folk. Lord Gharn comes down out of the sky on his winged
+// their braziers round the sword, and the square was full of folk. In a storm (his magic), Lord Gharn comes down out of the sky on his winged
 // horse (only his bow on his back), gets off, and grabs the sword: it burns his hands, and his own darkness pours out
 // over it, the curse. Bram (younger, at the stone) raises his staff: the sigils lift from the braziers and fly off to
 // the three lands, where shrines rise out of the earth to hold them, and the seal climbs up round the stone as Gharn
@@ -13,7 +13,7 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const ss = (a, b, t) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
 const GH_CLIPS = ['IdleRelaxed', 'Ride', 'Walk', 'Run', 'Hurt', 'Taunt', 'Point', 'Raise'];
 // the timeline (seconds)
-export const PAST = { land: 4.0, off: 4.6, atStone: 7.0, grab: 7.6, recoil: 8.1, cast: 9.8, sigils: 10.4, shrine: 12.6, seal: 14.6, mount: 15.0, gone: 18.5 };
+export const PAST = { land: 5.5, off: 6.6, atStone: 10.0, grab: 11.0, recoil: 12.4, cast: 15.5, sigils: 16.8, shrine: 20.0, seal: 23.0, mount: 24.0, gone: 28.5 };
 
 export class SquarePast {
   constructor({ scene, world, fx, sfx, npcs, gharnScene, clips, heroRest, xt, colors, ground }) {
@@ -88,7 +88,7 @@ export class SquarePast {
     const once = (k, fn) => { if (!this.ev[k] && T >= P[k] - 1e-6) { this.ev[k] = true; fn(); } };
     const onceAt = (k, t, fn) => { if (!this.ev[k] && T >= t) { this.ev[k] = true; fn(); } };
     // the folk: idle, cower as he comes down, cheer a little when he flees
-    onceAt('cower', 2.8, () => { for (const n of this.crowd) this.play(n, n.acts.Cower ? 'Cower' : 'Surprised', 0.25); this.sfx('surprise', { vol: 0.6 }); });
+    onceAt('cower', 3.8, () => { for (const n of this.crowd) this.play(n, n.acts.Cower ? 'Cower' : 'Surprised', 0.25); this.sfx('surprise', { vol: 0.6 }); });
     once('land', () => { fx.dust(this.landAt.clone(), 18); this.sfx('land', { rate: 0.6, vol: 1.2 }); this.sfx('snort', { rate: 0.8 }); fx.shake = Math.max(fx.shake, 0.35); });
     once('off', () => { this.mounted = false; this.gh.play('Walk', 0.2); });
     once('atStone', () => this.gh.play('Raise', 0.15));
@@ -111,7 +111,7 @@ export class SquarePast {
     // the sigils: up out of the braziers, then away to their lands
     if (T >= P.sigils && T < P.shrine + 0.4) {
       W.shrines.forEach((s, k) => {
-        const b = W.braziers[k].flame.getWorldPosition(V(0, 0, 0)), u = (T - P.sigils - k * 0.25) / 2.0;
+        const b = W.braziers[k].flame.getWorldPosition(V(0, 0, 0)), u = (T - P.sigils - k * 0.35) / 2.8;
         if (u < 0 || u > 1) return;
         const out = V(s.x - b.x, 0, s.z - b.z), p = b.clone().addScaledVector(out, u * u).add(V(0, 14 * Math.sin(Math.min(1, u * 1.8) * Math.PI / 2) + u * u * 12, 0));
         fx.sprite(p, this.colors[k], { v: V(0, 0, 0), life: 0.6, size: 1.2 }); fx.sprite(p, 0xffffff, { v: V(0, 0, 0), life: 0.25, size: 0.55 });
@@ -119,13 +119,13 @@ export class SquarePast {
     }
     // the shrines rise out of the earth, each catching its sigil
     W.shrines.forEach((s, k) => {
-      const r = ss(P.shrine - 1.0, P.shrine + 1.4, T);
+      const r = ss(P.shrine - 1.5, P.shrine + 2.2, T);
       s.group.position.y = s.y - 7 * (1 - r);
       if (r > 0 && r < 1 && Math.random() < dt * 20) fx.dust(V(s.x + (Math.random() - 0.5) * 7, s.y, s.z + (Math.random() - 0.5) * 7), 2, 0x8a7a5a);
-      if (T >= P.shrine + 1.2 && !s.sigil.visible) { s.sigil.visible = s.glow.visible = true; fx.ring(V(s.x, s.y + 2.3, s.z), this.colors[k], 3, 0.4); if (k === 0) this.sfx('sigil', { rate: 0.9 }); }
+      if (T >= P.shrine + 2.0 && !s.sigil.visible) { s.sigil.visible = s.glow.visible = true; fx.ring(V(s.x, s.y + 2.3, s.z), this.colors[k], 3, 0.4); if (k === 0) this.sfx('sigil', { rate: 0.9 }); }
     });
     // the seal climbs up round the stone
-    if (T >= P.seal) W.barrier.scale.y = Math.max(0.01, ss(P.seal, P.seal + 1.6, T));
+    if (T >= P.seal) W.barrier.scale.y = Math.max(0.01, ss(P.seal, P.seal + 2.6, T));
     this.sync(dt);
   }
 
