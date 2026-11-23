@@ -11,6 +11,8 @@ import { ps1Mat } from './ps1.js';
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 export const RINGS = [[0.34, 10], [0.64, 8], [0.94, 6], [1.24, 4], [1.62, 2]];
 export const ARROWS = 8, BONUS = 3;
+// on every tournament after the first: a goblin archer, recurve bow and all (goblins know their bows)
+export const GOBLIN = { name: 'GRISKA', skill: 0.88, goblin: true };
 export const RIVALS = [{ name: 'OLD MIRRA', skill: 0.8, body: 'tilda' }, { name: 'DUNE HAWK', skill: 0.72, body: 'oska' }, { name: 'SANDY', skill: 0.62, body: 'wren' }];
 // where the five targets stand, per round: [distance out, across, swaying?]
 const LAYOUT = [
@@ -20,8 +22,9 @@ const LAYOUT = [
 ];
 
 export class Archery {
-  constructor({ world, scene, fx, sfx, npcs, XT, glow, bow }) {
-    Object.assign(this, { world, scene, fx, sfx, npcs, XT, glow, bow });
+  constructor({ world, scene, fx, sfx, npcs, XT, glow, bow, grunts }) {
+    Object.assign(this, { world, scene, fx, sfx, npcs, XT, glow, bow, grunts });
+    this.defs = RIVALS;
     this.on = false;
     this.targets = []; this.bits = []; this.folk = []; this.hooks = {};
   }
@@ -90,7 +93,7 @@ export class Archery {
       this.npcs.list.push(n);
       return n;
     };
-    this.rivals = RIVALS.map((r, i) => {
+    this.folkRivals = RIVALS.map((r, i) => {
       const n = mk({ key: 'rival' + i, name: r.name }, r.body);
       if (n && this.bow) {   // a bow in the left hand
         const h = n.bones.handL, ws = h ? h.getWorldScale(V()).x || 1 : 1;
@@ -109,13 +112,23 @@ export class Archery {
       this.oskaFairy = this.glow?.(0x9fd8ff, 0.5);
       if (this.oskaFairy) this.scene.add(this.oskaFairy);
     }
-    this.folk = [...this.rivals, ...this.crowd, this.oska].filter(Boolean);
+    // Griska: a goblin archer (his own bow), a prop: no fight in him
+    const c = this.grunts?.spawn('archer', V(0, -100, 0), {});
+    if (c) {
+      this.grunts.list = this.grunts.list.filter((x) => x !== c);
+      this.grunts.enemies.list = this.grunts.enemies.list.filter((e) => e !== c.e);
+      c.e.dead = true;
+      this.gob = { grunt: c, root: c.root, pos: V(0, -100, 0), home: V(0, -100, 0), yaw: 0, bones: c.g.bones, f: { name: GOBLIN.name, idle: 'IdleRelaxed' } };
+    }
+    this.rivals = this.folkRivals;
+    this.folk = [...this.folkRivals, ...this.crowd, this.oska, this.gob].filter(Boolean);
   }
 
   put(n, p, faceTo) {
     n.pos.copy(p); n.home.copy(p);
     n.yaw = n.homeYaw = Math.atan2(faceTo.x - p.x, faceTo.z - p.z);
     n.root.position.copy(p); n.root.rotation.y = n.yaw;
+    if (n.home) n.home.copy(p);
     if (n.blob) { n.blob.position.set(p.x, p.y + 0.03, p.z); n.blob.visible = true; }
   }
 
@@ -144,7 +157,19 @@ export class Archery {
     if (this.oska) this.put(this.oska, at(-2.2, -3.4), R.S);
   }
 
-  start() { this.on = true; this.total = 0; this.cards = RIVALS.map(() => 0); this.round(0); }
+  start(replay = false) {
+    this.on = true; this.total = 0;
+    this.makeFolk();
+    this.defs = replay && this.gob ? [RIVALS[0], RIVALS[1], GOBLIN] : RIVALS;
+    this.rivals = replay && this.gob ? [this.folkRivals[0], this.folkRivals[1], this.gob] : this.folkRivals;
+    if (!replay && this.gob) this.put(this.gob, V(0, -100, 0), V(0, -100, 1));
+    this.cards = this.defs.map(() => 0);
+    this.round(0);
+  }
+
+  // a clip on a villager, or on Griska (a goblin's clips: a cheer for a raise)
+  play(n, clip, fade = 0.2) { if (!n) return; if (n.grunt) n.grunt.g.play(clip === 'Raise' ? 'Cheer' : clip === 'ArmsCrossed' ? 'IdleRelaxed' : clip, fade); else this.npcs.play(n, clip, fade); }
+  tick(dt) { if (this.gob) this.gob.grunt.g.mixer.update(dt); }
 
   // a shot: counted (fire: true if it was a fire arrow)
   shot(fire) {
@@ -192,6 +217,7 @@ export class Archery {
   update(dt, t, player) {
     if (!this.on) return null;
     this.t = t;
+    this.tick(dt);
     for (const x of this.targets) if (x.alive && x.sway) {
       const s = Math.sin(t * 0.8 + x.ph) * 3.2;
       x.m.position.copy(x.home).addScaledVector(this.R.side, s);
@@ -217,7 +243,7 @@ export class Archery {
   // the round's card: yours (hits, spare arrows' bonus), and the rivals' (their own luck)
   card() {
     const spare = Math.max(0, ARROWS - this.shots) * (this.hits === 5 ? 1 : 0), you = this.score + spare * BONUS;
-    const them = RIVALS.map((r) => Math.round(Math.max(18, Math.min(59, 50 * (r.skill + (Math.random() - 0.55) * 0.16) + Math.floor(Math.random() * 3) * BONUS))));
+    const them = this.defs.map((r) => Math.round(Math.max(18, Math.min(59, 50 * (r.skill + (Math.random() - 0.55) * 0.16) + Math.floor(Math.random() * 3) * BONUS))));
     this.total += you; them.forEach((s, k) => { this.cards[k] += s; });
     this.told = false; this.doneT = 0;
     return { you, hits: this.hits, shots: this.shots, spare, them };
@@ -240,8 +266,33 @@ export class Archery {
     return { hero: spot(1), face: fans, cam: foot.clone().addScaledVector(R.dir, 4.5).addScaledVector(R.side, 11).add(V(0, 2.6, 0)), look: foot.clone().addScaledVector(R.dir, 4.5).add(V(0, 1.2, 0)) };
   }
 
+  // the prize-giving: a carpet at the mesa's foot, the first three on it (first in the middle), the rest behind, Oska
+  // in front to pay them, the crowd beyond him. order: [{ hero } | { k }] best first
+  podium(order, carpet) {
+    this.finale = true;
+    const R = this.R, W = this.world, foot = R.S.clone().addScaledVector(R.dir, 10);
+    foot.y = W.ground(foot.x, foot.z, 60);
+    const g = (p) => { p.y = W.ground(p.x, p.z, foot.y + 3); return p; };
+    const face = Math.atan2(R.dir.x, R.dir.z);   // (facing out, toward Oska and the crowd)
+    carpet.position.copy(foot).add(V(0, 0.14, 0)); carpet.rotation.y = Math.atan2(R.side.x, R.side.z) + Math.PI / 2;
+    this.scene.add(carpet); this.carpet = carpet;
+    const spots = [0, -2.6, 2.6].map((o) => g(foot.clone().addScaledVector(R.side, o)).add(V(0, 0.2, 0)));
+    const out = { hero: null, face, spots };
+    order.forEach((o, i) => {
+      const p = i < 3 ? spots[i] : g(foot.clone().addScaledVector(R.dir, -2.6).addScaledVector(R.side, (i - 3.5) * 2));
+      if (o.hero) out.hero = p; else this.put(this.rivals[o.k], p, foot.clone().addScaledVector(R.dir, 10));
+    });
+    const fans = foot.clone().addScaledVector(R.dir, 9);
+    this.crowd.forEach((n, k) => this.put(n, g(fans.clone().addScaledVector(R.side, ((k % 6) - 2.5) * 1.7).addScaledVector(R.dir, Math.floor(k / 6) * 1.6)), foot));
+    out.oska = g(foot.clone().addScaledVector(R.dir, 2.8));
+    if (this.oska) this.put(this.oska, out.oska, foot);
+    out.cam = foot.clone().addScaledVector(R.dir, 7).addScaledVector(R.side, 6.5).add(V(0, 2.6, 0));
+    out.look = foot.clone().addScaledVector(R.dir, 1.2).add(V(0, 1.2, 0));
+    return out;
+  }
+
   // a purple potion in each hand (the rivals'), raised and drunk
-  potions(on) {
+  potions(on, raise = true) {
     for (const p of this.pots || []) p.removeFromParent();
     this.pots = [];
     if (!on) return;
@@ -250,7 +301,7 @@ export class Archery {
       if (!h) continue;
       const ws = h.getWorldScale(V()).x || 1, g = potion();
       g.scale.setScalar(1 / ws); h.add(g); this.pots.push(g);
-      this.npcs.play(n, 'Raise', 0.2);
+      if (raise) this.play(n, 'Raise', 0.2);
     }
   }
 
@@ -258,10 +309,12 @@ export class Archery {
 
   stop() {
     this.on = false; this.finale = false; this.potions(false);
+    if (this.gob) this.put(this.gob, V(0, -100, 0), V(0, -100, 1));
+    this.carpet?.removeFromParent();
     for (const t of this.targets) this.scene.remove(t.m);
     for (const b of this.bits) this.scene.remove(b.m);
     this.targets = []; this.bits = [];
-    for (const n of this.folk) { n.pos.set(0, -100, 0); n.root.position.copy(n.pos); if (n.blob) n.blob.visible = false; this.npcs.play(n, n.f.idle, 0.1); }
+    for (const n of this.folk) { n.pos.set(0, -100, 0); n.root.position.copy(n.pos); if (n.blob) n.blob.visible = false; this.play(n, n.f.idle, 0.1); }
     if (this.oskaFairy) this.oskaFairy.position.set(0, -100, 0);
   }
 }

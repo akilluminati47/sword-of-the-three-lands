@@ -184,6 +184,8 @@ export class Fortress {
     if (!this.on || this.annex.lift !== 0) return '';
     const p = player.pos, B = FORT.B, dGate = Math.hypot(p.x - this.gate.x, p.z - this.gate.z), dF = Math.hypot(p.x - this.F.x, p.z - this.F.z);
     this.near = dF < 260;
+    for (const c of this.props || []) { c.g.mixer.update(dt); if (c.sinkT != null && (c.sinkT += dt) > 2.5) { c.root.position.y -= dt * 0.4; } }
+    if (this.peace) return this.near && !this.doorOpen ? '' : (Math.hypot(p.x - this.door.x, p.z - this.door.z) < 3.2 && Math.abs(p.y - this.roofY) < 1.5 && player.state === 'free' && !this.hooks.done?.() ? this.hooks.enterPrompt?.() || '' : '');
     // the garrison: archers on the roof, skeletons at the door, two guards inside the gate (only while you're near)
     if (this.near && !this.garrison.length) {
       const R = this.roofY;
@@ -233,8 +235,33 @@ export class Fortress {
     this.flames.forEach((f, i) => f.scale.setScalar(2.1 + Math.sin(t * 9 + i * 1.3) * 0.2));
     // the door, from the roof
     const dd = Math.hypot(p.x - this.door.x, p.z - this.door.z);
-    if (!this.doorOpen && dd < 3.2 && Math.abs(p.y - this.roofY) < 1.5 && player.state === 'free') return this.hooks.doorPrompt?.() || '';
+    if (dd < 3.2 && Math.abs(p.y - this.roofY) < 1.5 && player.state === 'free') return (this.doorOpen ? this.hooks.enterPrompt?.() : this.hooks.doorPrompt?.()) || '';
     return '';
+  }
+
+  // Gharn gone: his skeletons fall where they stand, his goblins turn on each other; no more army out of the gate
+  ending(quiet = false) {
+    this.peace = true;
+    for (const c of [...this.garrison, ...this.army]) this.remove(c);
+    this.garrison = []; this.guards = []; this.army = [];
+    this.setGate(true, true);
+    if (quiet) return;
+    this.props = [];
+    const prop = (kind, u, v, y) => { const c = this.spawn(kind, u, v, y); if (!c) return null; this.grunts.list = this.grunts.list.filter((x) => x !== c); this.grunts.enemies.list = this.grunts.enemies.list.filter((e) => e !== c.e); c.e.dead = true; this.props.push(c); return c; };
+    const B = FORT.B;
+    for (const [u, v] of [[402, -6], [398, 5], [410, 2], [394, -2], [405, 9], [415, -8]]) {
+      const c = prop('skeleton', u, v);
+      if (c) { c.g.play('IdleRelaxed', 0.01); setTimeout(() => { c.g.play(Math.random() < 0.5 ? 'Faint' : 'Knockdown', 0.1); c.sinkT = 0; this.sfx('crumble', { rate: 1.3, vol: 0.5 }); }, 400 + Math.random() * 2200); }
+    }
+    const gobs = [[388, -3], [389, -1.2], [384, 6], [385.5, 7.2], [392, 12], [393.2, 10.8]].map(([u, v]) => prop('goblin', u, v, B));
+    for (let i = 0; i < gobs.length; i += 2) {
+      const a = gobs[i], b = gobs[i + 1];
+      if (!a || !b) continue;
+      a.root.rotation.y = Math.atan2(b.root.position.x - a.root.position.x, b.root.position.z - a.root.position.z); b.root.rotation.y = a.root.rotation.y + Math.PI;
+      let n = 0;
+      const brawl = () => { if (!this.props.includes(a)) return; (n++ % 2 ? a : b).g.play(['Slash', 'Backhand', 'Taunt', 'Overhead'][n % 4], 0.08); if (n % 3 === 0) this.sfx('gob_grunt', { rate: 1.2 + Math.random() * 0.4, vol: 0.5 }); setTimeout(brawl, 500 + Math.random() * 500); };
+      setTimeout(brawl, Math.random() * 600);
+    }
   }
 
   // the key turns: the door swings in on the dark

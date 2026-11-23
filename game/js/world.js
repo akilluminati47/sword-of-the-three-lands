@@ -1344,6 +1344,19 @@ export class World {
     this.perches.push(new THREE.Vector3(h.x, h.y + 4.2, h.z));
   }
 
+  // a clay pot like the treehouse's, anywhere (the keep, the sky base, Gharn's hall, the Sunscar shrine): smash it for
+  // its loot ('heart', 'magic', 'blue' gems; none: the treehouse's luck)
+  addPot(x, y, z, sc = 1, loot = null, parent = this.group) {
+    this.potMat ||= ps1Mat({ map: this.T.wood, color: 0xc0784a });
+    this.potGeo ||= new THREE.LatheGeometry([[0.01, 0], [0.17, 0.03], [0.22, 0.16], [0.19, 0.3], [0.1, 0.36], [0.12, 0.42], [0.01, 0.42]].map(([r, h]) => new THREE.Vector2(r, h)), 7);
+    const m = new THREE.Mesh(this.potGeo, this.potMat);
+    m.scale.setScalar(sc); m.position.set(x, y, z); m.rotation.y = x * 1.7;
+    parent.add(m);
+    const so = this.addCyl(x, z, 0.2 * sc, y, y + 0.42 * sc, { kind: 'pot', m, noCam: true, loot });
+    (this.pots ||= []).push(so);
+    return so;
+  }
+
   // smashed pots come back once you've been away a while
   updatePots(dt, pos) {
     for (const so of this.pots || []) if (so.off && (so.offT += dt) > 40 && Math.hypot(pos.x - so.x, pos.z - so.z) > 30) { so.off = false; so.m.visible = true; }

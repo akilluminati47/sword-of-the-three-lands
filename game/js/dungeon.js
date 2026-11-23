@@ -290,6 +290,7 @@ export class Keep {
       this.box(len, 1, DOOR * 2 + 0.4, this.M.floor, mx, this.Y - 0.5, mz).m.position.y -= SEAM;
       for (const s of [-1, 1]) this.box(len - 2, WALL, 1, this.M.wall, mx, this.Y + WALL / 2, mz + s * (DOOR + 0.5));
     }
+    dr.barAt = { p: V(c.x + dx * (s0 + 0.5), this.Y, c.z + dz * (s0 + 0.5)), yaw: Math.atan2(dx, dz), along };   // (where bars go, even on an open door: lockIn)
     if (dr.req === 'open') return;
     // bars across the doorway on room a's side
     const yaw = Math.atan2(dx, dz);
@@ -1097,6 +1098,22 @@ export class Keep {
   roomAt(p) {
     for (const r of this.rooms) if (Math.abs(p.x - r.c.x) < this.ext(r, 1) + 1 && Math.abs(p.z - r.c.z) < this.ext(r, 0) + 1) return r;
     return null;
+  }
+
+  // a boss room: the way in bars behind you (do or die), and lifts once it's beaten
+  lockIn(r) {
+    const dr = this.doors.find((d) => d.b === r.i);
+    if (!dr || dr.lockedIn || !dr.barAt) return;
+    const { p, yaw, along } = dr.barAt;
+    if (!dr.bars) { dr.bars = this.prop('Bars', p, yaw, 1.05); dr.lift = 4.2; }
+    if (!dr.solid) dr.solid = this.world.addBox(p.x, p.z, along ? DOOR : 0.3, along ? 0.3 : DOOR, 0, this.Y - 1, this.Y + 4.2);
+    if (dr.lock) { dr.lock.visible = false; dr.lock = null; }
+    if (dr.glow) dr.glow.visible = false;
+    dr.opened = false; dr.solid.off = false; dr.lockedIn = true;
+    this.sfx('gate', { vol: 1, rate: 0.75 });
+  }
+  unlockOut(type) {
+    for (const dr of this.doors) if (dr.lockedIn && this.rooms[dr.b]?.type === type) { dr.lockedIn = false; dr.opened = true; if (dr.solid) dr.solid.off = true; this.sfx('door'); }
   }
 
   openDoor(dr, quiet) {

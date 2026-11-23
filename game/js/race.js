@@ -13,6 +13,7 @@ import { ps1Mat } from './ps1.js';
 import { recolor } from './horse.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const WOOD = 0.62;   // (how far along the snow gives way to the woods)
 export const RACE = { W: 11, finish: 26 };   // the track's half width (room for six abreast); the line, this far before the end
 export const RIDERS = [
   { name: 'ROWAN', speed: 14.7, body: 'wren', coat: (r, g, b) => [r * 0.35, g * 0.33, b * 0.35] },   // (a black horse)
@@ -22,9 +23,12 @@ export const RIDERS = [
   { name: 'WILLOW', speed: 15.5, body: 'ollo', coat: (r, g, b) => { const l = (r + g + b) / 3; return [l * 1.25 + 20, l * 1.22 + 18, l * 1.2 + 16]; } },   // (a white-grey)
 ];
 
+// Gharn's riders, on later races
+const GRUNT_RIDERS = [{ name: 'SNAGTOOTH', kind: 'goblin' }, { name: 'RATTLES', kind: 'skeleton' }, { name: 'GRUK', kind: 'goblin' }, { name: 'BONEJACK', kind: 'skeleton' }];
+
 export class Race {
-  constructor({ world, scene, fx, sfx, npcs, srcs, glow }) {
-    Object.assign(this, { world, scene, fx, sfx, npcs, glow });
+  constructor({ world, scene, fx, sfx, npcs, srcs, glow, grunts, hayMats }) {
+    Object.assign(this, { world, scene, fx, sfx, npcs, glow, grunts, hayMats });
     const W = world, c2 = W.centers[2];
     this.d = V(Math.cos(c2), 0, Math.sin(c2)); this.t = V(-Math.sin(c2), 0, Math.cos(c2));
     this.on = false; this.hooks = {};
@@ -34,9 +38,8 @@ export class Race {
       recolor(s.root, (R, G, B) => r.coat(R, G, B).map((v) => Math.max(0, Math.min(255, v))));
       return { r, s, n: null, sAlong: 0, lane: 0, v: 0, leapT: -1, done: false, time: 0 };
     });
-    this.ship = makeShip();
-    this.ship.visible = false;
-    scene.add(this.ship);
+    this.finale = [];
+    this.ship = null;   // (the trireme, ship.glb: setShip)
   }
 
   L(u, v, y = 0) { return V(this.d.x * u + this.t.x * v, y, this.d.z * u + this.t.z * v); }
@@ -44,8 +47,26 @@ export class Race {
 
   // a new course (seeded): a road that wanders from the dock, never turning tighter than ~45 m round, never
   // crossing back near itself, kept out at sea off Frostreach, and drawn in to the town at the end (~1.3-1.6 km)
+  // a new course (seeded): five long rows across the island joined by wide turns, each row swinging gently from side to
+  // side. Rows 92 m apart (their swings at most 24 m), so the road never comes near itself; ~3 km in all. The last
+  // row runs out of the snow into the woods and the forest folk's town
   generate(seed) {
-    for (let k = 0; k < 40; k++) if (this.walk((seed + k * 7907) >>> 0)) break;   // (a course that comes back near itself: another)
+    let s = seed >>> 0 || 1;
+    const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+    const rows = 5, gap = 92, rowLen = 470 + rnd() * 60, u0 = 450, step = 8;
+    const v0 = -((rows - 1) * gap) / 2 + (rnd() - 0.5) * 20, pts = [];
+    for (let r = 0; r < rows; r++) {
+      const dir = r % 2 ? -1 : 1, v = v0 + r * gap, ph = rnd() * 6, amp = 12 + rnd() * 12, waves = 2 + Math.floor(rnd() * 2), n = Math.round(rowLen / step);
+      for (let i = r ? 1 : 0; i <= n; i++) {
+        const k = i / n, along = dir > 0 ? k : 1 - k;
+        pts.push(this.L(u0 + along * rowLen, v + Math.sin(k * waves * Math.PI * 2 + ph) * amp * Math.sin(Math.PI * k)));
+      }
+      if (r < rows - 1) {   // the turn: half a circle out past the row's end
+        const uEnd = dir > 0 ? u0 + rowLen : u0, R = gap / 2;
+        for (let j = 1; j < 14; j++) { const a = (Math.PI * j) / 14; pts.push(this.L(uEnd + dir * Math.sin(a) * R, v + R - Math.cos(a) * R)); }
+      }
+    }
+    this.pts = pts; this.rnd = rnd;
     this.finishSetup(seed);
   }
 
@@ -54,15 +75,15 @@ export class Race {
     let s = seed >>> 0 || 1;
     const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
     const wrapA = (a) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2)), cl = (v, a) => Math.max(-a, Math.min(a, v));
-    const step = 8, Kmax = 1 / 45, total = 1300 + rnd() * 300;
+    const step = 8, Kmax = 1 / 45, total = 2700 + rnd() * 500;
     let p = this.L(440, -170 + rnd() * 60), hd = Math.atan2(this.d.z, this.d.x) + 0.5 * (rnd() < 0.5 ? 1 : -1), curv = 0;
-    const goal = this.L(640 + rnd() * 80, 120 + rnd() * 80), pts = [p.clone()];
+    const goal = this.L(820 + rnd() * 120, 200 + rnd() * 120), pts = [p.clone()];
     for (let len = 0; len < total; len += step) {
       curv = cl(curv + (rnd() - 0.5) * 0.012, Kmax);
       let want = curv;
       const [u, v] = this.uv(p.x, p.z), toGoal = wrapA(Math.atan2(goal.z - p.z, goal.x - p.x) - hd);
       want += cl(toGoal, 1) * Kmax * sm(0.45, 0.95, len / total) * 1.2;   // home toward the town
-      if (u < 430 || u > 830 || Math.abs(v) > 320) want += cl(wrapA(Math.atan2(this.L(620, 0).z - p.z, this.L(620, 0).x - p.x) - hd), 1) * Kmax * 1.5;   // (keep out at sea, on the island)
+      if (u < 430 || u > 1080 || Math.abs(v) > 470) want += cl(wrapA(Math.atan2(this.L(760, 0).z - p.z, this.L(760, 0).x - p.x) - hd), 1) * Kmax * 1.5;   // (keep out at sea, on the island)
       for (let k = 0; k < pts.length - 22; k += 2) {   // (never near the road behind)
         const q = pts[k], dd = Math.hypot(q.x - p.x, q.z - p.z);
         if (dd < 55) { const away = wrapA(Math.atan2(p.z - q.z, p.x - q.x) - hd); want += cl(away, 1) * Kmax * 1.5 * (1 - dd / 55); }
@@ -105,8 +126,8 @@ export class Race {
 
   raw(x, z) {
     const { i, d } = this.near(x, z), n = this.world.noise, th = this.H[i];
-    const k = i / this.P.length, town = sm(0.86, 0.93, k);
-    const hills = th + 1 + n.fbm(x * 0.02, z * 0.02, 3) * 4 + (n.ridged(x * 0.012 + 3, z * 0.012, 4) ** 2) * 26 * sm(30, 80, d) * (1 - town * 0.8);
+    const k = i / this.P.length, wood = sm(WOOD - 0.04, WOOD + 0.04, k);
+    const hills = th + 1 + n.fbm(x * 0.02, z * 0.02, 3) * (4 - wood * 1.5) + (n.ridged(x * 0.012 + 3, z * 0.012, 4) ** 2) * 26 * sm(30, 80, d) * (1 - wood * 0.85);
     let h = th + (hills - th) * sm(RACE.W + 6, RACE.W + 28, d);
     // the coast: land a good way round the track, then down to the sea
     const coast = 70 + n.fbm(x * 0.01, z * 0.01, 2) * 18;
@@ -117,7 +138,7 @@ export class Race {
     const { i, d } = this.near(x, z), k = i / this.P.length;
     if (d < RACE.W - 0.5) return 5;
     if (slope > 1.0) return 4;
-    if (k > 0.88 && d < 60) return 1;   // the forest folk's clearing at the end
+    if (k > WOOD + (this.world.noise.n2(x * 0.03, z * 0.03) * 0.03)) return 1;   // the Mossgrove-like woods to the end
     return 3;
   }
 
@@ -170,8 +191,9 @@ export class Race {
     }
     // pines on the hills, trees by the town
     let s = seed >>> 0; const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
-    A.plant('pine', 2200, (x, z) => { const { i, d } = this.near(x, z); return d > RACE.W + 4 && i / n < 0.88; }, rnd);
-    A.plant('tree', 500, (x, z) => { const { i, d } = this.near(x, z); return d > RACE.W + 4 && i / n >= 0.86 && !(i / n > 0.95 && d < 34); }, rnd);
+    A.plant('pine', 4200, (x, z) => { const { i, d } = this.near(x, z); return d > RACE.W + 4 && i / n < WOOD; }, rnd);
+    A.plant('tree', 3200, (x, z) => { const { i, d } = this.near(x, z); return d > RACE.W + 4 && i / n >= WOOD - 0.02 && !(i / n > 0.95 && d < 34); }, rnd);
+    A.plant('bush', 1600, (x, z) => { const { i, d } = this.near(x, z); return d > RACE.W + 2 && i / n >= WOOD && !(i / n > 0.95 && d < 34); }, rnd);
     A.settle();
     // the forest folk's town: an arch over the line, houses round a green, a palisade behind
     const fin = this.finishI = this.P.length - 1 - Math.round(RACE.finish / (this.len / n));
@@ -194,10 +216,12 @@ export class Race {
       this.town.push(p);
     }
     // the dock: planks out from the start into the water
-    const st = this.side(2, 0), back = this.T[0].clone().negate();
-    const dock = new THREE.Mesh(new THREE.BoxGeometry(4, 0.4, 26), wood);
-    dock.position.copy(st).addScaledVector(back, 16); dock.position.y = 1.4; dock.rotation.y = Math.atan2(back.x, back.z); g.add(dock);
-    this.dockAt = st.clone().addScaledVector(back, 34); this.dockAt.y = 0;
+    const st = this.side(2, 0), back = this.T[0].clone().negate(), end = st.clone();
+    for (let k = 0; k < 160 && (this.annex.height(end.x, end.z) > -2.5); k++) end.addScaledVector(back, 1);   // (out to water a ship can float in)
+    const dl = st.distanceTo(V(end.x, st.y, end.z)) + 4;
+    const dock = new THREE.Mesh(new THREE.BoxGeometry(4, 0.4, dl), wood);
+    dock.position.copy(st).addScaledVector(back, dl / 2); dock.position.y = Math.max(1.4, st.y - 0.2); dock.rotation.y = Math.atan2(back.x, back.z); g.add(dock);
+    this.dockAt = end.clone().addScaledVector(back, 8); this.dockAt.y = 0;
     this.built = true;
   }
 
@@ -205,6 +229,24 @@ export class Race {
   side(i, off, level = false) { const p = this.P[i], t = this.T[i], q = V(p.x + t.z * off, 0, p.z - t.x * off); q.y = level ? this.H[i] : this.world.ground(q.x, q.z, this.H[i] + 3); return q; }
 
   // the start: the hero (on `mount`) and the three rivals on the line; folk at the finish
+  // who rides: the island's own villagers, and on later races (mix) one or two of Gharn's riders in their place. The
+  // villagers sail out and back with you; Gharn's riders are only ever on the island
+  pick(mix = 0) {
+    this.bots.forEach((b, k) => {
+      b.folk ||= this.rider(b.r, k);
+      if (b.n && b.n !== b.folk) this.hide(b.n);
+      b.n = b.folk; b.name = b.r.name; b.sails = true;
+    });
+    const picks = this.bots.map((_, k) => k).sort(() => Math.random() - 0.5).slice(0, mix);
+    for (const k of picks) {
+      const b = this.bots[k], g = GRUNT_RIDERS[Math.floor(Math.random() * GRUNT_RIDERS.length)];
+      b.gr ||= {};
+      b.gr[g.name] ||= this.gruntRider(g);
+      if (b.gr[g.name]) { this.hide(b.n); b.n = b.gr[g.name]; b.name = g.name; b.sails = false; }
+    }
+  }
+  sailors() { return this.bots.filter((b) => b.sails); }
+
   start(mount, player) {
     this.on = true; this.mount = mount; this.t0 = null; this.order = []; this.dq = false; this.heroI = 2;
     const lanes = [-8.5, -5.1, -1.7, 1.7, 5.1, 8.5], botLanes = [0, 1, 3, 4, 5];
@@ -214,7 +256,6 @@ export class Race {
       b.s.place(at(3 - (k % 2), lanes[botLanes[k]]), yaw0);
       b.s.owned = false;
       b.sAlong = 3 * (this.len / this.P.length); b.lane = lanes[botLanes[k]]; b.v = 0; b.leapT = -1; b.done = false; b.time = 0; b.breath = 6 + k * 3;
-      if (!b.n) b.n = this.rider(b.r, k);
     });
     this.makeCrowd();
   }
@@ -230,6 +271,24 @@ export class Race {
     this.npcs.list.push(n);
     return n;
   }
+
+  // a goblin or skeleton rider: a grunt puppet, a prop (no fight in it), driven like the villagers
+  gruntRider(g) {
+    const c = this.grunts?.spawn(g.kind, V(0, -100, 0), {});
+    if (!c) return null;
+    this.grunts.list = this.grunts.list.filter((x) => x !== c);
+    this.grunts.enemies.list = this.grunts.enemies.list.filter((e) => e !== c.e);
+    c.e.dead = true;
+    c.root.updateMatrixWorld(true);
+    const hips = c.g.bones.hips ? c.g.bones.hips.getWorldPosition(V()).y - c.root.position.y : 0.8;
+    c.g.play('Ride', 0.01);
+    return { grunt: c, root: c.root, pos: V(0, -100, 0), yaw: 0, hips, bones: c.g.bones, f: { name: g.name } };
+  }
+
+  hide(n) { if (!n) return; n.pos.set(0, -100, 0); n.root.position.copy(n.pos); }
+  play(n, clip, fade = 0.2) { if (!n) return; if (n.grunt) n.grunt.g.play(clip, fade); else this.npcs.play(n, clip, fade); }
+  // the grunt riders' own animation (they're not in the grunts' update)
+  tick(dt) { for (const b of this.bots) if (b.n?.grunt) b.n.grunt.g.mixer.update(dt); }
 
   makeCrowd() {
     if (!this.crowd) {
@@ -256,6 +315,7 @@ export class Race {
   // each frame of the race: the rivals ride, the hero's place is worked out, the line is watched
   update(dt, t, player, go) {
     if (!this.on) return null;
+    this.tick(dt);
     const hero = this.near(this.mount.pos.x, this.mount.pos.z, this.heroI);
     this.heroI = hero.i;
     const heroS = this.along(hero.i), finS = this.along(this.finishI);
@@ -304,11 +364,55 @@ export class Race {
     n.yaw = b.s.yaw; n.root.position.copy(n.pos); n.root.rotation.y = n.yaw;
   }
 
+  // the hero's mount and the rivals' horses: who's on them (for the finale)
+  riders() { return this.bots.map((b) => ({ b, n: b.n, name: b.name })); }
+
+  // ---- the finale. Past the line: the horses side by side (their riders down beside them), a bale of hay in front of
+  // each as Kip comes along the row; further on, Ollo's kind of carpet for the first three
+  podium() {
+    const fin = this.finishI, n = this.P.length, i1 = Math.min(n - 1, fin + 4), i2 = Math.min(n - 1, fin + 6);
+    const T = this.T[i1], A = V(T.z, 0, -T.x), base = this.side(i1, 0);
+    const rows = [], W = this.world;
+    for (let k = 0; k < 6; k++) { const p = base.clone().addScaledVector(A, -8 + k * 3.2); p.y = W.ground(p.x, p.z, p.y + 3); rows.push(p); }
+    const face = Math.atan2(-T.x, -T.z);   // (facing back up the track, at the line)
+    const c = this.side(i2, 0).addScaledVector(T, 6);
+    // the carpet: deep red with a gold border and a pattern, three places on it (second, first, third)
+    this.carpet ||= makeCarpet();
+    this.carpet.position.copy(c).add(V(0, 0.14, 0)); this.carpet.rotation.y = Math.atan2(A.x, A.z) + Math.PI / 2;
+    this.scene.add(this.carpet); this.finale.push(this.carpet);
+    const spots = [0, -2.6, 2.6].map((o) => c.clone().addScaledVector(A, o).add(V(0, 0.2, 0)));   // first in the middle
+    return { rows, face, spots, carpetAt: c, cam: base.clone().addScaledVector(T, -7).addScaledVector(A, 9).add(V(0, 3.4, 0)), look: base.clone().addScaledVector(T, 3).add(V(0, 1, 0)), camC: c.clone().addScaledVector(T, -7).add(V(0, 2.4, 0)), lookC: c.clone().add(V(0, 1.4, 0)), A, T };
+  }
+
+  // a bale in front of horse at p (facing yaw)
+  bale(p, yaw) {
+    const g = new THREE.Group(), [hay, fresh] = this.hayMats;
+    const b = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.55, 0.6), hay); b.position.y = 0.27; g.add(b);
+    const t = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.08, 0.48), fresh); t.position.y = 0.56; g.add(t);
+    g.position.copy(p).addScaledVector(V(Math.sin(yaw), 0, Math.cos(yaw)), 1.7); g.rotation.y = yaw + Math.PI / 2;
+    this.scene.add(g); this.finale.push(g);
+    this.fx.dust(g.position.clone(), 6, 0xc8b060);
+    return g;
+  }
+
+  // Kip, come over to feed the horses
+  kipNow(p) {
+    if (!this.kip) {
+      const n = this.npcs.build({ key: 'raceKip', name: 'KIP', h: 1.02, voice: 1.5, color: '#ff8a7a', idle: 'IdleRelaxed', noTalk: true, kid: true }, V(0, -100, 0), SkeletonUtils.clone(this.npcs.pristine.kip));
+      if (n) { n.puppet = true; this.npcs.list.push(n); this.kip = n; }
+    }
+    if (this.kip) { this.kip.pos.copy(p); this.kip.root.position.copy(p); }
+    return this.kip;
+  }
+
   cheer() { for (const n of this.crowd || []) setTimeout(() => this.npcs.play(n, Math.random() < 0.6 ? 'Cheer' : 'Wave', 0.15), Math.random() * 600); }
 
   stop() {
     this.on = false; this.cheered = false; this.heroIn = false;
-    for (const b of this.bots) { b.s.root.visible = false; b.s.blob.visible = false; if (b.n) { b.n.pos.set(0, -100, 0); b.n.root.position.copy(b.n.pos); } }
+    for (const b of this.bots) { b.s.root.visible = false; b.s.blob.visible = false; this.hide(b.n); for (const h of b.hay || []) h.removeFromParent(); b.hay = []; }
+    for (const x of this.finale || []) x.removeFromParent();
+    this.finale = [];
+    if (this.kip) this.hide(this.kip);
     for (const n of this.crowd || []) { n.pos.set(0, -100, 0); n.root.position.copy(n.pos); if (n.blob) n.blob.visible = false; }
   }
 
@@ -327,6 +431,78 @@ export class Race {
 
 // the ship that carries you there: a broad hull, a deck, a mast with a big square sail (Mossgrove green), a stern
 // castle, rails
+// ---------------------------------------------------------------- the trireme and the jetty at the river's mouth
+Race.prototype.setShip = function (root) {
+  this.ship = root;
+  root.visible = false;
+  this.scene.add(root);
+  root.updateMatrixWorld(true);
+  this.banks = [];
+  for (const side of ['L', 'R']) for (let b = 0; b < 3; b++) { const o = root.getObjectByName(`Ship_Oars${side}${b}`); if (o) this.banks.push({ o, s: side === 'R' ? 1 : -1, b, r0: o.rotation.clone() }); }
+  this.stalls = [0, 1, 2, 3, 4, 5].map((i) => root.getObjectByName(`Ship_Stall${i}`)?.position.clone() || V((i % 2 ? 1 : -1) * 1.1, 2.1, -8 + Math.floor(i / 2) * 7));
+  this.gang = root.getObjectByName('Ship_Gang')?.position.clone() || V(3, 2.1, -4);
+};
+// the ship where it is: gently rocking; k: how hard the oars pull (0 shipped, 1 rowing)
+Race.prototype.shipAt = function (pos, yaw, t, k = 0) {
+  const s = this.ship;
+  s.visible = true;
+  s.position.set(pos.x, Math.sin(t * 1.1) * 0.15, pos.z);
+  s.rotation.set(Math.sin(t * 0.7) * 0.015, yaw, Math.sin(t * 0.9) * 0.02, 'YXZ');
+  const ph = t * 1.7 * Math.PI * 2 / 3;
+  for (const { o, s: sd, b, r0 } of this.banks) {
+    const p = ph + b * 0.5;
+    o.rotation.set(r0.x, r0.y + sd * 0.28 * Math.cos(p) * k, r0.z + sd * (0.16 * Math.sin(p) + 0.04) * k);
+  }
+  s.updateMatrixWorld(true);
+};
+Race.prototype.stallAt = function (i) { return this.ship.localToWorld(this.stalls[i % 6].clone()); };
+Race.prototype.gangAt = function () { return this.ship.localToWorld(this.gang.clone()); };
+// a horse in its stall (or anywhere: at p), standing, as the ship moves
+Race.prototype.aboard = function (m, p, yaw, dt, t, sp = 0) {
+  m.pos.copy(p); m.yaw = yaw; m.root.visible = true; m.sync(); m.m.animate(dt, sp, t, {});
+};
+// the jetty: from Mossgrove's bank where the river meets the sea, out to water deep enough for the trireme, which
+// rides at anchor beside its end (side on, its gangway toward the jetty)
+Race.prototype.port = function () {
+  if (this._port) return this._port;
+  const W = this.world, R = W.river, n = R.length;
+  const M = V(R[n - 1][0], 0, R[n - 1][1]), prev = V(R[n - 6][0], 0, R[n - 6][1]), out = M.clone().sub(prev).setY(0).normalize();
+  const S = M.clone();
+  for (let k = 0; k < 120 && W.terrain(S.x, S.z) < 1.2; k++) S.addScaledVector(out, -1);   // (back up the bank to dry land)
+  for (let k = 0; k < 4; k++) S.addScaledVector(out, -1);
+  const E = S.clone();
+  for (let k = 0; k < 160 && W.terrain(E.x, E.z) > -3.2; k++) E.addScaledVector(out, 1);   // (out to deep water)
+  S.y = W.ground(S.x, S.z, 20); E.y = 1.4;
+  const yaw = Math.atan2(out.z, -out.x), gw = this.gang;
+  const off = V(gw.x * Math.cos(yaw) + gw.z * Math.sin(yaw), 0, -gw.x * Math.sin(yaw) + gw.z * Math.cos(yaw));
+  const A = E.clone().addScaledVector(out, 1.2).sub(off); A.y = 0;
+  // the jetty: boards on posts, solid to walk on
+  const g = new THREE.Group(), wood = W.M.wood, len = S.distanceTo(V(E.x, S.y, E.z)), mid = S.clone().lerp(E, 0.5), jy = Math.max(1.4, S.y);
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.3, len), wood);
+  deck.position.set(mid.x, jy - 0.15, mid.z); deck.rotation.y = Math.atan2(out.x, out.z); g.add(deck);
+  for (let d = 0; d <= len; d += 3) for (const sd of [-1, 1]) {
+    const p = S.clone().addScaledVector(out, d).add(V(out.z * sd * 1.5, 0, -out.x * sd * 1.5));
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.3, 4, 0.3), wood); post.position.set(p.x, jy - 2, p.z); g.add(post);
+  }
+  W.group.add(g);
+  W.addBox(mid.x, mid.z, 1.6, len / 2, Math.atan2(out.x, out.z), jy - 4, jy);
+  this._port = { S, E: E.setY(jy), A, out, yaw, jy };
+  return this._port;
+};
+// the gangway from the jetty's end up to the deck (shown while boarding)
+Race.prototype.plank = function (on) {
+  if (!this.gangway) {
+    this.gangway = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.18, 1), this.world.M.wood);
+    this.scene.add(this.gangway);
+  }
+  this.gangway.visible = !!on;
+  if (!on) return;
+  const a = this._port.E.clone(), b = this.gangAt();
+  this.gangway.position.copy(a).lerp(b, 0.5);
+  this.gangway.scale.z = a.distanceTo(b);
+  this.gangway.lookAt(b);
+};
+
 export function makeShip() {
   const g = new THREE.Group(), hullM = ps1Mat({ color: 0x6a4428 }), deckM = ps1Mat({ color: 0xa07848 }), sailM = ps1Mat({ color: 0xe8e0c8, side: THREE.DoubleSide }), trim = ps1Mat({ color: 0x3f7a34 });
   const shape = new THREE.Shape();
@@ -343,6 +519,16 @@ export function makeShip() {
   for (const s of [-1, 1]) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.6, 9), hullM); r.position.set(s * 2.5, 2.0, 1); g.add(r); }
   g.userData.deckY = 1.62;
   return g;
+}
+
+// the winners' carpet: deep red, a gold border, a row of gold diamonds (8 x 3.4 m)
+export function makeCarpet() {
+  const cv = document.createElement('canvas'); cv.width = 48; cv.height = 24;
+  const x = cv.getContext('2d');
+  x.fillStyle = '#7a1420'; x.fillRect(0, 0, 48, 24); x.fillStyle = '#d8a030'; x.fillRect(0, 0, 48, 2); x.fillRect(0, 22, 48, 2); x.fillRect(0, 0, 2, 24); x.fillRect(46, 0, 2, 24);
+  x.fillStyle = '#e8c060'; for (let k = 0; k < 6; k++) { x.beginPath(); x.moveTo(6 + k * 7, 12); x.lineTo(9 + k * 7, 7); x.lineTo(12 + k * 7, 12); x.lineTo(9 + k * 7, 17); x.fill(); }
+  const tex = new THREE.CanvasTexture(cv); tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter;
+  return new THREE.Mesh(new THREE.BoxGeometry(8, 0.12, 3.4), ps1Mat({ map: tex }));
 }
 
 function chequer() {
