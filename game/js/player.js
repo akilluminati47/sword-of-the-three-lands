@@ -5,6 +5,7 @@
 // so the legs keep walking underneath. Everything is weighted by hand each frame.
 import * as THREE from 'three';
 import { ps1Mat } from './ps1.js';
+import { keysFor, padFor } from './binds.js';
 
 const FPS = 24;
 const SPD = { sneak: 1.15, walk: 1.9, run: 4.3, sprint: 6.6, lock: 2.8, block: 1.3 };
@@ -80,7 +81,14 @@ export class Input {
     addEventListener('touchstart', () => { this.lastTouch = performance.now(); this.setDevice('touch'); }, { capture: true, passive: true });
     addEventListener('mousedown', () => { if (real()) this.setDevice('kb'); });
     addEventListener('mousemove', (e) => { if (real() && Math.abs(e.movementX) + Math.abs(e.movementY) > 8) this.setDevice('kb'); });
+    // the remap menu waiting for a key: this.capture(device, code) gets the next key or mouse button (null: Esc, cancel)
+    this.capture = null;
     addEventListener('keydown', (e) => {
+      if (this.capture) {
+        e.preventDefault(); e.stopImmediatePropagation();
+        if (!e.repeat) { this.setDevice('kb'); this.capture('kb', e.code === 'Escape' ? null : e.code); }
+        return;
+      }
       this.setDevice('kb');
       if (!this.keys.has(e.code)) this.pressed.add(e.code);
       this.keys.add(e.code);
@@ -101,6 +109,16 @@ export class Input {
     });
     addEventListener('mouseup', (e) => this.mouse.delete(e.button));
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    // a mouse button for the remap: taken before the menu sees it, and the click (or menu) it would make swallowed
+    addEventListener('mousedown', (e) => {
+      if (!this.capture || !real()) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      this.eatUntil = performance.now() + 800;
+      this.capture('kb', 'Mouse' + e.button);
+    }, true);
+    for (const ev of ['click', 'contextmenu', 'auxclick', 'mouseup']) {
+      addEventListener(ev, (e) => { if (performance.now() < (this.eatUntil || 0)) { e.preventDefault(); e.stopImmediatePropagation(); if (ev !== 'mouseup') this.eatUntil = 0; } }, true);
+    }
     addEventListener('wheel', (e) => { this.wheel += Math.sign(e.deltaY); }, { passive: true });
   }
 
@@ -139,35 +157,43 @@ export class Input {
     for (const g of this.pads()) { try { g.vibrationActuator?.reset?.(); } catch { /* not supported */ } }
   }
 
+  // an on-screen button that does an action (touch.js): down presses it (once) and holds it, up lets go
+  touchAction(id, down) {
+    this.tHeld ||= new Set(); this.tPressed ||= new Set();
+    if (down) { if (!this.tHeld.has(id)) this.tPressed.add(id); this.tHeld.add(id); } else this.tHeld.delete(id);
+  }
+
   poll() {
-    const k = this.keys, p = this.pressed, m = this.mouse;
+    const k = this.keys, p = this.pressed, m = this.mouse, tH = (this.tHeld ||= new Set()), tP = (this.tPressed ||= new Set()), capturing = !!this.capture;
+    // an action is down on any of its keys (or mouse buttons, or its touch button): the layout is binds.js
+    const isDown = (c) => (c.startsWith('Mouse') ? m.has(+c.slice(5)) : k.has(c));
+    const held = (id) => tH.has(id) || keysFor(id).some(isDown), hit = (id) => tP.has(id) || keysFor(id).some((c) => p.has(c));
     let ix = 0, iy = 0;
-    if (k.has('KeyW')) iy += 1;
-    if (k.has('KeyS')) iy -= 1;
-    if (k.has('KeyD')) ix += 1;
-    if (k.has('KeyA')) ix -= 1;
+    if (held('fwd')) iy += 1;
+    if (held('back')) iy -= 1;
+    if (held('right')) ix += 1;
+    if (held('left')) ix -= 1;
     const mag = Math.hypot(ix, iy);
     if (mag > 1) { ix /= mag; iy /= mag; }
-    const shift = k.has('ShiftLeft') || k.has('ShiftRight');
     const out = {
       ix, iy,
-      jump: p.has('Space'), jumpHeld: k.has('Space'),
-      roll: p.has('ShiftLeft') || p.has('ShiftRight'), rollHeld: shift,
-      sneak: k.has('KeyC') || k.has('IntlBackslash'),
-      sword: p.has('KeyJ') || p.has('Mouse0'), swordHeld: k.has('KeyJ') || m.has(0),
-      tech: p.has('KeyK') || p.has('Mouse1'), techHeld: k.has('KeyK') || m.has(1),
-      lockHeld: k.has('KeyQ') || m.has(2), lockPressed: p.has('KeyQ') || p.has('Mouse2'),
-      use: p.has('KeyE') || p.has('KeyF'), useHeld: k.has('KeyE') || k.has('KeyF'), pause: p.has('Escape') || p.has('KeyP'), wheelHeld: k.has('Tab'),
-      left: p.has('KeyA') || p.has('ArrowLeft') || p.has('Numpad4'), right: p.has('KeyD') || p.has('ArrowRight') || p.has('Numpad6'),
-      confirm: p.has('Enter') || p.has('NumpadEnter') || p.has('Numpad5'), again: p.has('KeyR'), load: p.has('KeyL'), drink: p.has('KeyR'), tip: p.has('KeyT'),
-      boots: p.has('KeyB'), light: p.has('KeyN'), ocarina: p.has('KeyO'), map: p.has('KeyM'),
-      up: p.has('ArrowUp') || p.has('KeyW') || p.has('Numpad8'), down: p.has('ArrowDown') || p.has('KeyS') || p.has('Numpad2'), back: p.has('Escape') || p.has('Backspace') || p.has('NumpadDecimal'),
+      jump: hit('jump'), jumpHeld: held('jump'),
+      roll: hit('roll'), rollHeld: held('roll'),
+      sneak: held('sneak'),
+      sword: hit('sword'), swordHeld: held('sword'),
+      tech: hit('tech'), techHeld: held('tech'),
+      lockHeld: held('lock'), lockPressed: hit('lock'),
+      use: hit('use'), useHeld: held('use'), pause: p.has('Escape') || hit('pause'), wheelHeld: held('wheel'),
+      left: hit('left') || p.has('ArrowLeft') || p.has('Numpad4'), right: hit('right') || p.has('ArrowRight') || p.has('Numpad6'),
+      confirm: p.has('Enter') || p.has('NumpadEnter') || p.has('Numpad5'), again: p.has('KeyR'), load: p.has('KeyL'), drink: hit('drink'), tip: hit('tip'),
+      boots: hit('boots'), light: hit('light'), ocarina: hit('ocarina'), map: hit('map'),
+      up: p.has('ArrowUp') || hit('fwd') || p.has('Numpad8'), down: p.has('ArrowDown') || hit('back') || p.has('Numpad2'), back: p.has('Escape') || p.has('Backspace') || p.has('NumpadDecimal'),
       camX: this.mdx * 0.0028, camY: this.mdy * 0.0022,
       camKeys: (k.has('ArrowRight') ? 1 : 0) - (k.has('ArrowLeft') ? 1 : 0),
       camKeysY: (k.has('ArrowDown') ? 1 : 0) - (k.has('ArrowUp') ? 1 : 0),
       padCamX: 0, padCamY: 0, wheel: this.wheel,
     };
-    out.any = mag > 0 || k.size > 0 || m.size > 0 || p.size > 0 || this.mdx !== 0 || this.mdy !== 0;
+    out.any = mag > 0 || k.size > 0 || m.size > 0 || p.size > 0 || tH.size > 0 || tP.size > 0 || this.mdx !== 0 || this.mdy !== 0;
     if (this.stick.x || this.stick.y) { out.ix = this.stick.x; out.iy = -this.stick.y; out.any = true; }   // (the touch stick)
     // (a pad counts as touched on a fresh press or a stick that moved: some pads rest an axis at -1)
     this.padAx ||= [];
@@ -186,13 +212,20 @@ export class Input {
       out.padCamX = dz(gp.axes[2] || 0);
       out.padCamY = dz(gp.axes[3] || 0);
       const b = (i) => !!gp.buttons[i]?.pressed, edge = (i) => b(i) && !prev[i];
-      // A use · B roll/sprint · X sword (fists with the bow, the jar in hand) · Y jump · LB/RB items · L3 sneak · LT lock/shield
-      // RT kicks (sword out), the bow, the shield bash (sword away) · d-pad: up light, down boots, left tip, right ocarina
-      out.use ||= edge(0); out.useHeld ||= b(0); out.roll ||= edge(1); out.rollHeld ||= b(1);
-      out.sword ||= edge(2); out.swordHeld ||= b(2); out.jump ||= edge(3); out.jumpHeld ||= b(3);
-      out.sneak ||= b(10); out.wheelHeld ||= b(4) || b(5); out.lockHeld ||= b(6); out.lockPressed ||= edge(6); out.tech ||= edge(7); out.techHeld ||= b(7);
-      out.pause ||= edge(9); out.start = edge(9); out.confirm ||= edge(0) || edge(9); out.again ||= edge(3); out.back ||= edge(1);
-      out.boots ||= edge(13); out.tip ||= edge(14); out.light ||= edge(12); out.ocarina ||= edge(15); out.map ||= edge(8);
+      // the remap menu waiting for a button: the next fresh press is it (Start cancels)
+      if (this.capture) for (let i = 0; i < gp.buttons.length; i++) if (edge(i)) { this.capture('pad', i === 9 ? null : i); break; }
+      // the layout (binds.js), by default: A use · B roll/sprint · X sword (fists with the bow, the jar in hand) · Y jump ·
+      // LB/RB items · R3 sneak · L3 sprint (on until you slow) · LT lock/shield · RT kicks (sword out), the bow, the shield bash (sword away) · d-pad: up light,
+      // down boots, left ocarina, right tip · Back map. Menus keep A, B, Start and the d-pad whatever the layout.
+      const ph = (id) => padFor(id).some(b), pe = (id) => padFor(id).some(edge);
+      out.use ||= pe('use'); out.useHeld ||= ph('use'); out.roll ||= pe('roll'); out.rollHeld ||= ph('roll');
+      out.sword ||= pe('sword'); out.swordHeld ||= ph('sword'); out.jump ||= pe('jump'); out.jumpHeld ||= ph('jump');
+      if (pe('sprint')) this.sprintOn = !this.sprintOn;
+      if (Math.hypot(lx, ly) < 0.55) this.sprintOn = false;   // (slowed down or stopped: off)
+      out.rollHeld ||= !!this.sprintOn;
+      out.sneak ||= ph('sneak'); out.wheelHeld ||= ph('wheel'); out.lockHeld ||= ph('lock'); out.lockPressed ||= pe('lock'); out.tech ||= pe('tech'); out.techHeld ||= ph('tech');
+      out.pause ||= edge(9); out.start = edge(9); out.confirm ||= edge(0) || edge(9); out.again ||= pe('jump'); out.back ||= edge(1);
+      out.boots ||= pe('boots'); out.tip ||= pe('tip'); out.light ||= pe('light'); out.ocarina ||= pe('ocarina'); out.map ||= pe('map');
       // d-pad or stick steps through menus: once on the push, then again and again while held
       const now = performance.now(), held = { up: b(12) || ly < -0.6, down: b(13) || ly > 0.6, left: b(14) || lx < -0.6, right: b(15) || lx > 0.6 };
       this.rep ||= {};
@@ -204,7 +237,8 @@ export class Input {
       if (gp.buttons.some((x) => x.pressed) || Math.abs(lx) > 0.4 || Math.abs(ly) > 0.4 || Math.abs(out.padCamX) > 0.4 || Math.abs(out.padCamY) > 0.4) this.setDevice('pad');
     }
     for (const g of pads) { this.padPrev[g.index] = g.buttons.map((x) => x.pressed); this.padAx[g.index] = [...g.axes]; }
-    p.clear();
+    p.clear(); tP.clear();
+    if (capturing) for (const f in out) if (typeof out[f] === 'boolean') out[f] = false; else if (typeof out[f] === 'number') out[f] = 0;   // (the press went to the remap)
     this.mdx = this.mdy = this.wheel = 0;
     return out;
   }
@@ -849,6 +883,24 @@ export class Player {
     }
     if (inp && !['cine', 'dead'].includes(this.state)) {
       this.jumpHeld = !!inp.jumpHeld;
+      // a full turn of the left stick (within a second or so) readies the spin: either attack then does it, charged
+      const sm2 = Math.hypot(inp.ix, inp.iy);
+      const hist = (this.spinHist ||= []), now = (this.spinClock = (this.spinClock || 0) + dt);
+      if (sm2 > 0.6) {
+        const a = Math.atan2(inp.ix, inp.iy);
+        if (this.spinA != null) hist.push([now, wrap(a - this.spinA)]);
+        this.spinA = a;
+      } else { this.spinA = null; hist.length = 0; }
+      while (hist.length && now - hist[0][0] > 1.0) hist.shift();
+      if (Math.abs(hist.reduce((t, h) => t + h[1], 0)) > Math.PI * 1.75) { hist.length = 0; this.spinReady = 0.7; }
+      this.spinReady = Math.max(0, (this.spinReady || 0) - dt);
+      if ((inp.sword || inp.tech) && this.spinReady > 0 && this.item === 'sword' && ['free', 'attack', 'charge'].includes(this.state) && !this.blocking) {
+        this.spinReady = 0; this.buf = null;
+        if (this.chg) { this.endLayer(this.chg.L, 0.08); this.chg = null; }
+        this.nextStep = 0;
+        this.startMove(this.grounded ? 'Whirlwind' : 'SkyCyclone');
+        inp = { ...inp, sword: false, tech: false };
+      }
       if (inp.sword) { this.buf = 'sword'; this.bufT = 0.32; }
       if (inp.tech) { this.buf = 'tech'; this.bufT = 0.32; }
       if (inp.punch) { this.buf = inp.jarSwing ? 'jar' : 'fist'; this.bufT = 0.32; }
@@ -1114,6 +1166,17 @@ export class Player {
     return { f: d.dot(this.F), s: d.dot(this.R), mag: this.inDir.mag };
   }
 
+  // straight up and the way the stick points (out of a combo: never a flip or a side hop)
+  plainJump() {
+    const { mx, mz, mag } = this.inDir;
+    if (mag > 0.3) { this.facing = Math.atan2(mx, mz); this.hv.set(mx, 0, mz).multiplyScalar(Math.max(SPD.run, Math.hypot(this.hv.x, this.hv.z)) * mag); }
+    this.state = 'free'; this.stateT = 0; this.mv = null;
+    this.vy = JUMP; this.grounded = false;
+    this.clearFull(0.08);
+    this.airL = this.layer('Jump', { ts: 1.3, fadeIn: 0.08 });
+    this.sfx('jump');
+  }
+
   jumpOrDodge() {
     const li = this.localInput();
     if ((this.target || (this.blocking && this.shieldMode !== 'run')) && li.mag > 0.3) {
@@ -1290,8 +1353,7 @@ export class Player {
       if (this.rbuf > 0 && this.grounded) { this.rbuf = 0; this.combo.t = 0.55; this.startRoll(); return; }
       if (this.jbuf > 0 && this.grounded) {
         this.jbuf = 0;
-        if (this.target || this.inDir.mag < 0.3) { this.combo.t = 0.55; this.jumpOrDodge(); }
-        else { this.nextStep = this.combo.step + 1; this.startMove('Cartwheel'); }
+        this.combo.t = 0.55; this.plainJump();
         return;
       }
       if (!m.charged && !m.plunge) {

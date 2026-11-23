@@ -10,16 +10,26 @@ const ICON = { sword: img('sword'), legend: img('legend'), bow: img('bow'), chai
 // buttons: text written "E / A" (keyboard / pad, either order, any number) shows only the ones for what the
 // player is using right now
 const KB = new Set(['E', 'F', 'SHIFT', 'Q', 'K', 'J', 'R', 'T', 'TAB', 'SPACE', 'ESC', 'ENTER', 'C', 'L', 'P', 'CLICK', 'WASD', 'MOUSE']);
-const PAD = new Set(['A', 'B', 'X', 'Y', 'LT', 'RT', 'LB', 'RB', 'START', '▼', '◀', '▲', '▶', 'L3', 'R3']);
+const PAD = new Set(['A', 'B', 'X', 'Y', 'LT', 'RT', 'LB', 'RB', 'START', 'SELECT', '▼', '◀', '▲', '▶', 'L3', 'R3']);
+KB.add('M');
+// text is written with the default buttons; each names an action, which reads as the player's own key or button (binds.js)
+const KB_ACT = { E: 'use', F: 'use', SHIFT: 'roll', Q: 'lock', K: 'tech', J: 'sword', T: 'tip', TAB: 'wheel', SPACE: 'jump', C: 'sneak', P: 'pause', M: 'map', CLICK: 'sword' };
+const PAD_ACT = { A: 'use', B: 'roll', X: 'sword', Y: 'jump', LT: 'lock', RT: 'tech', LB: 'wheel', RB: 'wheel', SELECT: 'map', '▼': 'boots', '◀': 'tip', '▲': 'light', '▶': 'ocarina', L3: 'sprint', R3: 'sneak' };
+function bound(t, mode) {
+  if (mode === 'kb') {
+    if (t === 'WASD') return moveLabel().toUpperCase();
+    if (KB_ACT[t]) return label(KB_ACT[t], t === 'CLICK' ? 'mouse' : 'key').toUpperCase();
+    return t.length === 1 ? keyCaps(t) : t;
+  }
+  return PAD_ACT[t] ? label(PAD_ACT[t], 'pad').toUpperCase() : t;
+}
 export const DEV = { mode: 'kb' };
-// the player's own keyboard layout (Chromium: navigator.keyboard): a key named in text by its QWERTY letter reads as
-// what's printed on that key here (AZERTY's Z for W, A for Q...). Elsewhere the QWERTY letters stand
-const LAYOUT = new Map();
-navigator.keyboard?.getLayoutMap?.().then((m) => { for (const [code, ch] of m) LAYOUT.set(code, ch); }).catch(() => {});
-export const keyCap = (letter) => (LAYOUT.get(`Key${letter}`) || letter).toUpperCase();
+// a key named in text by its QWERTY letter reads as what's printed on that key here (binds.js: AZERTY's Z for W...)
+import { keyCap, label, moveLabel } from './binds.js';
+export { keyCap };
 export const keyCaps = (s) => String(s).replace(/\bWASD\b/g, () => ['W', 'A', 'S', 'D'].map(keyCap).join('')).replace(/\b[A-Z]\b/g, (c) => keyCap(c));
 // on touch, a pad button reads as the on-screen button that does the same (touch.js)
-const TOUCH = { A: 'USE', B: 'ROLL', X: 'SWORD', Y: 'JUMP', LT: 'LOCK', RT: 'ITEM', LB: 'ITEMS', RB: 'ITEMS', START: 'PAUSE', '▼': 'BOOTS', '◀': 'TIP', '▲': 'LIGHT', '▶': 'SONG', L3: 'SNEAK', R3: 'CAMERA' };
+const TOUCH = { A: 'USE', B: 'ROLL', X: 'SWORD', Y: 'JUMP', LT: 'LOCK', RT: 'ITEM', LB: 'ITEMS', RB: 'ITEMS', START: 'PAUSE', '▼': 'BOOTS', '◀': 'SONG', '▲': 'LIGHT', '▶': 'TIP', L3: 'SPRINT', R3: 'SNEAK' };
 
 // the 3D font (build_font3d.py): any text set in the logo's extruded gold, glyph by glyph. Size follows font-size.
 let FONT = null;
@@ -43,8 +53,8 @@ export function devText(s) {
   return String(s).replace(/([A-Z▼◀▲▶][A-Z0-9▼◀▲▶]*)((?: \/ [A-Z▼◀▲▶][A-Z0-9▼◀▲▶]*)+)/g, (all) => {
     const toks = all.split(' / '), want = DEV.mode === 'kb' ? KB : PAD;
     if (!toks.some((t) => KB.has(t) || PAD.has(t))) return all;
-    const keep = toks.filter((t) => want.has(t)).map((t) => (DEV.mode === 'touch' ? TOUCH[t] || t : DEV.mode === 'kb' && (t.length === 1 || t === 'WASD') ? keyCaps(t) : t));
-    return keep.length ? [...new Set(keep)].join(' / ') : all;
+    const keep = toks.filter((t) => want.has(t)).map((t) => (DEV.mode === 'touch' ? TOUCH[t] || t : bound(t, DEV.mode))).filter(Boolean);
+    return keep.length ? [...new Set(keep.join(' / ').split(' / '))].join(' / ') : all;
   });
 }
 

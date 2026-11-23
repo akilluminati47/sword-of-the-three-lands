@@ -339,6 +339,12 @@
   #tb-light { left: calc(16px + var(--td) + 6px + env(safe-area-inset-left)); bottom: calc(var(--pb) + 2 * (var(--td) + 6px) + env(safe-area-inset-bottom)); }
   #tb-tip { bottom: calc(var(--pb) + var(--td) + 6px + env(safe-area-inset-bottom)); }
   #tb-song { left: calc(16px + 2 * (var(--td) + 6px) + env(safe-area-inset-left)); bottom: calc(var(--pb) + var(--td) + 6px + env(safe-area-inset-bottom)); }
+  /* arranging the buttons (REMAP CONTROLS > MOVE TOUCH BUTTONS): all of them, over the dimmed game */
+  #touchlayer.arranging { display: block !important; z-index: 60; background: rgba(0, 0, 0, .5); }
+  #touchlayer.arranging .tbtn { display: flex !important; visibility: visible !important; outline: 2px dashed rgba(255, 228, 150, .7); outline-offset: 3px; }
+  #tarrange { display: none; position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%); text-align: center; color: #fff4d8; font: 12px/1.4 inherit; text-shadow: 1px 1px 0 #000; }
+  #touchlayer.arranging #tarrange { display: block; }
+  #tarrange button { margin: 8px 6px 0; padding: 10px 18px; font: inherit; color: #2a1d10; background: #e8dcc0; border: 2px solid #2a1d10; border-radius: 6px; }
   /* short screens (landscape phones): every circle a size down, the cluster lower */
   @media (max-height: 430px) {
     #touchlayer { --tl: 62px; --tm: 50px; --ts: 42px; --td: 36px; --g: 10px; --b0: 12px; --r0: 14px; --pb: 164px; }
@@ -407,49 +413,50 @@
   <h1 id="ctltitle">CONTROLS</h1>
   <div id="ctlgrid">
     <section><h2><img class="plate" src="assets/labels/move.png" alt="MOVE"></h2><table><colgroup><col><col><col></colgroup>
-      <tr><td>Move</td><td>WASD</td><td>Left stick</td></tr>
+      <tr><td>Move</td><td data-t="{move}">WASD</td><td>Left stick</td></tr>
       <tr><td>Camera</td><td>Mouse</td><td>Right stick</td></tr>
-      <tr><td>Jump</td><td>Space</td><td>Y</td></tr>
-      <tr><td>Roll, hold to sprint</td><td>Shift</td><td>B</td></tr>
-      <tr><td>Sneak</td><td>C</td><td>L3</td></tr>
-      <tr><td>Use, open, climb</td><td>E</td><td>A</td></tr>
-      <tr><td>Talk, next line</td><td>Shift</td><td>B</td></tr>
+      <tr><td>Jump</td><td data-t="{jump}">Space</td><td data-t="{jump}" data-pad="1">Y</td></tr>
+      <tr><td>Roll, hold to sprint</td><td data-t="{roll}">Shift</td><td data-t="{roll}" data-pad="1">B</td></tr>
+      <tr><td>Sprint on (till you slow)</td><td data-t="Hold {roll.key}">Hold Shift</td><td data-t="{sprint}" data-pad="1">L3</td></tr>
+      <tr><td>Sneak</td><td data-t="{sneak}">C</td><td data-t="{sneak}" data-pad="1">R3</td></tr>
+      <tr><td>Use, open, climb</td><td data-t="{use}">E</td><td data-t="{use}" data-pad="1">A</td></tr>
+      <tr><td>Talk, next line</td><td data-t="{roll.key}">Shift</td><td data-t="{roll}" data-pad="1">B</td></tr>
     </table></section>
     <section><h2><img class="plate" src="assets/labels/fight.png" alt="FIGHT"></h2><table><colgroup><col><col><col></colgroup>
-      <tr><td>Sword, hold to charge</td><td>J / click</td><td>X</td></tr>
-      <tr><td>Kick (sword out)</td><td>K / middle</td><td>RT</td></tr>
-      <tr><td>Shield bash (sword away)</td><td>K / middle</td><td>RT</td></tr>
-      <tr><td>Run behind, duck under</td><td>Hold K</td><td>Hold RT</td></tr>
-      <tr><td>Lock on</td><td>Q / right</td><td>LT</td></tr>
-      <tr><td>Shield (sword away)</td><td>Hold Q</td><td>Hold LT</td></tr>
-      <tr><td>Put sword away</td><td>E</td><td>A</td></tr>
+      <tr><td>Sword, hold to charge</td><td data-t="{sword}">J / click</td><td data-t="{sword}" data-pad="1">X</td></tr>
+      <tr><td>Kick (sword out)</td><td data-t="{tech}">K / middle</td><td data-t="{tech}" data-pad="1">RT</td></tr>
+      <tr><td>Shield bash (sword away)</td><td data-t="{tech}">K / middle</td><td data-t="{tech}" data-pad="1">RT</td></tr>
+      <tr><td>Run behind, duck under</td><td data-t="Hold {tech.key}">Hold K</td><td data-t="Hold {tech}" data-pad="1">Hold RT</td></tr>
+      <tr><td>Lock on</td><td data-t="{lock}">Q / right</td><td data-t="{lock}" data-pad="1">LT</td></tr>
+      <tr><td>Shield (sword away)</td><td data-t="Hold {lock.key}">Hold Q</td><td data-t="Hold {lock}" data-pad="1">Hold LT</td></tr>
+      <tr><td>Put sword away</td><td data-t="{use.key}">E</td><td data-t="{use}" data-pad="1">A</td></tr>
     </table></section>
     <section><h2><img class="plate" src="assets/labels/items.png" alt="ITEMS"></h2><table><colgroup><col><col><col></colgroup>
-      <tr><td>Item wheel</td><td>Hold Tab</td><td>Hold LB</td></tr>
-      <tr><td>Bow: draw, loose</td><td>Hold K</td><td>Hold RT</td></tr>
+      <tr><td>Item wheel</td><td data-t="Hold {wheel}">Hold Tab</td><td data-t="Hold {wheel}" data-pad="1">Hold LB</td></tr>
+      <tr><td>Bow: draw, loose</td><td data-t="Hold {tech.key}">Hold K</td><td data-t="Hold {tech}" data-pad="1">Hold RT</td></tr>
       <tr><td>Fire arrow (magic)</td><td>Hold on</td><td>Hold on</td></tr>
-      <tr><td>Chainshot: aim, fire</td><td>Hold K</td><td>Hold RT</td></tr>
-      <tr><td>Hammer: pound, tap 2× slam</td><td>J / click</td><td>X</td></tr>
-      <tr><td>Punch (no blade)</td><td>J / click</td><td>X</td></tr>
-      <tr><td>Jar: drink, catch a fairy</td><td>J / click</td><td>X</td></tr>
+      <tr><td>Chainshot: aim, fire</td><td data-t="Hold {tech.key}">Hold K</td><td data-t="Hold {tech}" data-pad="1">Hold RT</td></tr>
+      <tr><td>Hammer: pound, tap 2× slam</td><td data-t="{sword}">J / click</td><td data-t="{sword}" data-pad="1">X</td></tr>
+      <tr><td>Punch (no blade)</td><td data-t="{sword}">J / click</td><td data-t="{sword}" data-pad="1">X</td></tr>
+      <tr><td>Jar: drink, catch a fairy</td><td data-t="{sword}">J / click</td><td data-t="{sword}" data-pad="1">X</td></tr>
     </table></section>
     <section><h2><img class="plate" src="assets/labels/quick_menus.png" alt="QUICK &amp; MENUS" style="--k:1.184"></h2><table><colgroup><col><col><col></colgroup>
-      <tr><td>Float boots</td><td>B</td><td>D-pad down</td></tr>
-      <tr><td>Night light</td><td>N</td><td>D-pad up</td></tr>
-      <tr><td>Ocarina: call horse</td><td>O</td><td>D-pad right</td></tr>
-      <tr><td>Ask Pip</td><td>T</td><td>D-pad left</td></tr>
-      <tr><td>Wren's map</td><td>M</td><td>Back</td></tr>
-      <tr><td>Skip line, hold to rush</td><td>E</td><td>A</td></tr>
-      <tr><td>Pause, save, load</td><td>Esc</td><td>Start</td></tr>
+      <tr><td>Float boots</td><td data-t="{boots}">B</td><td data-t="{boots.long}" data-pad="1">D-pad down</td></tr>
+      <tr><td>Night light</td><td data-t="{light}">N</td><td data-t="{light.long}" data-pad="1">D-pad up</td></tr>
+      <tr><td>Ocarina: call horse</td><td data-t="{ocarina}">O</td><td data-t="{ocarina.long}" data-pad="1">D-pad left</td></tr>
+      <tr><td>Ask Pip</td><td data-t="{tip}">T</td><td data-t="{tip.long}" data-pad="1">D-pad right</td></tr>
+      <tr><td>Wren's map</td><td data-t="{map}">M</td><td data-t="{map}" data-pad="1">Back</td></tr>
+      <tr><td>Skip line, hold to rush</td><td data-t="{use.key}">E</td><td data-t="{use}" data-pad="1">A</td></tr>
+      <tr><td>Pause, save, load</td><td data-t="Esc / {pause}">Esc</td><td>Start</td></tr>
     </table></section>
     <section style="grid-column: 1 / -1"><h2><img class="plate" src="assets/labels/horses.png" alt="HORSES"></h2><table><colgroup><col><col><col></colgroup>
-      <tr><td>Get on, get off</td><td>E</td><td>A</td></tr>
-      <tr><td>Kick: a carrot for a gallop</td><td>Shift</td><td>B</td></tr>
-      <tr><td>Leap on a carrot (too slow: it bucks)</td><td>Space</td><td>Y</td></tr>
-      <tr><td>Sword: cut left, cut right</td><td>J / K</td><td>X / RT</td></tr>
-      <tr><td>Winged: take off, flap up</td><td>Space</td><td>Y</td></tr>
-      <tr><td>Winged: flap on</td><td>Shift</td><td>B</td></tr>
-      <tr><td>Winged: dive (both: steeper)</td><td>E, C</td><td>A, L3</td></tr>
+      <tr><td>Get on, get off</td><td data-t="{use.key}">E</td><td data-t="{use}" data-pad="1">A</td></tr>
+      <tr><td>Kick: a carrot for a gallop</td><td data-t="{roll.key}">Shift</td><td data-t="{roll}" data-pad="1">B</td></tr>
+      <tr><td>Leap on a carrot (too slow: it bucks)</td><td data-t="{jump}">Space</td><td data-t="{jump}" data-pad="1">Y</td></tr>
+      <tr><td>Sword: cut left, cut right</td><td data-t="{sword.key} / {tech.key}">J / K</td><td data-t="{sword} / {tech}" data-pad="1">X / RT</td></tr>
+      <tr><td>Winged: take off, flap up</td><td data-t="{jump}">Space</td><td data-t="{jump}" data-pad="1">Y</td></tr>
+      <tr><td>Winged: flap on</td><td data-t="{roll.key}">Shift</td><td data-t="{roll}" data-pad="1">B</td></tr>
+      <tr><td>Winged: dive (both: steeper)</td><td data-t="{use.key}, {sneak.key}">E, C</td><td data-t="{use}, {sneak}" data-pad="1">A, R3</td></tr>
     </table></section>
   </div>
   <p class="mhint" data-dev="ESC / B / ENTER back">ESC / ENTER back</p>

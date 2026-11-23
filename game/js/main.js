@@ -36,6 +36,7 @@ import { SquarePast, PAST } from './past.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { Coop } from './coop.js';
 import { setupTouch } from './touch.js';
+import * as binds from './binds.js';
 
 const $ = (id) => document.getElementById(id);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -1018,7 +1019,7 @@ function snapshot() {
     throneDone: !!G.throneDone, huntOn: !!G.huntOn, skyOpen: !!G.skyOpen, inSky: !!G.inSky, hasBoots: !!G.hasBoots, hasHammer: !!G.hasHammer,
     wispDone: !!G.wispDone, shellDone: !!G.shellDone, sky: skyBase.snapshot(),
     coins: G.coins, jars: G.jars.slice(), jarsBought: G.jarsBought, oskaIntro: !!G.oskaIntro, freeJar: !!G.freeJar, freeJarGot: !!G.freeJarGot, hasMap: !!G.hasMap, mapPaid: !!G.mapPaid, heard: G.heard, toBram: !!G.toBram, bramHunt: !!G.bramHunt, tildaFish: G.tildaFish || 0, tildaFishN: G.tildaFishN || 0, stinkersSold: G.stinkersSold || 0, potionJar: !!G.potionJar, mapSeen: wmap.save(), holesFound: grottos.holes.map((h, i) => (h.found ? i : -1)).filter((i) => i >= 0), tildaAsk: !!G.tildaAsk, tildaGiven: G.tildaGiven || 0, stinkers: G.stinkers || 0, metOllo: !!G.metOllo, bootsOn: G.bootsOn !== false,
-    olloSpent: G.olloSpent || 0, fish: G.fishCaught || 0, fairies: G.fairiesJarred || 0, at: Date.now(),
+    olloSpent: G.olloSpent || 0, fish: G.fishCaught || 0, fairies: G.fairiesJarred || 0, at: Date.now(), layout: binds.current(),
     hasHorse: !!G.hasHorse, hasOcarina: !!G.hasOcarina, horse: G.hasHorse ? [steed.pos.x, steed.pos.y, steed.pos.z, steed.yaw] : null,
     kipHay: !!G.kipHay, darkCleared: !!G.darkCleared, hasPegasus: !!G.hasPegasus, pegasus: G.hasPegasus ? [pegasus.pos.x, pegasus.pos.y, pegasus.pos.z, pegasus.yaw] : null,
     // (saved inside a grotto: you'll be standing beside its hole)
@@ -1075,8 +1076,45 @@ function settingItems() {
     it(`PIXELS &nbsp;${PIXELS[SET.pixels][0]}`, cyc('pixels', 3)),
     it(`DITHER &nbsp;${onOff(SET.dither)}`, flip('dither')),
     { t: `FULLSCREEN &nbsp;${onOff(!!document.fullscreenElement)}`, a: () => { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen())?.then?.(() => renderMenu()).catch?.(() => {}); } },
+    { t: 'REMAP CONTROLS', a: () => openMenu('remap') },
     { t: 'DEFAULTS', a: () => { Object.assign(SET, SET_DEF); applySettings(); sfx('enter'); renderMenu(); } },
   ];
+}
+// REMAP CONTROLS: one row per action (its keys, then its pad button). Pick one, then press the new key, mouse button or
+// pad button; a key another action had swaps over (binds.js). Esc or Start cancels.
+const hasTouch = () => input.device === 'touch' || navigator.maxTouchPoints > 0;
+const PAD_FIXED = { fwd: 'L-STICK', back: 'L-STICK', left: 'L-STICK', right: 'L-STICK', drink: '-', pause: 'START' };
+function remapItems() {
+  const rows = binds.ACTIONS.map((a) => ({
+    t: `${a.name} &nbsp;${a.id === 'pause' ? 'ESC / ' : ''}${binds.label(a.id).toUpperCase() || '-'} &middot; ${PAD_FIXED[a.id] || binds.label(a.id, 'pad').toUpperCase()}`,
+    raw: true, cap: a.id === MENU.capture, a: () => startCapture(a),
+  }));
+  return [
+    ...rows,
+    ...(hasTouch() ? [{ t: 'MOVE TOUCH BUTTONS', a: () => arrangeTouch() }] : []),
+    { t: 'RESET TO DEFAULTS', a: () => { binds.setAll(null); MENU.msg = 'CONTROLS RESET'; sfx('enter'); renderMenu(); } },
+    { t: 'BACK', a: () => menuBack() },
+  ];
+}
+function startCapture(a) {
+  if (MENU.capture) return;
+  MENU.capture = a.id;
+  MENU.msg = `${a.name}: PRESS A KEY OR BUTTON &middot; ESC / START CANCELS`;
+  sfx('tick', { rate: 1.5 });
+  input.capture = (dev, code) => {
+    input.capture = null;
+    MENU.capture = null;
+    if (code == null) { MENU.msg = 'NOTHING CHANGED'; sfx('tick', { rate: 0.9 }); }
+    else if (dev === 'pad' && !a.pad) { MENU.msg = `${a.name} IS ${PAD_FIXED[a.id]} ON THE PAD`; sfx('deny'); }
+    else if (binds.bind(a.id, dev, code)) { MENU.msg = `${a.name}: ${dev === 'pad' ? binds.padName(code) : binds.keyName(code)}`.toUpperCase(); sfx('enter'); }
+    else { MENU.msg = 'THAT ONE STAYS'; sfx('deny'); }
+    renderMenu();
+  };
+  renderMenu();
+}
+function arrangeTouch() {
+  $('pause').classList.add('hidden');
+  touch.arrange(true, () => { $('pause').classList.remove('hidden'); MENU.msg = 'TOUCH BUTTONS KEPT'; renderMenu(); });
 }
 // the camera answers the settings: speed, and up/down the other way if inverted
 function camInput(inp) {
@@ -1085,6 +1123,7 @@ function camInput(inp) {
 }
 
 applySettings(false);
+binds.listeners.add(() => { SET.layout = binds.current(); applySettings(); });
 
 // menu navigation that follows the layout on screen (pad, arrows, WASD): left / right move along a row, up / down
 // move to the next row (the nearest item in it); every edge wraps round. One row: up / down step along it too.
@@ -1132,6 +1171,7 @@ function menuItems() {
     { t: 'QUIT TO TITLE', a: () => { location.search = `?seed=${seed}`; } },
   ];
   if (MENU.page === 'settings') return [...settingItems(), { t: 'BACK', a: () => menuBack() }];
+  if (MENU.page === 'remap') return remapItems();
   if (MENU.page === 'shop') return shopItems();
   const slots = [0, 1, 2].map((i) => (MENU.page === 'save'
     ? { t: slotLabel(i), a: () => { if (writeSave(i, snapshot())) { G.slot = i; MENU.msg = `SAVED TO SLOT ${i + 1}`; sfx('sigil', { vol: 0.6 }); } else MENU.msg = 'COULD NOT SAVE'; renderMenu(); } }
@@ -1141,16 +1181,16 @@ function menuItems() {
 function openMenu(page, from) {
   MENU.page = page; MENU.sel = 0; MENU.msg = '';
   if (from) MENU.from = from;
-  MENU.title = page.startsWith('coop') ? 'CO-OP' : page === 'save' ? 'SAVE GAME' : page === 'load' ? 'LOAD GAME' : page === 'settings' ? 'SETTINGS' : page === 'shop' ? 'OLLO\'S CARPET' : 'PAUSED';
+  MENU.title = page.startsWith('coop') ? 'CO-OP' : page === 'save' ? 'SAVE GAME' : page === 'load' ? 'LOAD GAME' : page === 'settings' ? 'SETTINGS' : page === 'remap' ? 'CONTROLS' : page === 'shop' ? 'OLLO\'S CARPET' : 'PAUSED';
   renderMenu();
 }
 function renderMenu() {
   const items = menuItems();
   $('menutitle').innerHTML = (hud.plate(MENU.title) || t3d(MENU.title)) + (MENU.page === 'shop' ? `<small class="gemcount">${t3d(`${G.coins}`)}${hud.icons?.gem ? `<img class="gemimg" src="${hud.icons.gem}" alt="">` : ''}</small>` : '');
-  $('menu').classList.toggle('striped', MENU.page === 'settings');
+  $('menu').classList.toggle('striped', MENU.page === 'settings' || MENU.page === 'remap');
   $('menu').innerHTML = items.map((it, k) => (it.field ? fieldRow(it, k) : it.slider
     ? `<div class="mi slider${k === MENU.sel ? ' sel' : ''}" data-k="${k}"><span class="lbl">${t3d(it.t)}</span><span class="bar" data-key="${it.slider.k}" data-lo="${it.slider.lo}"><i style="width:${SET[it.slider.k] * 10}%"></i></span><b class="val">${SET[it.slider.k]}</b></div>`
-    : it.t.includes(' &nbsp;') ? `<div class="mi pair${k === MENU.sel ? ' sel' : ''}${it.dim ? ' dim' : ''}" data-k="${k}"><span class="lbl">${t3d(devText(it.t.split(' &nbsp;')[0]))}</span><b class="val">${t3d(devText(it.t.split(' &nbsp;')[1]))}</b></div>`
+    : it.t.includes(' &nbsp;') ? `<div class="mi pair${k === MENU.sel ? ' sel' : ''}${it.dim ? ' dim' : ''}${it.cap ? ' cap' : ''}" data-k="${k}"><span class="lbl">${t3d((it.raw ? String : devText)(it.t.split(' &nbsp;')[0]))}</span><b class="val">${it.cap ? t3d(DEV.mode === 'pad' ? 'PRESS A BUTTON' : 'PRESS A KEY OR BUTTON') : t3d((it.raw ? String : devText)(it.t.split(' &nbsp;')[1]))}</b></div>`
       : `<div class="mi${k === MENU.sel ? ' sel' : ''}${it.dim ? ' dim' : ''}" data-k="${k}">${t3d(devText(it.t))}</div>`)).join('')
     + (MENU.msg ? `<p class="msg">${t3d(devText(MENU.msg))}</p>` : '');
 }
@@ -1186,6 +1226,7 @@ const endDrag = () => { MENU.drag = null; };
 $('menu').addEventListener('pointerup', endDrag);
 $('menu').addEventListener('pointercancel', endDrag);
 function menuBack() {
+  if (MENU.page === 'remap') { openMenu('settings'); return; }
   if (MENU.from === 'coop') { coop.back(); return; }
   if (MENU.from === 'shop') { closeShop(); return; }
   if (MENU.page !== 'main' && MENU.from === 'pause') { openMenu('main'); return; }
@@ -1194,21 +1235,24 @@ function menuBack() {
 }
 function menuInput(inp) {
   if (coop.typing()) return;   // (a lobby name or password box has the keys)
+  if (MENU.capture) return;
+  if (touch.arranging) { if (inp.back || inp.pause) touch.arrange(false); return; }
   if (inp.start && G.state === 'pause' && MENU.from === 'pause') { setPause(false); return; }
   const s0 = MENU.sel, adj0 = !!menuItems()[s0]?.adj;
   // up / down (and left / right where the items sit side by side) move; on a slider or a setting, left / right change it
   menuNav(inp, $('menu'), () => MENU.sel, (k) => { MENU.sel = k; }, renderMenu, adj0 ? ['up', 'down'] : NAV);
   const cur = menuItems()[MENU.sel];
   if ((inp.left || inp.right) && cur?.adj && MENU.sel === s0) { cur.adj(inp.right ? 1 : -1); renderMenu(); }
-  else if (inp.confirm || inp.use) { cur?.a(); if (MENU.page === 'settings') renderMenu(); }
+  else if (inp.confirm || inp.use) { cur?.a(); if (MENU.page === 'settings' || MENU.page === 'remap') renderMenu(); }
   else if (inp.back || inp.pause) menuBack();
 }
 $('menu').addEventListener('click', (ev) => {
+  if (MENU.capture) { input.capture?.('kb', null); return; }
   const el = ev.target.closest('.mi');
   if (!el || el.classList.contains('slider')) return;   // (sliders answer the pointer themselves)
   MENU.sel = +el.dataset.k;
   menuItems()[MENU.sel]?.a();
-  if (MENU.page === 'settings') renderMenu();
+  if (MENU.page === 'settings' || MENU.page === 'remap') renderMenu();
 });
 $('menu').addEventListener('mouseover', (ev) => {
   const el = ev.target.closest('.mi');
@@ -1295,7 +1339,9 @@ function titleInput(dt, inp) {
 // controls: one organized page, from the title or the pause menu
 function openControls() {
   $('ctltitle').innerHTML = hud.plate('CONTROLS') || 'CONTROLS';
-  for (const td of document.querySelectorAll('#ctlgrid td:nth-child(2)')) { td.dataset.qw ??= td.textContent; td.textContent = keyCaps(td.dataset.qw); }   // (the keys as printed on this keyboard)
+  // (the player's own layout, the keys as printed on this keyboard: binds.js)
+  const fill = (tpl, pad) => tpl.replace(/\{(\w+)(?:\.(\w+))?\}/g, (_, id, how) => (id === 'move' ? binds.moveLabel() : binds.label(id, pad ? (how === 'long' ? 'padlong' : 'pad') : how || 'kb')));
+  for (const td of document.querySelectorAll('#ctlgrid td[data-t]')) td.textContent = fill(td.dataset.t, !!td.dataset.pad);
   G.ctlPrev = G.state;
   G.state = 'controls';
   $('ctl').classList.remove('hidden');
@@ -1329,6 +1375,7 @@ function sanitizeSave(d) {
   return d;
 }
 function bootFromSave(d) {
+  if (d.layout) binds.setAll(d.layout);   // (older saves: the layout in Settings stays)
   // a load reloads the page: start sound now (browsers that carry the click over let it play at once;
   // otherwise the first key, click or pad press below wakes it)
   audio.init();

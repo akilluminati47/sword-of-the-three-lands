@@ -35,16 +35,21 @@ Keyboard, pad or touch. To share a world, add `?seed=1234` to the link.
 | Move, camera | WASD, mouse | Sticks |
 | Jump | Space | Y |
 | Roll (hold: sprint) | Shift | B |
+| Sprint on (till you slow) | | L3 |
 | Sword or item in hand | J / click | X |
 | Kick, shield bash, bow | K | RT |
 | Lock on, shield | Q / right-click | LT |
-| Sneak | C | L3 |
+| Sneak | C | R3 |
 | Use, open, put sword away | E | A |
 | Item wheel (hold) | Tab | LB |
-| Boots, light, ocarina, Pip | B, N, O, T | D-pad |
+| Boots, light, ocarina, Pip | B, N, O, T | D-pad down, up, left, right |
 | Map | M | Back |
-| Winged horse: flap, dive | Space / Shift, E / C | Y / B, A / L3 |
+| Winged horse: flap, dive | Space / Shift, E / C | Y / B, A / R3 |
 | Pause, save, load | Esc | Start |
+
+Spin the left stick, then attack: a charged spin.
+
+**Remap:** pause, Settings, Remap Controls. Rebind any action to a key, mouse button or pad button; on touch, move and resize the buttons. Your layout is kept in Settings and in each save.
 
 Every mouse and keyboard control, on a keyboard map: **[sword-of-the-three-lands.pages.dev/mnk](https://sword-of-the-three-lands.pages.dev/mnk/)**.
 The game is built controller-first, so mouse and keyboard feedback is welcome: [suggest a layout change](https://gitlab.com/akilluminati247/sword-of-the-three-lands/-/issues/new?issuable_template=MnK-layout).
