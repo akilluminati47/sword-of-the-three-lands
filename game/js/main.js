@@ -1361,8 +1361,9 @@ $('tmenu').addEventListener('mouseover', (ev) => {
   TMENU.sel = k;
   document.querySelectorAll('#tmenu .mi').forEach((m, i) => m.classList.toggle('sel', i === k));
 });
-G.tStage = qs.has('skip') || qs.has('slot') || qs.has('title') ? 'menu' : 'tap';
+G.tStage = qs.has('skip') || qs.has('slot') || qs.has('title') || qs.has('debug') ? 'menu' : 'tap';
 if (G.tStage === 'menu') { intro.t = 99; intro.done = true; intro.pose(0); showTitleMenu(); }
+if (qs.has('debug')) setTimeout(() => { if (G.state === 'title' && G.tStage === 'menu') { TMENU.sel = 0; titleItems()[0]?.a(); } }, 120);
 if (qs.get('title') === 'load' && anySave()) openTitleLoad();
 function titleInput(dt, inp) {
   // playing on a pad from the start: sound waits for one key or click, so say so (until it's on)
