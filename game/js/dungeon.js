@@ -393,6 +393,12 @@ export class Keep {
     if (r.flame) out.push(r.flame.p);
     return out;
   }
+  // what a fire arrow lights here: the room's cold braziers (where their fire goes) - the bow's sight turns to flame
+  fireTargets() {
+    const r = this.cur;
+    if (!r || !this.active) return [];
+    return (this.braz || []).filter((b) => b.r === r && !b.lit && !b.keep).map((b) => b.fl.m.position);
+  }
 
   // a post with the crossed gold rings; the Chainshot bites the rings and hauls you to `land`
   grapplePost(r, u, w, y, lu, lw) {

@@ -3258,14 +3258,24 @@ function updateAim() {
     const r = e.T.r * e.T.scale * 1.05 + 0.15;
     if (to.addScaledVector(cf, -t).length() < r) { tHit = t; best = e; }
   }
-  for (const p of [...keep.aimTargets(), ...(wisp.aimTarget?.() ? [wisp.aimTarget()] : [])]) {   // (the Wisp's lantern snaps the sight too)
+  for (const p of [...dun.aimTargets(), ...(wisp.aimTarget?.() ? [wisp.aimTarget()] : [])]) {   // (the dungeon you're in: the keep or the sky base; the Wisp's lantern too)
     const to = p.clone().sub(from), t = to.dot(cf);
     if (t > 0.5 && t < 45 && to.addScaledVector(cf, -t).length() < 0.6) { snap = true; if (!best) tHit = Math.min(tHit, t); }
+  }
+  // what a fire arrow lights: a cold brazier (a dungeon room's, Gharn's hall's) and, with a fire arrow drawn, a snow
+  // crystal. The sight turns to flame and settles there, as on a foe (not through a wall)
+  let fire = false;
+  for (const p of [...dun.fireTargets(), ...(G.inGharn ? gk.fireTargets() : [])]) {
+    const to = p.clone().sub(from), t = to.dot(cf);
+    if (t > 0.5 && t < tHit + 0.8 && to.addScaledVector(cf, -t).length() < 0.75) { fire = true; if (!best) tHit = Math.min(tHit, t); }
+  }
+  if (player.drawFire && !best && !fire) for (let t = 1; t < Math.min(tHit, 30); t += 1) {
+    if (world.iceAt(from.clone().addScaledVector(cf, t))) { fire = true; tHit = t; break; }
   }
   const point = from.clone().addScaledVector(cf, tHit);
   G.aimPoint = point.clone();
   player.aimDir.copy(point.sub(hand).normalize());
-  hud.cross(player.aiming, !!best, snap);
+  hud.cross(player.aiming, !!best, snap, fire);
   if (player.aiming && player.drawFire && player.nock?.visible && Math.random() < 0.5) fx.sprite(player.nock.position.clone().addScaledVector(player.aimDir, 0.45), Math.random() < 0.5 ? 0xff7020 : 0xffc040, { v: V(0, 1, 0), life: 0.25, size: 0.18 });
 }
 

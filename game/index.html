@@ -287,6 +287,11 @@
   #cross.hot::before, #cross.hot::after { background: #ff5a4a; }
   #cross.gold::before, #cross.gold::after { background: #ffd060; }
   #cross.gold { transform: scale(1.35) rotate(45deg); transition: transform .1s; }
+  /* on something a fire arrow lights (a cold brazier, a snow crystal): flame orange, turned, flickering */
+  #cross.fire::before, #cross.fire::after { background: #ff8a2a; box-shadow: 0 0 0 2px #000, 0 0 8px 2px rgba(255, 110, 20, .85); }
+  #cross.fire { transform: scale(1.45) rotate(45deg); transition: transform .1s; animation: crossfire .35s ease-in-out infinite alternate; }
+  @keyframes crossfire { to { filter: brightness(1.35) drop-shadow(0 0 4px #ffb040); } }
+  @media (prefers-reduced-motion: reduce) { #cross.fire { animation: none; } }
   #kmap { position: fixed; right: 16px; top: 64px; image-rendering: pixelated; width: auto; height: auto; transform: scale(1.6); transform-origin: top right;
     background: rgba(8, 6, 20, .6); border: 2px solid #e8dcc0; box-shadow: 0 0 0 2px #000; z-index: 5; pointer-events: none; }
   #item { position: absolute; right: calc(var(--u) * 16); bottom: calc(var(--u) * 16); width: calc(var(--u) * 48); height: calc(var(--u) * 48);

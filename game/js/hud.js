@@ -348,11 +348,13 @@ export class Hud {
   }
   item(key) { const k = key + this.legend; if (this.itemKey !== k) { this.itemKey = k; $('item').innerHTML = this.icon(key); } }
 
-  cross(on, hot, gold) {
+  // the bow's sight: hot (red) on a foe, gold on a puzzle mark, fire (flame orange) on what a fire arrow lights
+  cross(on, hot, gold, fire = false) {
     const c = $('cross');
     c.classList.toggle('on', on);
     c.classList.toggle('hot', !!hot);
-    c.classList.toggle('gold', !!gold);
+    c.classList.toggle('gold', !!gold && !fire);
+    c.classList.toggle('fire', !!fire && !hot);
   }
 
   // the hit counter: 3D digits (build_labels.py) over a 3D HITS

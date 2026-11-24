@@ -433,6 +433,9 @@ export class GharnKeep {
     this.pip('stagger', 'Right back at him! Now, while he reels!', 6);
   }
 
+  // his four braziers, the cold ones: the bow's sight turns to flame on them
+  fireTargets() { return this.on ? this.braziers.filter((b) => !b.lit).map((b) => b.p) : []; }
+
   // a fire arrow: into a brazier?
   onArrow(p) {
     if (!this.on || !p.fire) return false;
