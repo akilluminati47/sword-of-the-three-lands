@@ -385,19 +385,22 @@ export class Keep {
   aimTargets() {
     const r = this.cur, out = [];
     if (!r || !this.active) return out;
-    for (const e of r.eyes || []) if (!e.hit) out.push(e.p);
+    for (const e of r.eyes || []) if (!e.hit && !e.fire) out.push(e.p);
     if (r.trialEye && !r.trialEye.hit) out.push(r.trialEye.p);
     for (const cr of r.crystals || []) if (cr.act <= 0 && !r.solved) out.push(cr.hitP);
-    for (const t of r.torches || []) if (!t.lit) out.push(t.p);
-    for (const t of r.secret?.torches || []) if (!t.lit) out.push(t.p);
-    if (r.flame) out.push(r.flame.p);
+    if (r.flame) out.push(r.flame.p);   // (the torch room's brazier: a plain arrow through it catches)
     return out;
   }
-  // what a fire arrow lights here: the room's cold braziers (where their fire goes) - the bow's sight turns to flame
+  // what only fire lights or wakes here: the room's cold braziers (where their fire goes), its unlit wall torches (the
+  // torch room's and the hidden ones), its fire eyes - the bow's sight turns to flame on them
   fireTargets() {
     const r = this.cur;
     if (!r || !this.active) return [];
-    return (this.braz || []).filter((b) => b.r === r && !b.lit && !b.keep).map((b) => b.fl.m.position);
+    const out = (this.braz || []).filter((b) => b.r === r && !b.lit && !b.keep).map((b) => b.fl.m.position);
+    for (const t of r.torches || []) if (!t.lit) out.push(t.p);
+    for (const t of r.secret?.torches || []) if (!t.lit) out.push(t.p);
+    for (const e of r.eyes || []) if (!e.hit && e.fire) out.push(e.p);
+    return out;
   }
 
   // a post with the crossed gold rings; the Chainshot bites the rings and hauls you to `land`
