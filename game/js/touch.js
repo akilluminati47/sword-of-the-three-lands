@@ -4,16 +4,16 @@
 // .touchAction), so every action, prompt and hold works the same as on a keyboard or pad, whatever the layout. Shown only
 // in play while touch is the device in use (body.touchmode.playing). The player can move and resize them (arrange(),
 // from pause > Settings > REMAP CONTROLS); where they put them is kept in the layout (binds.js).
-//   right corner: SWORD, JUMP (large) · USE (medium) · ITEM (RT), LOCK (LT), ITEMS (the wheel) (small); no ROLL: a tap
-//   on the open screen rolls, a touch held there sprints
+//   right corner: the four face buttons in a diamond, as on a pad (large): JUMP north, SWORD west, ROLL east, USE south;
+//   LOCK (LT) and ITEM (RT) in the gaps up left and up right, ITEMS (the wheel) down left (small). ROLL held runs, and the
+//   camera eases round behind the run. A tap on the open screen rolls too, a touch held there sprints
 //   left: the d-pad as a small cross (LIGHT, BOOTS, TIP, SONG) above the stick · top right: pause, MAP
 import { touchFor, setTouch, setAll, current, listeners } from './binds.js';
 import { verbOf } from './hud.js';   // (what the prompt asks for: the USE button's word)
 
 const BTN = [
   // id, label, action (binds.js), size (css class)
-  ['sword', 'SWORD', 'sword', 'l'], ['jump', 'JUMP', 'jump', 'l'],
-  ['use', 'USE', 'use', 'm'],
+  ['sword', 'SWORD', 'sword', 'l'], ['jump', 'JUMP', 'jump', 'l'], ['use', 'USE', 'use', 'l'], ['roll', 'ROLL', 'roll', 'l'],
   ['item', 'ITEM', 'tech', 's'], ['lock', 'LOCK', 'lock', 's'], ['wheel', 'ITEMS', 'wheel', 's'],
   ['pause', '❚❚', 'pause', 's'], ['map', 'MAP', 'map', 's'],
   ['light', 'LIGHT', 'light', 'd'], ['boots', 'BOOTS', 'boots', 'd'], ['tip', 'TIP', 'tip', 'd'], ['song', 'SONG', 'ocarina', 'd'],
@@ -23,6 +23,8 @@ const ALL = ['d', 's', 'm', 'l'];   // (size classes: .td .ts .tm .tl)
 const SQUARE = new Set(['light', 'boots', 'tip', 'song']);
 const ring = (id) => (SQUARE.has(id) ? ['d', 'm', 'l'] : ['s', 'm', 'l']);
 const SNAP = 14;   // (px: how near a slot or a line a dragged button jumps to it)
+// what the prompt asks the B button (ROLL) for: TALK, KICK, DROP... ('SHIFT / B  TALK TO WREN' -> TALK)
+const bVerb = (pr) => /(?:^|\u00b7\s+)SHIFT \/ B\s+([A-Z]+)/.exec(pr || '')?.[1] || null;
 const HOLD_SPRINT = 0.25;   // a touch on the open screen held this long (s): sprint while it stays down (a quick tap rolls)
 const JOY_R = 50;     // how far the knob travels (px)
 const LOOK = 2.1;     // camera turn per pixel dragged (in mouse units)
@@ -46,7 +48,7 @@ export function setupTouch(input, { G, hud = null, target = () => null, gear = (
     if (arranging) { if (!e.target.closest?.('#tarrange')) e.preventDefault(); return; }   // (moving the buttons: pointer events below; DONE and RESET still click)
     for (const t of e.changedTouches) {
       const b = t.target.closest?.('.tbtn');
-      if (b?.dataset.k === 'lock') { setLock(!lockOn); continue; }   // (a toggle on touch: tap on, tap off)
+      if (b?.dataset.k === 'lock') { setLock(!lockOn); held.set(t.identifier, 'lock'); b.classList.add('pressed'); continue; }   // (a toggle on touch: tap on, tap off)
       if (b) { held.set(t.identifier, b.dataset.k); b.classList.add('pressed'); press(b.dataset.k, true); if (b.dataset.k === 'wheel') wheelAt.set(t.identifier, { x: t.clientX, y: t.clientY }); continue; }
       startPad(t);
     }
@@ -57,12 +59,19 @@ export function setupTouch(input, { G, hud = null, target = () => null, gear = (
       const id = held.get(t.identifier);
       if (id) {
         held.delete(t.identifier); wheelAt.delete(t.identifier);
-        if (![...held.values()].includes(id)) { press(id, false); layer.querySelector(`#tb-${id}`)?.classList.remove('pressed'); }
+        if (![...held.values()].includes(id)) {
+          if (id !== 'lock') press(id, false);   // (the toggle stays as it is)
+          const el = layer.querySelector(`#tb-${id}`);
+          if (el) { el.classList.remove('pressed'); letGo(el); }
+        }
         continue;
       }
       endPad(t);
     }
   };
+  // letting go: a ring goes out from the button (restarted for a quick second tap)
+  const letGo = (el) => { el.classList.remove('let'); void el.offsetWidth; el.classList.add('let'); };
+  layer.addEventListener('animationend', (e) => { if (e.animationName === 'tlet') e.target.classList?.remove('let'); });
   layer.addEventListener('touchend', up);
   layer.addEventListener('touchcancel', up);
 
@@ -244,10 +253,14 @@ export function setupTouch(input, { G, hud = null, target = () => null, gear = (
   // each frame: shown in play only; the map, boots and song buttons once you have them
   let was = '', icon = null;
   const itemBox = document.getElementById('item'), itemBtn = layer.querySelector('#tb-item');
-  const useBtn = layer.querySelector('#tb-use'), swordBtn = layer.querySelector('#tb-sword'), swordSpan = swordBtn.querySelector('span'), labels = { use: 'USE', sword: 'SWORD' };
+  const useBtn = layer.querySelector('#tb-use'), swordBtn = layer.querySelector('#tb-sword'), swordSpan = swordBtn.querySelector('span'), labels = { use: 'USE', sword: 'SWORD', roll: 'ROLL' };
+  const rollBtn = layer.querySelector('#tb-roll'), rollSpan = rollBtn.querySelector('span');
+  const lightBtn = layer.querySelector('#tb-light'), bootsBtn = layer.querySelector('#tb-boots');
   return {
     arrange,
     get arranging() { return arranging; },
+    // running on ROLL with no finger turning the camera: it eases round behind the run (main.js, CameraRig.chase)
+    get chase() { return [...held.values()].includes('roll') && camId === null; },
     update() {
       const gr = gear() || {};
       // the ITEM button wears what's in hand, as the game renders it (the shield with the sword put away: RT bashes)
@@ -260,9 +273,14 @@ export function setupTouch(input, { G, hud = null, target = () => null, gear = (
       const on = G.state === 'play' && !G.mapOpen;   // (the big map takes the fingers: pinch, drag, hold)
       layer.classList.toggle('mapping', !!G.mapOpen);
       layer.classList.toggle('wheeling', on && !!G.wheel);   // (the item wheel's up: just it, and the finger on it)
-      // USE names what it'd do right now (TALK, TAKE, OPEN...); a horse to ride: its picture
+      // USE names what it'd do right now (TAKE, OPEN...; a horse to ride: its picture); ROLL too (TALK, KICK), as B on a pad
       const v = on ? verbOf(hud?.promptRaw) : null;
-      const useL = v?.verb === 'TALK' ? 'TALK' : v?.key === 'E / A' ? v.verb : 'USE';
+      const useL = v?.key === 'E / A' ? v.verb : 'USE';
+      const rollL = (on && bVerb(hud?.promptRaw)) || 'ROLL';
+      if (rollL !== labels.roll) { labels.roll = rollL; rollSpan.textContent = rollL; rollBtn.classList.toggle('ctx', rollL !== 'ROLL'); }
+      // toggles that are on breathe: the night light, the float boots (LOCK: setLock)
+      lightBtn.classList.toggle('on', !!G.nightLight);
+      bootsBtn.classList.toggle('on', !!G.hasBoots && G.bootsOn !== false);
       if (useL === 'RIDE' && gr.horse !== labels.horse) { labels.horse = gr.horse; labels.use = ''; }
       if (useL !== labels.use) {
         labels.use = useL;

@@ -106,6 +106,11 @@
   #lb::before, #lb::after { content: ''; position: fixed; left: 0; right: 0; height: 0; background: #000; transition: height .6s; z-index: 5; }
   #lb::before { top: 0; } #lb::after { bottom: 0; }
   #lb.on::before, #lb.on::after { height: 11vh; }
+  /* the black bars up: a scene. None of the HUD peeks over or behind them (hearts, gems, compass, maps, the item, toasts,
+     the prompt box, the wheel); the dialogue box, title cards and the scene's own banners stay */
+  body.cinema #hud > :not(#banner), body.cinema #banner:not(.scene), body.cinema #pbox, body.cinema #wheel, body.cinema #cross {
+    visibility: hidden !important; opacity: 0 !important; transition: none !important; }
+  body.cinema #touchlayer { display: none !important; }
   #card { position: fixed; left: 0; right: 0; top: 38%; text-align: center; font-size: clamp(20px, 5vw, 46px); color: #ff5a4a;
     opacity: 0; text-shadow: 4px 4px 0 #2a0610; z-index: 6; padding: 0 16px; pointer-events: none; }
   /* place and boss titles: in from dark; out by darkening, blurring and smearing away */
@@ -229,7 +234,7 @@
   #phint { position: absolute; right: 16px; bottom: 6px; font-size: 8px; opacity: .55; line-height: 1; }
   #prompt { display: none !important; }   /* (it reads in #pbox now) */
   /* touch: Pip's box between the stick and the buttons (her own lines too); portrait has no room there: up top */
-  body.touchmode #pbox, body.touchmode #dlg.auto { width: min(560px, calc(100vw - 420px)); min-height: 0; padding: 24px 18px 22px; }
+  body.touchmode #pbox, body.touchmode #dlg.auto { width: min(560px, calc(100vw - 500px)); min-height: 0; padding: 24px 18px 22px; }
   @media (max-height: 430px) { body.touchmode #pbox, body.touchmode #dlg.auto { width: min(520px, calc(100vw - 400px)); bottom: 14px; } }
   @media (orientation: portrait) { body.touchmode #pbox, body.touchmode #dlg.auto { width: calc(100vw - 24px); bottom: auto; top: calc(var(--u) * 134 + 84px + env(safe-area-inset-top)); } }   /* (under the map) */
   @keyframes bob { from { transform: translateY(0); } to { transform: translateY(4px); } }
@@ -335,26 +340,39 @@
   .tbtn { position: absolute; border-radius: 50%; background: rgba(255, 255, 255, .14); border: 2px solid rgba(232, 220, 192, .6); box-shadow: 0 0 0 2px rgba(0, 0, 0, .35);
     display: flex; align-items: center; justify-content: center; color: #fff4d8; font-size: 8px; text-shadow: 1px 1px 0 #000; pointer-events: auto; }
   .tbtn span { pointer-events: none; }
-  .tbtn.pressed { background: rgba(255, 228, 150, .48); }
-  .tbtn.on { background: rgba(120, 190, 255, .42); border-color: #ffe496; }   /* (LOCK, toggled on) */
+  /* the feel: a press sinks and glows, letting go rings out, a toggle that's on (LOCK, LIGHT, BOOTS) breathes */
+  .tbtn { transition: scale .12s ease-out, background-color .14s, border-color .14s, box-shadow .14s;
+    background-image: radial-gradient(circle at 50% 30%, rgba(255, 255, 255, .16), transparent 62%); }
+  .tbtn.pressed { scale: .9; background-color: rgba(255, 228, 150, .42); border-color: #ffe496; transition-duration: .05s;
+    box-shadow: 0 0 0 2px rgba(0, 0, 0, .35), 0 0 18px rgba(255, 220, 130, .7), inset 0 0 14px rgba(255, 244, 210, .4); }
+  .tbtn::after { content: ''; position: absolute; inset: -4px; border-radius: inherit; border: 2px solid #ffe496; opacity: 0; pointer-events: none; }
+  .tbtn.let::after { animation: tlet .34s ease-out; }
+  @keyframes tlet { from { opacity: .9; transform: scale(.9); } to { opacity: 0; transform: scale(1.34); } }
+  .tbtn.on { background-color: rgba(120, 190, 255, .42); border-color: #bfe2ff; }
+  .tbtn.on::before { content: ''; position: absolute; inset: -6px; border-radius: inherit; pointer-events: none;
+    box-shadow: 0 0 0 2px rgba(150, 210, 255, .85), 0 0 16px rgba(120, 190, 255, .7); animation: ton 1.3s ease-in-out infinite; }
+  @keyframes ton { 50% { opacity: .3; transform: scale(1.07); } }
   .tbtn.ctx span { color: #ffe496; }   /* (USE / ROLL saying what they'd do: TALK, TAKE, OPEN...) */
   .tbtn .nm { position: absolute; left: 0; right: 0; bottom: 4%; text-align: center; font-size: 8px; line-height: 1; text-shadow: 0 1px 2px #000; }
   .tbtn:has(.nm) img, .tbtn:has(.nm) svg { width: 54%; height: 54%; margin-bottom: 14%; }
   .tl { width: var(--tl); height: var(--tl); font-size: 10px; } .tm { width: var(--tm); height: var(--tm); font-size: 9px; }
   .ts { width: var(--ts); height: var(--ts); } .td { width: var(--td); height: var(--td); font-size: 7px; border-radius: 12px; }
-  /* the right corner: SWORD in it, JUMP beside; USE (TALK, OPEN...) over SWORD; a row of ITEMS, LOCK, ITEM above, LOCK
-     midway between JUMP and SWORD; MAP and pause up top over LOCK and ITEM */
-  #tb-sword { right: calc(var(--r0) + env(safe-area-inset-right)); bottom: calc(var(--b0) + env(safe-area-inset-bottom)); background: rgba(255, 214, 120, .2); }
-  #tb-jump { right: calc(var(--r0) + var(--tl) + var(--g) + env(safe-area-inset-right)); bottom: calc(var(--b0) + env(safe-area-inset-bottom)); }
-  #tb-use { right: calc(var(--r0) + (var(--tl) - var(--tm)) / 2 + env(safe-area-inset-right)); bottom: calc(var(--b0) + var(--tl) + var(--g) + env(safe-area-inset-bottom)); }
-  #tb-item, #tb-lock, #tb-wheel { bottom: calc(var(--b0) + var(--tl) + var(--tm) + 2 * var(--g) + env(safe-area-inset-bottom)); }
-  #tb-item { right: calc(var(--r0) + var(--tl) - var(--g) / 2 - 1.5 * var(--ts) + env(safe-area-inset-right)); }
-  #tb-lock { right: calc(var(--r0) + var(--tl) + var(--g) / 2 - var(--ts) / 2 + env(safe-area-inset-right)); }
-  #tb-wheel { right: calc(var(--r0) + var(--tl) + 1.5 * var(--g) + var(--ts) / 2 + env(safe-area-inset-right)); }
-  /* top right, under the gems: pause, then the map */
+  /* the right corner: the four face buttons in a diamond, as on a pad: JUMP north (Y), SWORD west (X), ROLL east (B),
+     USE south (A); LOCK (LT) and ITEM (RT) in the gaps up left and up right, ITEMS down left; pause over JUMP, MAP over ROLL */
+  #touchlayer { --dd: calc((var(--tl) + var(--g)) * .75); --dk: calc((var(--tl) + var(--g)) * .75 + var(--g) * .8);
+    --cx: calc(var(--r0) + var(--tl) / 2 + (var(--tl) + var(--g)) * .75 + env(safe-area-inset-right));
+    --cy: calc(var(--b0) + var(--tl) / 2 + (var(--tl) + var(--g)) * .75 + env(safe-area-inset-bottom)); }
+  #tb-jump { right: calc(var(--cx) - var(--tl) / 2); bottom: calc(var(--cy) + var(--dd) - var(--tl) / 2); }
+  #tb-use { right: calc(var(--cx) - var(--tl) / 2); bottom: calc(var(--cy) - var(--dd) - var(--tl) / 2); }
+  #tb-sword { right: calc(var(--cx) + var(--dd) - var(--tl) / 2); bottom: calc(var(--cy) - var(--tl) / 2); background-color: rgba(255, 214, 120, .2); }
+  #tb-roll { right: calc(var(--cx) - var(--dd) - var(--tl) / 2); bottom: calc(var(--cy) - var(--tl) / 2); }
+  #tb-lock { right: calc(var(--cx) + var(--dk) - var(--ts) / 2); bottom: calc(var(--cy) + var(--dk) - var(--ts) / 2); }
+  #tb-item { right: calc(var(--cx) - var(--dk) - var(--ts) / 2); bottom: calc(var(--cy) + var(--dk) - var(--ts) / 2); }
+  #tb-wheel { right: calc(var(--cx) + var(--dk) - var(--ts) / 2); bottom: calc(var(--cy) - var(--dk) - var(--ts) / 2); }
+  /* top right, under the gems: pause, then the map, in line with JUMP and ROLL */
   #tb-pause, #tb-map { top: calc(var(--u) * 42 + 8px + env(safe-area-inset-top)); width: 42px; height: 42px; font-size: 7px; }
-  #tb-pause { right: calc(var(--r0) + var(--tl) - var(--ts) - var(--g) / 2 - 21px + env(safe-area-inset-right)); font-size: 11px; }   /* (over ITEM) */
-  #tb-map { right: calc(var(--r0) + var(--tl) + var(--g) / 2 - 21px + env(safe-area-inset-right)); }   /* (over LOCK) */
+  #tb-pause { right: calc(var(--cx) - 21px); font-size: 11px; }   /* (over JUMP) */
+  #tb-map { right: calc(var(--cx) - var(--dd) - 21px); }   /* (over ROLL) */
   /* the d-pad, a small cross above the stick: LIGHT up, BOOTS down, TIP left, SONG right */
   #tb-light, #tb-boots, #tb-tip, #tb-song { left: calc(16px + env(safe-area-inset-left)); }
   #tb-boots { left: calc(16px + var(--td) + 6px + env(safe-area-inset-left)); bottom: calc(var(--pb) + env(safe-area-inset-bottom)); }
@@ -372,6 +390,8 @@
   #tarrange { display: none; position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%); text-align: center; color: #fff4d8; font: 12px/1.4 inherit; text-shadow: 1px 1px 0 #000; }
   #touchlayer.arranging #tarrange { display: block; }
   #tarrange button { margin: 8px 6px 0; padding: 10px 18px; font: inherit; color: #2a1d10; background: #e8dcc0; border: 2px solid #2a1d10; border-radius: 6px; }
+  /* narrow portrait phones: the diamond a size down, so it stays clear of the stick */
+  @media (max-width: 480px) { #touchlayer { --tl: 70px; --ts: 44px; --g: 10px; --r0: 12px; --b0: 18px; } }
   /* short screens (landscape phones): every circle a size down, the cluster lower */
   @media (max-height: 430px) {
     #touchlayer { --tl: 62px; --tm: 50px; --ts: 42px; --td: 36px; --g: 10px; --b0: 12px; --r0: 14px; --pb: 164px; }

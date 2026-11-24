@@ -51,21 +51,20 @@ export function promptParts(text, say = (s) => s) {
       : keyed.map((p) => `${p.hold ? 'HOLD ' : ''}${devText(p.key)} ${lo(p.act)}`).join(' \u00b7 ');
     return { line, hint };
   }
-  // touch: the on-screen button by what it reads right now (USE wears the verb; B is a tap on the open screen)
+  // touch: the on-screen button by what it reads right now (USE wears the E / A verb, ROLL the B one)
   const v = verbOf(text);
   const btn = (p) => {
     const t = p.key.split(' / ');
     if (t.includes('A')) return p === parts[0] && v?.key === 'E / A' ? v.verb : 'USE';
-    if (t.includes('B')) return p === parts[0] && v?.verb === 'TALK' ? 'TALK' : 'SCREEN';
+    if (t.includes('B')) return p.act.split(/\s+/)[0];   // (the ROLL button wears its verb: TALK, KICK, DROP)
     return devText(p.key);
   };
   if (keyed.length === 1) {
     const p = keyed[0], b = btn(p);
-    return { line, hint: `${p.hold ? 'HOLD' : 'TAP'} ${b === 'RIDE' ? 'THE HORSE' : b === 'SCREEN' ? 'THE SCREEN' : b}` };
+    return { line, hint: `${p.hold ? 'HOLD' : 'TAP'} ${b === 'RIDE' ? 'THE HORSE' : b}` };
   }
   const hint = keyed.map((p) => {
     const b = btn(p), a = lo(p.act), h = p.hold ? 'HOLD ' : '';
-    if (b === 'SCREEN') return `${h || 'TAP '}${a}`;
     return h + (a.startsWith(lo(b)) ? b : `${b} ${a}`);
   }).join(' \u00b7 ');
   return { line, hint };
@@ -152,9 +151,9 @@ export class Hud {
     return this.plates?.has(slug) ? `<img class="plate" src="assets/labels/${slug}.png" alt="${title}">` : '';
   }
 
-  banner(title, sub = '') { this.fade('banner', `${this.plate(title) || t3d(title)}<small>${t3d(devText(sub))}</small>`, 2800); }
+  banner(title, sub = '') { $('banner').classList.toggle('scene', document.body.classList.contains('cinema')); this.fade('banner', `${this.plate(title) || t3d(title)}<small>${t3d(devText(sub))}</small>`, 2800); }
   toast(msg) { this.fade('toast', t3d(devText(msg)), 1800); }
-  letterbox(on) { $('lb').classList.toggle('on', on); }
+  letterbox(on) { $('lb').classList.toggle('on', on); document.body.classList.toggle('cinema', !!on); this.lbOn = !!on; }   // (cinema: the HUD steps out)
   card(title, sub = '') { this.fade('card', `${this.plate(title) || t3d(title)}<small>${t3d(devText(sub))}</small>`, 3200); }
 
   // the button prompt (and what it's about: `at`, a point Pip flies to); it reads in Pip's box at the bottom

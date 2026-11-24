@@ -1595,7 +1595,11 @@ export class CameraRig {
     } else if (this.recenter > 0) {
       this.recenter -= dt;
       this.yaw += wrap(player.facing + Math.PI - this.yaw) * (1 - Math.exp(-dt * 12));
+    } else if (this.chaseW > 0.01) {   // running on touch's ROLL: round behind the run, gently (it builds up, and lets go)
+      const d = wrap(player.facing + Math.PI - this.yaw) * (1 - Math.exp(-dt * 1.6 * this.chaseW)), cap = 0.8 * dt * this.chaseW;
+      this.yaw += Math.max(-cap, Math.min(cap, d));   // (at most ~0.8 rad/s: a stick held sideways curves the run round slowly)
     }
+    this.chaseW = (this.chaseW || 0) + ((this.chase ? 1 : 0) - (this.chaseW || 0)) * (1 - Math.exp(-dt * (this.chase ? 2.2 : 6)));
     const snapped = this.snap;   // (a cut: no easing out of whatever wall the last view left the camera behind)
     if (this.snap) { this.target.copy(look); this.snap = false; this.curDist = dist; }
     else this.target.lerp(look, 1 - Math.exp(-dt * 10));

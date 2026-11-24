@@ -1045,7 +1045,7 @@ function updateLock(inp) {
       if (n !== t) { player.target = n; if (n) sfx('lock', { vol: 0.6 }); }
     }
   }
-  marker.visible = !!player.target;
+  marker.visible = !!player.target && !hud.lbOn;   // (not over a scene)
   if (player.target) {
     const c = player.target.center;
     marker.position.set(c.x, c.y + 0.75 * player.target.T.scale * (player.target.isBoss ? 1.6 : 1) + Math.sin(G.time * 6) * 0.06, c.z);
@@ -1084,7 +1084,7 @@ function start() {
 function afterIntro() {
   const th = world.treehouse;
   rig.yaw = th.yaw + Math.PI; rig.pitch = 0.3; rig.snap = true;
-  hud.banner(HUB.name, 'Find the 3 sigils');
+  hud.banner(HUB.name, '');
   hud.item(player.item);
 }
 
@@ -5616,14 +5616,9 @@ function region(dt) {
   G.cand = null;
   if (LAND_SET.has(audio.musicName)) audio.music('overworld', 3);   // crossfade to this land's arrangement
   else if (/^storm/.test(audio.musicName || '')) audio.music('storm', 3);   // (and the storm's)
-  if (r < 0) {
-    const n = G.got.filter(Boolean).length;
-    hud.banner(HUB.name, G.skyOpen && !G.skyDone ? 'The beam waits' : G.throneDone && !G.huntOn ? 'See Elder Bram' : G.swordDrawn ? '' : G.bossDone ? 'Draw the sword' : n === 3 ? 'The seal is broken' : `${n} / 3 sigils`);
-  } else {
-    const b = BIOMES[r];
-    G.visited[r] = true;
-    hud.banner(b.name, G.got[r] ? `${b.sigil.toLowerCase()} found` : `Find the ${b.sigil.toLowerCase()}`);
-  }
+  // the place's name alone (what to do next is Pip's: the TIP button)
+  if (r < 0) hud.banner(HUB.name, '');
+  else { G.visited[r] = true; hud.banner(BIOMES[r].name, ''); }
 }
 
 function fallNet() {
@@ -6138,6 +6133,9 @@ function updatePlay(dt, gdt, inp) {
   { const rm = riding(), want = rm ? (rm.flying ? 7.4 : 5.6) : 0;   // (further back in the saddle, further still in the air)
     if (!!rm !== !!G.wasRiding) { G.wasRiding = !!rm; if (rm) G.prevDist = rig.dist; else rig.dist = G.prevDist ?? 4; }
     if (rm) rig.dist += (Math.max(G.prevDist ?? 4, want) - rig.dist) * (1 - Math.exp(-dt * 2)); }
+  // touch: running on ROLL (no finger on the camera) eases the camera round behind the run, on foot or in the saddle
+  { const rm = riding(), sp = rm ? rm.speed || 0 : Math.hypot(player.hv.x, player.hv.z);
+    rig.chase = DEV.mode === 'touch' && !!window.__game.touch?.chase && sp > 3 && !player.target && ['free', 'ride'].includes(player.state); }
   rig.update(dt, player, world);
   if (G.inKeep) twistView(dt); else if (!under()) region(dt);
 
