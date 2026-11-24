@@ -167,7 +167,7 @@ export class Fortress {
     const hole = new THREE.Mesh(tBox(0.16, 0.42, 0.32), M.dark); hole.position.set(0, -0.2, -0.17); door.add(hole);
     door.position.copy(this.L(466.85, 0, R + 1.8)); door.rotation.y = yaw;
     g.add(door);
-    this.doorDark = put(tBox(2.4, 3.4, 0.1), M.dark, 467.05, 0, R + 1.8);
+    this.doorDark = put(tBox(2.4, 3.4, 0.1), M.dark, 466.97, 0, R + 1.8);   // (its face 7 cm proud of the tower's: never level with the stone)
     // pines in the valley and along the neck; a few up the lower slopes
     let s = 9001; const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
     A.plant('pine', 2600, (x, z, h) => { const [u, v] = this.uv(x, z); return !(u > 222 && u < 432 && Math.abs(v) < 7) && !(Math.abs(u - 458) < 40 && Math.abs(v) < 36) && h < 26; }, rnd);

@@ -158,6 +158,9 @@ export class World {
       dark: ps1Mat({ color: 0x15100c }), gold: ps1Mat({ color: 0xe0a83a }), blade: ps1Mat({ color: 0xdfe6f0 }),
       grip: ps1Mat({ color: 0x8c1d12 }), gem: ps1Mat({ color: 0xff3a24, emissive: true }),
     };
+    // doorways, windows, the keyhole: the dark of an opening always wins over the wall it's set in (no z-fighting
+    // where a face lies level with the stone)
+    Object.assign(this.M.dark, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
   }
 
   // ---------------------------------------------------------------- terrain
