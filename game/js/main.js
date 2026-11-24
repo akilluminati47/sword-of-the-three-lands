@@ -155,9 +155,6 @@ for (const c of [...skyGltf.scene.children]) if (c.name.startsWith('Sky_')) {
   c.removeFromParent(); c.position.set(0, 0, 0); ps1ify(c); skyTpl[c.name.slice(4)] = c;
   c.traverse((o) => { if (o.isMesh && /Glow/.test(o.material.name)) o.material = ps1Mat({ color: o.material.uniforms.uColor.value.clone(), emissive: true }); });
 }
-// the float boots wear the shield's blue: their leather texture averages (41, 86, 148), the shield's blue (43, 60, 155);
-// in this gamma-space shader a straight per-channel tint takes one to the other (the chest's pair, the held-up one, worn)
-skyTpl.Boots?.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) if (m.name === 'Sky Leather') m.uniforms.uColor.value.setRGB(43 / 41, 60 / 86, 155 / 148); });
 const skyBase = new SkyBase(scene, world, fx, enemies, proj, sfx, null, T, seed, { Y: SKY_Y, tpl: keep.tpl, skyTpl, pits: ['floatgap', 'wisp', 'combo', 'shade', 'chains', 'window'],
   colors: { wall: 0xc8d0e8, floor: 0x9aa8c8, trim: 0x8090b8, dark: 0x6a7898 } });
 const wisp = new Wisp(scene, fx, enemies, proj, sfx, ghosts);
@@ -3812,9 +3809,9 @@ function makeJar(kind) {
   U.uSnap.value = snap; U.uSunCol.value.copy(sun); U.uAmb.value.copy(amb);
   r.dispose(); r.forceContextLoss?.();
 }
-// the float boots on the hero: the chest's own pair (sky.glb), cut into a left and a right boot, each riding its foot
-// bone. Placed in the hero mesh's bind space, so each moves exactly as the foot it covers. While they're on, the plain
-// boots underneath (the leather below the knee, the fur cuffs) are taken out so the two never fight
+// the float boots: the hero's own boots made magic. Worn, they are the plain boots' own shape (toe box, sole, cuff), in
+// the shield's blue, the cuffs gold, the soles the shield's silver, with the old chest pair's little wings at the heels and
+// its gem on the toe. The chest's pair and the held-up pair are the same boots (cut out of the hero's mesh): one model
 const bootParts = [], plainBoots = [];
 {
   let sk = null;
@@ -3836,47 +3833,86 @@ const bootParts = [], plainBoots = [];
     }
     return out;
   };
+  // a texture's average colour where a mesh's UVs fall; the PS1 shader is gamma space, so a tint is a straight ratio
+  const texAvg = (m, geo) => {
+    const tex = m.uniforms?.tMap?.value, im = tex?.image, uv = geo.attributes.uv;
+    if (!im?.width || !uv?.count) return null;
+    const cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height;
+    const cx = cv.getContext('2d'); cx.drawImage(im, 0, 0);
+    const d = cx.getImageData(0, 0, im.width, im.height).data, s = [0, 0, 0], w1 = (v) => ((v % 1) + 1) % 1;
+    for (let i = 0; i < uv.count; i++) {
+      const x = Math.min(im.width - 1, Math.floor(w1(uv.getX(i)) * im.width)), y = Math.min(im.height - 1, Math.floor(w1(tex.flipY ? 1 - uv.getY(i) : uv.getY(i)) * im.height)), k = (y * im.width + x) * 4;
+      s[0] += d[k]; s[1] += d[k + 1]; s[2] += d[k + 2];
+    }
+    return s.map((v) => Math.max(1, v / uv.count) / 255);
+  };
+  const tinted = (m, geo, hex) => {
+    const y = m.clone(); y.name = m.name + ' Float';
+    const want = new THREE.Color(hex), avg = texAvg(m, geo);
+    if (avg) y.uniforms.uColor.value.setRGB(want.r / avg[0], want.g / avg[1], want.b / avg[2]); else y.uniforms.uColor.value.copy(want);
+    return y;
+  };
   if (sk && src) {
     let floor = 0;
     player.model.traverse((o) => { if (o.isSkinnedMesh) { o.geometry.computeBoundingBox(); floor = Math.min(floor, o.geometry.boundingBox.min.y); } });
-    const meshes = [];
-    src.traverse((o) => { if (o.isMesh) meshes.push(o); });
-    // the plain boots: the parts of the hero's mesh down at the feet (the fur cuffs go whole; the leather, below the
-    // cuff), and each side's box, which the float boot is fitted to exactly
-    const plainBox = { 1: new THREE.Box3(), [-1]: new THREE.Box3() };
+    // the plain boots: the fur cuffs (a mesh of their own) and the leather below the cuff (cut out of its mesh)
+    const parts = [], plainBox = { 1: new THREE.Box3(), [-1]: new THREE.Box3() };
+    const boxIn = (geo) => { const p = geo.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i); plainBox[x >= 0 ? 1 : -1].expandByPoint(V(x, p.getY(i), p.getZ(i))); } };
     player.model.traverse((o) => {
-      if (!o.isSkinnedMesh) return;
-      const bb = o.geometry.boundingBox;
-      if (bb.min.y > floor + 0.3) return;
-      const whole = bb.max.y < floor + 0.32, low = (c) => whole || c.y <= floor + 0.27;
-      for (const sg of [1, -1]) { const part = keepTris(o.geometry, (c) => low(c) && Math.sign(c.x) === sg); part.computeBoundingBox(); if (part.attributes.position.count) plainBox[sg].union(part.boundingBox); }
+      if (!o.isSkinnedMesh || o.name === 'FloatBoots') return;
+      const bb = o.geometry.boundingBox, whole = bb.max.y < floor + 0.32, ground = bb.min.y < floor + 0.05;
+      if (!whole && !ground) return;
+      const low = (c) => whole || c.y <= floor + 0.27, m0 = [].concat(o.material)[0];
       plainBoots.push({ m: o, full: o.geometry, cut: whole ? null : keepTris(o.geometry, (c) => !low(c)) });
+      if (whole) { parts.push({ geo: o.geometry, mat: tinted(m0, o.geometry, 0xe6ad2e) }); boxIn(o.geometry); }   // (the fur cuffs: gold)
+      else {
+        const sole = keepTris(o.geometry, (c) => c.y < floor + 0.035), upper = keepTris(o.geometry, (c) => low(c) && c.y >= floor + 0.035);
+        parts.push({ geo: upper, mat: tinted(m0, upper, 0x2b3c9b) }, { geo: sole, mat: tinted(m0, sole, 0xbdc2cc) });
+        boxIn(upper); boxIn(sole);
+      }
     });
+    // worn: those same triangles, on the same skeleton, in the new colours (shown while the plain ones are cut away)
+    for (const p of parts) {
+      const m = new THREE.SkinnedMesh(p.geo, p.mat);
+      m.frustumCulled = false; m.name = 'FloatBoots';
+      m.position.copy(sk.position); m.quaternion.copy(sk.quaternion); m.scale.copy(sk.scale);
+      sk.parent.add(m);
+      m.bind(sk.skeleton, sk.bindMatrix);
+      m.visible = false;
+      bootParts.push(m);
+    }
+    // the old pair's wings and gem, each side fitted from its boot's box to the plain boot's (the wings a little smaller)
+    const deco = [], oldBox = { 1: new THREE.Box3(), [-1]: new THREE.Box3() };
+    src.traverse((o) => {
+      if (!o.isMesh) return;
+      const n = [].concat(o.material)[0]?.name || '';
+      for (const sg of [1, -1]) {
+        const hg = keepTris(o.geometry, (c) => Math.sign(c.x) === sg);
+        if (/Feather/.test(n)) { hg.translate(-sg * 0.19, -0.22, 0.05).scale(0.62, 0.62, 0.62).translate(sg * 0.19, 0.22, -0.05); deco.push({ sg, geo: hg, mat: o.material }); }
+        else { hg.computeBoundingBox(); oldBox[sg].union(hg.boundingBox); if (/Gem/.test(n)) deco.push({ sg, geo: hg, mat: o.material }); }
+      }
+    });
+    const fitM = (from, to) => { const a = from.getSize(V(0, 0, 0)), b = to.getSize(V(0, 0, 0)); return new THREE.Matrix4().makeTranslation(to.min.x, to.min.y, to.min.z).multiply(new THREE.Matrix4().makeScale(b.x / a.x, b.y / a.y, b.z / a.z)).multiply(new THREE.Matrix4().makeTranslation(-from.min.x, -from.min.y, -from.min.z)); };
     for (const sd of ['L', 'R']) {
       const foot = player.bone('foot' + sd), bi = sk.skeleton.bones.indexOf(foot);
       if (bi < 0) continue;
       const toBone = sk.skeleton.boneInverses[bi].clone().multiply(sk.bindMatrix);   // mesh space -> the foot's own
-      const ankle = V(0, 0, 0).applyMatrix4(toBone.clone().invert());   // the ankle, in mesh space
-      const sg = Math.sign(ankle.x) || 1, g = new THREE.Group(), fb = new THREE.Box3();
-      for (const o of meshes) {
-        const hg = keepTris(o.geometry, (c) => Math.sign(c.x) === sg);
-        // the wings: a touch smaller on a foot than on the chest's pair, folded in about their root at the heel (and
-        // left out of the fit: they're what sticks out)
-        if (/Feather/.test([].concat(o.material)[0]?.name || '')) hg.translate(-sg * 0.19, -0.22, 0.05).scale(0.62, 0.62, 0.62).translate(sg * 0.19, 0.22, -0.05);
-        else { hg.computeBoundingBox(); fb.union(hg.boundingBox); }
-        g.add(new THREE.Mesh(hg, o.material));
-      }
-      // fitted box to box: the float boot takes exactly the plain boot's width, height and length, where it stood
-      const pb = plainBox[sg].isEmpty() ? new THREE.Box3(V(ankle.x - 0.08, floor, ankle.z - 0.1), V(ankle.x + 0.08, floor + 0.26, ankle.z + 0.16)) : plainBox[sg];
-      const ps = pb.getSize(V(0, 0, 0)), fs = fb.getSize(V(0, 0, 0));
-      const T = new THREE.Matrix4().makeTranslation(pb.min.x, pb.min.y, pb.min.z)
-        .multiply(new THREE.Matrix4().makeScale(ps.x / fs.x, ps.y / fs.y, ps.z / fs.z)).multiply(new THREE.Matrix4().makeTranslation(-fb.min.x, -fb.min.y, -fb.min.z));
+      const sg = Math.sign(V(0, 0, 0).applyMatrix4(toBone.clone().invert()).x) || 1, g = new THREE.Group();
+      for (const d of deco) if (d.sg === sg) g.add(new THREE.Mesh(d.geo, d.mat));
       g.matrixAutoUpdate = false;
-      g.matrix.copy(toBone).multiply(T);
+      g.matrix.copy(toBone).multiply(fitM(oldBox[sg], plainBox[sg]));
       foot.add(g);
       g.visible = false;
       bootParts.push(g);
     }
+    // the chest's pair and the held-up pair: the same boots standing side by side, sized to the old pair's box. Each
+    // side's wings and gem go where that side's boot went
+    const pair = new THREE.Group(), all = plainBox[1].clone().union(plainBox[-1]), oldAll = oldBox[1].clone().union(oldBox[-1]);
+    const toOld = fitM(all, oldAll);
+    pair.name = src.name;
+    for (const p of parts) { const m = new THREE.Mesh(p.geo, p.mat); m.matrixAutoUpdate = false; m.matrix.copy(toOld); pair.add(m); }
+    for (const d of deco) { const m = new THREE.Mesh(d.geo, d.mat); m.matrixAutoUpdate = false; m.matrix.copy(toOld).multiply(fitM(oldBox[d.sg], plainBox[d.sg])); pair.add(m); }
+    skyTpl.Boots = pair;
   }
 }
 function updateBootsLook() {
