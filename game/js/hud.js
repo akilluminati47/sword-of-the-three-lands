@@ -307,11 +307,9 @@ export class Hud {
     const e = $('coins');
     if ((this.coinN ?? 0) < n) { e.parentElement.classList.remove('pop'); void e.offsetWidth; e.parentElement.classList.add('pop'); }
     this.coinN = n;
-    // every place the purse holds, zeros and all (000 to start); wide: a fourth place, dim while the purse can't
-    // fill it (Gharn's key costs more than it holds)
-    const fits = String(this.cap || 999).length, places = Math.max(fits, this.wide ? 4 : 0), s = String(n).padStart(places, '0');
-    const dim = Math.max(0, Math.min(places - fits, s.length - String(n).length));
-    e.innerHTML = (dim ? `<span class="dimz">${t3d(s.slice(0, dim))}</span>` : '') + t3d(s.slice(dim));
+    // every place the purse holds, zeros and all, all solid: 000 to start, a fourth place only once a bigger bag holds
+    // it (1999, 4999). Never a faded place it can't fill (the user, 2026-11-24: distracting)
+    e.innerHTML = t3d(String(n).padStart(String(this.cap || 999).length, '0'));
     // the wallet's gem says how full it is: green to 99, blue to 499, red to 999, purple to 2999, yellow from 3000 (only
     // the giant gem bag holds that many: 4999)
     const tier = n < 100 ? 'green' : n < 500 ? 'blue' : n < 1000 ? 'red' : n < 3000 ? 'purple' : 'yellow';

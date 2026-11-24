@@ -3642,7 +3642,7 @@ function leaveKeep() {
 // ---------------------------------------------------------------- money, jars, stinkers and Ollo's carpet
 const purseCap = () => G.purse || 999;   // (999; Kib's big gem bag 1999; the giant one 4999)
 function setCoins(n) { G.coins = Math.max(0, Math.min(purseCap(), n)); hud.coins(G.coins); }
-function purseWide() { hud.wide = (G.keyQuest >= 2 && !G.fortKey) || purseCap() > 999; hud.cap = purseCap(); hud.coinN = null; hud.coins(G.coins); }
+function purseWide() { hud.cap = purseCap(); hud.coinN = null; hud.coins(G.coins); }   // (the wallet's places follow the bag)
 G.coins = 0; G.jars = []; G.jarsBought = 0;
 hud.coins(0); hud.jars([]);
 // a stinker: the title's swirl, small, steaming; scoop it into an empty jar, sell it to Ollo
