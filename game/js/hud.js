@@ -281,9 +281,9 @@ export class Hud {
     const fits = String(this.cap || 999).length, places = Math.max(fits, this.wide ? 4 : 0), s = String(n).padStart(places, '0');
     const dim = Math.max(0, Math.min(places - fits, s.length - String(n).length));
     e.innerHTML = (dim ? `<span class="dimz">${t3d(s.slice(0, dim))}</span>` : '') + t3d(s.slice(dim));
-    // the wallet's gem says how full it is: green to 99, blue to 499, red to 999, purple to 1998, yellow from 1999 (Kib's
-    // big bag full; the giant one holds 4999)
-    const tier = n < 100 ? 'green' : n < 500 ? 'blue' : n < 1000 ? 'red' : n < 1999 ? 'purple' : 'yellow';
+    // the wallet's gem says how full it is: green to 99, blue to 499, red to 999, purple to 2999, yellow from 3000 (only
+    // the giant gem bag holds that many: 4999)
+    const tier = n < 100 ? 'green' : n < 500 ? 'blue' : n < 1000 ? 'red' : n < 3000 ? 'purple' : 'yellow';
     if (this.icons?.gems && this.gemTier !== tier) {
       this.gemTier = tier;
       const p = $('purse');
