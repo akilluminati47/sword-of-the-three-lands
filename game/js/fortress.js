@@ -9,12 +9,23 @@ import * as THREE from 'three';
 import { Annex, sm } from './annex.js';
 import { ps1Mat, tiledCyl } from './ps1.js';
 
-// a box with its texture tiled at one even size on every face (a long wall no longer stretches one picture across it)
+// a box with its texture tiled at one even size on every face, its faces cut into a grid about a tile apart: the PS1
+// shader's affine warp (ps1.js uAffine) drags a texture across a big triangle, so a 60 m wall in two triangles had its
+// courses sloping and a crease corner to corner. at: [u, v, y], the box's centre in the fortress's frame (put() places
+// it there, turned to the frame): then the UVs come from where each corner is in that frame, so every wall's courses
+// lie level on one height grid and carry on from box to box and round the corners
 const FORT_H = 18;   // (the curtain wall's height over the valley floor)
-function tBox(w, h, d, tile = 2.4) {
-  const g = new THREE.BoxGeometry(w, h, d), uv = g.attributes.uv;
-  const dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];   // (+x, -x, +y, -y, +z, -z)
-  for (let f = 0; f < 6; f++) for (let i = 0; i < 4; i++) { const k = f * 4 + i; uv.setXY(k, uv.getX(k) * dims[f][0] / tile, uv.getY(k) * dims[f][1] / tile); }
+function tBox(w, h, d, tile = 2.4, at = null) {
+  const n = (s) => Math.max(1, Math.round(s / tile));
+  const g = new THREE.BoxGeometry(w, h, d, n(w), n(h), n(d)), uv = g.attributes.uv, P = g.attributes.position, N = g.attributes.normal;
+  for (let i = 0; i < uv.count; i++) {
+    const x = P.getX(i), y = P.getY(i), z = P.getZ(i), nx = Math.abs(N.getX(i)), ny = Math.abs(N.getY(i));
+    // (local +z is along u, local +x is -v: put() turns the box by the frame's yaw)
+    const fu = (at ? at[0] : 0) + z, fv = (at ? at[1] : 0) - x, fy = (at ? at[2] : 0) + y;
+    if (ny > 0.5) uv.setXY(i, fu / tile, fv / tile);          // (tops and bottoms)
+    else if (nx > 0.5) uv.setXY(i, fu / tile, fy / tile);     // (faces looking along v: courses run along u)
+    else uv.setXY(i, fv / tile, fy / tile);                   // (faces looking along u: courses run along v)
+  }
   return g;
 }
 
@@ -98,7 +109,7 @@ export class Fortress {
     // a wall: a box along u (or across), and its solid
     const wall = (u0, u1, v0, v1, y0, y1, mat = wallM) => {
       const u = (u0 + u1) / 2, v = (v0 + v1) / 2, hu = Math.abs(u1 - u0) / 2, hv = Math.abs(v1 - v0) / 2;
-      put(tBox(hv * 2, y1 - y0, hu * 2), mat, u, v, (y0 + y1) / 2);
+      put(tBox(hv * 2, y1 - y0, hu * 2, 2.4, [u, v, (y0 + y1) / 2]), mat, u, v, (y0 + y1) / 2);
       const p = this.L(u, v);
       return A.box(p.x, p.z, hv, hu, yaw, y0, y1);
     };
@@ -113,15 +124,15 @@ export class Fortress {
     wall(426.5, 429.5, -27, -4.5, B - 2, B + H); wall(426.5, 429.5, 4.5, 27, B - 2, B + H);
     wall(486.5, 489.5, -27, 27, B - 2, B + H);
     wall(426.5, 489.5, -28.5, -25.5, B - 2, B + H); wall(426.5, 489.5, 25.5, 28.5, B - 2, B + H);
-    put(tBox(9, H - 10, 3), wallM, 428, 0, B + 10 + (H - 10) / 2);   // over the gate
+    put(tBox(9, H - 10, 3, 2.4, [428, 0, B + 10 + (H - 10) / 2]), wallM, 428, 0, B + 10 + (H - 10) / 2);   // over the gate
     for (const [u, v] of [[428, -27], [428, 27], [488, -27], [488, 27]]) tower(u, v, 5, 26);
     for (const s of [-1, 1]) tower(428, s * 8, 3.6, 23);
     // the ramparts: a broad stone walk along the inside of every wall top (a landing anyone can find, on the way up)
-    const walk = (u0, u1, v0, v1) => { const u = (u0 + u1) / 2, v = (v0 + v1) / 2; put(tBox(Math.abs(v1 - v0), 0.8, Math.abs(u1 - u0)), wallM, u, v, B + H - 0.4); const p = this.L(u, v); A.box(p.x, p.z, Math.abs(v1 - v0) / 2, Math.abs(u1 - u0) / 2, yaw, B + H - 0.8, B + H); };
+    const walk = (u0, u1, v0, v1) => { const u = (u0 + u1) / 2, v = (v0 + v1) / 2; put(tBox(Math.abs(v1 - v0), 0.8, Math.abs(u1 - u0), 2.4, [u, v, B + H - 0.4]), wallM, u, v, B + H - 0.4); const p = this.L(u, v); A.box(p.x, p.z, Math.abs(v1 - v0) / 2, Math.abs(u1 - u0) / 2, yaw, B + H - 0.8, B + H); };
     walk(429.5, 433.5, -25.5, 25.5); walk(482.5, 486.5, -25.5, 25.5); walk(433.5, 482.5, -25.5, -21.5); walk(433.5, 482.5, 21.5, 25.5);
     this.walks = [[431.5, -23.5], [431.5, 23.5], [484.5, 23.5], [484.5, -23.5]];   // (its corners: the patrols' way round)
     // merlons along the wall tops
-    for (let v = -24; v <= 24; v += 3) { if (Math.abs(v) < 6) continue; put(tBox(1.4, 1.6, 1.4), wallM, 427.6, v, B + H + 0.8); }
+    for (let v = -24; v <= 24; v += 3) { if (Math.abs(v) < 6) continue; put(tBox(1.4, 1.6, 1.4, 2.4, [427.6, v, B + H + 0.8]), wallM, 427.6, v, B + H + 0.8); }
     // the gate: a dark arch and the portcullis (down: a solid; up: gone)
     put(tBox(9, 10, 0.4), M.dark, 429.8, 0, B + 5);
     const pc = this.portcullis = new THREE.Group();
@@ -134,8 +145,8 @@ export class Fortress {
     // the keep: a great block, its flat roof the plateau the archers hold; crenellated, a brazier at each corner
     const k0 = 447, k1 = 477, kv = 13, R = this.roofY;
     wall(k0, k1, -kv, kv, B - 2, R);
-    for (let u = k0 + 1.5; u <= k1 - 1.5; u += 3) for (const s of [-1, 1]) { put(tBox(1.2, 1.4, 1.2), wallM, u, s * (kv - 0.6), R + 0.7); const p = this.L(u, s * (kv - 0.6)); A.box(p.x, p.z, 0.6, 0.6, yaw, R, R + 1.4); }
-    for (let v = -kv + 1.5; v <= kv - 1.5; v += 3) for (const u of [k0 + 0.6, k1 - 0.6]) { put(tBox(1.2, 1.4, 1.2), wallM, u, v, R + 0.7); const p = this.L(u, v); A.box(p.x, p.z, 0.6, 0.6, yaw, R, R + 1.4); }
+    for (let u = k0 + 1.5; u <= k1 - 1.5; u += 3) for (const s of [-1, 1]) { put(tBox(1.2, 1.4, 1.2, 2.4, [u, s * (kv - 0.6), R + 0.7]), wallM, u, s * (kv - 0.6), R + 0.7); const p = this.L(u, s * (kv - 0.6)); A.box(p.x, p.z, 0.6, 0.6, yaw, R, R + 1.4); }
+    for (let v = -kv + 1.5; v <= kv - 1.5; v += 3) for (const u of [k0 + 0.6, k1 - 0.6]) { put(tBox(1.2, 1.4, 1.2, 2.4, [u, v, R + 0.7]), wallM, u, v, R + 0.7); const p = this.L(u, v); A.box(p.x, p.z, 0.6, 0.6, yaw, R, R + 1.4); }
     this.flames = [];
     for (const [u, v] of [[k0 + 2.5, -kv + 2.5], [k0 + 2.5, kv - 2.5], [k1 - 2.5, -kv + 2.5], [k1 - 2.5, kv - 2.5]]) {
       put(new THREE.CylinderGeometry(0.15, 0.2, 1.2, 6), iron, u, v, R + 0.6);
@@ -147,7 +158,7 @@ export class Fortress {
     for (const v of [-8, 0, 8]) { const b = put(new THREE.PlaneGeometry(3, 12), purple, k0 - 0.05, v, R - 8, Math.PI); b.material.side = THREE.DoubleSide; put(tBox(3.4, 0.3, 0.3), M.gold, k0 - 0.2, v, R - 1.9); }
     for (const v of [-14, 14]) { const b = put(new THREE.PlaneGeometry(2.4, 9), purple, 425.9, v, B + 11, Math.PI); b.material.side = THREE.DoubleSide; }
     // the roof tower and its door (faces the gate)
-    wall(467, 473, -3.5, 3.5, R, R + 5.5, M.dark);
+    wall(467, 473, -3.5, 3.5, R, R + 5.5, ps1Mat({ map: wallM.uniforms.tMap.value, color: 0x5e5068 }));   // (Gharn's own dark stone)
     put(new THREE.ConeGeometry(5.2, 4, 4), roofM, 470, 0, R + 7.5, Math.PI / 4);
     const door = this.doorMesh = new THREE.Group();
     const planks = new THREE.Mesh(tBox(2.6, 3.6, 0.2), M.wood); door.add(planks);
