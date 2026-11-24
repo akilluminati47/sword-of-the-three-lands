@@ -936,7 +936,7 @@ export class Keep {
     }
     if (inp?.jump) { this.release(player, true); return ''; }
     if (H.downT > 0.35) { this.release(player, false); return ''; }
-    return ch.upper && H.s < 2.2 ? 'E / A  CLIMB UP \u00b7 SPACE / Y  JUMP' : 'SPACE / Y  JUMP \u00b7 E / A  UP \u00b7 SHIFT / B  DOWN';
+    return ch.upper && H.s < 2.2 ? 'E / A  CLIMB UP \u00b7 SPACE / Y  JUMP' : 'SPACE / Y  JUMP \u00b7 E / A  CLIMB UP \u00b7 SHIFT / B  DROP DOWN';
   }
 
   startClimb(r, player, h) {
@@ -1307,7 +1307,7 @@ export class Keep {
       dr.bars.visible = dr.lift < 3.3;
       if (dr.lock) dr.lock.visible = !dr.opened;
       if (dr.req === 'locked' && !dr.opened && !dr.lockedIn && player.state === 'free' && player.pos.distanceTo(dr.bars.position) < 2.6) {
-        if (this.keys > 0) { prompt = 'E / A  UNLOCK'; this.promptAt = V(dr.bars.position.x, this.Y + 1.6, dr.bars.position.z); } else this.hooks.toast?.('Locked. We need a small key.');
+        if (this.keys > 0) { prompt = 'E / A  UNLOCK THE DOOR'; this.promptAt = V(dr.bars.position.x, this.Y + 1.6, dr.bars.position.z); } else this.hooks.toast?.('Locked. We need a small key.');
         if (inp.use && this.keys > 0) { this.keys--; this.sfx('unlock'); this.openDoor(dr); this.hooks.keys?.(this.keys); }
       }
       if (dr.req === 'boss' && !dr.opened && !dr.lockedIn && player.state === 'free' && player.pos.distanceTo(dr.bars.position) < 2.8) {   // (shut behind you in a boss fight: no prompt)
@@ -1396,7 +1396,7 @@ export class Keep {
     }
     // chest
     if (r.chest && !r.chest.open && !r.chest.hidden && player.state === 'free' && player.grounded && player.pos.distanceTo(r.chest.p) < (r.chest.big ? 2.5 : 1.9)) {
-      prompt = 'E / A  OPEN'; this.promptAt = r.chest.p.clone().add(V(0, 0.9, 0));
+      prompt = 'E / A  OPEN THE CHEST'; this.promptAt = r.chest.p.clone().add(V(0, 0.9, 0));
       if (inp.use) this.openChest(r, player);
     }
     this.shows = (this.shows || []).filter((s) => {
@@ -1412,7 +1412,7 @@ export class Keep {
       const b = L0.base, dx = player.pos.x - b.x, dz = player.pos.z - b.z, flat = Math.hypot(dx, dz);
       const into = player.inDir.mag > 0.4 && (player.inDir.mx * (L0.top.x - b.x) + player.inDir.mz * (L0.top.z - b.z)) > 0;
       const hgt = player.pos.y - b.y;
-      if (player.grounded && flat < 1.3 && hgt < 0.5) { prompt = 'E / A  CLIMB'; this.promptAt = L0.base.clone().add(V(0, 1.6, 0)); if (inp.use || (into && flat < 0.9)) this.startClimb(r, player, 0); }
+      if (player.grounded && flat < 1.3 && hgt < 0.5) { prompt = 'E / A  CLIMB THE LADDER'; this.promptAt = L0.base.clone().add(V(0, 1.6, 0)); if (inp.use || (into && flat < 0.9)) this.startClimb(r, player, 0); }
       else if (!player.grounded && flat < 0.85 && hgt > 0.4 && hgt < L0.top.y - b.y - 0.2) this.startClimb(r, player, hgt);   // caught mid-jump
     }
     if (this.climb) { const cp = this.updateClimb(dt, player, inp); if (cp) { prompt = cp; this.promptAt = null; } }

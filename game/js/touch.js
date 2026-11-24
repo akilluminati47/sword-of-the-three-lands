@@ -8,6 +8,7 @@
 //   on the open screen rolls, a touch held there sprints
 //   left: the d-pad as a small cross (LIGHT, BOOTS, TIP, SONG) above the stick · top right: pause, MAP
 import { touchFor, setTouch, setAll, current, listeners } from './binds.js';
+import { verbOf } from './hud.js';   // (what the prompt asks for: the USE button's word)
 
 const BTN = [
   // id, label, action (binds.js), size (css class)
@@ -17,14 +18,11 @@ const BTN = [
   ['pause', '❚❚', 'pause', 's'], ['map', 'MAP', 'map', 's'],
   ['light', 'LIGHT', 'light', 'd'], ['boots', 'BOOTS', 'boots', 'd'], ['tip', 'TIP', 'tip', 'd'], ['song', 'SONG', 'ocarina', 'd'],
 ];
-const SIZES = ['d', 's', 'm', 'l'];   // (a tap while arranging steps through them)
-// what the prompt asks for: the verb after the key, for the USE button ('E / A  TAKE IT' -> TAKE)
-const verbOf = (pr) => {
-  const m = /^(E \/ A|SHIFT \/ B)\s+(.+)$/.exec(pr || '');
-  if (!m) return null;
-  const w = m[2].trim().split(/\s+/);
-  return { key: m[1], verb: w[0] === 'GET' ? w.slice(0, 2).join(' ') : w[0] === 'THE' ? w[1] || 'USE' : w[0] };
-};
+const ALL = ['d', 's', 'm', 'l'];   // (size classes: .td .ts .tm .tl)
+// a tap while arranging steps through three sizes, the three the layout's made of (the d-pad's squares: their own small)
+const SQUARE = new Set(['light', 'boots', 'tip', 'song']);
+const ring = (id) => (SQUARE.has(id) ? ['d', 'm', 'l'] : ['s', 'm', 'l']);
+const SNAP = 14;   // (px: how near a slot or a line a dragged button jumps to it)
 const HOLD_SPRINT = 0.25;   // a touch on the open screen held this long (s): sprint while it stays down (a quick tap rolls)
 const JOY_R = 50;     // how far the knob travels (px)
 const LOOK = 2.1;     // camera turn per pixel dragged (in mouse units)
@@ -153,7 +151,7 @@ export function setupTouch(input, { G, hud = null, target = () => null, gear = (
   function place() {
     for (const [id, , , size] of BTN) {
       const el = btnEl(id), t = touchFor(id);
-      el.classList.remove(...SIZES.map((z) => 't' + z));
+      el.classList.remove(...ALL.map((z) => 't' + z));
       el.classList.add('t' + (t?.s || size));
       Object.assign(el.style, t?.s ? { width: `var(--t${t.s})`, height: `var(--t${t.s})` } : { width: '', height: '' });
       Object.assign(el.style, t && Number.isFinite(t.x)
@@ -178,7 +176,38 @@ export function setupTouch(input, { G, hud = null, target = () => null, gear = (
   function arrange(on, done) {
     arranging = on;
     layer.classList.toggle('arranging', on);
-    if (on) onDone = done; else { const f = onDone; onDone = null; f?.(); }
+    if (on) { onDone = done; slotsAt(); } else { const f = onDone; onDone = null; f?.(); }
+  }
+  // snapping: where every button sits in the standard layout (its slot); a button dragged near any slot lands in it, and
+  // near another button's row or column it lines up with it
+  let slots = [];
+  function slotsAt() {
+    slots = [];
+    for (const [id, , , size] of BTN) {
+      const el = btnEl(id), css = el.style.cssText, cls = el.className;
+      el.style.cssText = '';
+      el.classList.remove(...ALL.map((z) => 't' + z)); el.classList.add('t' + size);
+      const r = el.getBoundingClientRect();
+      if (r.width) slots.push({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+      el.style.cssText = css; el.className = cls;
+    }
+  }
+  addEventListener('resize', () => { if (arranging) slotsAt(); });
+  function snapTo(el, px, py) {
+    const slot = slots.find((s) => Math.hypot(s.x - px, s.y - py) < SNAP * 1.5);
+    if (slot) return [slot.x, slot.y, true];
+    let bx = null, by = null;
+    const pts = [...slots];
+    for (const o of layer.querySelectorAll('.tbtn')) {
+      if (o === el) continue;
+      const r = o.getBoundingClientRect();
+      pts.push({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+    }
+    for (const p of pts) {
+      if (Math.abs(p.x - px) < SNAP && (bx === null || Math.abs(p.x - px) < Math.abs(bx - px))) bx = p.x;
+      if (Math.abs(p.y - py) < SNAP && (by === null || Math.abs(p.y - py) < Math.abs(by - py))) by = p.y;
+    }
+    return [bx ?? px, by ?? py, bx !== null || by !== null];
   }
   layer.addEventListener('pointerdown', (e) => {
     const b = arranging && e.target.closest?.('.tbtn');
@@ -194,16 +223,18 @@ export function setupTouch(input, { G, hud = null, target = () => null, gear = (
     const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
     if (!drag.moved && Math.hypot(dx, dy) < 8) return;
     drag.moved = true;
-    const x = Math.min(0.97, Math.max(0.03, (drag.cx + dx) / innerWidth)), y = Math.min(0.97, Math.max(0.03, (drag.cy + dy) / innerHeight));
+    const [px, py, snapped] = snapTo(drag.el, drag.cx + dx, drag.cy + dy);
+    drag.el.classList.toggle('snap', snapped);
+    const x = Math.min(0.97, Math.max(0.03, px / innerWidth)), y = Math.min(0.97, Math.max(0.03, py / innerHeight));
     Object.assign(drag.el.style, { left: `${x * 100}%`, top: `${y * 100}%`, right: 'auto', bottom: 'auto', transform: 'translate(-50%, -50%)' });
     drag.x = x; drag.y = y;
   });
   const drop = (e) => {
     if (!drag || e.pointerId !== drag.pid) return;
     const { id, el } = drag, t = { ...(touchFor(id) || {}) };
-    el.classList.remove('pressed');
+    el.classList.remove('pressed', 'snap');
     if (drag.moved) { t.x = drag.x; t.y = drag.y; }
-    else { const now = SIZES.find((z) => el.classList.contains('t' + z)) || 's'; t.s = SIZES[(SIZES.indexOf(now) + 1) % SIZES.length]; }
+    else { const now = ALL.find((z) => el.classList.contains('t' + z)) || 's', R = ring(id); t.s = R[(R.indexOf(now) + 1) % R.length]; }
     drag = null;
     setTouch(id, t);
   };
@@ -226,7 +257,8 @@ export function setupTouch(input, { G, hud = null, target = () => null, gear = (
       if (ic !== icon) { icon = ic; itemBtn.innerHTML = ic || '<span>ITEM</span>'; itemBtn.classList.toggle('pic', !!ic); }
       const sw = gr.item === 'jar' ? ({ potion: 'DRINK', pixie: 'FREE', empty: 'SWING' }[gr.jar] || 'SHOW') : ({ bow: 'PUNCH', chain: 'PUNCH', hammer: 'POUND' }[gr.item] || 'SWORD');
       if (sw !== labels.sword) { labels.sword = sw; swordSpan.textContent = sw; swordBtn.classList.toggle('ctx', sw !== 'SWORD'); }
-      const on = G.state === 'play';
+      const on = G.state === 'play' && !G.mapOpen;   // (the big map takes the fingers: pinch, drag, hold)
+      layer.classList.toggle('mapping', !!G.mapOpen);
       layer.classList.toggle('wheeling', on && !!G.wheel);   // (the item wheel's up: just it, and the finger on it)
       // USE names what it'd do right now (TALK, TAKE, OPEN...); a horse to ride: its picture
       const v = on ? verbOf(hud?.promptRaw) : null;
@@ -247,7 +279,7 @@ export function setupTouch(input, { G, hud = null, target = () => null, gear = (
         else if (target()) { lockHad = true; lockLost = 0; }
         else if (lockHad && (lockLost += 1 / 60) > 1.2) setLock(false);
       }
-      document.body.classList.toggle('playing', on);
+      document.body.classList.toggle('playing', G.state === 'play');
       const st = `${!!G.hasMap}${!!G.hasBoots}${!!G.hasOcarina}`;
       if (st !== was) {
         was = st;

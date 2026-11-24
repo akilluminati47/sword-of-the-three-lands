@@ -297,7 +297,7 @@ export class Steed {
       if (this.flying) return '';
       return this.speed < 1.5 ? (this.o.fly ? 'E / A  GET OFF · SPACE / Y  FLY' : 'E / A  GET OFF · SHIFT / B  KICK') : '';
     }
-    return this.near(player.pos) && player.state === 'free' ? 'E / A  RIDE' : '';
+    return this.near(player.pos) && player.state === 'free' ? 'E / A  RIDE THE HORSE' : '';
   }
 
   // the head and jaw at the hay: grazing (head down, chewing), a shake, a mouthful from the saddle (down, the bite,

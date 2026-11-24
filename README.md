@@ -34,24 +34,28 @@ Keyboard, pad or touch. To share a world, add `?seed=1234` to the link.
 
 ## Controls
 
-| | Keyboard | Pad |
-|---|---|---|
-| Move, camera | WASD, mouse | Sticks |
-| Jump | Space | Y |
-| Roll (hold: sprint) | Shift | B |
-| Sprint on (till you slow) | | L3 |
-| Sword or item in hand | J / click | X |
-| Kick, shield bash, bow | K | RT |
-| Lock on, shield | Q / right-click | LT |
-| Sneak | C | R3 |
-| Use, open, put sword away | E | A |
-| Item wheel (hold) | Tab | LB |
-| Boots, light, ocarina, Pip | B, N, O, T | D-pad down, up, left, right |
-| Map | M | Back |
-| Winged horse: flap, dive | Space / Shift, E / C | Y / B, A / R3 |
-| Pause, save, load | Esc | Start |
-
-Spin the left stick, then attack: a charged spin.
+| | Keyboard | Pad | Touch |
+|---|---|---|---|
+| Move<br>Camera | WASD<br>Mouse | Left stick<br>Right stick | Left thumb<br>Drag, pinch to zoom |
+| Jump<br>Roll (hold: sprint) | Space<br>Shift | Y<br>B | JUMP<br>Tap the screen |
+| Sprint on (till you slow)<br>Sneak | Hold Shift<br>C | L3<br>R3 | Hold the screen<br>– |
+| Use, open, climb<br>Put the sword away | E<br>E | A<br>A | USE<br>USE |
+| Talk<br>Next line, skip (hold: rush) | Shift<br>Shift, E | B<br>B, A | TALK<br>Tap |
+| Sword (hold: charge)<br>Kick, shield bash | J / click<br>K / middle-click | X<br>RT | SWORD<br>ITEM |
+| Lock on<br>Shield (sword away) | Q / right-click<br>Hold Q | LT<br>Hold LT | LOCK (tap: on, off)<br>LOCK |
+| Locked on: side hop, back flip<br>Spin attack | Space or Shift + move<br>Circle WASD, then J | Y or B + stick<br>Spin the stick, then X | JUMP or tap + stick<br>Spin the stick, then SWORD |
+| Run behind, duck under<br>Item wheel (let go on one) | Hold K<br>Hold Tab | Hold RT<br>Hold LB | Hold ITEM<br>Hold ITEMS, slide (or volume down) |
+| Bow: draw, loose<br>Fire arrow (magic) | Hold K<br>Keep holding | Hold RT<br>Keep holding | Hold ITEM<br>Keep holding |
+| Chainshot: aim, fire<br>Hammer: pound, tap twice to slam | Hold K<br>J / click | Hold RT<br>X | Hold ITEM<br>SWORD |
+| Punch (no blade)<br>Jar: drink, swing, jar a fairy | J / click<br>J / click | X<br>X | SWORD<br>SWORD |
+| Float boots<br>Night light | B<br>N | D-pad down<br>D-pad up | BOOTS<br>LIGHT |
+| Ocarina: call your horse<br>Ask Pip | O<br>T | D-pad left<br>D-pad right | SONG<br>TIP |
+| Wren's map<br>Pause, save, load | M<br>Esc | Back<br>Start | MAP<br>❚❚ (or volume up) |
+| Map: pan, zoom<br>Map: back to you, close | Drag or WASD, wheel<br>Space, M | Left stick, right stick<br>Y, B | Drag, pinch<br>Hold, tap outside |
+| Horse: get on, get off<br>Kick: a carrot for a gallop | E<br>Shift | A<br>B | USE<br>Tap the screen |
+| Leap on a carrot<br>Sword from the saddle: left, right | Space<br>J, K | Y<br>X, RT | JUMP<br>SWORD, ITEM |
+| Winged horse: take off, flap up<br>Flap on | Space<br>Shift | Y<br>B | JUMP<br>Tap the screen |
+| Winged horse: dive<br>Dive steeper | E or C<br>E and C | A or R3<br>A and R3 | USE<br>– |
 
 **Remap:** pause, Settings, Remap Controls. Rebind any action to a key, mouse button or pad button; on touch, move and resize the buttons. Your layout is kept in Settings and in each save.
 

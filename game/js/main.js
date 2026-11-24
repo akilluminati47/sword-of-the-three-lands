@@ -4104,6 +4104,7 @@ function closeShop() { $('pause').classList.add('hidden'); G.state = 'play'; loc
 const grottos = new Grottos(scene, world, fx, T, XT, seed, [{ x: castle.c.x, z: castle.c.z, r: 50 }, { x: world.treehouse.x, z: world.treehouse.z, r: 14 }, { x: olloAt.x, z: olloAt.z, r: 8 }]);
 // ---------------------------------------------------------------- Wren's map (map.js): what you've walked is drawn in
 const wmap = new WorldMap(world, ISLAND_R, [{ map: 0x4f8f3c }, { map: 0xd9b46e }, { map: 0xdfe9f2 }]);
+window.__game.wmap = wmap;
 const mmapC = $('mmap'), bigC = $('bigc');
 function exploreTick(dt) {
   if (G.inKeep || G.inGrotto || G.summit || G.inGharn) return;
@@ -4171,46 +4172,97 @@ function drawMinimap() {
 function openMap() {
   if (!G.inKeep && !G.hasMap) { pipToast('No map yet! Wren in the village draws them.', 15); return; }
   if (under()) return;
-  G.mapOpen = { x: player.pos.x, z: player.pos.z, zoom: 2 };
-  try { document.exitPointerLock?.(); } catch { /* fine */ }
+  G.mapOpen = { x: player.pos.x, z: player.pos.z, zoom: 2, relock: document.pointerLockElement === canvas };
+  try { document.exitPointerLock?.(); } catch { /* fine */ }   // (the cursor's back: drag the map, wheel it)
   mmapC.classList.add('hidden'); kmap.classList.add('hidden');
   $('bigmap').classList.remove('hidden');
   $('bmtitle').innerHTML = t3d(G.inKeep ? (G.inSky ? 'THE SKY BASE' : 'THE HIVE KEEP') : 'THE THREE LANDS');
   sfx('wheel', { rate: 0.8 });
 }
-// dragging the big map with the mouse: the world under the pointer stays under it
-bigC.addEventListener('pointerdown', (ev) => { if (!G.mapOpen) return; bigC.setPointerCapture(ev.pointerId); G.mapOpen.drag = { x: ev.clientX, y: ev.clientY }; });
-bigC.addEventListener('pointermove', (ev) => {
-  const M = G.mapOpen; if (!M?.drag) return;
-  const k = (wmap.R * 2) / M.zoom / bigC.getBoundingClientRect().width;
-  M.dragX = (M.dragX || 0) + (ev.clientX - M.drag.x) * k; M.dragZ = (M.dragZ || 0) + (ev.clientY - M.drag.y) * k;
-  M.drag = { x: ev.clientX, y: ev.clientY };
+// the big map by hand: a drag pans (the ground under the pointer stays under it), the wheel or a pinch zooms toward the
+// pointer, a finger held still finds you again
+const mapPts = new Map();   // (pointers down on the map)
+const mapK = (zoom) => (wmap.R * 2) / zoom / bigC.getBoundingClientRect().width;   // world units a screen pixel spans
+function mapZoomAt(z, px, py) {
+  const M = G.mapOpen, b = bigC.getBoundingClientRect();
+  z = Math.max(1, Math.min(6, z));
+  const d = mapK(M.zoom) - mapK(z);
+  M.x += (px - b.left - b.width / 2) * d; M.z += (py - b.top - b.height / 2) * d;
+  M.zoom = z;
+}
+bigC.addEventListener('pointerdown', (ev) => {
+  const M = G.mapOpen; if (!M) return;
+  ev.preventDefault();
+  try { bigC.setPointerCapture(ev.pointerId); } catch { /* fine */ }
+  const p = { x: ev.clientX, y: ev.clientY, x0: ev.clientX, y0: ev.clientY, t0: performance.now() };
+  mapPts.set(ev.pointerId, p);
+  M.hold = mapPts.size === 1 && ev.pointerType === 'touch' ? p : null;
+  bigC.classList.add('drag');
 });
-bigC.addEventListener('pointerup', () => { if (G.mapOpen) G.mapOpen.drag = null; });
-function closeMap() { G.mapOpen = null; $('bigmap').classList.add('hidden'); sfx('wheel', { rate: 1.2 }); lockPointer(); }
-bigC.addEventListener('wheel', (ev) => { if (!G.mapOpen) return; ev.preventDefault(); G.mapOpen.wheelZoom = (G.mapOpen.wheelZoom || 0) + ev.deltaY; }, { passive: false });
+bigC.addEventListener('pointermove', (ev) => {
+  const M = G.mapOpen, p = mapPts.get(ev.pointerId); if (!M || !p) return;
+  if (mapPts.size > 1) {   // two fingers: pinch, and pan by their middle
+    const [a, b] = mapPts.values();
+    const d0 = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    p.x = ev.clientX; p.y = ev.clientY;
+    const d1 = Math.hypot(a.x - b.x, a.y - b.y), nx = (a.x + b.x) / 2, ny = (a.y + b.y) / 2;
+    const k = mapK(M.zoom);
+    M.x -= (nx - mx) * k; M.z -= (ny - my) * k;
+    if (d0 > 8) mapZoomAt(M.zoom * d1 / d0, nx, ny);
+    M.hold = null;
+    return;
+  }
+  const k = mapK(M.zoom);
+  M.x -= (ev.clientX - p.x) * k; M.z -= (ev.clientY - p.y) * k;
+  p.x = ev.clientX; p.y = ev.clientY;
+  if (M.hold && Math.hypot(p.x - p.x0, p.y - p.y0) > 12) M.hold = null;   // (moved: a drag, not a hold)
+});
+const mapUp = (ev) => { mapPts.delete(ev.pointerId); if (G.mapOpen) G.mapOpen.hold = null; if (!mapPts.size) bigC.classList.remove('drag'); };
+bigC.addEventListener('pointerup', mapUp);
+bigC.addEventListener('pointercancel', mapUp);
+function closeMap() {
+  const relock = G.mapOpen?.relock;
+  G.mapOpen = null; mapPts.clear(); bigC.classList.remove('drag');
+  $('bigmap').classList.add('hidden'); sfx('wheel', { rate: 1.2 });
+  if (relock) lockPointer(true);   // (the mouse turns the camera again, no extra click)
+}
+$('bigmap').addEventListener('wheel', (ev) => {
+  const M = G.mapOpen; if (!M) return;
+  ev.preventDefault();
+  if (G.inKeep) return;
+  const dy = ev.deltaY * (ev.deltaMode === 1 ? 33 : ev.deltaMode === 2 ? 400 : 1);
+  mapZoomAt(M.zoom * Math.exp(-dy * 0.0015), ev.clientX, ev.clientY);
+}, { passive: false });
 $('bigmap').addEventListener('pointerdown', (ev) => { if (G.mapOpen && ev.target !== bigC) closeMap(); });
 bigC.addEventListener('auxclick', (ev) => { if (G.mapOpen && ev.button === 1) { ev.preventDefault(); G.mapOpen.center = true; } });
 bigC.addEventListener('mousedown', (ev) => { if (G.mapOpen && ev.button === 1) { ev.preventDefault(); G.mapOpen.center = true; } });
 function updateBigMap(inp, dt) {
   const M = G.mapOpen;
   if (inp.map || inp.back || inp.pause || inp.roll) { closeMap(); return; }
+  const close = { kb: `${devText('M / SELECT')}  CLOSE`, pad: `${devText('SHIFT / B')}  CLOSE`, touch: 'TAP OUTSIDE  CLOSE' }[DEV.mode];
   if (G.inKeep) {
     drawKeepMap(bigC, 26, true);
-    $('bmhint').innerHTML = t3d(devText(dun.hasMap ? 'ESC  CLOSE' : 'ROOMS YOU HAVE SEEN \u00b7 ESC  CLOSE'));
+    mapHint(dun.hasMap ? close : `ROOMS YOU HAVE SEEN  \u00b7  ${close}`);
     return;
   }
-  M.zoom = Math.max(1, Math.min(6, M.zoom * Math.exp(-(inp.padCamY || 0) * 2.2 * dt) * Math.exp(-(M.wheelZoom || 0) * 0.0015)));
-  M.wheelZoom = 0;
-  if (inp.sword || M.center) { M.x = player.pos.x; M.z = player.pos.z; M.center = false; }   // (pad X / middle click: back to you)
+  M.zoom = Math.max(1, Math.min(6, M.zoom * Math.exp(-(inp.padCamY || 0) * 2.2 * dt)));
+  if (M.hold && performance.now() - M.hold.t0 > 450) { M.hold = null; M.center = true; navigator.vibrate?.(15); }   // (a finger held still)
+  if (inp.jump || inp.sword || M.center) { M.x = player.pos.x; M.z = player.pos.z; M.center = false; sfx('wheel', { rate: 1.5, vol: 0.5 }); }   // (Space / Y, middle click, a held finger: back to you)
   const sp = 160 / M.zoom;
-  M.x += ((inp.ix || 0) + (inp.camKeys || 0)) * sp * dt - (M.dragX || 0); M.z += (-(inp.iy || 0) + (inp.camKeysY || 0)) * sp * dt - (M.dragZ || 0);
-  M.dragX = M.dragZ = 0;
+  M.x += ((inp.ix || 0) + (inp.camKeys || 0)) * sp * dt; M.z += (-(inp.iy || 0) + (inp.camKeysY || 0)) * sp * dt;
   const lim = ISLAND_R * (1 - 1 / M.zoom);
   M.x = Math.max(-lim, Math.min(lim, M.x)); M.z = Math.max(-lim, Math.min(lim, M.z));
   wmap.drawBig(bigC, M.x, M.z, M.zoom, player.pos, player.facing, mapMarks(), G.time);
-  $('bmhint').innerHTML = t3d(devText(`MAPPED ${Math.floor(wmap.pct * 100)}%  \u00b7  DRAG / WASD / L-STICK  PAN  \u00b7  WHEEL / R-STICK  ZOOM  \u00b7  MIDDLE / X  YOU  \u00b7  ESC  CLOSE`));
+  // the words for the device in use, nothing for the others
+  const how = {
+    kb: `DRAG / ${binds.moveLabel().toUpperCase()}  PAN  \u00b7  WHEEL  ZOOM  \u00b7  ${devText('SPACE / Y')}  YOU`,
+    pad: `L-STICK  PAN  \u00b7  R-STICK  ZOOM  \u00b7  ${devText('SPACE / Y')}  YOU`,
+    touch: 'DRAG  PAN  \u00b7  PINCH  ZOOM  \u00b7  HOLD  YOU',
+  }[DEV.mode];
+  mapHint(`MAPPED ${Math.floor(wmap.pct * 100)}%  \u00b7  ${how}  \u00b7  ${close}`);
 }
+let mapHintWas = '';
+function mapHint(s) { if (s !== mapHintWas) { mapHintWas = s; $('bmhint').innerHTML = t3d(s); } }
 const fairies = new Fairies(scene, T, fx);
 Object.assign(window.__game, { grottos, fairies, spawnGem, spawnMagic, newsOf,spawnWildFairy: (p) => spawnWildFairy(p || player.pos.clone().addScaledVector(player.F, 1.5)) });
 const fadeEl = $('fade'), fade = (k) => { fadeEl.style.opacity = Math.max(0, Math.min(1, k)); };
@@ -5172,6 +5224,7 @@ function sentence(m) {
   return t.replace(/\u0001(\d+)\u0001/g, (x, k) => keep[+k]);
 }
 function pipToast(m, every = 25) { pipSay(sentence(m), m, every); }
+hud.sayAction = sentence;   // (the prompt box: 'TALK TO WREN' reads "Talk to Wren.")
 // ---------------------------------------------------------------- Pip, mid-play
 // A hint or a word of coaching in the dialogue box: typed out, read, gone again by itself. Play goes on (no button,
 // no pause). key/every: the same kind of line not again for that many seconds. A cutscene takes the box over
@@ -6458,7 +6511,7 @@ function tick(now) {
     camera.lookAt(0, HUB_H + 2, 0);
     player.update(dt, null, 0, world, enemies);
   } else if (G.state === 'play') {
-    if (inp.pause) setPause(true); else updatePlay(dt, gdt, inp);
+    if (inp.pause && !G.mapOpen) setPause(true); else updatePlay(dt, gdt, inp);   // (Esc on the map: it closes the map)
   } else if (G.state === 'controls') {
     if (inp.back || inp.pause || inp.confirm || inp.use) closeControls();
     else {   // the page scrolls: up / down (d-pad, stick, keys) or the right stick

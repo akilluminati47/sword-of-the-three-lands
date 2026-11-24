@@ -24,6 +24,52 @@ function bound(t, mode) {
   return PAD_ACT[t] ? label(PAD_ACT[t], 'pad').toUpperCase() : t;
 }
 export const DEV = { mode: 'kb' };
+// what a prompt asks the USE button for: the verb after the key ('E / A  TAKE IT' -> TAKE); touch.js labels the button with it
+export const verbOf = (pr) => {
+  const m = /^(E \/ A|SHIFT \/ B)\s+(.+)$/.exec(pr || '');
+  if (!m) return null;
+  const w = m[2].trim().split(/\s+/);
+  return { key: m[1], verb: w[0] === 'GET' ? w.slice(0, 2).join(' ') : w[0] === 'THE' ? w[1] || 'USE' : w[0] };
+};
+// a prompt ('E / A  OPEN THE CHEST', parts joined by ' \u00b7 ', HOLD in front for a held button) read as Pip would put it:
+// the line says what to do ("Open the chest."), the hint says what to press ("PRESS E", "TAP OPEN"); `say` sentence-cases
+const KEYED = /^(HOLD\s+)?((?:[A-Z\u25bc\u25c0\u25b2\u25b6][A-Z0-9\u25bc\u25c0\u25b2\u25b6]*)(?: \/ [A-Z\u25bc\u25c0\u25b2\u25b6][A-Z0-9\u25bc\u25c0\u25b2\u25b6]*)+)\s{2,}(.+)$/;
+export function promptParts(text, say = (s) => s) {
+  if (!text) return { line: '', hint: '' };
+  const parts = String(text).split(/\s+\u00b7\s+/).map((p) => {
+    const m = KEYED.exec(p.trim());
+    return m ? { hold: !!m[1], key: m[2], act: m[3].trim() } : { act: p.trim() };
+  });
+  const acts = parts.map((p, i) => { const a = say(p.act); return i ? a.charAt(0).toLowerCase() + a.slice(1) : a; });
+  let line = acts.length < 3 ? acts.join(' or ') : `${acts.slice(0, -1).join(', ')} or ${acts[acts.length - 1]}`;
+  if (parts.every((p) => p.key) && !/[.!?]$/.test(line)) line += '.';
+  const keyed = parts.filter((p) => p.key);
+  if (!keyed.length) return { line, hint: '' };
+  const lo = (s) => s.toLowerCase();
+  if (DEV.mode !== 'touch') {
+    const hint = keyed.length === 1 ? `${keyed[0].hold ? 'HOLD' : 'PRESS'} ${devText(keyed[0].key)}`
+      : keyed.map((p) => `${p.hold ? 'HOLD ' : ''}${devText(p.key)} ${lo(p.act)}`).join(' \u00b7 ');
+    return { line, hint };
+  }
+  // touch: the on-screen button by what it reads right now (USE wears the verb; B is a tap on the open screen)
+  const v = verbOf(text);
+  const btn = (p) => {
+    const t = p.key.split(' / ');
+    if (t.includes('A')) return p === parts[0] && v?.key === 'E / A' ? v.verb : 'USE';
+    if (t.includes('B')) return p === parts[0] && v?.verb === 'TALK' ? 'TALK' : 'SCREEN';
+    return devText(p.key);
+  };
+  if (keyed.length === 1) {
+    const p = keyed[0], b = btn(p);
+    return { line, hint: `${p.hold ? 'HOLD' : 'TAP'} ${b === 'RIDE' ? 'THE HORSE' : b === 'SCREEN' ? 'THE SCREEN' : b}` };
+  }
+  const hint = keyed.map((p) => {
+    const b = btn(p), a = lo(p.act), h = p.hold ? 'HOLD ' : '';
+    if (b === 'SCREEN') return `${h || 'TAP '}${a}`;
+    return h + (a.startsWith(lo(b)) ? b : `${b} ${a}`);
+  }).join(' \u00b7 ');
+  return { line, hint };
+}
 // a key named in text by its QWERTY letter reads as what's printed on that key here (binds.js: AZERTY's Z for W...)
 import { keyCap, label, moveLabel } from './binds.js';
 export { keyCap };
@@ -119,8 +165,10 @@ export class Hud {
     if (this.p === k) return;
     this.p = k;
     $('prompt').innerHTML = t3d(devText(text));
-    // (on touch the button itself says what it does: TALK, OPEN... so the box drops the button's name)
-    $('ptext').textContent = DEV.mode === 'touch' ? devText(text).replace(/^(USE|ROLL|SWORD|JUMP|ITEM|LOCK)\s+/, '').replace(/\bROLL\b/g, 'TAP') : devText(text);
+    // Pip's box: what to do as she'd say it, and (small, in the corner, like TAP TO CONTINUE) what to press
+    const { line, hint } = promptParts(text, this.sayAction);
+    $('ptext').textContent = line;
+    $('phint').textContent = hint;
   }
 
   time(sec) {

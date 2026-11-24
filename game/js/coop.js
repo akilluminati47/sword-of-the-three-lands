@@ -935,7 +935,7 @@ export class Coop {
   play(dt, inp, calm) {
     const P = this.player, L = this.lampPos;
     if (calm && Math.hypot(P.pos.x - L.x, P.pos.z - L.z) < 1.9 && Math.abs(P.pos.y - (L.y - 0.62)) < 1.2) {
-      this.hud.prompt(this.on ? 'E / A  THE LAMP (CO-OP)' : 'E / A  LIGHT THE LAMP (CO-OP)', L);
+      this.hud.prompt(this.on ? 'E / A  USE THE LAMP (CO-OP)' : 'E / A  LIGHT THE LAMP (CO-OP)', L);
       if (inp.use) { inp.use = false; this.lamp(); return 'stop'; }
     }
     // a fallen hero close by: hold E / A to pick them up
