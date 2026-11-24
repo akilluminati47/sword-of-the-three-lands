@@ -440,6 +440,7 @@
   #tb-item { right: calc(var(--cx) - var(--dk) - var(--ts) / 2); bottom: calc(var(--cy) + var(--dk) - var(--ts) / 2); }
   #tb-wheel { right: calc(var(--cx) + var(--dk) - var(--ts) / 2); bottom: calc(var(--cy) - var(--dk) - var(--ts) / 2); }
   #tb-pause { right: calc(var(--cx) - var(--dk) - var(--ts) / 2); bottom: calc(var(--cy) - var(--dk) - var(--ts) / 2); font-size: 13px; }   /* (the last gap: down right, opposite ITEMS) */
+  #tb-pause span { display: flex; width: 46%; height: 46%; } #tb-pause svg { width: 100%; height: 100%; fill: currentColor; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .8)); }   /* (two bold bars, as heavy as the worded buttons) */
   /* top right, under the gems: the map, in line with ROLL */
   #tb-map { top: calc(var(--u) * 42 + 8px + env(safe-area-inset-top)); width: 42px; height: 42px; font-size: 7px; }
   #tb-map { right: calc(var(--cx) - var(--dd) - 21px); }   /* (over ROLL) */

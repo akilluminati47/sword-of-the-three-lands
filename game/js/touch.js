@@ -11,11 +11,13 @@
 import { touchFor, setTouch, setAll, current, listeners } from './binds.js';
 import { verbOf } from './hud.js';   // (what the prompt asks for: the USE button's word)
 
+// the pause button's two bars, drawn (a text glyph came out thin and small next to the worded buttons)
+const PAUSE_BARS = '<svg viewBox="0 0 20 20" aria-label="pause"><rect x="3.5" y="2.5" width="5" height="15" rx="1.2"/><rect x="11.5" y="2.5" width="5" height="15" rx="1.2"/></svg>';
 const BTN = [
   // id, label, action (binds.js), size (css class)
   ['sword', 'SWORD', 'sword', 'l'], ['jump', 'JUMP', 'jump', 'l'], ['use', 'USE', 'use', 'l'], ['roll', 'ROLL', 'roll', 'l'],
   ['item', 'ITEM', 'tech', 's'], ['lock', 'LOCK', 'lock', 's'], ['wheel', 'ITEMS', 'wheel', 's'],
-  ['pause', '❚❚', 'pause', 's'], ['map', 'MAP', 'map', 's'],
+  ['pause', PAUSE_BARS, 'pause', 's'], ['map', 'MAP', 'map', 's'],
   ['light', 'LIGHT', 'light', 'd'], ['boots', 'BOOTS', 'boots', 'd'], ['tip', 'TIP', 'tip', 'd'], ['song', 'SONG', 'ocarina', 'd'],
 ];
 const ALL = ['d', 's', 'm', 'l'];   // (size classes: .td .ts .tm .tl)
