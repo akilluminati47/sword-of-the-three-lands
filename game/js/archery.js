@@ -1,6 +1,6 @@
 // The Sunscar archery tournament (Saffron runs it; Oska takes you back for another go once you've won). Three rounds,
 // each up on one of the dunes' mesas: five giant terracotta bullseyes stand out on the sand below (extras.glb
-// Extra_Target), and you have eight arrows to break them. The ring an arrow strikes is its score (the ochre boss 10,
+// Extra_Target), and you have eight arrows to break them. The ring an arrow strikes is its score (the ochre bullseye 10,
 // then 8, 6, 4, the rim 2), each arrow left over is 3 more. Three local archers shoot their own cards. The crowd
 // watches from behind the line (no fairies; only Oska's, who stands with them). A fire arrow? Oska shouts and the
 // magic is gone till it's over. After the last round everyone lines up under the mesa for the crowd, and drinks.
@@ -107,7 +107,7 @@ export class Archery {
     // Oska: the real thing to talk to (he came along), with his fairy
     const base = this.npcs.list.find((n) => n.f.key === 'oska');
     this.oska = this.npcs.build({ ...(base?.f || {}), key: 'oskaT', name: 'OSKA', voice: 0.86, color: '#ffb84a', idle: 'ArmsCrossed', talk: ['TalkOpen'],
-      lines: ['Aim for the middle! The clay boss is worth ten.', 'Every arrow you don\'t need is worth three more.', 'No fire arrows, mind. Oi.'] }, V(0, -100, 0), SkeletonUtils.clone(P.oska));
+      lines: ['Aim for the middle! The bullseye is worth ten.', 'Every arrow you don\'t need is worth three more.', 'No fire arrows, mind. Oi.'] }, V(0, -100, 0), SkeletonUtils.clone(P.oska));
     if (this.oska) {
       this.npcs.list.push(this.oska);
       this.oskaFairy = this.glow?.(0x9fd8ff, 0.5);

@@ -2444,20 +2444,40 @@ function oskaOi() {
   G.mpTaken = (G.mpTaken || 0) + took; setMP(0);
   G.oiN = (G.oiN || 0) + 1;
   const first = G.oiN === 1;
+  // the second time he takes the float boots too (they charged it back up): plain boots, locked, till the prizes
+  const boots = !first && G.hasBoots && G.bootsOn !== false;
+  if (!first) G.bootsLock = true;
   const cam = (dt) => { const a = Math.atan2(player.pos.x - osk.pos.x, player.pos.z - osk.pos.z), m = osk.pos.clone().lerp(player.pos, 0.35); shot(m.clone().add(V(Math.sin(a + 1.2) * 5, 2.2, Math.cos(a + 1.2) * 5)), m.clone().add(V(0, 1.3, 0)), dt, 4); };
   const O = (text, extra = {}) => ({ say: 'OSKA', text, color: '#ffb84a', pitch: 0.86, tick: cam, ...extra });
   startStory([
     O(first ? 'OI!' : 'OI! AGAIN?!', { enter: () => { sfx('oi', { vol: 1 }); npcs.play(osk, 'Point', 0.1); fx.shake = 0.3; } }),
     O(first ? 'No fire arrows at my tournament! I\'ll mind that magic for you.' : 'Hand it over. All of it. You get it back at the end.',
       { enter: () => { npcs.play(osk, 'ArmsCrossed', 0.3); if (took > 0) { fx.motes(player.pos.clone().add(V(0, 1.2, 0)), () => osk.pos.clone().add(V(0, 1.2, 0)), 10, 0x6aff90); sfx('magic', { rate: 0.7 }); } } }),
+    ...(boots ? [O('And those fancy boots charged it back up. Plain boots till the end!', { enter: () => {
+      G.bootsKept = true; G.bootsOn = false; player.hover = null; sfx('bootsoff'); npcs.play(osk, 'Point', 0.2);
+      fx.motes(player.pos.clone().add(V(0, 0.2, 0)), () => osk.pos.clone().add(V(0, 1.2, 0)), 8, 0xffd060);
+    } })] : []),
   ]);
+}
+// the tournament: the bugs out on the dunes (and any near the mesa) go, and none roam in while it's on, so nothing
+// pulls your aim off the clays. The land's own come back the usual way once you've gone (enemies.update respawn)
+function clearForTourney() {
+  const S = archery.R?.S || player.pos, reg = world.region(S.x, S.z).idx;
+  for (const e of enemies.list) {
+    if (e.dead || e.isBoss) continue;
+    if (world.region(e.pos.x, e.pos.z).idx !== reg && Math.hypot(e.pos.x - S.x, e.pos.z - S.z) > 90) continue;
+    e.dead = true; e.root.visible = false;
+    if (!e.summoned) e.respawn = Math.max(e.respawn || 0, 20);
+  }
 }
 function startArchery() {
   const on = riding(); if (on) on.dismount(player);
   G.archFrom = { p: player.pos.clone(), f: player.facing, item: player.item };
   G.mpKept = null; G.mpTaken = 0; G.oiN = 0; G.oiWant = false; G.mgOnly = ['bow'];   // (the bow only, held till it's over)
+  G.bootsLock = false; G.bootsKept = false;
   const replay = (G.archeryRuns || 0) > 0;
   archery.start(replay);
+  clearForTourney();
   archeryPlace(0);
   if (G.hasBow) { player.setItem('bow'); hud.item('bow'); player.itemLock = 'bow'; }
   $('archhud').classList.remove('hidden'); archHud();
@@ -2496,9 +2516,10 @@ function archeryFinale() {
     say('The scores are in!', { enter: () => { archery.cheer(); sfx('crowd', { vol: 0.9 }); player.clearLayers(0.1); for (const n of archery.rivals) { const s = n.grunt ? null : sipper(n, (c) => archery.play(n, c, 0.2)); if (s) sips.push(s); } } }),
     say(`${board.map((o, i) => `${ORD[i + 1].toLowerCase().replace(/^\w/, (x) => x.toUpperCase())}: ${nameOf(o)}, ${o.s}`).join('. ')}.`),
     // Oska pays the first three, one after another
-    ...(G.mpTaken ? [oska('First: your magic, hero. Rules are rules, but it\'s still yours.', { enter: () => {
+    ...(G.mpTaken || G.bootsKept ? [oska(`First: your ${G.mpTaken ? 'magic' : ''}${G.mpTaken && G.bootsKept ? ' and your ' : ''}${G.bootsKept ? 'boots' : ''}, hero. Rules are rules, but ${G.mpTaken && G.bootsKept ? 'they\'re' : 'it\'s'} still yours.`, { enter: () => {
       if (osk) { npcs.play(osk, 'Raise', 0.15); fx.motes(osk.pos.clone().add(V(0, 1.4, 0)), () => player.pos.clone().add(V(0, 1.1, 0)), 12, 0x6aff90); }
-      setMP(Math.min(MP_MAX, (G.mp || 0) + G.mpTaken)); G.mpTaken = 0; sfx('magicfill', { vol: 0.9 });
+      if (G.mpTaken) { setMP(Math.min(MP_MAX, (G.mp || 0) + G.mpTaken)); G.mpTaken = 0; sfx('magicfill', { vol: 0.9 }); }
+      giveBootsBack();
     } })] : []),
     oska(place <= 3 ? `${place === 1 ? 'The champion' : ORD[place].toLowerCase().replace(/^\w/, (x) => x.toUpperCase()) + ' place'}! ${prize} gems for you, hero. And the same for the other two, by their places.` : 'Gems for the first three. Not you this time, hero.', { enter: () => {
       if (osk) npcs.play(osk, 'Point', 0.15);
@@ -2541,6 +2562,12 @@ function archeryFinale() {
     oska(first ? 'Ha! Champion of the Sunscar! I\'ll have a word with Ollo about that key. One gem off, eh?' : place === 1 ? 'Champion again! Come back any time.' : 'Practise, hero. Saffron\'s lot will be here.', { enter: () => { unsip(); archery.potions(false); player.clearLayers(0.2); } }),
   ], () => { unsip(); if (prize) payBundle(prize, 'TOURNAMENT PRIZE', `${['', 'First', 'Second', 'Third'][place]} place! ${prize} gems.`, () => endArchery(place, first)); else endArchery(place, first); });
 }
+// the float boots Oska held: back on, the lock off
+function giveBootsBack() {
+  G.bootsLock = false;
+  if (!G.bootsKept) return;
+  G.bootsKept = false; G.bootsOn = true; sfx('bootson');
+}
 let archCarpet = null;
 function endArchery(place, first) {
   if (first) G.archeryWon = true;
@@ -2549,6 +2576,7 @@ function endArchery(place, first) {
   $('archhud').classList.add('hidden');
   G.mpLock = false; if (G.mpKept != null) { setMP(G.mpKept); G.mpKept = null; }
   if (G.mpTaken) { setMP(Math.min(MP_MAX, (G.mp || 0) + G.mpTaken)); G.mpTaken = 0; }   // (a skipped finale: it's still yours)
+  giveBootsBack();
   const back = G.archFrom;
   player.toFree(0.1);
   if (back) { player.spawn(back.p.clone(), back.f); rig.yaw = back.f + Math.PI; rig.pitch = 0.3; if (back.item && back.item !== player.item) { player.setItem(back.item); hud.item(back.item); } }
@@ -5769,7 +5797,7 @@ const FOUNTAIN_ATM = { fog: [0.16, 0.08, 0.16], zen: [0.05, 0.02, 0.06], near: 9
 // once the keep is up, dark bugs roam the lands
 const ROAMERS = 10;   // (roaming foes out at once, at most)
 function roam(dt) {
-  if (!G.bossDone || G.inKeep || G.inGrotto) return;
+  if (!G.bossDone || G.inKeep || G.inGrotto || archery.on) return;   // (none roam in on the tournament)
   enemies.darkWorld = true;
   G.roamT = (G.roamT ?? 8) - dt;
   if (G.roamT > 0) return;
@@ -5996,6 +6024,7 @@ function updatePlay(dt, gdt, inp) {
   if (G.state === 'play' && ['free', 'ride'].includes(player.state)) {
     if (inp.boots) {
       if (!G.hasBoots) pipSay('We don\'t have any other boots yet.', 'noboots', 6);
+      else if (G.bootsLock) { sfx('deny', { vol: 0.5 }); pipSay('Oska said plain boots till it\'s over.', 'bootslock', 6); }
       else { G.bootsOn = G.bootsOn === false; sfx(G.bootsOn ? 'bootson' : 'bootsoff'); hud.toast(G.bootsOn ? 'FLOAT BOOTS' : 'PLAIN BOOTS'); if (!G.bootsOn) player.hover = null; }
     }
     if (inp.light) { G.nightLight = !G.nightLight; sfx(G.nightLight ? 'lighton' : 'lightoff'); pipSay(G.nightLight ? 'Bright as I can!' : 'Dimming down.', 'light'); }
@@ -6256,7 +6285,7 @@ function updatePlay(dt, gdt, inp) {
     setMP(G.mp + dt * 2.5 / 3);
     G.refillT = (G.refillT || 0) - dt;
     if (G.refillT <= 0) { G.refillT = 0.6; sfx('boothum', { vol: 0.32, rate: 0.8 + (G.mp / MP_MAX) * 0.45 }); if (!riding()) goldStep(player.pos); }
-  } else if (G.hasMagic && G.mp < MP_COST) setMP(Math.min(MP_COST, G.mp + dt / 3));
+  } else if (G.hasMagic && G.mp < MP_COST && !G.bootsLock) setMP(Math.min(MP_COST, G.mp + dt / 3));   // (not while Oska holds your boots and magic)
   updateHandJar();
   updateBootsLook();
   if (player.floating) {   // the boots drink magic and hold you level; standing still, a tile keeps glowing underfoot
