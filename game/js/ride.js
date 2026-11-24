@@ -71,7 +71,7 @@ export class Steed {
     this.m.onHoof = (sp) => this.hooks.hoof?.(this.world.groundKind(this.pos.x, this.pos.z), sp);
   }
 
-  place(p, yaw) { this.pos.copy(p); this.pos.y = this.world.ground(p.x, p.z, p.y + 1.5); this.yaw = yaw; this.root.visible = true; this.sync(); }
+  place(p, yaw) { if (this.so) { this.world.removeSolid(this.so); this.so = null; } this.pos.copy(p); this.pos.y = this.world.ground(p.x, p.z, p.y + 1.5); this.yaw = yaw; this.root.visible = true; this.sync(); }
 
   // the hips sit on the saddle (rest height of the hero's hips above his feet)
   setHips(h) { this.hipsH = h; }
@@ -228,6 +228,7 @@ export class Steed {
     // move, keep to walkable ground (no climbing walls, no swimming)
     const F = V(Math.sin(this.yaw), 0, Math.cos(this.yaw));
     const step = F.clone().multiplyScalar(this.speed * dt), nx = this.pos.x + step.x, nz = this.pos.z + step.z;
+    if (this.so) this.so.off = true;   // (its own standing box is never its ground or a wall: off till it's moved)
     const g0 = W.ground(this.pos.x, this.pos.z, this.pos.y + 1.2), g1 = W.ground(nx, nz, this.pos.y + 1.2), t1 = W.terrain(nx, nz);
     const out = !W.onMap(nx, nz);
     const blocked = out || (this.flying ? g1 - this.pos.y > 0.2 : (g1 - this.pos.y > 0.75 && this.grounded) || t1 < 0.2);
@@ -236,9 +237,7 @@ export class Steed {
     const slid = blocked && this.riding && !out && (ok(nx, this.pos.z) ? (this.pos.x = nx, true) : ok(this.pos.x, nz) ? (this.pos.z = nz, true) : false);
     if (slid) this.speed *= 1 - Math.min(0.5, dt * 4);
     else if (!blocked) { this.pos.x = nx; this.pos.z = nz; } else { this.speed *= 0.3; if (this.speed > 3) this.hooks.bump?.(); if (this.homeTo && !this.riding && !(this.detourT > 0)) { this.detour = (Math.random() < 0.5 ? 1 : -1) * 1.1; this.detourT = 0.9; } }
-    if (this.so) this.so.off = true;   // (never against its own standing box)
     W.resolve(this.pos, 0.8, this.pos.y, 1.6);
-    if (this.so) this.so.off = false;
     let g = W.ground(this.pos.x, this.pos.z, this.pos.y + 1.2);
     let beat = null;
     if (this.flying) {
@@ -283,6 +282,7 @@ export class Steed {
     } else if (this.pos.y > g + 0.05) this.grounded = false;
     void g0;
     this.sync();
+    if (this.so) this.so.off = false;
     const leap = this.leapT != null ? Math.min(1, Math.max(0.001, 0.5 - this.vy / (2 * LEAP.vy))) : 0;   // (0 takeoff .. 0.5 top .. 1 landing)
     const lift = this.flying && this.liftT < 0.55 ? 0.05 + (this.liftT / 0.55) * 0.45 : 0;   // (the takeoff leap's pose, up to the tuck)
     this.m.animate(dt, this.flying ? 0 : this.speed, t, { fly: this.flying ? 1 : 0, beat, flap: this.flying && this.climb ? 1.25 : 1, rear, leap: leap || lift, kick: Math.min(1, this.legKick), air: this.flying ? this.speed : 0, ...this.hayPose(t) });   // (at the hay: grazing, a shake of the head; a mouthful from the saddle)
@@ -336,7 +336,7 @@ export class Steed {
     const still = this.owned && this.root.visible && !this.riding && !this.flying && Math.abs(this.speed || 0) < 0.15 && !(this.awayT > 0) && !(this.homeTo && !this.atHay) && !(this.buckT < BUCK.time);
     const so = this.so;
     if (!still) { if (so) { this.world.removeSolid(so); this.so = null; } return; }
-    if (so && Math.hypot(so.x - this.pos.x, so.z - this.pos.z) < 0.05 && Math.abs(wrap(so.yaw - this.yaw)) < 0.05) return;
+    if (so && Math.hypot(so.x - this.pos.x, so.z - this.pos.z) < 0.05 && Math.abs(so.y0 - this.pos.y) < 0.05 && Math.abs(wrap(so.yaw - this.yaw)) < 0.05) return;
     if (so) this.world.removeSolid(so);
     const k = this.o.scale / SCALE, top = this.pos.y + Math.max(0.9, (this.seatY || 1.45) - 0.12);
     this.so = this.world.addBox(this.pos.x, this.pos.z, 0.3 * k, 0.95 * k, this.yaw, this.pos.y, top, { noCam: true, horse: this });
