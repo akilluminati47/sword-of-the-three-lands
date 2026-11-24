@@ -52,7 +52,7 @@ export const KINDS = BIOME_MIX.flat().filter((k) => !['spitter'].includes(k));
 const TILE = 3;
 export const SEAM = 0.004;   // floors that overlap another floor's edge sit this much lower (no z-fighting)
 function slab(w, h, d, x, y, z, yaw) {
-  const seg = (n) => Math.max(1, Math.min(10, Math.round(n / 2)));
+  const seg = (n) => Math.max(1, Math.min(32, Math.round(n / 2)));   // (cells about 2 m apart however long: no affine stretch)
   const g = new THREE.BoxGeometry(w, h, d, seg(w), seg(h), seg(d));
   const pos = g.attributes.position, nrm = g.attributes.normal, uv = g.attributes.uv;
   const c = Math.cos(yaw), s = Math.sin(yaw), ox = x * c - z * s, oz = x * s + z * c;

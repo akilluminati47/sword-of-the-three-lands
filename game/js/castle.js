@@ -1,9 +1,23 @@
 // The bugs' castle: rips up out of the ground after the boss falls.
 // Walls you can walk on (stairs up the front), corner towers, gatehouse, keep and a glowing spire.
 import * as THREE from 'three';
-import { ps1Mat } from './ps1.js';
+import { ps1Mat, tiledCyl } from './ps1.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
+
+// a box gridded about a tile apart, its UVs laid in the castle's own frame from where the box sits (x, y, z): courses
+// level and carried box to box, no one picture stretched across a big face (the fortress's fix, here too)
+function tBox(w, h, d, x, y, z, tile = 2.4) {
+  const n = (s) => Math.max(1, Math.round(s / tile));
+  const g = new THREE.BoxGeometry(w, h, d, n(w), n(h), n(d)), uv = g.attributes.uv, P = g.attributes.position, N = g.attributes.normal;
+  for (let i = 0; i < uv.count; i++) {
+    const px = x + P.getX(i), py = y + P.getY(i), pz = z + P.getZ(i);
+    if (Math.abs(N.getY(i)) > 0.5) uv.setXY(i, px / tile, pz / tile);
+    else if (Math.abs(N.getX(i)) > 0.5) uv.setXY(i, pz / tile, py / tile);
+    else uv.setXY(i, px / tile, py / tile);
+  }
+  return g;
+}
 
 export class Castle {
   constructor(scene, world, fx, T) {
@@ -36,22 +50,22 @@ export class Castle {
     const H = 18, WALL = 9, TH = 2;
     // curtain walls (walkable tops) with crenellations
     for (const [x, z, w, d] of [[0, H, 2 * H + TH, TH], [0, -H, 2 * H + TH, TH], [H, 0, TH, 2 * H], [-H, 0, TH, 2 * H]]) {
-      add(new THREE.BoxGeometry(w, WALL, d), stone, x, WALL / 2, z, { k: 'box', hx: w / 2, hz: d / 2, top: WALL });
+      add(tBox(w, WALL, d, x, WALL / 2, z), stone, x, WALL / 2, z, { k: 'box', hx: w / 2, hz: d / 2, top: WALL });
       const n = Math.floor(Math.max(w, d) / 2.2);
       for (let i = 0; i < n; i++) {
         const t = (i + 0.5) / n - 0.5;
         const cx = w > d ? x + t * w : x + (x > 0 ? 0.6 : -0.6), cz = w > d ? z + (z > 0 ? 0.6 : -0.6) : z + t * d;
-        add(new THREE.BoxGeometry(0.9, 1.0, 0.9), stone, cx, WALL + 0.5, cz);
+        add(tBox(0.9, 1.0, 0.9, cx, WALL + 0.5, cz), stone, cx, WALL + 0.5, cz);
       }
     }
     // corner towers
     for (const [x, z] of [[H, H], [-H, H], [H, -H], [-H, -H]]) {
-      add(new THREE.CylinderGeometry(4, 4.4, 15, 8), stone, x, 7.5, z, { k: 'cyl', r: 4.2, top: 15 });
+      add(tiledCyl(4, 4.4, 15, 12, 2.4), stone, x, 7.5, z, { k: 'cyl', r: 4.2, top: 15 });
       add(new THREE.ConeGeometry(4.8, 6, 8), roof, x, 18, z);
       for (let i = 0; i < 3; i++) { const b = i * 2.1; add(new THREE.BoxGeometry(0.6, 1.2, 0.2), glow, x + Math.sin(b) * 4.05, 10 + i, z + Math.cos(b) * 4.05).rotation.y = b; }
     }
     // gatehouse on the hub side (+Z local), portcullis and banners
-    add(new THREE.BoxGeometry(9, 12, 4), stone, 0, 6, H, { k: 'box', hx: 4.5, hz: 2, top: 12 });
+    add(tBox(9, 12, 4, 0, 6, H), stone, 0, 6, H, { k: 'box', hx: 4.5, hz: 2, top: 12 });
     add(new THREE.BoxGeometry(4, 6, 0.4), dark, 0, 3, H + 2.05);
     // portcullis: rises when Gharn rides out
     this.portcullis = new THREE.Group();
@@ -63,15 +77,15 @@ export class Castle {
     // stairs up the front wall (left of the gate)
     for (let i = 0; i < 12; i++) {
       const h = 0.75 * (i + 1), x = -16 + i * 0.9, z = H + TH / 2 + 0.8;
-      add(new THREE.BoxGeometry(0.9, h, 1.6), stone, x, h / 2, z, { k: 'box', hx: 0.45, hz: 0.8, top: h });
+      add(tBox(0.9, h, 1.6, x, h / 2, z), stone, x, h / 2, z, { k: 'box', hx: 0.45, hz: 0.8, top: h });
     }
     // keep and spire
-    add(new THREE.BoxGeometry(14, 20, 14), stone, 0, 10, -2, { k: 'box', hx: 7, hz: 7, top: 20 });
+    add(tBox(14, 20, 14, 0, 10, -2), stone, 0, 10, -2, { k: 'box', hx: 7, hz: 7, top: 20 });
     for (let i = 0; i < 4; i++) for (let j = 0; j < 5; j++) {
       const s = i % 2 ? 1 : -1, along = (j / 4 - 0.5) * 12;
-      add(new THREE.BoxGeometry(1, 1.2, 1), stone, i < 2 ? along : s * 6.6, 20.6, i < 2 ? -2 + s * 6.6 : -2 + along);
+      add(tBox(1, 1.2, 1, i < 2 ? along : s * 6.6, 20.6, i < 2 ? -2 + s * 6.6 : -2 + along), stone, i < 2 ? along : s * 6.6, 20.6, i < 2 ? -2 + s * 6.6 : -2 + along);
     }
-    add(new THREE.CylinderGeometry(3, 3.4, 14, 8), stone, 0, 27, -2);
+    add(tiledCyl(3, 3.4, 14, 10, 2.4), stone, 0, 27, -2);
     add(new THREE.ConeGeometry(3.8, 9, 8), roof, 0, 38.5, -2);
     this.orb = add(new THREE.IcosahedronGeometry(1.2, 0), orb, 0, 44, -2);
     for (let i = 0; i < 6; i++) add(new THREE.BoxGeometry(0.7, 1.4, 0.2), glow, Math.sin(i) * 7.05, 8 + (i % 3) * 4, -2 + Math.cos(i) * 7.05).rotation.y = i;

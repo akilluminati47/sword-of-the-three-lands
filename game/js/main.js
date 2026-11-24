@@ -4849,10 +4849,10 @@ const isle = (() => {
   const g = new THREE.Group();
   const stone = ps1Mat({ map: T.stone, color: 0xc8d0e8 }), rock = ps1Mat({ map: T.rock, color: 0x8a8aa0 }), roof = ps1Mat({ map: T.roof, color: 0x5a7ac0 });
   const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; };
-  add(new THREE.ConeGeometry(16, 30, 9).rotateX(Math.PI), rock, 0, -15, 0);
-  add(new THREE.CylinderGeometry(16.5, 16, 2, 9), stone, 0, 0.5, 0);
+  add(tiledCyl(0.4, 16, 30, 30).rotateX(Math.PI), rock, 0, -15, 0);   // (tiled, 30 sides: the rock's texture even all round)
+  add(tiledCyl(16.5, 16, 2, 34), stone, 0, 0.5, 0);
   for (const [x, z, h] of [[0, 0, 16], [-8, -5, 10], [8, -5, 10], [-6, 7, 8], [7, 6, 9]]) {
-    add(new THREE.CylinderGeometry(2.2, 2.6, h, 8), stone, x, 1.5 + h / 2, z);
+    add(tiledCyl(2.2, 2.6, h, 8), stone, x, 1.5 + h / 2, z);
     add(new THREE.ConeGeometry(3, 4.5, 8), roof, x, 1.5 + h + 2.2, z);
   }
   for (let i = 0; i < 9; i++) { const a = i * 0.7, r = 10 + (i % 3) * 3; add(new THREE.DodecahedronGeometry(1.4 + (i % 2), 0), rock, Math.cos(a) * r, -10 - i * 2.5, Math.sin(a) * r); }
