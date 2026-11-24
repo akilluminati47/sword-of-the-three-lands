@@ -174,7 +174,7 @@ audio.onSfx = (name, vol = 1) => {
   const r = RUMBLE[name.startsWith('hoof') ? (riding() ? 'hoof' : '') : name.replace(/\d+$/, '')];
   if (r) { const k = Math.max(0.4, Math.min(1.2, vol)); input.rumble(r[0] * k, r[1] * k, r[2]); }
 };
-{ player.model.updateMatrixWorld(true); const h = player.bone('hips')?.getWorldPosition(V(0, 0, 0)); for (const m of [steed, pegasus]) m.setHips(h ? h.y - player.pos.y : 0.95); }
+{ player.model.updateMatrixWorld(true); const h = player.bone('hips')?.getWorldPosition(V(0, 0, 0)); for (const m of [steed, pegasus, blackHorse]) m.setHips(h ? h.y - player.pos.y : 0.95); }
 player.setupHammer(skyTpl.Hammer);
 let dun = keep;
 let shadeRing = null;   // (the Mirror Hall's lanterns)
@@ -2192,6 +2192,11 @@ function raceHome(mount, prize, first, how = {}) {
             : ['Kick every second and a half, and go round the logs.', 'We\'ll get them next time!'];
   const sayB = (text, secs, tick, enter) => ({ say: 'BRAMBLE', text, color: '#c8ff9a', pitch: 1.4, auto: secs, tick, enter });
   const side = V(P.out.z, 0, -P.out.x);
+  // now and then on the way home a horse on deck (yours too) leaves a stinker behind its stall: the poop deck
+  // (G.deckPoopOdds: tests only, never saved)
+  const deckPoop = Math.random() < (G.deckPoopOdds ?? 0.4), dk = Math.floor(Math.random() * (sailors.length + 1));
+  let dp = null;
+  const DECK_LINES = ['Ha! Now it really is a poop deck!', 'Somebody fetch a jar! Ollo would pay for that one.', 'Every trip! Hold your nose, hero.'];
   startStory([
     // away from the island, everyone at rest
     sayB('Hay for the horses, a sit-down for the riders. Home we go!', 7, (dt, t) => {
@@ -2204,6 +2209,20 @@ function raceHome(mount, prize, first, how = {}) {
       hud.flash('flash', 0.7); mount.riding = false; player.toFree(0.05); player.clearLayers(0.1);
       for (const b of sailors) race.play(b.n, Math.random() < 0.5 ? 'IdleRelaxed' : 'Talk');
     }),
+    ...(deckPoop ? [{ say: 'PIP', text: DECK_LINES[(G.deckPoops || 0) % DECK_LINES.length], ...PIP, auto: 4.4, tick: (dt, t) => {
+      const at = dock.clone().addScaledVector(toDock, -(118 + t * 6));   // (still rowing away)
+      race.shipAt(at, awayYaw, t + 7, 1);
+      restDeck(dt, t);
+      const { R } = ashore(), st = race.stallAt(dk), w = dp ? dp.getWorldPosition(V(0, 0, 0)) : st;
+      if (dp && Math.random() < dt * 3) fx.sprite(w.clone().add(V(rnd(-0.1, 0.1), 0.35 + Math.random() * 0.2, rnd(-0.1, 0.1))), 0xb8d090, { v: V(0, 0.5, 0), life: 1.2, size: 0.22 });
+      shot(w.clone().addScaledVector(R, 4.2).add(V(0, 2.4, 0)), w.clone().add(V(0, 0.7, 0)), dt, 3);
+    }, enter: () => {
+      dp = poopTpl.clone(true);
+      dp.position.copy(race.stalls[dk]).add(V(0, 0, -1.6)); dp.rotation.y = Math.random() * Math.PI * 2;
+      race.ship.add(dp); bales.push(dp);   // (cleared with the bales when the ship's done)
+      stinkSound('horse');
+      G.deckPoops = (G.deckPoops || 0) + 1;
+    } }] : []),
     // home to the river's mouth, the ship rowing in to its anchorage
     { say: 'PIP', text: pip[0], ...PIP, auto: 6.5, tick: (dt, t) => {
       const u = Math.min(1, t / 6.5), at = home0.clone().lerp(P.A, u * (2 - u)), yaw = outYaw + Math.PI + wrapA(P.yaw - outYaw - Math.PI) * Math.max(0, (u - 0.6) / 0.4);
@@ -3631,7 +3650,9 @@ const poopTpl = titleGltf.scene.getObjectByName('Title_Swirl').clone(true);
 ps1ify(poopTpl);
 { const bb = new THREE.Box3().setFromObject(poopTpl), h = bb.max.y - bb.min.y || 1; poopTpl.scale.multiplyScalar(0.34 / h); poopTpl.position.y = -bb.min.y * 0.34 / h; }
 const poops = [];
-function spawnPoop(p) {
+// how: 'found' (out of the grass: the splat) or 'horse' (a horse made it: its own sound). Either way one of the two
+// stinker stings (stinkfind1 / 2, an even chance)
+function spawnPoop(p, how = 'found') {
   const g = new THREE.Group();
   g.add(poopTpl.clone(true));
   g.position.set(p.x, world.ground(p.x, p.z, p.y + 1), p.z);
@@ -3639,8 +3660,12 @@ function spawnPoop(p) {
   scene.add(g);
   const pp = { g, t: Math.random() * 5 };
   poops.push(pp);
-  sfx('splat', { rate: 1.3, vol: 0.5 });
+  stinkSound(how);
   return pp;
+}
+function stinkSound(how) {
+  if (how === 'horse') { sfx('horsepoop', { vary: 0.03 }); setTimeout(() => sfx('stinkfind'), 260); }
+  else { sfx('splat', { rate: 1.3, vol: 0.5 }); sfx('stinkfind'); }
 }
 // fed three mouthfuls of hay from the saddle, a horse may leave a stinker behind it (an even chance, you still on its
 // back); no roll again till you've scooped that one up. Pip has a word about it
@@ -3653,8 +3678,7 @@ function horseFed(h) {
   if (Math.random() >= (G.poopOdds ?? 0.5)) return;   // (G.poopOdds: tests only, never saved)
   setTimeout(() => {
     if (!h.riding) return;
-    h.poop = spawnPoop(h.pos.clone().addScaledVector(V(Math.sin(h.yaw), 0, Math.cos(h.yaw)), -1.5));
-    sfx('snort', { rate: 0.8, vol: 0.7 });
+    h.poop = spawnPoop(h.pos.clone().addScaledVector(V(Math.sin(h.yaw), 0, Math.cos(h.yaw)), -1.5), 'horse');
     G.horsePoops = (G.horsePoops || 0) + 1;
     pipSay(G.horsePoops === 1 ? 'Ew! Your horse left a stinker. Scoop it up for Ollo!' : HORSE_POOP[Math.floor(Math.random() * HORSE_POOP.length)], 'horsepoop', 20);
   }, 1300);
@@ -4853,9 +4877,9 @@ const hoofHook = (m, k0 = 1, gap = 0) => (kind, sp) => {
   const k = m.riding ? 1 : Math.max(0, 1 - m.pos.distanceTo(player.pos) / 32);
   if (k > 0.03) { m.hoofT = G.time; sfx('hoof_' + kind, { vol: Math.min(1, 0.3 + sp / 14) * k * k0 }); }
 };
-blackHorse.hooks.hoof = hoofHook(blackHorse);
+// (the black horse gets the same hooks as the other two: the loops below)
 for (const b of race.bots) b.s.hooks.hoof = hoofHook(b.s, 0.85, 0.12);   // (a touch quieter than your own)
-for (const m of [steed, pegasus]) {
+for (const m of [steed, pegasus, blackHorse]) {
   m.hooks.hoof = hoofHook(m);
   m.hooks.kick = (n, quiet) => { if (!quiet) fx.dust(m.pos.clone(), 8); if (n === 0) pipSay('It\'s winded! Save the last carrot.', 'winded', 60); };   // (quiet: a carrot back while nobody rides it)
   m.hooks.noKick = () => sfx('deny', { vol: 0.5 });
@@ -4870,6 +4894,7 @@ for (const m of [steed, pegasus]) {
   m.hooks.bump = () => { sfx('snort', { rate: 0.9 }); fx.shake = Math.max(fx.shake, 0.3); };
 }
 steed.hooks.mount = () => { if (!G.rideTip) { G.rideTip = true; pipSay('SHIFT / B kicks it on, SPACE / Y jumps!', 'ridetip'); } };
+blackHorse.hooks.mount = steed.hooks.mount;
 pegasus.hooks.mount = () => { if (!G.flyTip) { G.flyTip = true; pipSay('SPACE / Y flies! In the air, Y / B flaps. Hold E / A or C / L3 to dive.', 'flytip'); } };
 pegasus.hooks.flap = (p) => { sfx('wingbeat', { vol: 1.0, rate: 0.95 + Math.random() * 0.1 }); fx.shake = Math.max(fx.shake, 0.15); fx.ring(p.add(V(0, 1.2, 0)), 0xe8ecff, 2.4, 0.35); };   // (a flap in the air)
 pegasus.hooks.gust = (i, p) => { sfx('wingbeat', { vol: 1.1, rate: i ? 0.92 : 1 }); fx.shake = Math.max(fx.shake, 0.2 + i * 0.08); const g = p.clone(); g.y = world.ground(p.x, p.z, p.y + 0.5); fx.dust(g, 14, 0xd8d8e8); fx.ring(g.add(V(0, 0.1, 0)), 0xe8ecff, 3 + i, 0.5); };
@@ -5015,7 +5040,7 @@ function haySlotFor(m) {
   return HAY.slots.filter((s) => !s.taken || s.taken === m).sort((a, b) => a.app.distanceTo(m.pos) - b.app.distanceTo(m.pos))[0] || null;
 }
 const inHollowmere = (p) => Math.hypot(p.x, p.z) < 42 && Math.abs(p.y - world.ground(0, 0, HUB_H + 4)) < 8;
-for (const m of [steed, pegasus]) {
+for (const m of [steed, pegasus, blackHorse]) {
   m.hayNear = (p) => !!HAY.slots && HAY.slots.some((s) => Math.hypot(s.at.x - p.x, s.at.z - p.z) < 1.5);   // (in the saddle, stood at the hay)
   m.hooks.munch = (h) => { setTimeout(() => { if (!h.riding) return; horseFed(h); sfx('leaves', { rate: 0.8, vol: 0.8 }); sfx('chip', { rate: 0.55, vol: 0.5 }); const F = V(Math.sin(h.yaw), 0, Math.cos(h.yaw)); for (let i = 0; i < 6; i++) fx.sprite(h.pos.clone().addScaledVector(F, 1.1).add(V(rnd(-0.15, 0.15), 0.5, rnd(-0.15, 0.15))), 0x9ad050, { v: V(rnd(-0.8, 0.8), rnd(0.8, 1.6), rnd(-0.8, 0.8)), life: 0.5, size: 0.1, add: false }); }, 500); };
   m.hooks.shake = (h) => { if (h.pos.distanceTo(player.pos) < 22) sfx('snort', { rate: 0.9 + Math.random() * 0.2, vol: 0.7 * earVol(h.pos) }); };
