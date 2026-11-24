@@ -2025,10 +2025,11 @@ function remount(m) {
   player.pos.copy(m.pos).add(V(0, m.seatY - (m.hipsH || 0.95) + 0.06, 0));
 }
 race.hooks.botIn = (b) => { if (!race.heroIn) hud.toast(`${b.r.name} CROSSES THE LINE!`); };
+const RACE_OFF = 10;   // (seconds off your horse mid-race before you're out)
 // what the race pays the winner: 500 the first time it's won, 250 the next, then 125 (second and third: a half, a quarter)
 const racePrize = () => [500, 250, 125][Math.min(2, G.raceWins || 0)];
 function raceEnd(kind) {
-  G.racing = false; G.raceGo = false;
+  G.racing = false; G.raceGo = false; G.raceGetOff = false;
   $('archhud').classList.add('hidden');
   const mount = G.raceMount, dq = kind === 'dq' || kind === 'dqfoot', place = dq ? race.bots.length + 1 : race.place;
   const top = racePrize(), prize = dq ? 0 : [0, top, Math.round(top / 2), Math.round(top / 4)][place] || 0, first = !dq && place === 1 && !G.raceWon;
@@ -2037,8 +2038,31 @@ function raceEnd(kind) {
     const near = (dt) => { const p = player.pos; shot(p.clone().add(V(4, 3, 4)), p.clone().add(V(0, 1.5, 0)), dt, 3); };
     const why = kind === 'dqfoot' ? ['DISQUALIFIED! Off your horse in a horse race? Out you go.', 'Stay in the saddle next time!']
       : ['DISQUALIFIED! Wings off the ground on this course? Out you go.', 'No prize for flyers. Come back and race it properly!'];
+    // then the finish you didn't reach, and the prizes going to the first three, before the ride home
+    const P = race.podium(), fi = race.finishI, fp = race.side(fi, 0), Tf = race.T[fi];
+    const lineCam = fp.clone().addScaledVector(Tf, -16).addScaledVector(P.A, 5).add(V(0, 4.5, 0)), lineLook = fp.clone().add(V(0, 3.2, 0));
+    const three = [...race.order, ...race.bots.filter((b) => !b.done).sort((a, b) => b.sAlong - a.sAlong)].slice(0, 3);
+    const nm = (b) => b.name.toLowerCase().replace(/^\w/, (x) => x.toUpperCase());
+    let gems = [];
+    const atCarpet = (dt) => { race.tick(dt); for (const g of gems) g.rotation.y += dt * 3; shot(P.camC, P.lookC, dt, 2.5); };
+    const stand = (n, p) => { n.pos.copy(p); n.root.position.copy(p); n.yaw = P.face; n.root.rotation.y = P.face; if (n.home) n.home.copy(p); if (n.blob) { n.blob.visible = true; n.blob.position.set(p.x, p.y + 0.03, p.z); } };
     startStory([say(why[0], near, { enter: () => { sfx('deny'); if (mount.flying) mount.flying = false; } }),
-      say(why[1], near)], () => raceHome(mount, 0, false, { dq: true }));
+      say(why[1], near),
+      say('There\'s the line you were after. Next time!', (dt) => { race.tick(dt); shot(lineCam, lineLook, dt, 2.5); }, { enter: () => {
+        // (the hero watches from beside the carpet: folk further than 70 m off aren't drawn, the crowd and winners included)
+        const w = P.carpetAt.clone().addScaledVector(P.A, 7).addScaledVector(P.T, -2); w.y = world.ground(w.x, w.z, P.carpetAt.y + 3);
+        player.toFree(0.05); player.spawn(w, Math.atan2(P.carpetAt.x - w.x, P.carpetAt.z - w.z)); player.clearLayers(0.1);
+        race.cheer(); sfx('crowd', { vol: 0.6 });
+      } }),
+      say(three.length === 3 ? `Gems for ${nm(three[0])}, ${nm(three[1])} and ${nm(three[2])}!` : 'Gems for the first three!', atCarpet, { enter: () => {
+        three.forEach((b, k) => {
+          if (b.n) { stand(b.n, P.spots[k]); race.play(b.n, b.n.grunt ? 'Cheer' : 'IdleRelaxed'); }
+          if (b.s) { b.s.place(P.rows[k].clone(), P.face); b.s.speed = 0; }
+          const g = makeGemBundle([top, Math.round(top / 2), Math.round(top / 4)][k]); g.scale.setScalar(2.6); g.position.copy(P.spots[k]).add(V(0, 2.1, 0)); scene.add(g); gems.push(g);
+        });
+        race.cheer(); sfx('gembig'); setTimeout(() => sfx('crowd', { vol: 0.8 }), 300);
+      } }),
+    ], () => { for (const g of gems) g.removeFromParent(); raceHome(mount, 0, false, { dq: true }); });
     return;
   }
   // the finishing order: who crossed first, the hero, then the rest as they were
@@ -5915,17 +5939,17 @@ function updatePlay(dt, gdt, inp) {
   }
   if (G.racing) {
     inp.sword = inp.tech = inp.swordHeld = inp.techHeld = inp.map = inp.drink = false;   // (no blades, no items: ride)
-    if (riding()) inp.use = inp.useHeld = false;
+    if (riding()) { G.raceGetOff = inp.use; inp.use = inp.useHeld = false; }   // (in the saddle, USE only gets you off)
     if (!G.raceGo) {
       inp.ix = inp.iy = 0; inp.jump = inp.roll = inp.jumpHeld = inp.rollHeld = false;
       const was = Math.ceil(G.raceCount); G.raceCount -= dt; const now = Math.ceil(G.raceCount);
       if (now !== was) { if (now > 0) { hud.toast(String(now)); sfx('tick', { rate: 1.2 }); } else { G.raceGo = true; G.raceT = 0; hud.toast('GO!'); sfx('horn'); sfx('crowd', { vol: 0.5 }); } }
     } else G.raceT += dt;
-    // off the horse mid-race (thrown, bucked): back in the saddle within 3 s or you're out
+    // off the horse mid-race (got off, thrown, bucked): back in the saddle within RACE_OFF s or you're out
     G.offT = riding() || !G.raceGo ? 0 : (G.offT || 0) + dt;
-    if (G.offT > 0) { const left = Math.ceil(3 - G.offT); if (left !== G.offLeft) { G.offLeft = left; if (left > 0) { hud.toast(`BACK IN THE SADDLE! ${left}`); sfx('tick', { rate: 1.3 }); } } }
+    if (G.offT > 0) { const left = Math.ceil(RACE_OFF - G.offT); if (left !== G.offLeft) { G.offLeft = left; if (left > 0) { hud.toast(`BACK IN THE SADDLE! ${left}`); sfx('tick', { rate: 1.3 }); } } }
     else G.offLeft = 0;
-    if (G.offT > 3) { raceEnd('dqfoot'); return; }
+    if (G.offT > RACE_OFF) { raceEnd('dqfoot'); return; }
     const r = race.update(dt, G.time, player, G.raceGo);
     if (!G.raceGrove && race.heroI / race.P.length > 0.6) { G.raceGrove = true; audio.music('race_grove', 2.5); }   // (out of the snow, into the woods)
     if (r) { raceEnd(r); return; }
@@ -5992,7 +6016,7 @@ function updatePlay(dt, gdt, inp) {
         continue;
       }
       if (!on && !m.riding && m.near(player.pos) && player.state === 'free' && player.grounded && inp.use) { inp.use = false; m.mount(player); }
-      else if (m.riding && inp.use && !m.flying && !G.racing) { inp.use = false; m.dismount(player); }
+      else if (m.riding && (inp.use || (G.racing && G.raceGetOff)) && !m.flying) { inp.use = false; G.raceGetOff = false; m.dismount(player); }
       { const h = m.update(dt, G.time, player, m.riding ? inp : null, rig.yaw); if (h && m.riding && !box.open) m.tipSeen = true; if (h) { hp = h; G.horseAt = m.riding ? null : m.pos.clone().add(V(0, 1.7, 0)); G.horseKind = m === pegasus ? 'pegasus' : m === blackHorse ? 'black' : 'horse'; } }
       if (m.riding && m !== blackHorse) G.lastMount = m === pegasus ? 'pegasus' : 'horse';
     }
