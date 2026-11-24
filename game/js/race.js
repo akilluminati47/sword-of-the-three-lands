@@ -489,16 +489,53 @@ Race.prototype.aboard = function (m, p, yaw, dt, t, sp = 0) {
 Race.prototype.port = function () {
   if (this._port) return this._port;
   const W = this.world, R = W.river, n = R.length;
-  const M = V(R[n - 1][0], 0, R[n - 1][1]), prev = V(R[n - 6][0], 0, R[n - 6][1]), out = M.clone().sub(prev).setY(0).normalize();
-  const S = M.clone();
-  for (let k = 0; k < 120 && W.terrain(S.x, S.z) < 1.2; k++) S.addScaledVector(out, -1);   // (back up the bank to dry land)
-  for (let k = 0; k < 4; k++) S.addScaledVector(out, -1);
-  const E = S.clone();
-  for (let k = 0; k < 160 && W.terrain(E.x, E.z) > -3.2; k++) E.addScaledVector(out, 1);   // (out to deep water)
+  const T = (p) => W.terrain(p.x, p.z), gw = this.gang;
+  // the trireme at anchor off the jetty's end, side on, its gangway toward it
+  const anchor = (E, dir) => {
+    const yaw = Math.atan2(dir.z, -dir.x), off = V(gw.x * Math.cos(yaw) + gw.z * Math.sin(yaw), 0, -gw.x * Math.sin(yaw) + gw.z * Math.cos(yaw));
+    const A = E.clone().addScaledVector(dir, 1.2).sub(off); A.y = 0;
+    return { A, yaw };
+  };
+  // ...and all of it on the water: the hull (ram to stern) over 2 m and more, the oars out each side over water
+  const clear = ({ A, yaw }) => {
+    const f = V(Math.sin(yaw), 0, Math.cos(yaw)), s = V(f.z, 0, -f.x);
+    for (let l = -22; l <= 22; l += 2.75) for (const w of Math.abs(l) <= 12 ? [-9, -4.5, 0, 4.5, 9] : [-3, 0, 3]) {
+      const t = T(A.clone().addScaledVector(f, l).addScaledVector(s, w));
+      if (t > (Math.abs(w) <= 3 ? -2 : 0)) return false;
+    }
+    return true;
+  };
+  // the bank where the river meets the sea: its last stretch can run on out over the shallows (and its own bed is low
+  // all the way up), so walk back up the river, bend by bend, to the first dry ground beside it; from there a jetty
+  // down the river, straight across, or between, out past the shallows to where the whole ship fits: the shortest
+  let best = null;
+  for (let k = n - 1; k >= 5 && !best; k--) {
+    const M = V(R[k][0], 0, R[k][1]), o = M.clone().sub(V(R[k - 5][0], 0, R[k - 5][1])).setY(0).normalize(), sd = V(o.z, 0, -o.x);
+    for (const s of [1, -1]) {
+      let S = null;
+      for (let w = 6; w <= 60 && !S; w += 2) { const p = M.clone().addScaledVector(sd, s * w); if (T(p) >= 1.2) S = p; }
+      if (!S) continue;
+      const across = sd.clone().multiplyScalar(-s);
+      for (const dir of [o, across, o.clone().add(across).normalize()]) {
+        const E = S.clone();
+        for (let d = 1; d <= 120; d++) {
+          E.addScaledVector(dir, 1);
+          if (T(E) > -3.2) continue;
+          const an = anchor(E, dir);
+          if (clear(an)) { if (!best || d < best.d) best = { S, E, out: dir, d, ...an }; break; }
+        }
+      }
+    }
+  }
+  if (!best) {   // (nowhere fits: the old way, back up the river's line to dry land and out to deep water)
+    const M = V(R[n - 1][0], 0, R[n - 1][1]), out = M.clone().sub(V(R[n - 6][0], 0, R[n - 6][1])).setY(0).normalize(), S = M.clone();
+    for (let k = 0; k < 120 && T(S) < 1.2; k++) S.addScaledVector(out, -1);
+    const E = S.clone();
+    for (let k = 0; k < 220 && T(E) > -3.2; k++) E.addScaledVector(out, 1);
+    best = { S, E, out, ...anchor(E, out) };
+  }
+  const { S, E, out, yaw, A } = best;
   S.y = W.ground(S.x, S.z, 20); E.y = 1.4;
-  const yaw = Math.atan2(out.z, -out.x), gw = this.gang;
-  const off = V(gw.x * Math.cos(yaw) + gw.z * Math.sin(yaw), 0, -gw.x * Math.sin(yaw) + gw.z * Math.cos(yaw));
-  const A = E.clone().addScaledVector(out, 1.2).sub(off); A.y = 0;
   // the jetty: boards on posts, solid to walk on
   const g = new THREE.Group(), wood = W.M.wood, len = S.distanceTo(V(E.x, S.y, E.z)), mid = S.clone().lerp(E, 0.5), jy = Math.max(1.4, S.y);
   const deck = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.3, len), wood);
