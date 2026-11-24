@@ -1210,6 +1210,11 @@ export class Coop {
     this.fx.ring(to.clone(), parseInt(COL[this.slot].slice(1), 16), 2.2, 0.5);
   }
 
+  // the minigames' little channel between the heroes here: archery hits, fish banked, a race entered or finished
+  mg(ev) { if (this.live) this.send({ t: 'mg', ...ev }); }
+  here() { return [...this.peers.entries()].filter(([, h]) => h.seen && h.here).map(([s]) => s); }
+  colorOf(slot) { return parseInt((COL[slot] || '#ffffff').slice(1), 16); }
+
   recv(m) {
     const G = this.G;
     switch (m.t) {
@@ -1234,6 +1239,7 @@ export class Coop {
         }
         if (G.state === 'lobby' && this.MENU.page === 'coop') this.renderMenu();
         break;
+      case 'mg': this.onMg?.(m); break;   // (the minigames' own events: see main.js)
       case 'join':
         this.hero(m.slot);
         this.hud.toast(`HERO ${m.slot} JOINED`);

@@ -909,7 +909,31 @@ gk.hooks.event = (kind, n) => gkEvent(kind, n);
 window.__game.gk = gk;
 // the Sunscar archery tournament (archery.js)
 const archery = new Archery({ world, scene, fx, sfx, npcs, XT, glow: glowSprite, bow: rider.bow, grunts });
-archery.hooks.hit = (pts) => { if (pts) hud.toast(pts === 10 ? 'BULLSEYE! +10' : `+${pts}`); if (pts === 10) sfx('fanfare', { vol: 0.5, rate: 1.2 }); };
+archery.hooks.hit = (pts, t) => {
+  if (pts) hud.toast(pts === 10 ? 'BULLSEYE! +10' : `+${pts}`); if (pts === 10) sfx('fanfare', { vol: 0.5, rate: 1.2 });
+  if (pts) coop.mg({ k: 'arch', pts, p: t?.m ? t.m.getWorldPosition(V(0, 0, 0)).toArray().map((v) => +v.toFixed(2)) : null });
+};
+// ---------------------------------------------------------------- the minigames with the other heroes here (co-op)
+// Archery: each hero shoots their own targets; another hero's hit shows as a ghost burst of their colour where that
+// target hangs, their running score called. Ice fishing: each hero's pen in their own corner, another hero standing in
+// for the rival in theirs, their catch on the board as it's banked (the first to the goal wins it, everywhere). The race:
+// the horse one hero enters on is the one all ride (if it's yours), and every hero's time counts for the places
+const RACE_KIND = { horse: 'BROWN HORSE', pegasus: 'WINGED HORSE', black: 'BLACK HORSE' };
+G.mgPeer = {};
+function onCoopMg(m) {
+  const who = `HERO ${m.from}`, col = coop.colorOf(m.from);
+  if (m.k === 'arch' && archery.on) {
+    G.mgPeer[m.from] = (G.mgPeer[m.from] || 0) + (m.pts || 0);
+    if (Array.isArray(m.p)) { const p = V(...m.p); fx.ring(p, col, 1.6, 0.4); fx.sparks(p, col, 14, 5); fx.shatter?.(p, [col, 0xffffff], 10, 4); sfx('target', { rate: 1.3, vol: 0.35 }); }
+    hud.toast(`${who} +${m.pts}  (${G.mgPeer[m.from]})`);
+  } else if (m.k === 'fish' && G.inIce) {
+    const r = icefish.rivals.find((x) => x.peer === m.from);
+    if (r) { const was = icefish.score[r.i]; icefish.score[r.i] = m.s; if (m.s > was) hud.toast(`${who} BANKS ONE! (${m.s})`); }
+  } else if (m.k === 'race') {
+    if (m.ev === 'enter') { G.coopRace = { kind: m.kind, at: G.time }; hud.toast(`${who} ENTERED THE RACE ON THE ${RACE_KIND[m.kind] || 'HORSE'}`); }
+    else if (m.ev === 'finish' && G.racing) { (G.peerRace ||= []).push({ slot: m.from, t: m.t, dq: !!m.dq }); hud.toast(m.dq ? `${who} IS OUT!` : `${who} CROSSES THE LINE!`); }
+  }
+}
 window.__game.archery = archery;
 // Tilda's Fish Grotto (icefish.js): ice, crystals, fish, three villagers with hammers
 const icefish = new IceFish({ world, scene, fx, sfx, npcs, XT, T, hammer: skyTpl.Hammer, gripRel: player.boneInv(player.handBone).clone().multiply(player.gripM) });
@@ -921,7 +945,7 @@ icefish.hooks.knock = (p, away) => {
 // Tilda watches from the bank and calls it: twelve, fourteen, a new leader, a pinched fish, a big swing
 const TILDA = { color: '#9feaff', pitch: 1.2 };
 const tildaSay = (text, key, every = 0) => autoSay('TILDA', text, TILDA, key, every);
-const iceNm = (i) => ICE_RIVALS[i - 1].name.replace('BIG ', '').toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
+const iceNm = (i) => (icefish.rivals || []).find((x) => x.i === i)?.peer ? `Hero ${icefish.rivals.find((x) => x.i === i).peer}` : ICE_RIVALS[i - 1].name.replace('BIG ', '').toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
 icefish.hooks.call = (what, i) => {
   if (what === 12) tildaSay(i === 0 ? 'Twelve for you, love! Three to go!' : `${iceNm(i)} has twelve! Three to go!`, 'ice12:' + i);
   else if (what === 14) tildaSay(i === 0 ? 'Fourteen! One more fish, love!' : `${iceNm(i)} needs just one more!`, 'ice14:' + i);
@@ -1926,6 +1950,8 @@ function bramLoreBeats(bram) {
 
 // ---------------------------------------------------------------- the horse race (race.js)
 function enterRace(mount, fee, rush = false) {
+  // (co-op: the horse another hero just entered on is the one we all ride, if it's ours)
+  if (G.coopRace && G.time - G.coopRace.at < 120) { const want = { horse: steed, pegasus, black: blackHorse }[G.coopRace.kind]; if (want?.owned && want !== mount) { mount = want; hud.toast(`RACING ON THE ${RACE_KIND[G.coopRace.kind]}, LIKE THE OTHERS`); } }
   if (G.coins < fee) { sfx('deny'); hud.toast('NOT ENOUGH GEMS'); return; }
   setCoins(G.coins - fee); sfx('gem');
   const on = riding(); if (on && on !== mount) on.dismount(player);
@@ -1934,7 +1960,8 @@ function enterRace(mount, fee, rush = false) {
   race.build((seed * 7919 + (G.raceRuns || 0) * 104729 + 11) >>> 0);
   if (race.theme === 'dunes') race.pick(G.blackRaceWon ? 1 + (Math.random() < 0.5 ? 1 : 0) : 0, ['skeleton']);   // (villagers; skeleton guests once she's won it, never goblins)
   else race.pick(G.raceRuns ? 2 : 0);   // (after the first: one or two of Gharn's riders, waiting on the island)
-  G.raceMount = mount; G.voyage = true;
+  G.raceMount = mount; G.voyage = true; G.peerRace = [];
+  coop.mg({ k: 'race', ev: 'enter', kind: mount === pegasus ? 'pegasus' : mount === blackHorse ? 'black' : 'horse' });
   mount.owned = true; mount.leaveHay?.(); mount.homeTo = null; mount.atHay = false;
   const P = race.port(), sailors = race.sailors(), outYaw = Math.atan2(P.out.x, P.out.z);
   for (const b of race.bots) if (!b.sails) { b.s.root.visible = b.s.blob.visible = false; race.hide(b.n); }
@@ -2038,7 +2065,8 @@ function raceEnd(kind) {
   G.racing = false; G.raceGo = false; G.raceGetOff = false;
   hud.raceTrack(null);
   $('archhud').classList.add('hidden');
-  const mount = G.raceMount, dq = kind === 'dq' || kind === 'dqfoot', place = dq ? race.bots.length + 1 : race.place;
+  const mount = G.raceMount, dq = kind === 'dq' || kind === 'dqfoot', place = dq ? race.bots.length + 1 : race.place + (G.peerRace || []).filter((x) => !x.dq && x.t < (G.raceT || 0)).length;   // (heroes in before you count too)
+  coop.mg({ k: 'race', ev: 'finish', t: +(G.raceT || 0).toFixed(2), dq });
   const top = racePrize(), prize = dq ? 0 : [0, top, Math.round(top / 2), Math.round(top / 4)][place] || 0, first = !dq && place === 1 && !G.raceWon;
   const say = (text, tick, extra = {}) => ({ say: 'FERN', text, color: '#9cff7a', pitch: 1.05, tick, ...extra });
   if (dq) {
@@ -2344,7 +2372,12 @@ function fishEnter(tilda) {
 function enterIce() {
   G.inIce = true; G.mgOnly = ['hammer'];   // (the hammer only, held out till it's over: no jars, no sword or shield)
   showOutdoors(false); sky.visible = false;
+  // (co-op: my pen in my own corner; the heroes here take the rivals' places in theirs)
+  icefish.penOff = coop.live ? (coop.slot - 1) % 4 : 0;
+  G.iceSent = -1;
   icefish.start(player);
+  for (const r of icefish.rivals || []) r.peer = 0;
+  if (coop.live) for (const s of coop.here()) { const i = ((((s - 1) % 4) - icefish.penOff) + 4) % 4, r = icefish.rivals.find((x) => x.i === i); if (r) r.peer = s; }
   player.spawn(icefish.entry.clone(), Math.PI); rig.yaw = 0; rig.pitch = 0.3; rig.snap = true;
   player.ice = 1;
   if (G.hasHammer) { player.setItem('hammer'); hud.item('hammer'); player.itemLock = 'hammer'; }
@@ -2378,6 +2411,7 @@ function enterIce() {
 }
 // each frame down there: ice underfoot, the match, the board
 function iceTick(dt) {
+  if (coop.live && icefish.score && icefish.score[0] !== G.iceSent) { G.iceSent = icefish.score[0]; coop.mg({ k: 'fish', s: G.iceSent }); }   // (my board, to the heroes here)
   const L = icefish.local(player.pos);
   player.ice = Math.hypot(L.x, L.z) < ICE_POND ? 1 : 0.65;   // (the pond's glassy; the snow grips a little)
   if (player.pos.y < icefish.C.y - 6) { player.spawn(icefish.entry.clone(), Math.PI); rig.snap = true; }
@@ -2526,6 +2560,7 @@ function startArchery() {
   G.mpKept = null; G.mpTaken = 0; G.oiN = 0; G.oiWant = false; G.mgOnly = ['bow'];   // (the bow only, held till it's over)
   G.bootsLock = false; G.bootsKept = false;
   const replay = (G.archeryRuns || 0) > 0;
+  G.mgPeer = {};
   archery.start(replay);
   clearForTourney();
   archeryPlace(0);
@@ -7034,6 +7069,7 @@ const coop = new Coop({ scene, world, player, gltf, G, hud, sfx, fx, enemies, ke
   bosses: { thief: boss, boar: beasts[0], maw: beasts[1], yak: beasts[2], rider, throne, wisp, shell, shade, warlord },
   snapCam: () => { rig.yaw = player.facing + Math.PI; rig.snap = true; } });
 window.__game.coop = coop; window.__game.renderer = renderer; window.__game.scene = scene;   // (debug: the perf and soak tools)
+coop.onMg = onCoopMg;   // (the minigames' events from the other heroes: archery ghosts, fish banked, the race)
 // touch: BLINGO-style stick and buttons on phones and tablets (touch.js)
 const touch = setupTouch(input, { G, hud, target: () => player.target, gear: () => ({ item: player.item, armed: player.armed, shield: player.hasShield, jar: G.jars[G.jarIdx], legend: !!hud.legend, horse: G.horseKind }) });
 window.__game.touch = touch;

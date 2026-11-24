@@ -51,7 +51,8 @@ export class IceFish {
     if (ax > 0 && az > 0) { const d = Math.hypot(ax, az); if (d > r) { p.x = Math.sign(p.x) * (h - r + ax * r / d); p.z = Math.sign(p.z) * (h - r + az * r / d); return true; } }
     return Math.abs(p.x) >= h || Math.abs(p.z) >= h;
   }
-  pen(i) { const [sx, sz] = PENS[i]; return this.C.clone().add(V(sx * CK, 0, sz * CK)); }
+  pen(i) { const [sx, sz] = PENS[(i + (this.penOff || 0)) % 4];   // (penOff: in co-op each hero's pen is in their own corner)
+    return this.C.clone().add(V(sx * CK, 0, sz * CK)); }
   local(p) { return V(p.x - this.C.x, 0, p.z - this.C.z); }
 
   build() {
@@ -281,7 +282,7 @@ export class IceFish {
   }
   carriers() { return [this.hero, ...this.rivals]; }
   posOf(c) { return c.hero ? c.pos : c.n.pos; }
-  nameOf(i) { return i === 0 ? 'YOU' : RIVALS[i - 1].name; }
+  nameOf(i) { const r = this.rivals?.find((x) => x.i === i); return i === 0 ? 'YOU' : r?.peer ? `HERO ${r.peer}` : RIVALS[i - 1].name; }
 
   // ---------------------------------------------------------------- crystals
   addCrystal() {
@@ -454,6 +455,7 @@ export class IceFish {
     this.sfx('swing', { rate: rnd(0.7, 0.85), vol: 0.6 });
   }
   updRival(r, dt, t) {
+    if (r.peer) { r.carry = []; r.n.pos.set(this.C.x, -200, this.C.z); return; }   // (another hero has this corner: their score comes over the wire)
     const n = r.n, p = n.pos;
     r.stealCool -= dt; r.meanCool -= dt; r.cool -= dt;
     let want = V(0, 0, 0), sp = r.def.sp;
