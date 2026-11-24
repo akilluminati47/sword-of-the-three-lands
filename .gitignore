@@ -10,6 +10,7 @@
 !/render/
 /render/*
 !/render/hero_ps1.png
+!/render/prize_spread.gif
 
 # inside the kept folders
 .wrangler/
