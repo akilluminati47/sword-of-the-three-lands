@@ -176,7 +176,11 @@ export class Steed {
     // left in Hollowmere: it walks itself to a free place at the hay (the lead-in point straight out from the bale
     // first, then in on a clean line), edging round anything in the way
     if (!this.riding && this.homeTo && !this.atHay && !this.flying && !(this.buckT < BUCK.time)) {
-      const s = this.homeTo, tgt = this.homeLeg === 1 ? s.at : s.app, to = tgt.clone().sub(this.pos).setY(0), d = to.length();
+      const s = this.homeTo, tgt = this.homeLeg === 1 ? s.at : s.app, to = tgt.clone().sub(this.pos).setY(0);
+      let d = to.length();
+      // (walking on the spot against something for 3 s: it just arrives, and its hooves go quiet)
+      if (d < (this.homeBest ?? Infinity) - 0.3) { this.homeBest = d; this.homeStuck = 0; } else this.homeStuck = (this.homeStuck || 0) + dt;
+      if (this.homeStuck > 3) { this.pos.copy(s.at); this.yaw = s.face; this.homeLeg = 1; d = 0; this.homeStuck = 0; }
       if (this.homeLeg !== 1 && d < 0.7) this.homeLeg = 1;
       else if (this.homeLeg === 1 && d < 0.25) { this.atHay = true; this.idleT = 0; this.speed = 0; }
       else {
@@ -232,7 +236,9 @@ export class Steed {
     const slid = blocked && this.riding && !out && (ok(nx, this.pos.z) ? (this.pos.x = nx, true) : ok(this.pos.x, nz) ? (this.pos.z = nz, true) : false);
     if (slid) this.speed *= 1 - Math.min(0.5, dt * 4);
     else if (!blocked) { this.pos.x = nx; this.pos.z = nz; } else { this.speed *= 0.3; if (this.speed > 3) this.hooks.bump?.(); if (this.homeTo && !this.riding && !(this.detourT > 0)) { this.detour = (Math.random() < 0.5 ? 1 : -1) * 1.1; this.detourT = 0.9; } }
+    if (this.so) this.so.off = true;   // (never against its own standing box)
     W.resolve(this.pos, 0.8, this.pos.y, 1.6);
+    if (this.so) this.so.off = false;
     let g = W.ground(this.pos.x, this.pos.z, this.pos.y + 1.2);
     let beat = null;
     if (this.flying) {
@@ -321,9 +327,21 @@ export class Steed {
   }
 
   // a place at the hay: claimed, walked to; let go when ridden away
-  goToHay(slot) { this.leaveHay(); this.homeTo = slot; slot.taken = this; this.homeLeg = 0; this.atHay = false; this.graze = false; }
+  goToHay(slot) { this.leaveHay(); this.homeTo = slot; slot.taken = this; this.homeLeg = 0; this.atHay = false; this.graze = false; this.homeBest = Infinity; this.homeStuck = 0; }
   leaveHay() { if (this.homeTo?.taken === this) this.homeTo.taken = null; this.homeTo = null; this.atHay = false; this.homeLeg = 0; }
 
+  // standing still and nobody in the saddle, the horse is solid: you bump into its sides and can stand on its back
+  // (a box along the body, the back for a top). Moving, ridden or gone, there's none (it never trips on itself)
+  solidSync() {
+    const still = this.owned && this.root.visible && !this.riding && !this.flying && Math.abs(this.speed || 0) < 0.15 && !(this.awayT > 0) && !(this.homeTo && !this.atHay) && !(this.buckT < BUCK.time);
+    const so = this.so;
+    if (!still) { if (so) { this.world.removeSolid(so); this.so = null; } return; }
+    if (so && Math.hypot(so.x - this.pos.x, so.z - this.pos.z) < 0.05 && Math.abs(wrap(so.yaw - this.yaw)) < 0.05) return;
+    if (so) this.world.removeSolid(so);
+    const k = this.o.scale / SCALE, top = this.pos.y + Math.max(0.9, (this.seatY || 1.45) - 0.12);
+    this.so = this.world.addBox(this.pos.x, this.pos.z, 0.3 * k, 0.95 * k, this.yaw, this.pos.y, top, { noCam: true, horse: this });
+    this.so.yaw = this.yaw;
+  }
   // the carrots come back by themselves, ridden or not (bucked off, hopped off, left at the hay), one every 0.3 s on
   // the ground once a moment has passed; none while it's winded, none in the air
   restock(dt) {

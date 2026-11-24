@@ -61,6 +61,12 @@ export class HorseModel {
     this.shakeDir = prefix === 'Pegasus' ? -1 : 1;   // (the winged horse twists its head the other way)
     this.hb = { body: H('Body'), neck: H('Neck'), head: H('Head'), jaw: H('Jaw'), ears: [H('EarL'), H('EarR')], tail: H('Tail'), legs: [0, 1, 2, 3].map((i) => H('Leg' + i)), shins: [0, 1, 2, 3].map((i) => H('Shin' + i)) };
     this.seat = H('Seat')?.position.clone() || V(0, 2.4, 0);
+    // the neck as a capsule the reins keep out of (the bulkier horses' wider necks: no strap through the sides)
+    if (this.hb.neck && this.hb.head) {
+      this.root.updateMatrixWorld(true);
+      const nb = new THREE.Box3().setFromObject(this.hb.neck), s0 = this.root.matrixWorld.getMaxScaleOnAxis() || 1;
+      this.neckR = (nb.max.x - nb.min.x) / 2 / s0;
+    }
     this.seatNode = H('Seat');   // (on the body: it rises and tips as the horse rears)
     // the reins: live straps from the bits (the modelled pair, stiff on the head, stays hidden; its leather is borrowed)
     const old = H('Reins'), bits = [H('BitL'), H('BitR')];
@@ -94,9 +100,10 @@ export class HorseModel {
     if (!this.reins.length || !this.root.visible) return;
     this.root.updateMatrixWorld(true);
     const hands = this.reinHands?.(), inv = this.root.matrixWorld.clone().invert(), k = this.root.matrixWorld.getMaxScaleOnAxis();
+    const cap = this.neckR ? { a: this.hb.neck.getWorldPosition(V(0, 0, 0)), b: this.hb.head.getWorldPosition(V(0, 0, 0)), r: (this.neckR + 0.03) * k } : null;
     this.reins.forEach(({ bit, r }, i) => {
       const a = bit.getWorldPosition(V(0, 0, 0)), b = hands?.[i] || this.pommel.getWorldPosition(V(0, 0, 0)).add(V((i ? -1 : 1) * 0.06 * k, 0, 0).applyQuaternion(this.root.quaternion));
-      r.step(Math.min(dt, 1 / 30), a, b, k);
+      r.step(Math.min(dt, 1 / 30), a, b, k, cap);
       r.draw(inv, 0.016);
     });
   }
@@ -215,6 +222,17 @@ export class HorseModel {
 // four-sided tube in the horse's own space. Its length is set the first time, a little longer than the straight line,
 // so it sags; a big jump of an end (the horse placed somewhere) starts it straight again
 const ROPE = { n: 9, sides: 4, slack: 1.18, damp: 0.96, iters: 6 };
+// a point inside the neck's capsule (segment a..b, radius r) is put back on its skin
+const _ab = new THREE.Vector3(), _ap = new THREE.Vector3(), _c = new THREE.Vector3();
+function outOfNeck(q, cap) {
+  _ab.subVectors(cap.b, cap.a);
+  const t = Math.max(0, Math.min(1, _ap.subVectors(q, cap.a).dot(_ab) / (_ab.lengthSq() || 1e-6)));
+  _c.copy(cap.a).addScaledVector(_ab, t);
+  _ap.subVectors(q, _c);
+  const d = _ap.length();
+  if (d < cap.r && d > 1e-5) q.copy(_c).addScaledVector(_ap, cap.r / d);
+}
+
 class Rope {
   constructor(mat) {
     const n = ROPE.n, m = ROPE.sides;
@@ -234,7 +252,7 @@ class Rope {
     this.mesh.frustumCulled = false;
   }
 
-  step(dt, a, b, k) {
+  step(dt, a, b, k, cap = null) {
     const p = this.p, o = this.o, n = p.length;
     if (!this.len || p[0].distanceTo(a) > 2 * k || p[n - 1].distanceTo(b) > 2 * k) {
       this.len ||= a.distanceTo(b) * ROPE.slack;
@@ -256,6 +274,7 @@ class Rope {
         else if (i + 1 === n - 1) p[i].addScaledVector(d, e);
         else { p[i].addScaledVector(d, e * 0.5); p[i + 1].addScaledVector(d, -e * 0.5); }
       }
+      if (cap) for (let i = 1; i < n - 1; i++) outOfNeck(p[i], cap);   // (round the neck, never through it)
       p[0].copy(a); p[n - 1].copy(b);
     }
   }

@@ -4768,7 +4768,11 @@ shade.hooks.dying = () => { G.slow = 2.4; audio.music(null, 2); };
 shade.hooks.defeated = () => { G.shadeDark = false; skyBase.unlockOut('shade'); hud.bossBar(false); audio.music(null, 2); startStory(summitBeats(), startDuel); };
 
 for (const m of [steed, pegasus]) {
-  m.hooks.hoof = (kind, sp) => sfx('hoof_' + kind, { vol: Math.min(1, 0.3 + sp / 14) });
+  m.hooks.hoof = (kind, sp) => {   // (heard near you only: a horse walking itself to the hay across town is quiet)
+    if (!m.root.visible || m.atHay || m.awayT > 0) return;
+    const k = m.riding ? 1 : Math.max(0, 1 - m.pos.distanceTo(player.pos) / 32);
+    if (k > 0.03) sfx('hoof_' + kind, { vol: Math.min(1, 0.3 + sp / 14) * k });
+  };
   m.hooks.kick = (n, quiet) => { if (!quiet) fx.dust(m.pos.clone(), 8); if (n === 0) pipSay('It\'s winded! Save the last carrot.', 'winded', 60); };   // (quiet: a carrot back while nobody rides it)
   m.hooks.noKick = () => sfx('deny', { vol: 0.5 });
   m.hooks.hardLand = () => { fx.shake = Math.max(fx.shake, 0.7); G.hitstop = Math.max(G.hitstop, 0.08); };
@@ -5814,6 +5818,22 @@ function region(dt) {
 // Frostreach's cold: stand still out in the snow for 2 s and it bites, half a heart (a hit, as from a foe), and again
 // every 2 s you stay put; a frosty breath just before. Moving or jumping keeps it off, and so does the saddle (the
 // horse keeps the hero warm); not in a talk or a scene, a race, Gharn's hall or underground
+// a horse that isn't yours, touched on foot (a racer's mid-race, Gharn's as it circles or charges): a kick, the same
+// zap and knock-down as the fountain's spire, half a heart
+function horseTouch() {
+  if (!['free', 'land'].includes(player.state) || riding()) return;
+  const P = player.pos, near = (q, r) => Math.hypot(q.x - P.x, q.z - P.z) < r && Math.abs(q.y - P.y) < 1.6;
+  if (G.racing) for (const b of race.bots || []) if (b.s?.pos && near(b.s.pos, 1.15)) { horseZap(b.s.pos); return; }
+  if (rider?.mounted && ['circle', 'charge'].includes(rider.state) && rider.e?.pos && near(rider.e.pos, 1.5)) horseZap(rider.e.pos);
+}
+function horseZap(from) {
+  if (G.time - (G.hzT ?? -9) < 1.2) return;
+  G.hzT = G.time;
+  fx.sparks(player.pos.clone().add(V(0, 1, 0)), 0xfff6c0, 16, 4); fx.ring(player.pos.clone().add(V(0, 0.2, 0)), 0xffe070, 1.2, 0.3);
+  sfx('lting', { rate: 1.8, vol: 0.9 }); sfx('snort', { rate: 0.85 });
+  fx.shake = Math.max(fx.shake, 0.4);
+  if (player.hurt(1, from.clone().setY(player.pos.y), true)) sfx('land', { rate: 0.6, vol: 1.2 });
+}
 function coldBite(dt) {
   const still = player.state === 'free' && player.grounded && player.speed < 0.4;
   const cold = !G.inGharn && !G.racing && !G.voyage && !riding() && world.region(player.pos.x, player.pos.z).idx === 2;
@@ -5900,6 +5920,7 @@ function updatePlay(dt, gdt, inp) {
     let hp = '';
     const on = riding();
     for (const m of MOUNTS) {
+      m.solidSync();   // (solid while it stands)
       if (!m.owned) continue;
       if (m.awayT > 0 && m === steed && G.kipHay && HAY.g) { m.awayT = 0; const s = haySlotFor(m); if (s) m.goToHay(s); }   // (sent off: back to Kip's bales)
       // left standing in Hollowmere a moment: off to a free place at the hay on its own
@@ -6350,7 +6371,7 @@ function updatePlay(dt, gdt, inp) {
   { const rm = riding(), sp = rm ? rm.speed || 0 : Math.hypot(player.hv.x, player.hv.z);
     rig.chase = DEV.mode === 'touch' && !!window.__game.touch?.chase && sp > 3 && !player.target && ['free', 'ride'].includes(player.state); }
   rig.update(dt, player, world);
-  if (G.inKeep) twistView(dt); else if (!under()) { region(dt); coldBite(dt); }
+  if (G.inKeep) twistView(dt); else if (!under()) { region(dt); coldBite(dt); horseTouch(); }
 
   for (const s of world.shrines) {
     if (s.collected) continue;
