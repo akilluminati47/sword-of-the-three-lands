@@ -197,7 +197,7 @@ export class SkyBase extends Keep {
     this.group.add(cap);
     this.world.addCyl(c.x, c.z, 2.35, Y - 30, Y + 0.9);
     r.top = V(c.x, Y + 0.9, c.z);
-    for (const s of [1, -1]) this.box(4.6, 1, 4.6, M.floor, c.x + s * 9.0, Y - 0.5, c.z + s * 9.0);
+    for (const s of [1, -1]) { const cn = this.box(4.6, 1, 4.6, M.floor, c.x + s * 9.0, Y - 0.5, c.z + s * 9.0); cn.m.position.y -= SEAM * 2; }   // (under the ring's slabs where they overlap: no z-fighting)
     // the ring: four slabs between 7 and 9.6 out; past it, another drop to the walls
     this.box(19.2, 1, 2.6, M.floor, c.x, Y - 0.5, c.z + 8.3);
     this.box(19.2, 1, 2.6, M.floor, c.x, Y - 0.5, c.z - 8.3);
@@ -420,7 +420,9 @@ export class SkyBase extends Keep {
   respawnPoint() {
     const r = this.cur;
     // the mirror hall's door tile always stays
-    return (r?.entryPos || this.entry).clone();
+    const p = (r?.entryPos || this.entry).clone();
+    p.y = Math.max(p.y, this.world.ground(p.x, p.z, p.y + 4));   // (on the floor that's there: the Storm Wisp's room floor is raised)
+    return p;
   }
 
   get entry() { return this.L(this.rooms[0], 0, 1); }
@@ -578,8 +580,17 @@ export class Wisp {
         if (!this.done) { this.done = true; this.sfx('gust'); this.hooks.gust?.(); }
         // the blast: shoves the hero straight away from it, harder close up
         if (this.t < 2.2 && player.state !== 'cine') {
-          const d = Math.max(1, toP.length()), push = toP.normalize().multiplyScalar((phase2 ? 5.4 : 4.2) * Math.min(1.3, 9 / d));
+          const away = toP.clone().normalize(), fwd = V(Math.sin(player.facing), 0, Math.cos(player.facing));
+          const braced = player.blocking && fwd.dot(away) < -0.5;   // (shield up, facing it: you hold your ground)
+          const d = Math.max(1, toP.length()), push = toP.normalize().multiplyScalar((phase2 ? 5.4 : 4.2) * Math.min(1.3, 9 / d) * (braced ? 0.12 : 1));
+          const was = player.pos.clone();
           player.pos.addScaledVector(push, dt);
+          // the blast slides you to the edge, never over it: falling is only ever your own step (or a float that runs out)
+          const probe = player.pos.clone().addScaledVector(away, 0.5);   // (half a metre ahead: stopped short of any rim, the platform's too)
+          if (this.world && !player.floating && this.world.ground(probe.x, probe.z, was.y + 1) < was.y - 0.8) {
+            player.pos.x = was.x; player.pos.z = was.z;
+            if (Math.random() < dt * 20) this.fx.dust(player.pos.clone(), 2, 0xd8d8e8);
+          }
           if (Math.random() < dt * 50) this.fx.sprite(player.pos.clone().add(V(rnd(-3, 3), rnd(0.3, 2.5), rnd(-3, 3))), 0xe8f4ff, { v: push.clone().multiplyScalar(2.2), life: 0.5, size: 0.25 });
         }
         if (this.t > 2.4) this.go(phase2 && !this.twice && Math.random() < 0.5 ? (this.twice = true, 'gust') : (this.twice = false, 'drift'));   // (angry: a second gust straight after)

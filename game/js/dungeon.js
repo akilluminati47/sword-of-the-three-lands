@@ -1260,7 +1260,9 @@ export class Keep {
   }
 
 
-  respawnPoint() { return (this.cur?.entryPos || this.entry).clone(); }
+  // where you come back after a fall: the room's way in, stood on the floor that's really there (a raised floor, a dais:
+  // never inside it, or you'd drop straight through and fall again, and again)
+  respawnPoint() { const p = (this.cur?.entryPos || this.entry).clone(); p.y = Math.max(p.y, this.world.ground(p.x, p.z, p.y + 4)); return p; }
 
   // ---------------------------------------------------------------- saves
   snapshot() {

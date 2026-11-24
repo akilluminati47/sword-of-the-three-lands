@@ -158,6 +158,7 @@ for (const c of [...skyGltf.scene.children]) if (c.name.startsWith('Sky_')) {
 const skyBase = new SkyBase(scene, world, fx, enemies, proj, sfx, null, T, seed, { Y: SKY_Y, tpl: keep.tpl, skyTpl, pits: ['floatgap', 'wisp', 'combo', 'shade', 'chains', 'window'],
   colors: { wall: 0xc8d0e8, floor: 0x9aa8c8, trim: 0x8090b8, dark: 0x6a7898 } });
 const wisp = new Wisp(scene, fx, enemies, proj, sfx, ghosts);
+wisp.world = world;   // (its gusts check the floor: they push you to the edge, never off it)
 const shell = new IronShell(scene, fx, enemies, proj, sfx, skyTpl.Shell, world);
 ps1ify(shadeRig);
 shadeRig.traverse((o) => { if (o.isMesh && /PS1 (Mask|Fringe)/.test(o.material.name)) { o.material.uniforms.uAlphaTest.value = 0.5; o.material.side = THREE.DoubleSide; } });
@@ -5862,10 +5863,13 @@ keep.hooks.trialEnd = () => pipSay('They sank. Hit the switch again!', 'trialend
 keep.hooks.hang = () => { if (!G.hangTip) { G.hangTip = true; pipSay('Push to swing! Jump to let go.', 'hang'); } };
 keep.hooks.leave = () => leaveKeep();
 keep.hooks.fell = (p) => {
-  hud.flash('hurt', 0.7);
-  sfx('hurt');
-  player.hearts = Math.max(0.5, player.hearts - 0.5);
-  hud.hearts(player.hearts, player.maxHearts);
+  // a fall: half a heart, back at the room's way in. Fallen again straight after coming back? The spot's to blame, not
+  // you: no heart, and onto solid floor (never a loop of falls that drains the hearts)
+  const again = G.time - (G.fellT ?? -9) < 2;
+  G.fellT = G.time;
+  if (!again) { hud.flash('hurt', 0.7); sfx('hurt'); player.hearts = Math.max(0.5, player.hearts - 0.5); hud.hearts(player.hearts, player.maxHearts); }
+  p = p.clone(); p.y = Math.max(p.y, world.ground(p.x, p.z, p.y + 4));
+  if (again && dun?.cur?.c) { const c = dun.cur.c.clone(); c.y = world.ground(c.x, c.z, c.y + 4); if (c.y > p.y - 3) p = c; }
   player.spawn(p, player.facing);
   player.vy = 0;
   rig.snap = true;
