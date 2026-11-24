@@ -5,7 +5,7 @@
 // so the legs keep walking underneath. Everything is weighted by hand each frame.
 import * as THREE from 'three';
 import { ps1Mat } from './ps1.js';
-import { keysFor, padFor } from './binds.js';
+import { keysFor, padFor, padKindOf, setPadKind } from './binds.js';
 
 const FPS = 24;
 const SPD = { sneak: 1.15, walk: 1.9, run: 4.3, sprint: 6.6, lock: 2.8, block: 1.3 };
@@ -206,6 +206,7 @@ export class Input {
     const gp = pads.find((g) => g.index === this.padIdx) || pads.find((g) => g.mapping === 'standard') || pads[0];
     if (gp) {
       this.padIdx = gp.index;
+      if (setPadKind(padKindOf(gp.id)) && this.device === 'pad') this.onDevice?.('pad');   // (another kind of pad: its button names everywhere)
       const prev = (this.padPrev[gp.index] ||= []);
       const dz = (v) => (Math.abs(v) < 0.18 ? 0 : v);
       const lx = dz(gp.axes[0] || 0), ly = dz(gp.axes[1] || 0);

@@ -2,6 +2,7 @@
 // the prompts and the Controls page name the keys from it, and the remap menu (pause > Settings > REMAP CONTROLS)
 // changes it. A layout is { v, keys, pad, touch } and is kept in Settings and in every save.
 // Fixed, to keep it simple: mouse look, the sticks, the menu keys (arrows, Enter, Esc, Backspace, numpad), Start.
+import { icon } from './icons.js';
 
 // id, menu name, keys (e.code; mouse buttons as Mouse0..4), pad buttons (standard mapping; null: not on the pad)
 export const ACTIONS = [
@@ -46,9 +47,64 @@ export function keyName(code) {
   if (ch) return ch.toUpperCase();
   return code.replace(/^Digit/, '').replace('IntlBackslash', '\\').replace('Backquote', '`').replace('Minus', '-').replace('Equal', '=');
 }
-export const PAD_NAMES = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'Back', 'Start', 'L3', 'R3', '▲', '▼', '◀', '▶', 'Home'];
+// the pad in hand names its own buttons: an Xbox pad's (XInput) by default, a PlayStation or a Nintendo pad's when one is
+// in use. Buttons are read by where they sit (the browser's standard mapping), so the layout works on all three: only
+// the names change (the bottom face button is A, \u2715 or B)
+const PAD_KINDS = {
+  xbox: ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'Back', 'Start', 'L3', 'R3', '▲', '▼', '◀', '▶', 'Home'],
+  ps: ['\u2715', '\u25cb', '\u25a1', '\u25b3', 'L1', 'R1', 'L2', 'R2', 'Share', 'Options', 'L3', 'R3', '▲', '▼', '◀', '▶', 'PS'],
+  nin: ['B', 'A', 'Y', 'X', 'L', 'R', 'ZL', 'ZR', '\u2212', '+', 'LS', 'RS', '▲', '▼', '◀', '▶', 'Home'],
+};
+PAD_KINDS.ps5 = PAD_KINDS.ps.map((n, i) => (i === 8 ? 'Create' : n));   // (a DualSense's Share is Create)
+export const PAD_NAMES = PAD_KINDS.xbox;
+let padKind = 'xbox';
+// which kind a pad is, from what the browser calls it (its name, its USB vendor: Microsoft 045e, Sony 054c, Nintendo
+// 057e). Xbox first: an Xbox pad is a "Wireless Controller" too
+export function padKindOf(id = '') {
+  if (/045e|xbox|xinput/i.test(id)) return 'xbox';
+  if (/dualsense|054c.{0,12}(0ce6|0df2)/i.test(id)) return 'ps5';
+  if (/054c|playstation|sony|dualshock|wireless controller/i.test(id)) return 'ps';
+  if (/057e|nintendo|switch|pro controller|joy-?con/i.test(id)) return 'nin';
+  return 'xbox';
+}
+export const getPadKind = () => padKind;
+export function setPadKind(k) { if (!PAD_KINDS[k] || k === padKind) return false; padKind = k; warmPad(); return true; }   // (true: it changed)
+// every picture of the pad in hand loads at once, so no prompt waits on one
+function warmPad() { for (let i = 0; i < 17; i++) padIcon(i); stickIcon('l'); stickIcon('r'); }
 const PAD_LONG = { 12: 'D-pad up', 13: 'D-pad down', 14: 'D-pad left', 15: 'D-pad right' };
-export const padName = (i, long) => (long && PAD_LONG[i]) || PAD_NAMES[i] || `B${i}`;
+export const padName = (i, long) => (long && PAD_LONG[i]) || PAD_KINDS[padKind][i] || `B${i}`;
+
+// ---- button pictures (icons.js): the pad in hand's own buttons, the keys as printed here
+const PAD_ICONS = {
+  xbox: 'xbox/xbox_button_color_a xbox/xbox_button_color_b xbox/xbox_button_color_x xbox/xbox_button_color_y xbox/xbox_lb xbox/xbox_rb xbox/xbox_lt xbox/xbox_rt xbox/xbox_button_view xbox/xbox_button_menu xbox/xbox_ls xbox/xbox_rs xbox/xbox_dpad_up xbox/xbox_dpad_down xbox/xbox_dpad_left xbox/xbox_dpad_right xbox/xbox_guide',
+  ps: 'ps/playstation_button_color_cross ps/playstation_button_color_circle ps/playstation_button_color_square ps/playstation_button_color_triangle ps/playstation_trigger_l1 ps/playstation_trigger_r1 ps/playstation_trigger_l2 ps/playstation_trigger_r2 ps/playstation4_button_share ps/playstation4_button_options ps/playstation_button_l3 ps/playstation_button_r3 ps/playstation_dpad_up ps/playstation_dpad_down ps/playstation_dpad_left ps/playstation_dpad_right -',
+  nin: 'nin/switch_button_b nin/switch_button_a nin/switch_button_y nin/switch_button_x nin/switch_button_l nin/switch_button_r nin/switch_button_zl nin/switch_button_zr nin/switch_button_minus nin/switch_button_plus nin/switch_stick_l_press nin/switch_stick_r_press nin/switch_dpad_up nin/switch_dpad_down nin/switch_dpad_left nin/switch_dpad_right nin/switch_button_home',
+};
+for (const k in PAD_ICONS) PAD_ICONS[k] = PAD_ICONS[k].split(' ');
+PAD_ICONS.ps5 = PAD_ICONS.ps.map((f, i) => (i === 8 ? 'ps/playstation5_button_create' : i === 9 ? 'ps/playstation5_button_options' : f));
+const SET = { xbox: 'xbox/xbox', ps: 'ps/playstation', ps5: 'ps/playstation', nin: 'nin/switch' };
+export const padIcon = (i) => { const f = PAD_ICONS[padKind][i]; return f && f !== '-' ? icon(`${f}.png`, padName(i, true)) : padName(i); };
+export const stickIcon = (side) => icon(`${SET[padKind]}_stick_${side}.png`, side === 'l' ? 'Left stick' : 'Right stick');
+export const dpadIcon = () => icon(`${SET[padKind]}_dpad.png`, 'D-pad');
+const KEY_ICON = {
+  Space: 'space', ShiftLeft: 'shift', ShiftRight: 'shift', ControlLeft: 'ctrl', ControlRight: 'ctrl', AltLeft: 'alt', AltRight: 'alt',
+  Tab: 'tab', CapsLock: 'capslock', Enter: 'enter', NumpadEnter: 'numpad_enter', Backspace: 'backspace', Escape: 'escape',
+  Delete: 'delete', Insert: 'insert', Home: 'home', End: 'end', PageUp: 'page_up', PageDown: 'page_down', ArrowUp: 'arrow_up',
+  ArrowDown: 'arrow_down', ArrowLeft: 'arrow_left', ArrowRight: 'arrow_right', Minus: 'minus', Equal: 'equals',
+  BracketLeft: 'bracket_open', BracketRight: 'bracket_close', Backslash: 'slash_back', IntlBackslash: 'slash_back',
+  Slash: 'slash_forward', Semicolon: 'semicolon', Quote: 'apostrophe', Comma: 'comma', Period: 'period', Backquote: 'tilde',
+  MetaLeft: 'win', MetaRight: 'win', NumpadAdd: 'numpad_plus',
+};
+const MOUSE_ICON = { Mouse0: 'mouse_left', Mouse1: 'mouse_scroll', Mouse2: 'mouse_right', Mouse3: 'mouse_side_back', Mouse4: 'mouse_side_forward' };
+export function keyIcon(code) {
+  const nm = keyName(code);
+  let f = MOUSE_ICON[code] || (KEY_ICON[code] && `keyboard_${KEY_ICON[code]}`);
+  if (!f && /^[A-Z0-9]$/.test(nm) && !code.startsWith('Numpad')) f = `keyboard_${nm.toLowerCase()}`;   // (the letter printed on it)
+  if (!f && /^F([1-9]|1[0-2])$/.test(code)) f = `keyboard_${code.toLowerCase()}`;
+  return f ? icon(`kbm/${f}.png`, nm) : nm;
+}
+export const mouseIcon = (what = 'move') => icon(`kbm/mouse_${what}.png`, { move: 'Mouse', scroll: 'Wheel', left: 'Click' }[what] || 'Mouse');
+export const touchIcon = (what) => icon(`touch/touch_${what}.png`, { tap: 'Tap', tap_hold: 'Hold', swipe_move: 'Drag', zoom_in: 'Pinch' }[what] || what);
 
 // ---- the layout now
 const L = { keys: {}, pad: {}, touch: {} };
@@ -111,17 +167,17 @@ export function bind(id, device, code) {
 }
 
 // names: 'kb' every key and button ("J / Click"), 'key' the first key only, 'mouse' the first mouse button,
-// 'pad' the pad buttons, 'padlong' the same with the d-pad spelt out
-export function label(id, how = 'kb') {
-  if (how === 'pad' || how === 'padlong') return BY[id]?.pad ? padFor(id).map((i) => padName(i, how === 'padlong')).join(' / ') : '';
-  const ks = keysFor(id);
-  if (how === 'key') return keyName(ks.find((c) => !isMouse(c)) || ks[0] || '');
-  if (how === 'mouse') { const c = ks.find(isMouse); return c ? keyName(c) : ''; }
-  return [...new Set(ks.map(keyName))].join(' / ');
+// 'pad' the pad buttons, 'padlong' the same with the d-pad spelt out. ic: as button pictures (icons.js)
+export function label(id, how = 'kb', ic = false) {
+  if (how === 'pad' || how === 'padlong') return BY[id]?.pad ? padFor(id).map((i) => (ic ? padIcon(i) : padName(i, how === 'padlong'))).join(' / ') : '';
+  const ks = keysFor(id), nm = ic ? keyIcon : keyName;
+  if (how === 'key') return nm(ks.find((c) => !isMouse(c)) || ks[0] || '');
+  if (how === 'mouse') { const c = ks.find(isMouse); return c ? nm(c) : ''; }
+  return [...new Set(ks.map(nm))].join(' / ');
 }
 // the four move keys in one ("WASD", "ZQSD"; "Up Left Down Right" when they're not letters)
-export function moveLabel() {
-  const ks = ['fwd', 'left', 'back', 'right'].map((id) => label(id, 'key'));
+export function moveLabel(ic = false) {
+  const ks = ['fwd', 'left', 'back', 'right'].map((id) => label(id, 'key', ic));
   return ks.every((k) => k.length === 1) ? ks.join('') : ks.join(' ');
 }
 export const isDefault = () => ACTIONS.every((a) => String(keysFor(a.id)) === String(a.keys) && (!a.pad || String(padFor(a.id)) === String(a.pad))) && !Object.keys(L.touch).length;
@@ -133,3 +189,7 @@ export function setAll(lay) { load(lay); changed(); }
 
 // the layout from Settings, before anything reads it
 try { load(JSON.parse(localStorage.getItem(SAVE_KEY) || '{}').layout); } catch { /* private window: defaults */ }
+// the pictures the prompts use most, before anything asks (more as keys are bound or another pad turns up)
+warmPad();
+for (const a of ACTIONS) for (const k of keysFor(a.id)) keyIcon(k);
+for (const k of ['Escape', 'Enter', 'ArrowUp', 'ArrowDown']) keyIcon(k);

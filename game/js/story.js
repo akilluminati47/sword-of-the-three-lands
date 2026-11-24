@@ -1,6 +1,7 @@
 // Text boxes and storyboards. A storyboard is a list of beats; a "say" beat types its
 // line and waits for the player, so scenes advance at the player's pace, never dumped.
 // Speakers act while their line types (talk) and hold a pose after (hold).
+import { iconHTML } from './icons.js';
 const $ = (id) => document.getElementById(id);
 
 export class TextBox {
@@ -24,6 +25,7 @@ export class TextBox {
     this.nameEl.style.display = name ? 'block' : 'none';
     this.nameEl.style.color = color;
     this.textEl.textContent = '';
+    this.shown = 0;
     this.nextEl.style.visibility = 'hidden';
     this.el.classList.add('on');
     this.open = true;
@@ -41,7 +43,7 @@ export class TextBox {
       if (adv) { this.n = this.full.length; adv = false; }
       else this.n = Math.min(this.full.length, this.n + dt * (held ? 240 : this.cps || 46));
       const k = Math.floor(this.n);
-      this.textEl.textContent = this.full.slice(0, k);
+      if (k !== this.shown) { this.shown = k; this.textEl.innerHTML = iconHTML(this.full.slice(0, k)); }   // (button pictures as they type)
       this.blipT -= dt;
       if (!this.silent && this.blipT <= 0 && k < this.full.length && this.full[k] !== ' ') { this.blipT = 0.075; this.sfx?.('tick', { rate: this.pitch, vol: 0.5, vary: 0.05 }); }
       if (k >= this.full.length) { this.typing = false; this.nextEl.style.visibility = 'visible'; this.readT = 0; }

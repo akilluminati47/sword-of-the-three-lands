@@ -11,17 +11,23 @@ const ICON = { sword: img('sword'), legend: img('legend'), bow: img('bow'), chai
 // player is using right now
 const KB = new Set(['E', 'F', 'SHIFT', 'Q', 'K', 'J', 'R', 'T', 'TAB', 'SPACE', 'ESC', 'ENTER', 'C', 'L', 'P', 'CLICK', 'WASD', 'MOUSE']);
 const PAD = new Set(['A', 'B', 'X', 'Y', 'LT', 'RT', 'LB', 'RB', 'START', 'SELECT', '▼', '◀', '▲', '▶', 'L3', 'R3']);
-KB.add('M'); KB.add('N'); KB.add('O');
+KB.add('M'); KB.add('N'); KB.add('O'); for (const k of ['UP', 'DOWN', 'LEFT', 'RIGHT']) KB.add(k);
 // text is written with the default buttons; each names an action, which reads as the player's own key or button (binds.js)
 const KB_ACT = { E: 'use', F: 'use', SHIFT: 'roll', Q: 'lock', K: 'tech', J: 'sword', T: 'tip', TAB: 'wheel', SPACE: 'jump', C: 'sneak', P: 'pause', M: 'map', N: 'light', O: 'ocarina', CLICK: 'sword' };
 const PAD_ACT = { A: 'use', B: 'roll', X: 'sword', Y: 'jump', LT: 'lock', RT: 'tech', LB: 'wheel', RB: 'wheel', SELECT: 'map', '▼': 'boots', '◀': 'ocarina', '▲': 'light', '▶': 'tip', L3: 'sprint', R3: 'sneak' };
-function bound(t, mode) {
+// the menu keys by name, for their pictures
+const KB_CODE = { ESC: 'Escape', ENTER: 'Enter', UP: 'ArrowUp', DOWN: 'ArrowDown', LEFT: 'ArrowLeft', RIGHT: 'ArrowRight', SPACE: 'Space', TAB: 'Tab', SHIFT: 'ShiftLeft' };
+// ic: the button's picture (icons.js) in place of its name
+function bound(t, mode, ic = false) {
   if (mode === 'kb') {
-    if (t === 'WASD') return moveLabel().toUpperCase();
-    if (KB_ACT[t]) return label(KB_ACT[t], t === 'CLICK' ? 'mouse' : 'key').toUpperCase();
-    return t.length === 1 ? keyCaps(t) : t;
+    if (t === 'WASD') return moveLabel(ic).toUpperCase();
+    if (KB_ACT[t]) return label(KB_ACT[t], t === 'CLICK' ? 'mouse' : 'key', ic).toUpperCase();
+    if (ic && KB_CODE[t]) return keyIcon(KB_CODE[t]);
+    if (ic && t === 'MOUSE') return mouseIcon('move');
+    return t.length === 1 ? (ic ? keyIcon(`Key${t}`) : keyCaps(t)) : t;
   }
-  return PAD_ACT[t] ? label(PAD_ACT[t], 'pad').toUpperCase() : t;
+  if (PAD_ACT[t]) return label(PAD_ACT[t], 'pad', ic).toUpperCase();
+  return t === 'START' ? (ic ? padIcon(9) : padName(9).toUpperCase()) : t;
 }
 export const DEV = { mode: 'kb' };
 // what a prompt asks the USE button for: the verb after the key ('E / A  TAKE IT' -> TAKE); touch.js labels the button with it
@@ -34,7 +40,7 @@ export const verbOf = (pr) => {
 // a prompt ('E / A  OPEN THE CHEST', parts joined by ' \u00b7 ', HOLD in front for a held button) read as Pip would put it:
 // the line says what to do ("Open the chest."), the hint says what to press ("PRESS E", "TAP OPEN"); `say` sentence-cases
 const KEYED = /^(HOLD\s+)?((?:[A-Z\u25bc\u25c0\u25b2\u25b6][A-Z0-9\u25bc\u25c0\u25b2\u25b6]*)(?: \/ [A-Z\u25bc\u25c0\u25b2\u25b6][A-Z0-9\u25bc\u25c0\u25b2\u25b6]*)+)\s{2,}(.+)$/;
-export function promptParts(text, say = (s) => s) {
+export function promptParts(text, say = (s) => s, ic = false) {
   if (!text) return { line: '', hint: '' };
   const parts = String(text).split(/\s+\u00b7\s+/).map((p) => {
     const m = KEYED.exec(p.trim());
@@ -47,8 +53,8 @@ export function promptParts(text, say = (s) => s) {
   if (!keyed.length) return { line, hint: '' };
   const lo = (s) => s.toLowerCase();
   if (DEV.mode !== 'touch') {
-    const hint = keyed.length === 1 ? `${keyed[0].hold ? 'HOLD' : 'PRESS'} ${devText(keyed[0].key)}`
-      : keyed.map((p) => `${p.hold ? 'HOLD ' : ''}${devText(p.key)} ${lo(p.act)}`).join(' \u00b7 ');
+    const hint = keyed.length === 1 ? `${keyed[0].hold ? 'HOLD' : 'PRESS'} ${devText(keyed[0].key, ic)}`
+      : keyed.map((p) => `${p.hold ? 'HOLD ' : ''}${devText(p.key, ic)} ${lo(p.act)}`).join(' \u00b7 ');
     return { line, hint };
   }
   // touch: the on-screen button by what it reads right now (USE wears the E / A verb, ROLL the B one)
@@ -59,18 +65,20 @@ export function promptParts(text, say = (s) => s) {
     if (t.includes('B')) return p.act.split(/\s+/)[0];   // (the ROLL button wears its verb: TALK, KICK, DROP)
     return devText(p.key);
   };
+  const tap = (hold) => (ic ? touchIcon(hold ? 'tap_hold' : 'tap') : hold ? 'HOLD' : 'TAP');   // (a finger, as a picture)
   if (keyed.length === 1) {
     const p = keyed[0], b = btn(p);
-    return { line, hint: `${p.hold ? 'HOLD' : 'TAP'} ${b === 'RIDE' ? 'THE HORSE' : b}` };
+    return { line, hint: `${tap(p.hold)} ${b === 'RIDE' ? 'THE HORSE' : b}` };
   }
   const hint = keyed.map((p) => {
-    const b = btn(p), a = lo(p.act), h = p.hold ? 'HOLD ' : '';
+    const b = btn(p), a = lo(p.act), h = p.hold ? `${tap(true)} ` : '';
     return h + (a.startsWith(lo(b)) ? b : `${b} ${a}`);
   }).join(' \u00b7 ');
   return { line, hint };
 }
 // a key named in text by its QWERTY letter reads as what's printed on that key here (binds.js: AZERTY's Z for W...)
-import { keyCap, label, moveLabel } from './binds.js';
+import { keyCap, label, moveLabel, padName, getPadKind, padIcon, keyIcon, mouseIcon, touchIcon } from './binds.js';
+import { isIcon, iconImg, iconText, iconHTML } from './icons.js';
 export { keyCap };
 export const keyCaps = (s) => String(s).replace(/\bWASD\b/g, () => ['W', 'A', 'S', 'D'].map(keyCap).join('')).replace(/\b[A-Z]\b/g, (c) => keyCap(c));
 // on touch, a pad button reads as the on-screen button that does the same (touch.js)
@@ -84,24 +92,29 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 export function t3d(s) {
   if (s == null || s === '') return '';
   const str = String(s).replace(/&[a-z#0-9]+;/g, (e) => ENT[e] ?? e);
-  if (!FONT) return esc(str);
+  if (!FONT) return iconHTML(str);
   let out = '';
   for (const ch of str) {
     if (ch === ' ') { out += '<i class="sp"></i>'; continue; }
+    if (isIcon(ch)) { out += iconImg(ch); continue; }   // (a button picture)
     const g = FONT.g[ch.codePointAt(0)];   // [x, width] in the atlas
     out += g ? `<i class="g3" style="--w:${(g[1] / FONT.h).toFixed(3)};--x:${(g[0] / FONT.h).toFixed(3)}"></i>` : `<b class="g3t">${esc(ch)}</b>`;
   }
-  return `<span class="t3d" aria-label="${esc(str)}">${out}</span>`;
+  return `<span class="t3d" aria-label="${esc(iconText(str))}">${out}</span>`;
 }
-export function devText(s) {
+export function devText(s, ic = false) {
   if (!s) return s;
   return String(s).replace(/([A-Z▼◀▲▶][A-Z0-9▼◀▲▶]*)((?: \/ [A-Z▼◀▲▶][A-Z0-9▼◀▲▶]*)+)/g, (all) => {
     const toks = all.split(' / '), want = DEV.mode === 'kb' ? KB : PAD;
     if (!toks.some((t) => KB.has(t) || PAD.has(t))) return all;
-    const keep = toks.filter((t) => want.has(t)).map((t) => (DEV.mode === 'touch' ? TOUCH[t] || t : bound(t, DEV.mode))).filter(Boolean);
+    const keep = toks.filter((t) => want.has(t)).map((t) => (DEV.mode === 'touch' ? TOUCH[t] || t : bound(t, DEV.mode, ic))).filter(Boolean);
     return keep.length ? [...new Set(keep.join(' / ').split(' / '))].join(' / ') : all;
   });
 }
+
+// the same with the buttons as pictures: what the HUD, menus and Pip's box draw (t3d, iconHTML)
+export const devIcons = (s) => devText(s, true);
+export { iconHTML, iconText };
 
 export class Hud {
   constructor(biomes) {
@@ -151,23 +164,24 @@ export class Hud {
     return this.plates?.has(slug) ? `<img class="plate" src="assets/labels/${slug}.png" alt="${title}">` : '';
   }
 
-  banner(title, sub = '') { $('banner').classList.toggle('scene', document.body.classList.contains('cinema')); this.fade('banner', `${this.plate(title) || t3d(title)}<small>${t3d(devText(sub))}</small>`, 2800); }
-  toast(msg) { this.fade('toast', t3d(devText(msg)), 1800); }
+  banner(title, sub = '') { $('banner').classList.toggle('scene', document.body.classList.contains('cinema')); this.fade('banner', `${this.plate(title) || t3d(title)}<small>${t3d(devIcons(sub))}</small>`, 2800); }
+  toast(msg) { this.fade('toast', t3d(devIcons(msg)), 1800); }
   letterbox(on) { $('lb').classList.toggle('on', on); document.body.classList.toggle('cinema', !!on); this.lbOn = !!on; }   // (cinema: the HUD steps out)
-  card(title, sub = '') { this.fade('card', `${this.plate(title) || t3d(title)}<small>${t3d(devText(sub))}</small>`, 3200); }
+  card(title, sub = '') { this.fade('card', `${this.plate(title) || t3d(title)}<small>${t3d(devIcons(sub))}</small>`, 3200); }
 
   // the button prompt (and what it's about: `at`, a point Pip flies to); it reads in Pip's box at the bottom
   prompt(text, at = null) {
     this.promptRaw = text;   // (the touch buttons read what it asks for)
     this.promptAt = text ? at : null;
-    const k = DEV.mode + text;
+    const k = DEV.mode + getPadKind() + text;   // (another pad: its own button names)
     if (this.p === k) return;
     this.p = k;
-    $('prompt').innerHTML = t3d(devText(text));
-    // Pip's box: what to do as Pip would say it, and (small, in the corner, like TAP TO CONTINUE) what to press
-    const { line, hint } = promptParts(text, this.sayAction);
+    $('prompt').innerHTML = t3d(devIcons(text));
+    // Pip's box: what to do as Pip would say it, and (small, in the corner, like TAP TO CONTINUE) what to press, as the
+    // button's own picture
+    const { line, hint } = promptParts(text, this.sayAction, true);
     $('ptext').textContent = line;
-    $('phint').textContent = hint;
+    $('phint').innerHTML = iconHTML(hint);
   }
 
   time(sec) {

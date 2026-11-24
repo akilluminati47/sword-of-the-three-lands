@@ -132,6 +132,9 @@ kbd {
   display: inline-block; min-width: 22px; padding: 3px 6px 2px; margin: 0 2px 2px 0; text-align: center;
   font: 9px/1.5 var(--f-pixel); color: var(--key); background: #0a0f26; border: 1px solid #34407a; border-bottom-width: 3px; border-radius: 3px;
 }
+/* keys as the game draws them (assets/inputs: Kenney's Input Prompts, CC0) */
+kbd.ki { min-width: 0; padding: 0; background: none; border: 0; vertical-align: middle; }
+kbd.ki img { display: block; height: 28px; width: auto; }
 .or { color: var(--muted); font-size: 12px; margin: 0 3px; }
 .panel.h-move { border-left: 8px solid var(--c-move); } .panel.h-fight { border-left: 8px solid var(--c-fight); }
 .panel.h-items { border-left: 8px solid var(--c-items); } .panel.h-quick { border-left: 8px solid var(--c-quick); }
@@ -196,16 +199,16 @@ footer { color: var(--muted); font-size: 12.5px; display: flex; flex-wrap: wrap;
       <div class="tw"><table>
         <thead><tr><th>Action</th><th>Keys</th><th>How</th></tr></thead>
         <tbody>
-          <tr><td class="act">Move</td><td class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></td><td class="how">Camera-relative</td></tr>
-          <tr><td class="act">Look around</td><td class="keys"><kbd>Mouse</kbd><span class="or">or</span><kbd>&larr;</kbd><kbd>&rarr;</kbd><kbd>&uarr;</kbd><kbd>&darr;</kbd></td><td class="how">Click the game to capture the mouse</td></tr>
-          <tr><td class="act">Camera zoom</td><td class="keys"><kbd>Wheel</kbd></td><td class="how">In and out</td></tr>
-          <tr><td class="act">Jump</td><td class="keys"><kbd>Space</kbd></td><td class="how"></td></tr>
-          <tr><td class="act">Roll</td><td class="keys"><kbd>Shift</kbd></td><td class="how">Tap</td></tr>
-          <tr><td class="act">Sprint</td><td class="keys"><kbd>Shift</kbd></td><td class="how">Hold while moving</td></tr>
-          <tr><td class="act">Sneak</td><td class="keys"><kbd>C</kbd><span class="or">or</span><kbd>\ ISO</kbd></td><td class="how">Hold</td></tr>
-          <tr><td class="act">Use, open, climb</td><td class="keys"><kbd>E</kbd><span class="or">or</span><kbd>F</kbd></td><td class="how">Doors, chests, ladders, people</td></tr>
-          <tr><td class="act">Talk, next line</td><td class="keys"><kbd>Shift</kbd></td><td class="how">In a conversation</td></tr>
-          <tr><td class="act">Skip a line</td><td class="keys"><kbd>E</kbd></td><td class="how">Hold to rush through</td></tr>
+          <tr><td class="act">Move</td><td class="keys"><kbd class="ki" title="W"><img src="../assets/inputs/kbm/keyboard_w.png" alt="W"></kbd><kbd class="ki" title="A"><img src="../assets/inputs/kbm/keyboard_a.png" alt="A"></kbd><kbd class="ki" title="S"><img src="../assets/inputs/kbm/keyboard_s.png" alt="S"></kbd><kbd class="ki" title="D"><img src="../assets/inputs/kbm/keyboard_d.png" alt="D"></kbd></td><td class="how">Camera-relative</td></tr>
+          <tr><td class="act">Look around</td><td class="keys"><kbd class="ki" title="Mouse"><img src="../assets/inputs/kbm/mouse_move.png" alt="Mouse"></kbd><span class="or">or</span><kbd class="ki" title="Left"><img src="../assets/inputs/kbm/keyboard_arrow_left.png" alt="Left"></kbd><kbd class="ki" title="Right"><img src="../assets/inputs/kbm/keyboard_arrow_right.png" alt="Right"></kbd><kbd class="ki" title="Up"><img src="../assets/inputs/kbm/keyboard_arrow_up.png" alt="Up"></kbd><kbd class="ki" title="Down"><img src="../assets/inputs/kbm/keyboard_arrow_down.png" alt="Down"></kbd></td><td class="how">Click the game to capture the mouse</td></tr>
+          <tr><td class="act">Camera zoom</td><td class="keys"><kbd class="ki" title="Wheel"><img src="../assets/inputs/kbm/mouse_scroll.png" alt="Wheel"></kbd></td><td class="how">In and out</td></tr>
+          <tr><td class="act">Jump</td><td class="keys"><kbd class="ki" title="Space"><img src="../assets/inputs/kbm/keyboard_space.png" alt="Space"></kbd></td><td class="how"></td></tr>
+          <tr><td class="act">Roll</td><td class="keys"><kbd class="ki" title="Shift"><img src="../assets/inputs/kbm/keyboard_shift.png" alt="Shift"></kbd></td><td class="how">Tap</td></tr>
+          <tr><td class="act">Sprint</td><td class="keys"><kbd class="ki" title="Shift"><img src="../assets/inputs/kbm/keyboard_shift.png" alt="Shift"></kbd></td><td class="how">Hold while moving</td></tr>
+          <tr><td class="act">Sneak</td><td class="keys"><kbd class="ki" title="C"><img src="../assets/inputs/kbm/keyboard_c.png" alt="C"></kbd><span class="or">or</span><kbd class="ki" title="\ (ISO)"><img src="../assets/inputs/kbm/keyboard_slash_back.png" alt="\ (ISO)"></kbd></td><td class="how">Hold</td></tr>
+          <tr><td class="act">Use, open, climb</td><td class="keys"><kbd class="ki" title="E"><img src="../assets/inputs/kbm/keyboard_e.png" alt="E"></kbd><span class="or">or</span><kbd class="ki" title="F"><img src="../assets/inputs/kbm/keyboard_f.png" alt="F"></kbd></td><td class="how">Doors, chests, ladders, people</td></tr>
+          <tr><td class="act">Talk, next line</td><td class="keys"><kbd class="ki" title="Shift"><img src="../assets/inputs/kbm/keyboard_shift.png" alt="Shift"></kbd></td><td class="how">In a conversation</td></tr>
+          <tr><td class="act">Skip a line</td><td class="keys"><kbd class="ki" title="E"><img src="../assets/inputs/kbm/keyboard_e.png" alt="E"></kbd></td><td class="how">Hold to rush through</td></tr>
         </tbody>
       </table></div>
     </section>
@@ -216,14 +219,14 @@ footer { color: var(--muted); font-size: 12.5px; display: flex; flex-wrap: wrap;
       <div class="tw"><table>
         <thead><tr><th>Action</th><th>Keys</th><th>How</th></tr></thead>
         <tbody>
-          <tr><td class="act">Sword</td><td class="keys"><kbd>J</kbd><span class="or">or</span><kbd>L-click</kbd></td><td class="how">Hold to charge, let go to swing</td></tr>
-          <tr><td class="act">Kick</td><td class="keys"><kbd>K</kbd><span class="or">or</span><kbd>M-click</kbd></td><td class="how">Sword out</td></tr>
-          <tr><td class="act">Shield bash</td><td class="keys"><kbd>K</kbd><span class="or">or</span><kbd>M-click</kbd></td><td class="how">Sword away, on the move. Breaks snow crystals</td></tr>
-          <tr><td class="act">Run behind the shield</td><td class="keys"><kbd>K</kbd></td><td class="how">Hold while moving, sword away</td></tr>
-          <tr><td class="act">Duck under the shield</td><td class="keys"><kbd>K</kbd></td><td class="how">Hold standing still, sword away</td></tr>
-          <tr><td class="act">Lock on</td><td class="keys"><kbd>Q</kbd><span class="or">or</span><kbd>R-click</kbd></td><td class="how">Hold</td></tr>
-          <tr><td class="act">Shield up</td><td class="keys"><kbd>Q</kbd></td><td class="how">Hold, sword away</td></tr>
-          <tr><td class="act">Put the sword away</td><td class="keys"><kbd>E</kbd></td><td class="how">Again to draw it</td></tr>
+          <tr><td class="act">Sword</td><td class="keys"><kbd class="ki" title="J"><img src="../assets/inputs/kbm/keyboard_j.png" alt="J"></kbd><span class="or">or</span><kbd class="ki" title="L-click"><img src="../assets/inputs/kbm/mouse_left.png" alt="L-click"></kbd></td><td class="how">Hold to charge, let go to swing</td></tr>
+          <tr><td class="act">Kick</td><td class="keys"><kbd class="ki" title="K"><img src="../assets/inputs/kbm/keyboard_k.png" alt="K"></kbd><span class="or">or</span><kbd class="ki" title="M-click"><img src="../assets/inputs/kbm/mouse_scroll.png" alt="M-click"></kbd></td><td class="how">Sword out</td></tr>
+          <tr><td class="act">Shield bash</td><td class="keys"><kbd class="ki" title="K"><img src="../assets/inputs/kbm/keyboard_k.png" alt="K"></kbd><span class="or">or</span><kbd class="ki" title="M-click"><img src="../assets/inputs/kbm/mouse_scroll.png" alt="M-click"></kbd></td><td class="how">Sword away, on the move. Breaks snow crystals</td></tr>
+          <tr><td class="act">Run behind the shield</td><td class="keys"><kbd class="ki" title="K"><img src="../assets/inputs/kbm/keyboard_k.png" alt="K"></kbd></td><td class="how">Hold while moving, sword away</td></tr>
+          <tr><td class="act">Duck under the shield</td><td class="keys"><kbd class="ki" title="K"><img src="../assets/inputs/kbm/keyboard_k.png" alt="K"></kbd></td><td class="how">Hold standing still, sword away</td></tr>
+          <tr><td class="act">Lock on</td><td class="keys"><kbd class="ki" title="Q"><img src="../assets/inputs/kbm/keyboard_q.png" alt="Q"></kbd><span class="or">or</span><kbd class="ki" title="R-click"><img src="../assets/inputs/kbm/mouse_right.png" alt="R-click"></kbd></td><td class="how">Hold</td></tr>
+          <tr><td class="act">Shield up</td><td class="keys"><kbd class="ki" title="Q"><img src="../assets/inputs/kbm/keyboard_q.png" alt="Q"></kbd></td><td class="how">Hold, sword away</td></tr>
+          <tr><td class="act">Put the sword away</td><td class="keys"><kbd class="ki" title="E"><img src="../assets/inputs/kbm/keyboard_e.png" alt="E"></kbd></td><td class="how">Again to draw it</td></tr>
         </tbody>
       </table></div>
     </section>
@@ -234,13 +237,13 @@ footer { color: var(--muted); font-size: 12.5px; display: flex; flex-wrap: wrap;
       <div class="tw"><table>
         <thead><tr><th>Action</th><th>Keys</th><th>How</th></tr></thead>
         <tbody>
-          <tr><td class="act">Item wheel</td><td class="keys"><kbd>Tab</kbd></td><td class="how">Hold, point with the mouse or WASD, let go to switch</td></tr>
-          <tr><td class="act">Bow: draw, loose</td><td class="keys"><kbd>K</kbd><span class="or">or</span><kbd>M-click</kbd></td><td class="how">Hold to aim, let go to shoot</td></tr>
-          <tr><td class="act">Fire arrow</td><td class="keys"><kbd>K</kbd></td><td class="how">Keep holding past a full draw (uses magic). Melts snow crystals</td></tr>
-          <tr><td class="act">Chainshot</td><td class="keys"><kbd>K</kbd></td><td class="how">Hold to aim, let go to fire. Tap to bite gold rings ahead. Locked on, it flies at the target</td></tr>
-          <tr><td class="act">Quake Hammer</td><td class="keys"><kbd>J</kbd></td><td class="how">Pound. Tap twice to slam</td></tr>
-          <tr><td class="act">Punch</td><td class="keys"><kbd>J</kbd></td><td class="how">With the bow or Chainshot out</td></tr>
-          <tr><td class="act">Jar: drink, catch a fairy</td><td class="keys"><kbd>J</kbd><span class="or">or</span><kbd>R</kbd></td><td class="how">With the jar in hand; R drinks any time</td></tr>
+          <tr><td class="act">Item wheel</td><td class="keys"><kbd class="ki" title="Tab"><img src="../assets/inputs/kbm/keyboard_tab.png" alt="Tab"></kbd></td><td class="how">Hold, point with the mouse or WASD, let go to switch</td></tr>
+          <tr><td class="act">Bow: draw, loose</td><td class="keys"><kbd class="ki" title="K"><img src="../assets/inputs/kbm/keyboard_k.png" alt="K"></kbd><span class="or">or</span><kbd class="ki" title="M-click"><img src="../assets/inputs/kbm/mouse_scroll.png" alt="M-click"></kbd></td><td class="how">Hold to aim, let go to shoot</td></tr>
+          <tr><td class="act">Fire arrow</td><td class="keys"><kbd class="ki" title="K"><img src="../assets/inputs/kbm/keyboard_k.png" alt="K"></kbd></td><td class="how">Keep holding past a full draw (uses magic). Melts snow crystals</td></tr>
+          <tr><td class="act">Chainshot</td><td class="keys"><kbd class="ki" title="K"><img src="../assets/inputs/kbm/keyboard_k.png" alt="K"></kbd></td><td class="how">Hold to aim, let go to fire. Tap to bite gold rings ahead. Locked on, it flies at the target</td></tr>
+          <tr><td class="act">Quake Hammer</td><td class="keys"><kbd class="ki" title="J"><img src="../assets/inputs/kbm/keyboard_j.png" alt="J"></kbd></td><td class="how">Pound. Tap twice to slam</td></tr>
+          <tr><td class="act">Punch</td><td class="keys"><kbd class="ki" title="J"><img src="../assets/inputs/kbm/keyboard_j.png" alt="J"></kbd></td><td class="how">With the bow or Chainshot out</td></tr>
+          <tr><td class="act">Jar: drink, catch a fairy</td><td class="keys"><kbd class="ki" title="J"><img src="../assets/inputs/kbm/keyboard_j.png" alt="J"></kbd><span class="or">or</span><kbd class="ki" title="R"><img src="../assets/inputs/kbm/keyboard_r.png" alt="R"></kbd></td><td class="how">With the jar in hand; R drinks any time</td></tr>
         </tbody>
       </table></div>
     </section>
@@ -251,12 +254,12 @@ footer { color: var(--muted); font-size: 12.5px; display: flex; flex-wrap: wrap;
       <div class="tw"><table>
         <thead><tr><th>Action</th><th>Keys</th><th>How</th></tr></thead>
         <tbody>
-          <tr><td class="act">Float boots</td><td class="keys"><kbd>B</kbd></td><td class="how">On and off</td></tr>
-          <tr><td class="act">Night light</td><td class="keys"><kbd>N</kbd></td><td class="how">Pip glows bright</td></tr>
-          <tr><td class="act">Ocarina</td><td class="keys"><kbd>O</kbd></td><td class="how">Calls your horse (the other one goes home)</td></tr>
-          <tr><td class="act">Ask Pip</td><td class="keys"><kbd>T</kbd></td><td class="how">A tip on what's next, or on your target</td></tr>
-          <tr><td class="act">Wren's map</td><td class="keys"><kbd>M</kbd></td><td class="how">Opens and closes</td></tr>
-          <tr><td class="act">Pause, save, load</td><td class="keys"><kbd>Esc</kbd><span class="or">or</span><kbd>P</kbd></td><td class="how">Also frees the mouse</td></tr>
+          <tr><td class="act">Float boots</td><td class="keys"><kbd class="ki" title="B"><img src="../assets/inputs/kbm/keyboard_b.png" alt="B"></kbd></td><td class="how">On and off</td></tr>
+          <tr><td class="act">Night light</td><td class="keys"><kbd class="ki" title="N"><img src="../assets/inputs/kbm/keyboard_n.png" alt="N"></kbd></td><td class="how">Pip glows bright</td></tr>
+          <tr><td class="act">Ocarina</td><td class="keys"><kbd class="ki" title="O"><img src="../assets/inputs/kbm/keyboard_o.png" alt="O"></kbd></td><td class="how">Calls your horse (the other one goes home)</td></tr>
+          <tr><td class="act">Ask Pip</td><td class="keys"><kbd class="ki" title="T"><img src="../assets/inputs/kbm/keyboard_t.png" alt="T"></kbd></td><td class="how">A tip on what's next, or on your target</td></tr>
+          <tr><td class="act">Wren's map</td><td class="keys"><kbd class="ki" title="M"><img src="../assets/inputs/kbm/keyboard_m.png" alt="M"></kbd></td><td class="how">Opens and closes</td></tr>
+          <tr><td class="act">Pause, save, load</td><td class="keys"><kbd class="ki" title="Esc"><img src="../assets/inputs/kbm/keyboard_escape.png" alt="Esc"></kbd><span class="or">or</span><kbd class="ki" title="P"><img src="../assets/inputs/kbm/keyboard_p.png" alt="P"></kbd></td><td class="how">Also frees the mouse</td></tr>
         </tbody>
       </table></div>
     </section>
@@ -269,21 +272,21 @@ footer { color: var(--muted); font-size: 12.5px; display: flex; flex-wrap: wrap;
       <div class="tw"><table>
         <thead><tr><th>In the saddle</th><th>Keys</th><th>How</th></tr></thead>
         <tbody>
-          <tr><td class="act">Get on, get off</td><td class="keys"><kbd>E</kbd></td><td class="how">Beside the horse</td></tr>
-          <tr><td class="act">Kick to a gallop</td><td class="keys"><kbd>Shift</kbd></td><td class="how">One carrot</td></tr>
-          <tr><td class="act">Leap</td><td class="keys"><kbd>Space</kbd></td><td class="how">One carrot, lands in a gallop. Too slow and it bucks (it can throw you)</td></tr>
-          <tr><td class="act">Sword: cut left, cut right</td><td class="keys"><kbd>J</kbd><kbd>K</kbd></td><td class="how">Hammer pounds that side instead</td></tr>
-          <tr><td class="act">Bow from the saddle</td><td class="keys"><kbd>J</kbd><span class="or">/ hold</span><kbd>K</kbd></td><td class="how">J shoots; hold K a moment for a fire arrow</td></tr>
+          <tr><td class="act">Get on, get off</td><td class="keys"><kbd class="ki" title="E"><img src="../assets/inputs/kbm/keyboard_e.png" alt="E"></kbd></td><td class="how">Beside the horse</td></tr>
+          <tr><td class="act">Kick to a gallop</td><td class="keys"><kbd class="ki" title="Shift"><img src="../assets/inputs/kbm/keyboard_shift.png" alt="Shift"></kbd></td><td class="how">One carrot</td></tr>
+          <tr><td class="act">Leap</td><td class="keys"><kbd class="ki" title="Space"><img src="../assets/inputs/kbm/keyboard_space.png" alt="Space"></kbd></td><td class="how">One carrot, lands in a gallop. Too slow and it bucks (it can throw you)</td></tr>
+          <tr><td class="act">Sword: cut left, cut right</td><td class="keys"><kbd class="ki" title="J"><img src="../assets/inputs/kbm/keyboard_j.png" alt="J"></kbd><kbd class="ki" title="K"><img src="../assets/inputs/kbm/keyboard_k.png" alt="K"></kbd></td><td class="how">Hammer pounds that side instead</td></tr>
+          <tr><td class="act">Bow from the saddle</td><td class="keys"><kbd class="ki" title="J"><img src="../assets/inputs/kbm/keyboard_j.png" alt="J"></kbd><span class="or">/ hold</span><kbd class="ki" title="K"><img src="../assets/inputs/kbm/keyboard_k.png" alt="K"></kbd></td><td class="how">J shoots; hold K a moment for a fire arrow</td></tr>
           <tr><td class="act">Eat at Kip's hay</td><td class="keys">&mdash;</td><td class="how">Stand still at the bales; it chews before moving on</td></tr>
         </tbody>
       </table></div>
       <div class="tw"><table>
         <thead><tr><th>The winged horse</th><th>Keys</th><th>How</th></tr></thead>
         <tbody>
-          <tr><td class="act">Take off</td><td class="keys"><kbd>Space</kbd></td><td class="how">One carrot: a leap and two wing beats</td></tr>
-          <tr><td class="act">Flap up</td><td class="keys"><kbd>Space</kbd></td><td class="how">In the air; hold to keep flapping</td></tr>
-          <tr><td class="act">Flap on (speed)</td><td class="keys"><kbd>Shift</kbd></td><td class="how">In the air</td></tr>
-          <tr><td class="act">Dive</td><td class="keys"><kbd>E</kbd><span class="or">or</span><kbd>C</kbd></td><td class="how">Hold. Both together dive twice as steep</td></tr>
+          <tr><td class="act">Take off</td><td class="keys"><kbd class="ki" title="Space"><img src="../assets/inputs/kbm/keyboard_space.png" alt="Space"></kbd></td><td class="how">One carrot: a leap and two wing beats</td></tr>
+          <tr><td class="act">Flap up</td><td class="keys"><kbd class="ki" title="Space"><img src="../assets/inputs/kbm/keyboard_space.png" alt="Space"></kbd></td><td class="how">In the air; hold to keep flapping</td></tr>
+          <tr><td class="act">Flap on (speed)</td><td class="keys"><kbd class="ki" title="Shift"><img src="../assets/inputs/kbm/keyboard_shift.png" alt="Shift"></kbd></td><td class="how">In the air</td></tr>
+          <tr><td class="act">Dive</td><td class="keys"><kbd class="ki" title="E"><img src="../assets/inputs/kbm/keyboard_e.png" alt="E"></kbd><span class="or">or</span><kbd class="ki" title="C"><img src="../assets/inputs/kbm/keyboard_c.png" alt="C"></kbd></td><td class="how">Hold. Both together dive twice as steep</td></tr>
           <tr><td class="act">Out of carrots</td><td class="keys">&mdash;</td><td class="how">It sinks to the ground and lands bucking</td></tr>
           <tr><td class="act">A drop over 6 m</td><td class="keys">&mdash;</td><td class="how">Either horse lands spent and throws you (half a heart)</td></tr>
         </tbody>
@@ -298,12 +301,12 @@ footer { color: var(--muted); font-size: 12.5px; display: flex; flex-wrap: wrap;
       <div class="tw"><table>
         <thead><tr><th>Action</th><th>Keys</th><th>How</th></tr></thead>
         <tbody>
-          <tr><td class="act">Move the cursor</td><td class="keys"><kbd>W</kbd><kbd>S</kbd><span class="or">or</span><kbd>&uarr;</kbd><kbd>&darr;</kbd><span class="or">or</span><kbd>8</kbd><kbd>2</kbd></td><td class="how">Numpad works too</td></tr>
-          <tr><td class="act">Change a setting</td><td class="keys"><kbd>A</kbd><kbd>D</kbd><span class="or">or</span><kbd>&larr;</kbd><kbd>&rarr;</kbd></td><td class="how">Sliders and switches</td></tr>
-          <tr><td class="act">Choose</td><td class="keys"><kbd>Enter</kbd><span class="or">or</span><kbd>E</kbd><span class="or">or</span><kbd>5</kbd></td><td class="how">Or click it</td></tr>
-          <tr><td class="act">Back</td><td class="keys"><kbd>Esc</kbd><span class="or">or</span><kbd>Bksp</kbd><span class="or">or</span><kbd>.</kbd></td><td class="how"></td></tr>
-          <tr><td class="act">Title: start</td><td class="keys"><kbd>Any key</kbd></td><td class="how"><kbd>L</kbd> opens Load Game</td></tr>
-          <tr><td class="act">The end</td><td class="keys"><kbd>Enter</kbd><kbd>R</kbd><kbd>Esc</kbd></td><td class="how">New world, same world, keep playing</td></tr>
+          <tr><td class="act">Move the cursor</td><td class="keys"><kbd class="ki" title="W"><img src="../assets/inputs/kbm/keyboard_w.png" alt="W"></kbd><kbd class="ki" title="S"><img src="../assets/inputs/kbm/keyboard_s.png" alt="S"></kbd><span class="or">or</span><kbd class="ki" title="Up"><img src="../assets/inputs/kbm/keyboard_arrow_up.png" alt="Up"></kbd><kbd class="ki" title="Down"><img src="../assets/inputs/kbm/keyboard_arrow_down.png" alt="Down"></kbd><span class="or">or</span><kbd class="ki" title="8"><img src="../assets/inputs/kbm/keyboard_8.png" alt="8"></kbd><kbd class="ki" title="2"><img src="../assets/inputs/kbm/keyboard_2.png" alt="2"></kbd></td><td class="how">Numpad works too</td></tr>
+          <tr><td class="act">Change a setting</td><td class="keys"><kbd class="ki" title="A"><img src="../assets/inputs/kbm/keyboard_a.png" alt="A"></kbd><kbd class="ki" title="D"><img src="../assets/inputs/kbm/keyboard_d.png" alt="D"></kbd><span class="or">or</span><kbd class="ki" title="Left"><img src="../assets/inputs/kbm/keyboard_arrow_left.png" alt="Left"></kbd><kbd class="ki" title="Right"><img src="../assets/inputs/kbm/keyboard_arrow_right.png" alt="Right"></kbd></td><td class="how">Sliders and switches</td></tr>
+          <tr><td class="act">Choose</td><td class="keys"><kbd class="ki" title="Enter"><img src="../assets/inputs/kbm/keyboard_enter.png" alt="Enter"></kbd><span class="or">or</span><kbd class="ki" title="E"><img src="../assets/inputs/kbm/keyboard_e.png" alt="E"></kbd><span class="or">or</span><kbd class="ki" title="5"><img src="../assets/inputs/kbm/keyboard_5.png" alt="5"></kbd></td><td class="how">Or click it</td></tr>
+          <tr><td class="act">Back</td><td class="keys"><kbd class="ki" title="Esc"><img src="../assets/inputs/kbm/keyboard_escape.png" alt="Esc"></kbd><span class="or">or</span><kbd class="ki" title="Bksp"><img src="../assets/inputs/kbm/keyboard_backspace.png" alt="Bksp"></kbd><span class="or">or</span><kbd class="ki" title="."><img src="../assets/inputs/kbm/keyboard_period.png" alt="."></kbd></td><td class="how"></td></tr>
+          <tr><td class="act">Title: start</td><td class="keys"><kbd class="ki" title="Any key"><img src="../assets/inputs/kbm/keyboard_any.png" alt="Any key"></kbd></td><td class="how"><kbd class="ki" title="L"><img src="../assets/inputs/kbm/keyboard_l.png" alt="L"></kbd> opens Load Game</td></tr>
+          <tr><td class="act">The end</td><td class="keys"><kbd class="ki" title="Enter"><img src="../assets/inputs/kbm/keyboard_enter.png" alt="Enter"></kbd><kbd class="ki" title="R"><img src="../assets/inputs/kbm/keyboard_r.png" alt="R"></kbd><kbd class="ki" title="Esc"><img src="../assets/inputs/kbm/keyboard_escape.png" alt="Esc"></kbd></td><td class="how">New world, same world, keep playing</td></tr>
         </tbody>
       </table></div>
     </section>
@@ -314,10 +317,10 @@ footer { color: var(--muted); font-size: 12.5px; display: flex; flex-wrap: wrap;
       <div class="tw"><table>
         <thead><tr><th>Action</th><th>Keys</th><th>How</th></tr></thead>
         <tbody>
-          <tr><td class="act">Pan</td><td class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span class="or">or</span><kbd>Drag</kbd></td><td class="how">Arrows too</td></tr>
-          <tr><td class="act">Zoom</td><td class="keys"><kbd>Wheel</kbd></td><td class="how"></td></tr>
-          <tr><td class="act">Back to you</td><td class="keys"><kbd>M-click</kbd></td><td class="how">Centres on the hero</td></tr>
-          <tr><td class="act">Close</td><td class="keys"><kbd>M</kbd><span class="or">or</span><kbd>Esc</kbd></td><td class="how">Shift closes it too</td></tr>
+          <tr><td class="act">Pan</td><td class="keys"><kbd class="ki" title="W"><img src="../assets/inputs/kbm/keyboard_w.png" alt="W"></kbd><kbd class="ki" title="A"><img src="../assets/inputs/kbm/keyboard_a.png" alt="A"></kbd><kbd class="ki" title="S"><img src="../assets/inputs/kbm/keyboard_s.png" alt="S"></kbd><kbd class="ki" title="D"><img src="../assets/inputs/kbm/keyboard_d.png" alt="D"></kbd><span class="or">or</span><kbd class="ki" title="Drag"><img src="../assets/inputs/kbm/mouse_left.png" alt="Drag"></kbd></td><td class="how">Arrows too</td></tr>
+          <tr><td class="act">Zoom</td><td class="keys"><kbd class="ki" title="Wheel"><img src="../assets/inputs/kbm/mouse_scroll.png" alt="Wheel"></kbd></td><td class="how"></td></tr>
+          <tr><td class="act">Back to you</td><td class="keys"><kbd class="ki" title="M-click"><img src="../assets/inputs/kbm/mouse_scroll.png" alt="M-click"></kbd></td><td class="how">Centres on the hero</td></tr>
+          <tr><td class="act">Close</td><td class="keys"><kbd class="ki" title="M"><img src="../assets/inputs/kbm/keyboard_m.png" alt="M"></kbd><span class="or">or</span><kbd class="ki" title="Esc"><img src="../assets/inputs/kbm/keyboard_escape.png" alt="Esc"></kbd></td><td class="how">Shift closes it too</td></tr>
         </tbody>
       </table></div>
     </section>
@@ -329,13 +332,13 @@ footer { color: var(--muted); font-size: 12.5px; display: flex; flex-wrap: wrap;
     <div class="tw"><table>
       <thead><tr><th>Key</th><th>On foot</th><th>Holding an item</th><th>In the saddle</th></tr></thead>
       <tbody>
-        <tr><td class="keys"><kbd>K</kbd></td><td class="act">Kick (sword out) &middot; shield bash, run behind, duck (sword away)</td><td class="act">Bow, fire arrow, Chainshot</td><td class="act">Cut right &middot; fire arrow</td></tr>
-        <tr><td class="keys"><kbd>J</kbd></td><td class="act">Sword</td><td class="act">Hammer &middot; punch &middot; jar</td><td class="act">Cut left &middot; shoot</td></tr>
-        <tr><td class="keys"><kbd>E</kbd></td><td class="act">Use, open, climb &middot; sword away &middot; skip a line</td><td class="act">Put the item away</td><td class="act">Get off &middot; dive (winged, in the air)</td></tr>
-        <tr><td class="keys"><kbd>Shift</kbd></td><td class="act">Roll &middot; sprint &middot; next line</td><td class="act">Roll</td><td class="act">Kick a carrot &middot; flap on (in the air)</td></tr>
-        <tr><td class="keys"><kbd>Space</kbd></td><td class="act">Jump</td><td class="act">Jump</td><td class="act">Leap &middot; take off &middot; flap up</td></tr>
-        <tr><td class="keys"><kbd>Q</kbd></td><td class="act">Lock on &middot; shield (sword away)</td><td class="act">Lock on</td><td class="act">Lock on</td></tr>
-        <tr><td class="keys"><kbd>C</kbd></td><td class="act">Sneak</td><td class="act">Sneak</td><td class="act">Dive (winged, in the air)</td></tr>
+        <tr><td class="keys"><kbd class="ki" title="K"><img src="../assets/inputs/kbm/keyboard_k.png" alt="K"></kbd></td><td class="act">Kick (sword out) &middot; shield bash, run behind, duck (sword away)</td><td class="act">Bow, fire arrow, Chainshot</td><td class="act">Cut right &middot; fire arrow</td></tr>
+        <tr><td class="keys"><kbd class="ki" title="J"><img src="../assets/inputs/kbm/keyboard_j.png" alt="J"></kbd></td><td class="act">Sword</td><td class="act">Hammer &middot; punch &middot; jar</td><td class="act">Cut left &middot; shoot</td></tr>
+        <tr><td class="keys"><kbd class="ki" title="E"><img src="../assets/inputs/kbm/keyboard_e.png" alt="E"></kbd></td><td class="act">Use, open, climb &middot; sword away &middot; skip a line</td><td class="act">Put the item away</td><td class="act">Get off &middot; dive (winged, in the air)</td></tr>
+        <tr><td class="keys"><kbd class="ki" title="Shift"><img src="../assets/inputs/kbm/keyboard_shift.png" alt="Shift"></kbd></td><td class="act">Roll &middot; sprint &middot; next line</td><td class="act">Roll</td><td class="act">Kick a carrot &middot; flap on (in the air)</td></tr>
+        <tr><td class="keys"><kbd class="ki" title="Space"><img src="../assets/inputs/kbm/keyboard_space.png" alt="Space"></kbd></td><td class="act">Jump</td><td class="act">Jump</td><td class="act">Leap &middot; take off &middot; flap up</td></tr>
+        <tr><td class="keys"><kbd class="ki" title="Q"><img src="../assets/inputs/kbm/keyboard_q.png" alt="Q"></kbd></td><td class="act">Lock on &middot; shield (sword away)</td><td class="act">Lock on</td><td class="act">Lock on</td></tr>
+        <tr><td class="keys"><kbd class="ki" title="C"><img src="../assets/inputs/kbm/keyboard_c.png" alt="C"></kbd></td><td class="act">Sneak</td><td class="act">Sneak</td><td class="act">Dive (winged, in the air)</td></tr>
       </tbody>
     </table></div>
   </section>
@@ -364,7 +367,7 @@ footer { color: var(--muted); font-size: 12.5px; display: flex; flex-wrap: wrap;
 
   <footer>
     <span>Sword of the Three Lands &middot; a free, unofficial tribute. Not affiliated with Nintendo.</span>
-    <span>Pad and touch controls are in the game's own Controls page.</span>
+    <span>Pad and touch controls are in the game's own Controls page. Key pictures: Kenney (CC0).</span>
   </footer>
 </div>
 

@@ -20,9 +20,7 @@ an ocarina, jars, potions, Wren's map, gems, heart containers and boss keys.
 
 **Save the Three Lands:** Elder Bram tells how Lord Gharn cursed the sword and how the sigils sealed it. Bring them home and draw it.
 
-**After the end:** Elder Bram raises Gharn's true fortress out of the sea. Its roof door needs Gharn's key: win the Sunscar archery tournament and the island horse race (a trireme takes you; no flying!) to afford it. Behind the door, Gharn's last stand: every item you own has a part to play.
-
-**Fish Grotto:** Tilda's ice-fishing match under her hole: break crystals with the hammer, slide fish to your corner. Win all three games and beat Gharn for a black horse and the dune race.
+**After the end:** the story runs on to Gharn's sea fortress and his last stand, and the archery tournament, the horse races (a new course every run) and Tilda's ice fishing can be played again and again.
 
 **Co-op:** up to three heroes online (light the treehouse lamp). Progress follows the host, or is shared.
 
@@ -34,28 +32,50 @@ Keyboard, pad or touch. To share a world, add `?seed=1234` to the link.
 
 ## Controls
 
-| | Keyboard | Pad | Touch |
+| | Keyboard | Pad (XInput shown\*) | Touch |
 |---|---|---|---|
-| Move<br>Camera | WASD<br>Mouse | Left stick<br>Right stick | Left thumb<br>Drag, pinch to zoom |
-| Jump<br>Roll (hold: sprint) | Space<br>Shift | Y<br>B | JUMP<br>ROLL (or tap the screen) |
-| Sprint on (till you slow)<br>Sneak | Hold Shift<br>C | L3<br>R3 | Hold ROLL: the camera follows<br>– |
-| Use, open, climb<br>Put the sword away | E<br>E | A<br>A | USE<br>USE |
-| Talk<br>Next line, skip (hold: rush) | Shift<br>Shift, E | B<br>B, A | TALK (on ROLL)<br>Tap |
-| Sword (hold: charge)<br>Kick, shield bash | J / click<br>K / middle-click | X<br>RT | SWORD<br>ITEM |
-| Lock on<br>Shield (sword away) | Q / right-click<br>Hold Q | LT<br>Hold LT | LOCK (tap: on, off)<br>LOCK |
-| Locked on: side hop, back flip<br>Spin attack | Space or Shift + move<br>Circle WASD, then J | Y or B + stick<br>Spin the stick, then X | JUMP or ROLL + stick<br>Spin the stick, then SWORD |
-| Run behind, duck under<br>Item wheel (let go on one) | Hold K<br>Hold Tab | Hold RT<br>Hold LB | Hold ITEM<br>Hold ITEMS, slide (or volume down) |
-| Bow: draw, loose<br>Fire arrow (magic) | Hold K<br>Keep holding | Hold RT<br>Keep holding | Hold ITEM<br>Keep holding |
-| Chainshot: aim, fire<br>Hammer: pound, tap twice to slam | Hold K<br>J / click | Hold RT<br>X | Hold ITEM<br>SWORD |
-| Punch (no blade)<br>Jar: drink, swing, jar a fairy | J / click<br>J / click | X<br>X | SWORD<br>SWORD |
-| Float boots<br>Night light | B<br>N | D-pad down<br>D-pad up | BOOTS<br>LIGHT |
-| Ocarina: call your horse<br>Ask Pip | O<br>T | D-pad left<br>D-pad right | SONG<br>TIP |
-| Wren's map<br>Pause, save, load | M<br>Esc | Back<br>Start | MAP<br>❚❚ (or volume up) |
-| Map: pan, zoom<br>Map: back to you, close | Drag or WASD, wheel<br>Space, M | Left stick, right stick<br>Y, B | Drag, pinch<br>Hold, tap outside |
-| Horse: get on, get off<br>Kick: a carrot for a gallop | E<br>Shift | A<br>B | USE<br>ROLL |
-| Leap on a carrot<br>Sword from the saddle: left, right | Space<br>J, K | Y<br>X, RT | JUMP<br>SWORD, ITEM |
-| Winged horse: take off, flap up<br>Flap on | Space<br>Shift | Y<br>B | JUMP<br>ROLL |
-| Winged horse: dive<br>Dive steeper | E or C<br>E and C | A or R3<br>A and R3 | USE<br>– |
+| Move | <img src="game/assets/inputs/kbm/keyboard_w.png" alt="W" height="20"><img src="game/assets/inputs/kbm/keyboard_a.png" alt="A" height="20"><img src="game/assets/inputs/kbm/keyboard_s.png" alt="S" height="20"><img src="game/assets/inputs/kbm/keyboard_d.png" alt="D" height="20"> | <img src="game/assets/inputs/xbox/xbox_stick_l.png" alt="Left stick" height="20"> | Left thumb |
+| Camera | <img src="game/assets/inputs/kbm/mouse_move.png" alt="Mouse" height="20"> | <img src="game/assets/inputs/xbox/xbox_stick_r.png" alt="Right stick" height="20"> | <img src="game/assets/inputs/touch/touch_swipe_move.png" alt="drag" height="20">, <img src="game/assets/inputs/touch/touch_zoom_in.png" alt="pinch" height="20"> to zoom |
+| Jump | <img src="game/assets/inputs/kbm/keyboard_space.png" alt="Space" height="20"> | <img src="game/assets/inputs/xbox/xbox_button_color_y.png" alt="Y" height="20"> | JUMP |
+| Roll (hold: sprint) | <img src="game/assets/inputs/kbm/keyboard_shift.png" alt="Shift" height="20"> | <img src="game/assets/inputs/xbox/xbox_button_color_b.png" alt="B" height="20"> | ROLL (or <img src="game/assets/inputs/touch/touch_tap.png" alt="tap" height="20"> the screen) |
+| Sprint on (till you slow) | Hold <img src="game/assets/inputs/kbm/keyboard_shift.png" alt="Shift" height="20"> | <img src="game/assets/inputs/xbox/xbox_ls.png" alt="L3" height="20"> | Hold ROLL: the camera follows |
+| Sneak | <img src="game/assets/inputs/kbm/keyboard_c.png" alt="C" height="20"> | <img src="game/assets/inputs/xbox/xbox_rs.png" alt="R3" height="20"> | – |
+| Use, open, climb | <img src="game/assets/inputs/kbm/keyboard_e.png" alt="E" height="20"> | <img src="game/assets/inputs/xbox/xbox_button_color_a.png" alt="A" height="20"> | USE |
+| Put the sword away | <img src="game/assets/inputs/kbm/keyboard_e.png" alt="E" height="20"> | <img src="game/assets/inputs/xbox/xbox_button_color_a.png" alt="A" height="20"> | USE |
+| Talk | <img src="game/assets/inputs/kbm/keyboard_shift.png" alt="Shift" height="20"> | <img src="game/assets/inputs/xbox/xbox_button_color_b.png" alt="B" height="20"> | TALK (on ROLL) |
+| Next line, skip (hold: rush) | <img src="game/assets/inputs/kbm/keyboard_shift.png" alt="Shift" height="20">, <img src="game/assets/inputs/kbm/keyboard_e.png" alt="E" height="20"> | <img src="game/assets/inputs/xbox/xbox_button_color_b.png" alt="B" height="20">, <img src="game/assets/inputs/xbox/xbox_button_color_a.png" alt="A" height="20"> | <img src="game/assets/inputs/touch/touch_tap.png" alt="tap" height="20"> |
+| Sword (hold: charge) | <img src="game/assets/inputs/kbm/keyboard_j.png" alt="J" height="20"> / <img src="game/assets/inputs/kbm/mouse_left.png" alt="click" height="20"> | <img src="game/assets/inputs/xbox/xbox_button_color_x.png" alt="X" height="20"> | SWORD |
+| Kick, shield bash | <img src="game/assets/inputs/kbm/keyboard_k.png" alt="K" height="20"> / <img src="game/assets/inputs/kbm/mouse_scroll.png" alt="middle-click" height="20"> | <img src="game/assets/inputs/xbox/xbox_rt.png" alt="RT" height="20"> | ITEM |
+| Lock on | <img src="game/assets/inputs/kbm/keyboard_q.png" alt="Q" height="20"> / <img src="game/assets/inputs/kbm/mouse_right.png" alt="right-click" height="20"> | <img src="game/assets/inputs/xbox/xbox_lt.png" alt="LT" height="20"> | LOCK (<img src="game/assets/inputs/touch/touch_tap.png" alt="tap" height="20">: on, off) |
+| Shield (sword away) | Hold <img src="game/assets/inputs/kbm/keyboard_q.png" alt="Q" height="20"> | Hold <img src="game/assets/inputs/xbox/xbox_lt.png" alt="LT" height="20"> | LOCK |
+| Locked on: side hop, back flip | <img src="game/assets/inputs/kbm/keyboard_space.png" alt="Space" height="20"> or <img src="game/assets/inputs/kbm/keyboard_shift.png" alt="Shift" height="20"> + move | <img src="game/assets/inputs/xbox/xbox_button_color_y.png" alt="Y" height="20"> or <img src="game/assets/inputs/xbox/xbox_button_color_b.png" alt="B" height="20"> + stick | JUMP or ROLL + stick |
+| Spin attack | Circle <img src="game/assets/inputs/kbm/keyboard_w.png" alt="W" height="20"><img src="game/assets/inputs/kbm/keyboard_a.png" alt="A" height="20"><img src="game/assets/inputs/kbm/keyboard_s.png" alt="S" height="20"><img src="game/assets/inputs/kbm/keyboard_d.png" alt="D" height="20">, then <img src="game/assets/inputs/kbm/keyboard_j.png" alt="J" height="20"> | Spin the stick, then <img src="game/assets/inputs/xbox/xbox_button_color_x.png" alt="X" height="20"> | Spin the stick, then SWORD |
+| Run behind, duck under | Hold <img src="game/assets/inputs/kbm/keyboard_k.png" alt="K" height="20"> | Hold <img src="game/assets/inputs/xbox/xbox_rt.png" alt="RT" height="20"> | Hold ITEM |
+| Item wheel (let go on one) | Hold <img src="game/assets/inputs/kbm/keyboard_tab.png" alt="Tab" height="20"> | Hold <img src="game/assets/inputs/xbox/xbox_lb.png" alt="LB" height="20"> | Hold ITEMS, slide (or volume down) |
+| Bow: draw, loose | Hold <img src="game/assets/inputs/kbm/keyboard_k.png" alt="K" height="20"> | Hold <img src="game/assets/inputs/xbox/xbox_rt.png" alt="RT" height="20"> | Hold ITEM |
+| Fire arrow (magic) | Keep holding | Keep holding | Keep holding |
+| Chainshot: aim, fire | Hold <img src="game/assets/inputs/kbm/keyboard_k.png" alt="K" height="20"> | Hold <img src="game/assets/inputs/xbox/xbox_rt.png" alt="RT" height="20"> | Hold ITEM |
+| Hammer: pound, tap twice to slam | <img src="game/assets/inputs/kbm/keyboard_j.png" alt="J" height="20"> / <img src="game/assets/inputs/kbm/mouse_left.png" alt="click" height="20"> | <img src="game/assets/inputs/xbox/xbox_button_color_x.png" alt="X" height="20"> | SWORD |
+| Punch (no blade) | <img src="game/assets/inputs/kbm/keyboard_j.png" alt="J" height="20"> / <img src="game/assets/inputs/kbm/mouse_left.png" alt="click" height="20"> | <img src="game/assets/inputs/xbox/xbox_button_color_x.png" alt="X" height="20"> | SWORD |
+| Jar: drink, swing, jar a fairy | <img src="game/assets/inputs/kbm/keyboard_j.png" alt="J" height="20"> / <img src="game/assets/inputs/kbm/mouse_left.png" alt="click" height="20"> | <img src="game/assets/inputs/xbox/xbox_button_color_x.png" alt="X" height="20"> | SWORD |
+| Float boots | <img src="game/assets/inputs/kbm/keyboard_b.png" alt="B" height="20"> | <img src="game/assets/inputs/xbox/xbox_dpad_down.png" alt="D-pad down" height="20"> | BOOTS |
+| Night light | <img src="game/assets/inputs/kbm/keyboard_n.png" alt="N" height="20"> | <img src="game/assets/inputs/xbox/xbox_dpad_up.png" alt="D-pad up" height="20"> | LIGHT |
+| Ocarina: call your horse | <img src="game/assets/inputs/kbm/keyboard_o.png" alt="O" height="20"> | <img src="game/assets/inputs/xbox/xbox_dpad_left.png" alt="D-pad left" height="20"> | SONG |
+| Ask Pip | <img src="game/assets/inputs/kbm/keyboard_t.png" alt="T" height="20"> | <img src="game/assets/inputs/xbox/xbox_dpad_right.png" alt="D-pad right" height="20"> | TIP |
+| Wren's map | <img src="game/assets/inputs/kbm/keyboard_m.png" alt="M" height="20"> | <img src="game/assets/inputs/xbox/xbox_button_view.png" alt="Back" height="20"> | MAP |
+| Pause, save, load | <img src="game/assets/inputs/kbm/keyboard_escape.png" alt="Esc" height="20"> | <img src="game/assets/inputs/xbox/xbox_button_menu.png" alt="Start" height="20"> | ❚❚ (or volume up) |
+| Map: pan, zoom | Drag or <img src="game/assets/inputs/kbm/keyboard_w.png" alt="W" height="20"><img src="game/assets/inputs/kbm/keyboard_a.png" alt="A" height="20"><img src="game/assets/inputs/kbm/keyboard_s.png" alt="S" height="20"><img src="game/assets/inputs/kbm/keyboard_d.png" alt="D" height="20">, <img src="game/assets/inputs/kbm/mouse_scroll.png" alt="wheel" height="20"> | <img src="game/assets/inputs/xbox/xbox_stick_l.png" alt="Left stick" height="20">, <img src="game/assets/inputs/xbox/xbox_stick_r.png" alt="Right stick" height="20"> | <img src="game/assets/inputs/touch/touch_swipe_move.png" alt="drag" height="20">, <img src="game/assets/inputs/touch/touch_zoom_in.png" alt="pinch" height="20"> |
+| Map: back to you, close | <img src="game/assets/inputs/kbm/keyboard_space.png" alt="Space" height="20">, <img src="game/assets/inputs/kbm/keyboard_m.png" alt="M" height="20"> | <img src="game/assets/inputs/xbox/xbox_button_color_y.png" alt="Y" height="20">, <img src="game/assets/inputs/xbox/xbox_button_color_b.png" alt="B" height="20"> | <img src="game/assets/inputs/touch/touch_tap_hold.png" alt="hold" height="20">, <img src="game/assets/inputs/touch/touch_tap.png" alt="tap" height="20"> outside |
+| Horse: get on, get off | <img src="game/assets/inputs/kbm/keyboard_e.png" alt="E" height="20"> | <img src="game/assets/inputs/xbox/xbox_button_color_a.png" alt="A" height="20"> | USE |
+| Kick: a carrot for a gallop | <img src="game/assets/inputs/kbm/keyboard_shift.png" alt="Shift" height="20"> | <img src="game/assets/inputs/xbox/xbox_button_color_b.png" alt="B" height="20"> | ROLL |
+| Leap on a carrot | <img src="game/assets/inputs/kbm/keyboard_space.png" alt="Space" height="20"> | <img src="game/assets/inputs/xbox/xbox_button_color_y.png" alt="Y" height="20"> | JUMP |
+| Sword from the saddle: left, right | <img src="game/assets/inputs/kbm/keyboard_j.png" alt="J" height="20">, <img src="game/assets/inputs/kbm/keyboard_k.png" alt="K" height="20"> | <img src="game/assets/inputs/xbox/xbox_button_color_x.png" alt="X" height="20">, <img src="game/assets/inputs/xbox/xbox_rt.png" alt="RT" height="20"> | SWORD, ITEM |
+| Winged horse: take off, flap up | <img src="game/assets/inputs/kbm/keyboard_space.png" alt="Space" height="20"> | <img src="game/assets/inputs/xbox/xbox_button_color_y.png" alt="Y" height="20"> | JUMP |
+| Flap on | <img src="game/assets/inputs/kbm/keyboard_shift.png" alt="Shift" height="20"> | <img src="game/assets/inputs/xbox/xbox_button_color_b.png" alt="B" height="20"> | ROLL |
+| Winged horse: dive | <img src="game/assets/inputs/kbm/keyboard_e.png" alt="E" height="20"> or <img src="game/assets/inputs/kbm/keyboard_c.png" alt="C" height="20"> | <img src="game/assets/inputs/xbox/xbox_button_color_a.png" alt="A" height="20"> or <img src="game/assets/inputs/xbox/xbox_rs.png" alt="R3" height="20"> | USE |
+| Dive steeper | <img src="game/assets/inputs/kbm/keyboard_e.png" alt="E" height="20"> and <img src="game/assets/inputs/kbm/keyboard_c.png" alt="C" height="20"> | <img src="game/assets/inputs/xbox/xbox_button_color_a.png" alt="A" height="20"> and <img src="game/assets/inputs/xbox/xbox_rs.png" alt="R3" height="20"> | – |
+
+\*PlayStation and Nintendo pads work too; the game shows their own buttons. Button pictures: [Kenney](https://kenney.nl) (CC0).
 
 **Touch:** the four face buttons sit in a diamond as on a pad: JUMP top, SWORD left, ROLL right, USE bottom.
 
@@ -66,6 +86,6 @@ The game is built controller-first, so mouse and keyboard feedback is welcome: [
 
 ---
 
-*A free, unofficial tribute. Not affiliated with Nintendo or The Legend of Zelda.*
+<img src="render/prize_spread.gif" alt="The hero fans out a 500-gem prize" width="40" align="right">
 
-![The hero fans out a 500-gem prize](render/prize_spread.gif)
+*A free, unofficial tribute. Not affiliated with Nintendo or The Legend of Zelda.*

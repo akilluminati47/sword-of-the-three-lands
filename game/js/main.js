@@ -11,7 +11,7 @@ import { Projectiles } from './projectiles.js';
 import { Boss } from './boss.js';
 import { Castle } from './castle.js';
 import { Fx } from './fx.js';
-import { Hud, DEV, devText, t3d, keyCaps } from './hud.js';
+import { Hud, DEV, devText, devIcons, iconHTML, t3d, keyCaps } from './hud.js';
 import { audio, sfx } from './audio.js';
 import { TextBox, Story } from './story.js';
 import { NPCs } from './npcs.js';
@@ -206,9 +206,12 @@ proj.onArrow = (p) => {
   return G.inSky ? skyBase.onArrow(p) || wisp.onArrow(p) : keep.onArrow(p) || ghosts.onArrow(p) || throne.onArrow(p);
 };
 const box = new TextBox(sfx);
-box.filter = devText;
+box.filter = devIcons;   // (Pip's lines show the buttons as pictures)
 function refreshHints() {
-  for (const el of document.querySelectorAll('[data-dev]')) el.textContent = DEV.mode === 'touch' && el.dataset.touch ? el.dataset.touch : devText(el.dataset.dev);
+  for (const el of document.querySelectorAll('[data-dev]')) {
+    if (DEV.mode === 'touch' && el.dataset.touch) el.textContent = el.dataset.touch;
+    else el.innerHTML = iconHTML(devIcons(el.dataset.dev));
+  }
   $('ctl').classList.toggle('pad', DEV.mode === 'pad');
   if (['pause', 'titlemenu', 'shop'].includes(G?.state)) renderMenu();
   if (G?.state === 'gameover' && G.goStage === 'menu') renderGO();
@@ -1296,10 +1299,10 @@ function settingItems() {
 // REMAP CONTROLS: one row per action (its keys, then its pad button). Pick one, then press the new key, mouse button or
 // pad button; a key another action had swaps over (binds.js). Esc or Start cancels.
 const hasTouch = () => input.device === 'touch' || navigator.maxTouchPoints > 0;
-const PAD_FIXED = { fwd: 'L-STICK', back: 'L-STICK', left: 'L-STICK', right: 'L-STICK', drink: '-', pause: 'START' };
+const PAD_FIXED = { get fwd() { return binds.stickIcon('l'); }, get back() { return binds.stickIcon('l'); }, get left() { return binds.stickIcon('l'); }, get right() { return binds.stickIcon('l'); }, drink: '-', get pause() { return binds.padIcon(9); } };   // (Start, Options, +: the pad in hand)
 function remapItems() {
   const rows = binds.ACTIONS.map((a) => ({
-    t: `${a.name} &nbsp;${a.id === 'pause' ? 'ESC / ' : ''}${binds.label(a.id).toUpperCase() || '-'} &middot; ${PAD_FIXED[a.id] || binds.label(a.id, 'pad').toUpperCase()}`,
+    t: `${a.name} &nbsp;${a.id === 'pause' ? `${binds.keyIcon('Escape')} / ` : ''}${binds.label(a.id, 'kb', true) || '-'} &middot; ${PAD_FIXED[a.id] || binds.label(a.id, 'pad', true)}`,
     raw: true, cap: a.id === MENU.capture, a: () => startCapture(a),
   }));
   return [
@@ -1319,7 +1322,7 @@ function startCapture(a) {
     MENU.capture = null;
     if (code == null) { MENU.msg = 'NOTHING CHANGED'; sfx('tick', { rate: 0.9 }); }
     else if (dev === 'pad' && !a.pad) { MENU.msg = `${a.name} IS ${PAD_FIXED[a.id]} ON THE PAD`; sfx('deny'); }
-    else if (binds.bind(a.id, dev, code)) { MENU.msg = `${a.name}: ${dev === 'pad' ? binds.padName(code) : binds.keyName(code)}`.toUpperCase(); sfx('enter'); }
+    else if (binds.bind(a.id, dev, code)) { MENU.msg = `${a.name}: ${dev === 'pad' ? binds.padIcon(code) : binds.keyIcon(code)}`; sfx('enter'); }
     else { MENU.msg = 'THAT ONE STAYS'; sfx('deny'); }
     renderMenu();
   };
@@ -1404,9 +1407,9 @@ function renderMenu() {
   $('menu').classList.toggle('striped', MENU.page === 'settings' || MENU.page === 'remap');
   $('menu').innerHTML = items.map((it, k) => (it.field ? fieldRow(it, k) : it.slider
     ? `<div class="mi slider${k === MENU.sel ? ' sel' : ''}" data-k="${k}"><span class="lbl">${t3d(it.t)}</span><span class="bar" data-key="${it.slider.k}" data-lo="${it.slider.lo}"><i style="width:${SET[it.slider.k] * 10}%"></i></span><b class="val">${SET[it.slider.k]}</b></div>`
-    : it.t.includes(' &nbsp;') ? `<div class="mi pair${k === MENU.sel ? ' sel' : ''}${it.dim ? ' dim' : ''}${it.cap ? ' cap' : ''}" data-k="${k}"><span class="lbl">${t3d((it.raw ? String : devText)(it.t.split(' &nbsp;')[0]))}</span><b class="val">${it.cap ? t3d(DEV.mode === 'pad' ? 'PRESS A BUTTON' : 'PRESS A KEY OR BUTTON') : t3d((it.raw ? String : devText)(it.t.split(' &nbsp;')[1]))}</b></div>`
-      : `<div class="mi${k === MENU.sel ? ' sel' : ''}${it.dim ? ' dim' : ''}" data-k="${k}">${t3d(devText(it.t))}</div>`)).join('')
-    + (MENU.msg ? `<p class="msg">${t3d(devText(MENU.msg))}</p>` : '');
+    : it.t.includes(' &nbsp;') ? `<div class="mi pair${k === MENU.sel ? ' sel' : ''}${it.dim ? ' dim' : ''}${it.cap ? ' cap' : ''}" data-k="${k}"><span class="lbl">${t3d((it.raw ? String : devIcons)(it.t.split(' &nbsp;')[0]))}</span><b class="val">${it.cap ? t3d(DEV.mode === 'pad' ? 'PRESS A BUTTON' : 'PRESS A KEY OR BUTTON') : t3d((it.raw ? String : devIcons)(it.t.split(' &nbsp;')[1]))}</b></div>`
+      : `<div class="mi${k === MENU.sel ? ' sel' : ''}${it.dim ? ' dim' : ''}" data-k="${k}">${t3d(devIcons(it.t))}</div>`)).join('')
+    + (MENU.msg ? `<p class="msg">${t3d(devIcons(MENU.msg))}</p>` : '');
 }
 // a text box row (the lobby's name and password): typing goes to the box, not the game (coop.js)
 function fieldRow(it, k) {
@@ -1555,8 +1558,10 @@ function titleInput(dt, inp) {
 function openControls() {
   $('ctltitle').innerHTML = hud.plate('CONTROLS') || 'CONTROLS';
   // (the player's own layout, the keys as printed on this keyboard: binds.js)
-  const fill = (tpl, pad) => tpl.replace(/\{(\w+)(?:\.(\w+))?\}/g, (_, id, how) => (id === 'move' ? binds.moveLabel() : binds.label(id, pad ? (how === 'long' ? 'padlong' : 'pad') : how || 'kb')));
-  for (const td of document.querySelectorAll('#ctlgrid td[data-t]')) td.textContent = fill(td.dataset.t, !!td.dataset.pad);
+  const FIXED = { move: () => binds.moveLabel(true), start: () => binds.padIcon(9), esc: () => binds.keyIcon('Escape'), mouse: () => binds.mouseIcon('move'),
+    lstick: () => binds.stickIcon('l'), rstick: () => binds.stickIcon('r') };
+  const fill = (tpl, pad) => tpl.replace(/\{(\w+)(?:\.(\w+))?\}/g, (_, id, how) => (FIXED[id] ? FIXED[id]() : binds.label(id, pad ? (how === 'long' ? 'padlong' : 'pad') : how || 'kb', true)));
+  for (const td of document.querySelectorAll('#ctlgrid td[data-t]')) td.innerHTML = iconHTML(fill(td.dataset.t, !!td.dataset.pad));
   G.ctlPrev = G.state;
   G.state = 'controls';
   $('ctl').classList.remove('hidden');
@@ -4313,7 +4318,7 @@ bigC.addEventListener('mousedown', (ev) => { if (G.mapOpen && ev.button === 1) {
 function updateBigMap(inp, dt) {
   const M = G.mapOpen;
   if (inp.map || inp.back || inp.pause || inp.roll) { closeMap(); return; }
-  const close = { kb: `${devText('M / SELECT')}  CLOSE`, pad: `${devText('SHIFT / B')}  CLOSE`, touch: 'TAP OUTSIDE  CLOSE' }[DEV.mode];
+  const close = { kb: `${devIcons('M / SELECT')}  CLOSE`, pad: `${devIcons('SHIFT / B')}  CLOSE`, touch: `${binds.touchIcon('tap')} OUTSIDE  CLOSE` }[DEV.mode];
   if (G.inKeep) {
     drawKeepMap(bigC, 26, true);
     mapHint(dun.hasMap ? close : `ROOMS YOU HAVE SEEN  \u00b7  ${close}`);
@@ -4329,9 +4334,9 @@ function updateBigMap(inp, dt) {
   wmap.drawBig(bigC, M.x, M.z, M.zoom, player.pos, player.facing, mapMarks(), G.time);
   // the words for the device in use, nothing for the others
   const how = {
-    kb: `DRAG / ${binds.moveLabel().toUpperCase()}  PAN  \u00b7  WHEEL  ZOOM  \u00b7  ${devText('SPACE / Y')}  YOU`,
-    pad: `L-STICK  PAN  \u00b7  R-STICK  ZOOM  \u00b7  ${devText('SPACE / Y')}  YOU`,
-    touch: 'DRAG  PAN  \u00b7  PINCH  ZOOM  \u00b7  HOLD  YOU',
+    kb: `${binds.mouseIcon('left')} / ${binds.moveLabel(true)}  PAN  \u00b7  ${binds.mouseIcon('scroll')}  ZOOM  \u00b7  ${devIcons('SPACE / Y')}  YOU`,
+    pad: `${binds.stickIcon('l')}  PAN  \u00b7  ${binds.stickIcon('r')}  ZOOM  \u00b7  ${devIcons('SPACE / Y')}  YOU`,
+    touch: `${binds.touchIcon('swipe_move')}  PAN  \u00b7  ${binds.touchIcon('zoom_in')}  ZOOM  \u00b7  ${binds.touchIcon('tap_hold')}  YOU`,
   }[DEV.mode];
   mapHint(`MAPPED ${Math.floor(wmap.pct * 100)}%  \u00b7  ${how}  \u00b7  ${close}`);
 }
@@ -6267,7 +6272,7 @@ const goItems = () => coop.goItems() || [
 ];
 function renderGO() {
   $('golist').innerHTML = goItems().map((it, k) => `<div class="mi${k === G.goSel ? ' sel' : ''}" data-k="${k}">${t3d(it.t)}</div>`).join('');
-  $('gotip').textContent = devText('PIP: Save often! ESC / START, then SAVE GAME.');
+  $('gotip').innerHTML = iconHTML(devIcons('PIP: Save often! ESC / START, then SAVE GAME.'));
 }
 $('golist').addEventListener('click', (ev) => { const el = ev.target.closest('.mi'); if (!el || G.goStage !== 'menu') return; G.goSel = +el.dataset.k; goItems()[G.goSel].a(); });
 $('golist').addEventListener('mouseover', (ev) => { const el = ev.target.closest('.mi'); if (!el || G.goStage !== 'menu') return; const k = +el.dataset.k; if (k !== G.goSel) { G.goSel = k; document.querySelectorAll('#golist .mi').forEach((m, i) => m.classList.toggle('sel', i === k)); } });
