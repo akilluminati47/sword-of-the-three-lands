@@ -930,6 +930,20 @@ icefish.hooks.stolen = (owner, by) => {
   else if (by === 0 && owner > 0) tildaSay(`Cheeky! You pinched one of ${iceNm(owner)}'s!`, 'iceStH', 12);
   else if (by > 0 && owner > 0) tildaSay(`${iceNm(by)}'s pinching from ${iceNm(owner)}!`, 'iceSt' + by + owner, 14);
 };
+// Tilda's club rule: one knock a match. Try a second and Oska shouts down the hole: he minds more than Ollo's carpet
+const OSKA_OI = [
+  "OI! I don't just mind Ollo's carpet, you know. Tilda's club is mine to keep clean too. One knock a match!",
+  "OI! Down there! Tilda's club, Tilda's rules. One knock. That's your lot.",
+  "OI! I see everything from up here. Keep it clean in Tilda's club!",
+  "OI! Ollo pays me for the carpet, Tilda pays me for the ice. One knock, hero. Clean!",
+];
+icefish.hooks.foul = () => {
+  if (G.time - (G.oiT ?? -99) < 5) return;
+  G.oiT = G.time;
+  G.oiN = (G.oiN || 0) + 1;
+  sfx('oi', { vol: 1.1 });
+  autoSay('OSKA', OSKA_OI[(G.oiN - 1) % OSKA_OI.length], { color: '#ffb84a', pitch: 0.86 }, 'oi' + G.oiN);
+};
 icefish.hooks.bash = (by, c) => { if (by?.hero) tildaSay(`What a swing! ${iceNm(c.i)}'s flat on the ice!`, 'iceBash', 10); };
 icefish.hooks.banked = () => { const left = ICE_GOAL - icefish.score[0]; if (left > 0 && left <= 3) pipSay(left === 1 ? 'One more fish!' : `${left} more fish!`, 'iceNear' + left); };
 window.__game.icefish = icefish;
@@ -2274,12 +2288,12 @@ function fishEnter(tilda) {
   G.cine.freeze = true;
 }
 function enterIce() {
-  G.inIce = true; G.mgOnly = ['hammer', 'jar'];
+  G.inIce = true; G.mgOnly = ['hammer'];   // (the hammer only, held out till it's over: no jars, no sword or shield)
   showOutdoors(false); sky.visible = false;
   icefish.start(player);
   player.spawn(icefish.entry.clone(), Math.PI); rig.yaw = 0; rig.pitch = 0.3; rig.snap = true;
   player.ice = 1;
-  if (G.hasHammer) { player.setItem('hammer'); hud.item('hammer'); }
+  if (G.hasHammer) { player.setItem('hammer'); hud.item('hammer'); player.itemLock = 'hammer'; }
   audio.music('race_snow', 1.5);
   fade(0);
   hud.banner("TILDA'S FISH GROTTO", '');   // (Tilda gives the rules inside)
@@ -2371,7 +2385,7 @@ function fishEnd(winner) {
 function fishLeave() {
   const won = icefish.score?.[0] >= ICE_GOAL;
   icefish.stop();
-  G.mgOnly = null; player.ice = 0;
+  G.mgOnly = null; player.ice = 0; player.itemLock = null;
   $('archhud').classList.add('hidden'); $('archhud').dataset.t = '';
   const S = patchSpots(), H = S.H, rv = icefish.rivals, tl = icefish.tilda;
   const cam = S.at(5.8, 7.8).add(V(0, 3.4, 0)), look = H.clone().add(V(0, 0.8, 0));
@@ -4420,7 +4434,7 @@ function updateBigMap(inp, dt) {
 let mapHintWas = '';
 function mapHint(s) { if (s !== mapHintWas) { mapHintWas = s; $('bmhint').innerHTML = t3d(s); } }
 const fairies = new Fairies(scene, T, fx);
-Object.assign(window.__game, { grottos, fairies, enterGrotto, leaveGrotto, spawnGem, spawnMagic, newsOf, payBundle: (...a) => payBundle(...a), gemWords: (n) => gemWords(n),spawnWildFairy: (p) => spawnWildFairy(p || player.pos.clone().addScaledVector(player.F, 1.5)) });
+Object.assign(window.__game, { grottos, fairies, enterGrotto, leaveGrotto, enterIce, fishEnd, spawnGem, spawnMagic, newsOf, payBundle: (...a) => payBundle(...a), gemWords: (n) => gemWords(n),spawnWildFairy: (p) => spawnWildFairy(p || player.pos.clone().addScaledVector(player.F, 1.5)) });
 const fadeEl = $('fade'), fade = (k) => { fadeEl.style.opacity = Math.max(0, Math.min(1, k)); };
 function spawnWildFairy(p) {
   const g = V(p.x, world.ground(p.x, p.z, p.y + 1), p.z);
@@ -5940,7 +5954,7 @@ function updatePlay(dt, gdt, inp) {
       }
     }
   }
-  if (inp.drink && G.state === 'play' && player.state === 'free') {
+  if (inp.drink && G.state === 'play' && player.state === 'free' && !G.inIce) {   // (no drinking in Tilda's match)
     const fullH = player.hearts >= player.maxHearts, fullM = !G.hasMagic || G.mp >= MP_MAX;
     if (G.jars.includes('potion') && !(fullH && fullM)) drinkPotion();
     else if (G.jars.includes('pixie') && !fullH) freeFairy();

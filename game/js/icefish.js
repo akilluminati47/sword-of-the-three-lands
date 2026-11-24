@@ -245,6 +245,7 @@ export class IceFish {
     for (const c of this.crystals) this.removeCrystal(c);
     this.fish = []; this.crystals = []; this.respawn = [];
     this.hero = { hero: true, i: 0, carry: [], pos: player.pos, knockCool: 0 };
+    this.heroKnocks = 0;   // (Tilda's club rule: the hero may knock one rival a match; Oska's watching from up top)
     this.score = [0, 0, 0, 0];
     this.said = {}; this.leader = -1;
     this.T0 = 0;
@@ -398,6 +399,10 @@ export class IceFish {
       if (c === by || (c.hero && c.knockCool > 0)) continue;
       const q = this.posOf(c), d = Math.hypot(q.x - p.x, q.z - p.z);
       if (d > reach + 0.5) continue;
+      if (by?.hero && !c.hero) {   // a second knock from the hero: it doesn't land, and Oska shouts down the hole
+        if (this.heroKnocks >= 1) { this.hooks.foul?.(c); continue; }
+        this.heroKnocks++;
+      }
       const away = V(q.x - p.x, 0, q.z - p.z); if (away.lengthSq() < 1e-4) away.set(rnd(-1, 1), 0, rnd(-1, 1)); away.normalize();
       if (c.carry.length) this.drop(c, true);
       if (c.hero) { c.knockCool = 1.4; this.hooks.knock?.(p.clone(), away); }
@@ -561,6 +566,6 @@ export class IceFish {
     for (const f of this.fish) if (f.state === 'carried') { f.state = 'flop'; f.carrier = null; }
     this.hero.carry = [];
     if (this.tilda) { this.tilda.pos.copy(C).add(V(3.6, 0, 4.4)); this.tilda.yaw = Math.atan2(-3.6, -1.8); }   // (to one side, facing them)
-    return { hero: spots[0], face: Math.PI, cam: C.clone().add(V(0, 2.4, 8.6)), look: C.clone().add(V(0, 1.2, 2.4)) };
+    return { hero: spots[0], face: Math.atan2(C.x - spots[0].x, C.z + 8 - spots[0].z), cam: C.clone().add(V(0, 2.4, 8.6)), look: C.clone().add(V(0, 1.2, 2.4)) };   // (facing the camera, as the others do)
   }
 }
