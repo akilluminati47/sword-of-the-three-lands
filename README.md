@@ -24,7 +24,9 @@ an ocarina, jars, potions, Wren's map, gems, heart containers and boss keys.
 
 **Co-op:** up to three heroes online (light the treehouse lamp). Progress follows the host, or is shared.
 
-Keyboard, pad or touch. To share a world, add `?seed=1234` to the link.
+Keyboard and mouse, controller or touch.
+
+**Share a world:** every world has a number (WORLD on the title screen and on each save). Once you load a save or quit to the title, the link carries it (`?seed=4242`), so just send the link. Or add `?seed=` and the number yourself.
 
 **Saving:** pause, pick SAVE GAME and one of 3 slots (kept in your browser). To carry on, pick LOAD GAME on the title screen.
 
