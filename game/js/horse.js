@@ -99,11 +99,27 @@ export class HorseModel {
   stepReins(dt) {
     if (!this.reins.length || !this.root.visible) return;
     this.root.updateMatrixWorld(true);
-    const hands = this.reinHands?.(), inv = this.root.matrixWorld.clone().invert(), k = this.root.matrixWorld.getMaxScaleOnAxis();
+    const M = this.root.matrixWorld, hands = this.reinHands?.(), inv = M.clone().invert(), k = M.getMaxScaleOnAxis();
     const cap = this.neckR ? { a: this.hb.neck.getWorldPosition(V(0, 0, 0)), b: this.hb.head.getWorldPosition(V(0, 0, 0)), r: (this.neckR + 0.03) * k } : null;
-    this.reins.forEach(({ bit, r }, i) => {
-      const a = bit.getWorldPosition(V(0, 0, 0)), b = hands?.[i] || this.pommel.getWorldPosition(V(0, 0, 0)).add(V((i ? -1 : 1) * 0.06 * k, 0, 0).applyQuaternion(this.root.quaternion));
-      r.step(Math.min(dt, 1 / 30), a, b, k, cap);
+    // each rein keeps to its own side, never over the neck to meet the other: the middle runs from between the bits
+    // (the head's own left and right) back to the body's middle at the saddle
+    const bl = this.reins[0].bit.getWorldPosition(V(0, 0, 0)), br = this.reins[1].bit.getWorldPosition(V(0, 0, 0));
+    const body = { c: V(0, 0, 0).setFromMatrixPosition(M), s: V(1, 0, 0).transformDirection(M) };
+    const head = { c: bl.clone().add(br).multiplyScalar(0.5), s: bl.clone().sub(br).normalize() };
+    const m = 0.035 * k;
+    this.reins.forEach(({ r }, i) => {
+      const sg = i ? -1 : 1, a = i ? br : bl, side = (q) => q.clone().sub(body.c).dot(body.s) * sg;
+      let b = hands?.[i] || null;
+      if (b && side(b) < -0.02 * k) b = null;   // (a hand gone over to the far side, the sword arm in a swing: it lets go)
+      const src = b ? 'hand' : 'rest';
+      const tgt = (b || this.pommel.getWorldPosition(V(0, 0, 0)).addScaledVector(body.s, sg * 0.06 * k)).applyMatrix4(inv);
+      if (r.src && r.src !== src && r.endL) { r.from = r.endL.clone(); r.sw = 0; }   // (hand to pommel and back: eased, in the horse's space)
+      r.src = src;
+      if (r.from) { r.sw += dt; const u = Math.min(1, r.sw / 0.2); tgt.lerpVectors(r.from, tgt.clone(), u * u * (3 - 2 * u)); if (u >= 1) r.from = null; }
+      r.endL = tgt;
+      const end = tgt.clone().applyMatrix4(M), ex = side(end);
+      if (ex < m) end.addScaledVector(body.s, sg * (m - ex));
+      r.step(Math.min(dt, 1 / 30), a, end, k, cap, { body, head, sg, m });
       r.draw(inv, 0.016);
     });
   }
@@ -222,15 +238,24 @@ export class HorseModel {
 // four-sided tube in the horse's own space. Its length is set the first time, a little longer than the straight line,
 // so it sags; a big jump of an end (the horse placed somewhere) starts it straight again
 const ROPE = { n: 9, sides: 4, slack: 1.18, damp: 0.96, iters: 6 };
-// a point inside the neck's capsule (segment a..b, radius r) is put back on its skin
-const _ab = new THREE.Vector3(), _ap = new THREE.Vector3(), _c = new THREE.Vector3();
-function outOfNeck(q, cap) {
+// a point of a rein (u: 0 at the bit .. 1 at the hand) kept on its own side: at least m out from the middle (between
+// the bits at the head, the body's middle at the saddle, eased along), and out of the neck's capsule (segment a..b,
+// radius r) sideways along that side, so it hangs down the neck's flank and never rides over the top
+const _ab = new THREE.Vector3(), _ap = new THREE.Vector3(), _c = new THREE.Vector3(), _s = new THREE.Vector3();
+function keepSide(q, u, cap, sd) {
+  _s.copy(sd.head.s).lerp(sd.body.s, u).normalize().multiplyScalar(sd.sg);
+  _c.copy(sd.head.c).lerp(sd.body.c, u);
+  const x = _ap.subVectors(q, _c).dot(_s);
+  if (x < sd.m) q.addScaledVector(_s, sd.m - x);
+  if (!cap) return;
   _ab.subVectors(cap.b, cap.a);
   const t = Math.max(0, Math.min(1, _ap.subVectors(q, cap.a).dot(_ab) / (_ab.lengthSq() || 1e-6)));
   _c.copy(cap.a).addScaledVector(_ab, t);
   _ap.subVectors(q, _c);
-  const d = _ap.length();
-  if (d < cap.r && d > 1e-5) q.copy(_c).addScaledVector(_ap, cap.r / d);
+  const d2 = _ap.lengthSq();
+  if (d2 >= cap.r * cap.r) return;
+  const a = _ap.dot(_s), b2 = Math.max(0, d2 - a * a);
+  q.addScaledVector(_s, Math.sqrt(Math.max(0, cap.r * cap.r - b2)) - a);
 }
 
 class Rope {
@@ -252,7 +277,7 @@ class Rope {
     this.mesh.frustumCulled = false;
   }
 
-  step(dt, a, b, k, cap = null) {
+  step(dt, a, b, k, cap, sd) {
     const p = this.p, o = this.o, n = p.length;
     if (!this.len || p[0].distanceTo(a) > 2 * k || p[n - 1].distanceTo(b) > 2 * k) {
       this.len ||= a.distanceTo(b) * ROPE.slack;
@@ -274,7 +299,7 @@ class Rope {
         else if (i + 1 === n - 1) p[i].addScaledVector(d, e);
         else { p[i].addScaledVector(d, e * 0.5); p[i + 1].addScaledVector(d, -e * 0.5); }
       }
-      if (cap) for (let i = 1; i < n - 1; i++) outOfNeck(p[i], cap);   // (round the neck, never through it)
+      for (let i = 1; i < n - 1; i++) keepSide(p[i], i / (n - 1), cap, sd);   // (its own side, down the neck's flank)
       p[0].copy(a); p[n - 1].copy(b);
     }
   }
