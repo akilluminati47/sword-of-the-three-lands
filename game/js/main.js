@@ -2028,10 +2028,13 @@ function remount(m) {
 }
 race.hooks.botIn = (b) => { if (!race.heroIn) hud.toast(`${b.r.name} CROSSES THE LINE!`); };
 const RACE_OFF = 10;   // (seconds off your horse mid-race before you're out)
+// each rider's marker on the race compass, the colour of their horse's coat (by name; the grunt riders by place)
+const RIDER_C = { ROWAN: '#34343e', BIRCH: '#c4c6cc', HAZEL: '#c0602a', ASH: '#c8a468', WILLOW: '#f4efe4', 0: '#8a5a3a', 1: '#6a7a4a', 2: '#9a8a7a', 3: '#5a4a6a', 4: '#a05040' };
 // what the race pays the winner: 500 the first time it's won, 250 the next, then 125 (second and third: a half, a quarter)
 const racePrize = () => [500, 250, 125][Math.min(2, G.raceWins || 0)];
 function raceEnd(kind) {
   G.racing = false; G.raceGo = false; G.raceGetOff = false;
+  hud.raceTrack(null);
   $('archhud').classList.add('hidden');
   const mount = G.raceMount, dq = kind === 'dq' || kind === 'dqfoot', place = dq ? race.bots.length + 1 : race.place;
   const top = racePrize(), prize = dq ? 0 : [0, top, Math.round(top / 2), Math.round(top / 4)][place] || 0, first = !dq && place === 1 && !G.raceWon;
@@ -2862,6 +2865,7 @@ function populateTowns() {
     recolor(h.root, [(r, g, b) => [r * 0.95, g * 0.8, b * 0.6], (r, g, b) => { const l = (r + g + b) / 3; return [l * 0.9 + 40, l * 0.8 + 30, l * 0.6 + 20]; }, (r, g, b) => { const l = (r + g + b) / 3; return [l * 1.2 + 30, l * 1.2 + 32, l * 1.25 + 36]; }][k]);
     const a = Math.atan2(-s.z, -s.x) + 0.6, hp = V(s.x + Math.cos(a) * 7, 0, s.z + Math.sin(a) * 7);
     h.place(hp, a + Math.PI / 2);
+    h.hooks.hoof = (kind, sp) => { const k = Math.max(0, 1 - h.pos.distanceTo(player.pos) / 32); if (h.root.visible && k > 0.03) sfx('hoof_' + kind, { vol: Math.min(1, 0.3 + sp / 14) * k }); };
     decorHorses.push(h);
   });
 }
@@ -4840,12 +4844,19 @@ shade.hooks.stagger = () => { G.slow = Math.max(G.slow, 0.5); pipToast('It\'s re
 shade.hooks.dying = () => { G.slow = 2.4; audio.music(null, 2); };
 shade.hooks.defeated = () => { G.shadeDark = false; skyBase.unlockOut('shade'); hud.bossBar(false); audio.music(null, 2); startStory(summitBeats(), startDuel); };
 
+// hoofbeats for every horse on legs (yours, the black horse, the racers', the shrines'): full in the saddle, fading
+// out by 32 m, none from one out of sight, at the hay or sent off (Gharn's rider has his own: rider.hooks.hoof)
+// (gap: at most one beat that often, so a pack of five galloping round you stays a rhythm, not a din)
+const hoofHook = (m, k0 = 1, gap = 0) => (kind, sp) => {
+  if (!m.root.visible || m.atHay || m.awayT > 0) return;
+  if (gap && G.time - (m.hoofT ?? -9) < gap) return;
+  const k = m.riding ? 1 : Math.max(0, 1 - m.pos.distanceTo(player.pos) / 32);
+  if (k > 0.03) { m.hoofT = G.time; sfx('hoof_' + kind, { vol: Math.min(1, 0.3 + sp / 14) * k * k0 }); }
+};
+blackHorse.hooks.hoof = hoofHook(blackHorse);
+for (const b of race.bots) b.s.hooks.hoof = hoofHook(b.s, 0.85, 0.12);   // (a touch quieter than your own)
 for (const m of [steed, pegasus]) {
-  m.hooks.hoof = (kind, sp) => {   // (heard near you only: a horse walking itself to the hay across town is quiet)
-    if (!m.root.visible || m.atHay || m.awayT > 0) return;
-    const k = m.riding ? 1 : Math.max(0, 1 - m.pos.distanceTo(player.pos) / 32);
-    if (k > 0.03) sfx('hoof_' + kind, { vol: Math.min(1, 0.3 + sp / 14) * k });
-  };
+  m.hooks.hoof = hoofHook(m);
   m.hooks.kick = (n, quiet) => { if (!quiet) fx.dust(m.pos.clone(), 8); if (n === 0) pipSay('It\'s winded! Save the last carrot.', 'winded', 60); };   // (quiet: a carrot back while nobody rides it)
   m.hooks.noKick = () => sfx('deny', { vol: 0.5 });
   m.hooks.hardLand = () => { fx.shake = Math.max(fx.shake, 0.7); G.hitstop = Math.max(G.hitstop, 0.08); };
@@ -5899,11 +5910,11 @@ function horseTouch() {
   if (G.racing) for (const b of race.bots || []) if (b.s?.pos && near(b.s.pos, 1.15)) { horseZap(b.s.pos); return; }
   if (rider?.mounted && ['circle', 'charge'].includes(rider.state) && rider.e?.pos && near(rider.e.pos, 1.5)) horseZap(rider.e.pos);
 }
+// (a plain knock-down: the thud and some dust. The zap sound and sparks are the fountain spire's alone)
 function horseZap(from) {
   if (G.time - (G.hzT ?? -9) < 1.2) return;
   G.hzT = G.time;
-  fx.sparks(player.pos.clone().add(V(0, 1, 0)), 0xfff6c0, 16, 4); fx.ring(player.pos.clone().add(V(0, 0.2, 0)), 0xffe070, 1.2, 0.3);
-  sfx('lting', { rate: 1.8, vol: 0.9 }); sfx('snort', { rate: 0.85 });
+  fx.dust(player.pos.clone(), 8);
   fx.shake = Math.max(fx.shake, 0.4);
   if (player.hurt(1, from.clone().setY(player.pos.y), true)) sfx('land', { rate: 0.6, vol: 1.2 });
 }
@@ -5957,7 +5968,11 @@ function updatePlay(dt, gdt, inp) {
     if (r) { raceEnd(r); return; }
     const tm = Math.floor(G.raceT || 0);
     $('archhud').innerHTML = t3d(G.raceGo ? `PLACE ${race.place || race.bots.length + 1}/${race.bots.length + 1} \u00b7 ${Math.round(race.left ?? race.len)} M TO GO \u00b7 ${Math.floor(tm / 60)}:${String(tm % 60).padStart(2, '0')}` : 'NO FLYING!');
-  }
+    // the compass as the course: you where you are, start to the line; the riders by their gap to you, the gap
+    // magnified close by (10 m reads clearly) and levelling off far away, so you see them come up and fall behind
+    { const fin = race.along(race.finishI) || 1, heroS = race.along(race.heroI), me = heroS / fin;
+      hud.raceTrack({ me, riders: race.bots.map((b, i) => { const d = b.sAlong - heroS; return { f: me + (d / (Math.abs(d) + 60)) * 0.3, near: Math.abs(d) < 45, c: RIDER_C[b.name] || RIDER_C[i % 5] }; }) }); }
+  } else if (hud.rt) hud.raceTrack(null);
   if (archery.on) {
     if (player.item !== 'bow' && player.state === 'free') { player.setItem('bow'); hud.item('bow'); }
     if (G.oiWant && G.state === 'play') { G.oiWant = false; oskaOi(); return; }

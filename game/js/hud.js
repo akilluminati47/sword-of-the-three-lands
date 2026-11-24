@@ -209,6 +209,30 @@ export class Hud {
     });
   }
 
+  // the race: the compass becomes the course, the start at the left, the line (a chequered flag) at the right; a gold
+  // fill out to where you are, your marker, and one for each rider at theirs, a size up when they're close, so you see
+  // them come up and drop behind as you pass. st: { me, riders: [{ f, c, near }] } (f: 0 start .. 1 the line); null: off
+  raceTrack(st) {
+    const c = $('compass');
+    if (!st) { if (this.rt) { c.classList.remove('race'); this.rt.el.remove(); this.rt = null; } return; }
+    if (!this.rt) {
+      const el = document.createElement('div');
+      el.className = 'rt';
+      el.innerHTML = '<i class="rl"></i><i class="rf"></i><i class="rflag"></i><i class="rme"></i>';
+      c.appendChild(el); c.classList.add('race');
+      this.rt = { el, fill: el.querySelector('.rf'), me: el.querySelector('.rme'), bots: [] };
+    }
+    const R = this.rt, f01 = (f) => Math.max(0, Math.min(1, f)), at = (f) => `${4 + f01(f) * 89}%`;
+    R.fill.style.width = `${f01(st.me) * 89}%`;
+    R.me.style.left = at(st.me);
+    st.riders.forEach((r, i) => {
+      let b = R.bots[i];
+      if (!b) { b = R.bots[i] = document.createElement('i'); b.className = 'rb'; R.el.insertBefore(b, R.me); }
+      b.style.left = at(r.f); b.style.background = r.c;
+      b.classList.toggle('near', !!r.near);
+    });
+  }
+
   flash(id = 'flash', dur = 1.6) {
     const f = $(id);
     f.style.transition = 'none';
