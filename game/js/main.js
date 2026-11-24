@@ -178,7 +178,8 @@ audio.onSfx = (name, vol = 1) => {
 player.setupHammer(skyTpl.Hammer);
 let dun = keep;
 let shadeRing = null;   // (the Mirror Hall's lanterns)
-chain.points = () => (G.inGharn ? gk.grapples : G.inKeep ? (G.inSky ? skyBase.grapples : [...keep.grapples, throne.grapple]) : []);
+chain.points = () => (G.inGharn ? gk.grapples : G.inKeep ? (G.inSky ? skyBase.grapples : [...keep.grapples, throne.grapple])
+  : G.inGrotto?.spear ? [{ p: G.inGrotto.spear.p, r: 0.4, yank: () => zapSpear(player.pos.clone().add(V(0, 1.2, 0)), true) }] : []);   // (the claw on the fountain's spire: zap)
 const CHAIN_HIT = { dmg: 1, kb: -5, up: 1, arc: 360, range: 1, tech: true };
 // magic: the last supper sister's lantern lights your arrows; fire arrows burn it, green jars refill it
 const MP_MAX = 32, MP_COST = 4;
@@ -560,10 +561,55 @@ player.hooks.hit = (m, i, set) => {
   if (proj.swordDeflect(player, m, enemies)) { G.hitstop = Math.max(G.hitstop, 0.06); }
 };
 function grottoHit(h, m) {
+  if (h.kind === 'spear') { zapSpear(null, true); return; }
+  if (h.kind === 'ping') { fx.sparks(h.p, 0xffe070, 12, 4); sfx('lting', { rate: 1.7, vol: 0.6 }); return; }   // (an arrow: the spire just rings)
   if (h.kind === 'fish') { fx.sparks(h.p, 0xbfe8ff, 10, 3); sfx('splash', { rate: 1.3 }); spawnHeart(h.p.clone()); return; }   // a fish: always a heart
   if (h.kind === 'crystal') { fx.shatter(h.p, [0x8ae8ff, 0xffffff], 12, 3.5); sfx('chip'); sfx('clank', { rate: 1.25, vol: 0.4 }); if (m?.jar) breakJar(); }
   else { fx.shatter(h.p, [0x5affd8, 0xd8e8e0, 0xffffff], 10, 3); sfx('pluck', { rate: 0.9 + Math.random() * 0.25 }); }
   spawnGem(h.p.clone().add(V(0, 0.2, 0)), 1);   // always a green coin
+}
+// the fairy fountain's golden spire: only an arrow may touch it. A blade, a fist, a kick, the hammer, the Chainshot's
+// claw (the zap runs back up the chain) or the hero's own hands: ZAP, knocked flat like a horse's buck, half a heart
+function zapSpear(chainFrom = null, strike = false) {
+  const r = G.inGrotto;
+  if (!r?.spear || G.time - (G.zapT ?? -9) < 1.2) return;
+  G.zapT = G.time;
+  const sp = r.spear.p;
+  fx.sparks(sp.clone(), 0xfff0a0, 22, 6);
+  fx.ring(sp.clone(), 0xffe070, 1.4, 0.3);
+  if (chainFrom) for (let k = 1; k < 7; k++) fx.sparks(sp.clone().lerp(chainFrom, k / 7), 0xfff6c0, 4, 2);
+  fx.sparks(player.pos.clone().add(V(0, 1, 0)), 0xfff6c0, 14, 4);
+  sfx('lting', { rate: 1.8, vol: 0.9 }); sfx('magic', { rate: 0.6, vol: 0.7 });
+  fx.shake = Math.max(fx.shake, 0.5); G.hitstop = Math.max(G.hitstop, 0.1);
+  if (player.hurt(1, sp.clone().setY(player.pos.y), true)) { sfx('land', { rate: 0.6, vol: 1.2 }); pipToast('Zap! Only an arrow may touch that.', 15); }
+  if (strike) spearStruck();
+}
+// an easter egg: strike the spire three times and the fountain's fairies that are left turn into goblins and skeletons.
+// The next visit only one fairy waits there, until you come and go without starting it again. Pip keeps it light:
+// every skeleton felled in there is chop suey
+const CHOP = ['Chop suey!', 'Chop suey, extra crunchy!', 'One order of chop suey, coming right up!', 'Chop suey! ...Now I\'m hungry.',
+  'Chop chop! Suey!', 'That\'s what I call chop suey!', 'Chop suey to go!'];
+function spearStruck() {
+  G.spearHits = (G.spearHits || 0) + 1;
+  if (G.eggAll) return;
+  if (G.spearHits === 2) { pipSay('Stop that! The fairies are watching... and they look upset.', 'spear2'); return; }
+  if (G.spearHits < 3) return;
+  if (G.grottoHole) G.grottoHole.lean = true;
+  const left = fairies.list.filter((f) => f.fountain);
+  G.eggAll = []; G.eggFoes = [];
+  pipSay(left.length ? 'Uh oh. You made the fairies ANGRY!' : 'Huh. Nobody left to get angry. Lucky!', 'eggturn');
+  G.eggQ = left.map((f, i) => ({ at: G.time + 0.3 + i * 0.38, f, i }));   // (one by one, on the game's clock)
+}
+function turnFairy({ f, i }) {
+  const r = G.inGrotto;
+  if (!r || !fairies.list.includes(f)) return;
+  const at = f.g.position.clone(), p = at.clone();
+  p.y = world.ground(p.x, p.z, r.C.y + 1.2);
+  fx.sparks(at, 0xb060ff, 16, 4); fx.ring(p.clone().add(V(0, 0.1, 0)), 0x8040c0, 1.6, 0.4); fx.dust(p.clone(), 10, 0x6a4a80);
+  sfx('ghost_laugh' + (1 + (i % 3)), { rate: 1.3, vol: 0.6 });
+  fairies.remove(f);
+  const c = grunts.spawn(i % 2 ? 'skeleton' : 'goblin', p, { yaw: Math.atan2(player.pos.x - p.x, player.pos.z - p.z) });
+  if (c) { c.egg = true; c.state = 'chase'; c.g.play('Run', 0.2); G.eggAll.push(c); G.eggFoes.push(c); }
 }
 player.hooks.ring = (m) => {
   const p = player.pos.clone().addScaledVector(player.F, 0.7);
@@ -900,6 +946,14 @@ grunts.hooks.dead = (c) => {
     else spawnHeart(p);
   } else if (Math.random() < 0.35) spawnHeart(p); else dropGems(p, 1 + Math.floor(Math.random() * 3));
   G.kills = (G.kills || 0) + 1;
+  if (c.egg && G.eggFoes) {
+    if (c.kind === 'skeleton') { G.chop = (G.chop || 0) + 1; pipSay(CHOP[(G.chop - 1) % CHOP.length], 'chop' + G.chop); }
+    G.eggFoes = G.eggFoes.filter((x) => x !== c);
+    if (!G.eggFoes.length) {   // (the lone fairy of a visit after the egg, turned and felled: Pip points you at Tilda's paid fishing hole)
+      pipSay(G.fountainLean ? `That was the very last fairy... Go find Tilda's secret ice-fishing hole instead! ${ICE_FEE} gems and she lets you in.`
+        : 'Phew! Maybe leave the shiny spire alone next time?', 'eggdone');
+    }
+  }
 };
 grunts.hooks.noLight = () => pipSay('Make me glow (N / \u25b2) to hurt them in the dark!', 'nolight', 6);
 // a clay pot smashed by anything (its loot as a sword stroke would give)
@@ -4350,7 +4404,7 @@ function updateBigMap(inp, dt) {
 let mapHintWas = '';
 function mapHint(s) { if (s !== mapHintWas) { mapHintWas = s; $('bmhint').innerHTML = t3d(s); } }
 const fairies = new Fairies(scene, T, fx);
-Object.assign(window.__game, { grottos, fairies, spawnGem, spawnMagic, newsOf, payBundle: (...a) => payBundle(...a), gemWords: (n) => gemWords(n),spawnWildFairy: (p) => spawnWildFairy(p || player.pos.clone().addScaledVector(player.F, 1.5)) });
+Object.assign(window.__game, { grottos, fairies, enterGrotto, leaveGrotto, spawnGem, spawnMagic, newsOf, payBundle: (...a) => payBundle(...a), gemWords: (n) => gemWords(n),spawnWildFairy: (p) => spawnWildFairy(p || player.pos.clone().addScaledVector(player.F, 1.5)) });
 const fadeEl = $('fade'), fade = (k) => { fadeEl.style.opacity = Math.max(0, Math.min(1, k)); };
 function spawnWildFairy(p) {
   const g = V(p.x, world.ground(p.x, p.z, p.y + 1), p.z);
@@ -4392,12 +4446,17 @@ function enterGrotto(i) {
   rig.yaw = face + Math.PI; rig.snap = true;
   camera.position.copy(r.entry).add(V(Math.sin(face + Math.PI) * 4, 2.4, Math.cos(face + Math.PI) * 4));
   G.camLook = r.entry.clone().add(V(0, 1, 0));
-  if (r.fountain) for (let k = 0; k < 8; k++) { const f = fairies.add(r.C.clone().add(V(0, 1.5, 0)), { home: r.C, r: 3.0 + (k % 3) * 0.7, tint: FAIRY_TINTS[k % 2] }); f.fountain = true; }
+  const lean = !!(r.fountain && G.grottoHole?.lean);   // (the visit after the easter egg: one fairy; the next one, all back)
+  if (G.grottoHole) G.grottoHole.lean = false;
+  G.spearHits = 0; G.eggAll = null; G.eggFoes = null; G.eggQ = null; G.fountainLean = lean;
+  if (lean) setTimeout(() => pipSay('Only one fairy came back... I wonder why.', 'lean'), 2500);
+  if (r.fountain) for (let k = 0; k < (lean ? 1 : 8); k++) { const f = fairies.add(r.C.clone().add(V(0, 1.5, 0)), { home: r.C, r: 3.0 + (k % 3) * 0.7, tint: FAIRY_TINTS[k % 2] }); f.fountain = true; }
   audio.music(r.fountain ? 'sky' : null, 1.5);
   hud.prompt('');
 }
 function leaveGrotto() {
   const h = G.grottoHole;
+  if (G.eggAll) { for (const c of G.eggAll) grunts.remove(c); G.eggAll = G.eggFoes = G.eggQ = null; }   // (the turned fairies stay down there)
   fairies.clear((f) => f.fountain);
   G.swarm = null;
   grottos.leave();
@@ -4443,7 +4502,8 @@ function grottoUpdate(r, inp, dt) {
   }
   if (r.fountain) {
     // stand still by the water and every fairy comes to you, one after another
-    const d = Math.hypot(P.x - r.C.x, P.z - r.C.z);
+    const d = Math.hypot(P.x - r.C.x, P.z - r.C.z), sp = r.spear;
+    if (sp && Math.hypot(P.x - sp.p.x, P.z - sp.p.z) < 0.42 && P.y + 1.6 > sp.y0 && P.y < sp.y1) zapSpear();   // (touched the golden spire)
     if (!G.swarm && d < 3.7 && player.speed < 0.15 && player.state === 'free' && player.hearts < player.maxHearts) {
       G.stillT = (G.stillT || 0) + dt;
       if (G.stillT > 1) { G.swarm = { t: 0, list: fairies.list.filter((f) => f.fountain && f.state === 'idle') }; sfx('fairy'); }
@@ -4667,7 +4727,7 @@ shade.hooks.defeated = () => { G.shadeDark = false; skyBase.unlockOut('shade'); 
 
 for (const m of [steed, pegasus]) {
   m.hooks.hoof = (kind, sp) => sfx('hoof_' + kind, { vol: Math.min(1, 0.3 + sp / 14) });
-  m.hooks.kick = (n) => { fx.dust(m.pos.clone(), 8); if (n === 0) pipSay('It\'s winded! Save the last carrot.', 'winded', 60); };
+  m.hooks.kick = (n, quiet) => { if (!quiet) fx.dust(m.pos.clone(), 8); if (n === 0) pipSay('It\'s winded! Save the last carrot.', 'winded', 60); };   // (quiet: a carrot back while nobody rides it)
   m.hooks.noKick = () => sfx('deny', { vol: 0.5 });
   m.hooks.hardLand = () => { fx.shake = Math.max(fx.shake, 0.7); G.hitstop = Math.max(G.hitstop, 0.08); };
   // a jump from a standstill: it bucks, and now and then throws you (half a heart for the thud)
@@ -4675,7 +4735,7 @@ for (const m of [steed, pegasus]) {
     sfx('snort', { rate: 0.75, vol: 1.2 }); fx.dust(m.pos.clone(), 8); fx.shake = Math.max(fx.shake, 0.3);
     if (!toss || player.state !== 'ride') return;
     const F = V(Math.sin(m.yaw), 0, Math.cos(m.yaw));
-    if (player.hurt(1, player.pos.clone().addScaledVector(F, 2), true)) { sfx('land', { rate: 0.6, vol: 1.2 }); pipToast(why === 'fall' ? 'Too far a drop! It threw you.' : 'Thrown! Get up to speed before you jump.', 20); }
+    if (player.hurt(1, player.pos.clone().addScaledVector(F, 2), true)) { sfx('land', { rate: 0.6, vol: 1.2 }); pipToast(why === 'fall' ? 'Too far a drop! It threw you.' : why === 'tired' ? 'It had nothing left! Let the carrots come back first.' : 'Thrown! Get up to speed before you jump.', 20); }
   };
   m.hooks.bump = () => { sfx('snort', { rate: 0.9 }); fx.shake = Math.max(fx.shake, 0.3); };
 }
@@ -5802,7 +5862,7 @@ function updatePlay(dt, gdt, inp) {
       }
       if (!on && !m.riding && m.near(player.pos) && player.state === 'free' && player.grounded && inp.use) { inp.use = false; m.mount(player); }
       else if (m.riding && inp.use && !m.flying && !G.racing) { inp.use = false; m.dismount(player); }
-      { const h = m.update(dt, G.time, player, m.riding ? inp : null, rig.yaw); if (h) { hp = h; G.horseAt = m.riding ? null : m.pos.clone().add(V(0, 1.7, 0)); G.horseKind = m === pegasus ? 'pegasus' : m === blackHorse ? 'black' : 'horse'; } }
+      { const h = m.update(dt, G.time, player, m.riding ? inp : null, rig.yaw); if (h && m.riding && !box.open) m.tipSeen = true; if (h) { hp = h; G.horseAt = m.riding ? null : m.pos.clone().add(V(0, 1.7, 0)); G.horseKind = m === pegasus ? 'pegasus' : m === blackHorse ? 'black' : 'horse'; } }
       if (m.riding && m !== blackHorse) G.lastMount = m === pegasus ? 'pegasus' : 'horse';
     }
     { const rm = riding(); hud.carrots(rm ? rm.kicks : 0, rm ? rm.o.stamina : 0, !!rm, rm?.winded > 0 || !!rm?.exhausted); player.blob.visible = !rm; for (const m of MOUNTS) m.blob.visible = m.root.visible && !(m.awayT > 0); }
@@ -6128,6 +6188,8 @@ function updatePlay(dt, gdt, inp) {
     if (player.pos.y < summit.c.y - 6) { player.spawn(summit.spawn.clone(), towardC(summit.spawn)); rig.snap = true; }   // (never off the edge for good)
   } else if (G.inGrotto) {
     G.kpAt = null;
+    while (G.eggQ?.length && G.time >= G.eggQ[0].at) turnFairy(G.eggQ.shift());
+    if (G.eggAll) grunts.update(gdt, player, G.time, gruntSees);   // (the fountain's turned fairies)
     const kp = grottoUpdate(G.inGrotto, inp, dt);
     if (kp === true) return;
     if (kp) hud.prompt(kp, G.kpAt);

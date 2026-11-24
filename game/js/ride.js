@@ -3,7 +3,8 @@
 //              trots, and turns tighter the slower it goes; pull back to rein in
 //   kick     - Shift / B: a kick of the heels, a burst to a gallop (three kicks, they come back one by one)
 //   jump     - Space / Y: a leap, a long stride on a carrot, landing in a gallop; too slow and it bucks (may throw you)
-//   carrots  - spend the last one and it's winded: none come back for 3 s
+//   carrots  - spend the last one and it's winded: none come back for 3 s. Kick it anyway while they flash and it
+//              slows and bucks you off. They come back on their own, ridden or not, at the same pace
 //   fight    - the sword slashes to the side you face; the bow shoots ahead (aim helps); the hammer pounds beside
 //              you and its weight turns the horse a little
 // Hit while riding and you're knocked off. The horse waits where you leave it; the item wheel can call it.
@@ -79,6 +80,7 @@ export class Steed {
 
   mount(player) {
     this.riding = true;
+    this.tipSeen = false; this.tipOn = false; this.stillT = 0;   // (the get-off tip shows at once the first time this ride)
     this.graze = false;
     this.leaveHay();
     this.mountT = 0;
@@ -115,7 +117,9 @@ export class Steed {
 
   // what the hero does in the saddle; returns a prompt
   update(dt, t, player, inp, camYaw) {
-    if (!this.owned || !this.root.visible) return '';
+    if (!this.owned) return '';
+    this.restock(dt);
+    if (!this.root.visible) return '';
     const W = this.world;
     if (this.riding && player.state !== 'ride') { this.dismount(player, true); }   // knocked off
     let mx = 0, mz = 0, mag = 0;
@@ -127,9 +131,6 @@ export class Steed {
       // a kick: a burst to a gallop. Spend the last carrot and it's winded: none come back for WINDED seconds
       const air = this.flying && this.liftT > 1.5;
       const climbing = air && !!inp.jumpHeld && this.kicks > 0 && !this.exhausted;
-      this.kickT += dt;
-      if (this.winded > 0) { this.winded = Math.max(0, this.winded - dt); this.kickT = 0; }
-      else if (!this.flying && this.kickT > 1.4 && this.kicks < this.o.stamina) { this.kicks = Math.min(this.o.stamina, this.kicks + 1); this.kickT = 1.1; this.hooks.kick?.(this.kicks); }   // (one every 0.3 s, on the ground)
       if (air && !this.exhausted) {   // the carrot in use fades away; at nothing it's exhausted
         this.kicks = Math.max(0, this.kicks - FLY.drain * dt);
         if (this.kicks <= 0) this.tire();
@@ -141,7 +142,8 @@ export class Steed {
       this.dive = air ? (inp.useHeld ? 1 : 0) + (inp.sneak ? 1 : 0) : 0;   // (A / E or L3 / C dives; both together, twice as steep)
       if (inp.roll) {
         if (air) this.flap(1.2, 1.6);
-        else if (this.kicks > 0 && !this.exhausted) { this.spend(); this.burst = 1.6; this.sfx('snort', { rate: 1.3 }); this.sfx('whoosh', { rate: 0.7, vol: 0.6 }); }
+        else if (this.kicks > 0 && !this.exhausted && !(this.winded > 0)) { this.spend(); this.burst = 1.6; this.sfx('snort', { rate: 1.3 }); this.sfx('whoosh', { rate: 0.7, vol: 0.6 }); }
+        else if (!this.flying && this.grounded && !(this.buckT < BUCK.time)) this.tiredBuck();   // (kicked with nothing left: it won't have it)
         else this.hooks.noKick?.();
       }
       if (inp.jump && this.grounded) {
@@ -205,7 +207,7 @@ export class Steed {
     if (this.buckT < BUCK.time) {
       this.buckT += dt; mag = 0;
       rear = Math.sin(Math.min(1, this.buckT / BUCK.time) * Math.PI) * 0.85;
-      if (!this.bucked && this.buckT > BUCK.at) { this.bucked = true; this.hooks.buck?.(this.riding && (this.forceToss || Math.random() < BUCK.toss), this.forceToss ? 'fall' : 'slow'); this.forceToss = false; }
+      if (!this.bucked && this.buckT > BUCK.at) { this.bucked = true; this.hooks.buck?.(this.riding && (this.forceToss || Math.random() < BUCK.toss), this.forceToss ? this.tossWhy || 'fall' : 'slow'); this.forceToss = false; this.tossWhy = null; }
     }
     // steering: turn toward the stick, tighter when slow; pull back against the way it faces to rein in
     let want = 0;
@@ -295,7 +297,13 @@ export class Steed {
       player.facing = this.yaw + (this.lean || 0);
       this.lean = (this.lean || 0) * Math.exp(-dt * 4);
       if (this.flying) return '';
-      return this.speed < 1.5 ? (this.o.fly ? 'E / A  GET OFF · SPACE / Y  FLY' : 'E / A  GET OFF · SHIFT / B  KICK') : '';
+      // the get-off tip: at once the first time this ride, after that only once it has stood still 3 s (a fight on
+      // horseback, stopping and starting, doesn't keep popping it up)
+      // (tipSeen: main.js sets it once the tip has really been on screen, not hidden behind a line of Pip's)
+      this.stillT = this.speed < 1.5 ? (this.stillT || 0) + dt : 0;
+      if (this.stillT <= 0) { this.tipOn = false; return ''; }
+      if (!this.tipOn) { if (this.tipSeen && this.stillT < 3) return ''; this.tipOn = true; }
+      return this.o.fly ? 'E / A  GET OFF · SPACE / Y  FLY' : 'E / A  GET OFF · SHIFT / B  KICK';
     }
     return this.near(player.pos) && player.state === 'free' ? 'E / A  RIDE THE HORSE' : '';
   }
@@ -316,6 +324,19 @@ export class Steed {
   goToHay(slot) { this.leaveHay(); this.homeTo = slot; slot.taken = this; this.homeLeg = 0; this.atHay = false; this.graze = false; }
   leaveHay() { if (this.homeTo?.taken === this) this.homeTo.taken = null; this.homeTo = null; this.atHay = false; this.homeLeg = 0; }
 
+  // the carrots come back by themselves, ridden or not (bucked off, hopped off, left at the hay), one every 0.3 s on
+  // the ground once a moment has passed; none while it's winded, none in the air
+  restock(dt) {
+    this.kickT += dt;
+    if (this.winded > 0) { this.winded = Math.max(0, this.winded - dt); this.kickT = 0; }
+    else if (!this.flying && this.kickT > 1.4 && this.kicks < this.o.stamina) { this.kicks = Math.min(this.o.stamina, this.kicks + 1); this.kickT = 1.1; this.hooks.kick?.(this.kicks, !this.riding); }
+  }
+  // kicked while its carrots flash (nothing left): it pulls up short and bucks you off
+  tiredBuck() {
+    this.speed *= 0.4; this.burst = 0;
+    this.buckT = 0; this.bucked = false; this.forceToss = true; this.tossWhy = 'tired';
+    this.sfx('snort', { rate: 0.7, vol: 1.2 });
+  }
   // one carrot spent (a kick, a leap, a wing beat up); the last one winds it
   spend() {
     this.kicks = Math.max(0, Math.ceil(this.kicks - 1e-6) - 1); this.kickT = 0;   // (in the air: whatever is left of the fading one)

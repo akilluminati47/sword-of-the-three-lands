@@ -340,6 +340,7 @@ export class Grottos {
       W.addCyl(C.x, C.z, 0.82, Y + 1.15, Y + 1.38, { noCam: true });                   // the top bowl (water at 1.63)
       for (let k = 0; k < 10; k++) { const a = (k / 10) * Math.PI * 2; W.addCyl(C.x + Math.cos(a) * 0.9, C.z + Math.sin(a) * 0.9, 0.12, Y + 1.15, Y + 1.6, { noCam: true }); }
       room.basin = C.clone();
+      room.spear = { p: V(C.x, Y + 1.95, C.z), y0: Y + 1.5, y1: Y + 2.4 };   // the golden spire on top (only an arrow may touch it)
       add(new THREE.CircleGeometry(1.85, 18).rotateX(-Math.PI / 2), M.water, 0, 0.48, 0);
       add(new THREE.CircleGeometry(0.8, 14).rotateX(-Math.PI / 2), M.water, 0, 1.63, 0);
       add(new THREE.CylinderGeometry(0.88, 1.2, 1.12, 14, 1, true), M.fall, 0, 1.06, 0);
@@ -361,6 +362,8 @@ export class Grottos {
     const inFront = (p, rr) => { const dx = p.x - pos.x, dz = p.z - pos.z, d = Math.hypot(dx, dz); return d < rr && (d < 0.4 || (dx * fx + dz * fz) / d > 0.1); };
     for (const pr of r.props) if (pr.alive && inFront(pr.p, reach + 0.3)) { pr.alive = false; for (const m of pr.meshes) m.visible = false; out.push({ kind: pr.kind, p: pr.p.clone() }); }
     for (const f of r.fish) if (!f.caught && inFront(f.m.position, reach + 0.6)) { f.caught = true; f.m.visible = false; out.push({ kind: 'fish', p: f.m.position.clone().add(V(0, 0.4, 0)) }); }
+    const sp = r.spear;   // (the fountain's golden spire, if the blow can reach up to it)
+    if (sp && pos.y + 2.3 > sp.y0 && pos.y + 0.2 < sp.y1 && inFront(sp.p, reach)) out.push({ kind: 'spear', p: sp.p.clone() });
     return out;
   }
 
@@ -369,6 +372,8 @@ export class Grottos {
     const r = this.cur;
     if (!r) return null;
     for (const f of r.fish) if (!f.caught && f.m.position.distanceTo(p) < 0.55) { f.caught = true; f.m.visible = false; return { kind: 'fish', p: f.m.position.clone().add(V(0, 0.4, 0)) }; }
+    const sp = r.spear;   // (an arrow on the golden spire: it only rings)
+    if (sp && Math.hypot(p.x - sp.p.x, p.z - sp.p.z) < 0.3 && p.y > sp.y0 && p.y < sp.y1) return { kind: 'ping', p: p.clone() };
     return null;
   }
 

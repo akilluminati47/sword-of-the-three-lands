@@ -45,8 +45,9 @@
     mask-image: radial-gradient(ellipse 20% 32% at 50% 52%, transparent 30%, #000 85%); }
   #focus.on { opacity: 1; }
   /* the horse's stamina: carrots on the slant, low in the middle of the screen; spent ones go grey */
-  #carrots { position: absolute; left: 50%; bottom: calc(var(--u) * 92); transform: translateX(-50%); display: flex; gap: calc(var(--u) * 2); pointer-events: none; }
-  #carrots img { width: calc(var(--u) * 22); height: calc(var(--u) * 22); image-rendering: pixelated; filter: drop-shadow(0 0 2px #000) drop-shadow(1px 2px 0 #000); transition: filter .2s, opacity .2s; }
+  /* (hud.js places them snug under Pip's tip box; this is the fallback) */
+  #carrots { position: absolute; left: 50%; bottom: max(6px, calc(4vh - var(--u) * 20)); transform: translateX(-50%); display: flex; gap: calc(var(--u) * 2); pointer-events: none; }
+  #carrots img { width: calc(var(--u) * 18); height: calc(var(--u) * 18); image-rendering: pixelated; filter: drop-shadow(0 0 2px #000) drop-shadow(1px 2px 0 #000); transition: filter .2s, opacity .2s; }
   #carrots img.used { filter: grayscale(1) brightness(.45) drop-shadow(0 0 2px #000); opacity: .6; }
   /* winded: the hurt-flash pulse the stunned foes have, and a shiver now and then */
   #carrots.winded { animation: windShiver 1.2s infinite; }
@@ -308,7 +309,7 @@
   /* button pictures (icons.js: Kenney's Input Prompts, CC0), sized to the text around them */
   img.ki { display: inline-block; height: 1.7em; width: auto; vertical-align: middle; margin: -0.4em 0.1em -0.3em; -webkit-user-drag: none; }
   .t3d img.ki { height: 1.35em; margin: 0 0.12em; align-self: center; }
-  #phint img.ki, #dlghint img.ki { height: 2.3em; margin: -0.8em 0.15em -0.6em; }
+  #phint img.ki, #dlghint img.ki { height: max(2.3em, calc(var(--u) * 10)); margin: -0.8em 0.15em -0.6em; }   /* (the hint's text is a fixed 8 px: the pictures grow with the screen) */
   .mhint img.ki { height: 2em; }
   #menu .val .t3d img.ki { height: 2em; }
   #ctl td img.ki { height: 2.1em; margin: -0.45em 0.05em; }

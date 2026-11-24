@@ -50,6 +50,14 @@ export class Grunts {
     this.list = [];
   }
 
+  // one gone for good (the fairy fountain's turned fairies, when you leave)
+  remove(c) {
+    this.scene.remove(c.root);
+    this.enemies.list = this.enemies.list.filter((e) => e !== c.e);
+    const i = this.list.indexOf(c);
+    if (i >= 0) this.list.splice(i, 1);
+  }
+
   // kind: 'goblin' | 'skeleton'; pos on a floor; o.respawn: stand again after a while (skeletons); o.room: tag
   spawn(kind, pos, o = {}) {
     const K = KIND[kind], src = this.rigs[kind];

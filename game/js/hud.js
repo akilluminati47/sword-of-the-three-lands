@@ -297,6 +297,14 @@ export class Hud {
     if (!show || !this.icons?.carrot) return;
     if (el.children.length !== max) el.innerHTML = Array.from({ length: max }, () => `<img src="${this.icons.carrot}" alt="">`).join('');
     [...el.children].forEach((c, i) => { const f = n - i; c.classList.toggle('used', f <= 0.001); c.style.opacity = f > 0.001 && f < 0.999 ? (0.2 + 0.8 * f).toFixed(2) : ''; });   // (a carrot fading in the air)
+    // their spot: snug under Pip's tip box (Pip's lines mid-ride open in the same place, so nothing covers them).
+    // Measured from the box itself (every window size, touch layouts), a few times a second
+    if ((this.carF = (this.carF || 0) + 1) % 8 !== 1) return;
+    const pb = $('pbox'), r = pb.getBoundingClientRect(), H = innerHeight;
+    let b = null;
+    if (r.top > H / 2) b = Math.max(6, H - (r.bottom - (pb.classList.contains('on') ? 0 : 12)) - 8 - el.offsetHeight);   // (the hidden box sits 12 px low)
+    const s = b == null ? '' : `${Math.round(b)}px`;
+    if (el.style.bottom !== s) el.style.bottom = s;
   }
   item(key) { const k = key + this.legend; if (this.itemKey !== k) { this.itemKey = k; $('item').innerHTML = this.icon(key); } }
 
