@@ -14,8 +14,8 @@
 // Beaten, the curse holds his bones together: a dark skeleton warrior. Only the hammer cracks him, and only once
 // he's stunned, and only blocking his charge with the shield stuns him.
 import * as THREE from 'three';
-import { tiledDisk, ps1Mat } from './ps1.js';
-import { puppet } from './puppet.js';
+import { tiledDisk, ps1Mat, ps1Cut } from './ps1.js';
+import { puppet, ps1ify } from './puppet.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 // a light for a great room: an iron hoop of seven lanterns on a chain from the roof (the lantern halls' chain and
@@ -197,6 +197,33 @@ export class GharnKeep {
     const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.18, 0.4), bone); jaw.position.set(0, -0.33, 0.18); sk.add(jaw);
     for (const s of [-1, 1]) { const eye = this.glow ? this.glow(0xb060ff, 0.35) : new THREE.Object3D(); eye.position.set(s * 0.15, 0.02, 0.38); sk.add(eye); }
     sk.visible = false; this.scene.add(sk);
+    this.skullR = 0.42;
+    // his bones: their own rig (build_gharn.py gharn_bones) on the same clips, hidden till the curse raises them
+    const brig = this.src.getObjectByName('Rig_gbones');
+    if (brig) {
+      brig.removeFromParent(); brig.position.set(0, 0, 0);
+      brig.traverse((m) => { if (m.isMesh) { m.frustumCulled = false; m.material = Array.isArray(m.material) ? m.material.map((x) => x.clone()) : m.material.clone(); } });
+      const part = (re) => { let f = null; brig.traverse((m) => { if (!f && m.isMesh && re.test([].concat(m.material)[0]?.name || '')) f = m; }); return f; };
+      this.bParts = { crown: part(/Crown/), heart: part(/Heart/), eyes: part(/Eye/) };
+      this.eyeAt = [-1, 1].map((sd) => this.bindSpot(this.bParts.eyes, 'head', sd));
+      this.heartAt = this.bindSpot(this.bParts.heart, 'chest');
+      this.heartCol = this.bParts.heart?.material?.uniforms?.uColor?.value.clone();
+      this.ghB = puppet(brig, this.clips, this.heroRest, CLIPS, ONCE);
+      this.rigB = brig; brig.visible = false; this.root.add(brig);
+    }
+    // the skull his curse leaves on the floor: the bones' own, if built
+    const bsk = this.src.getObjectByName('Gbones_Skull');
+    if (bsk) {
+      bsk.removeFromParent(); bsk.position.set(0, 0, 0); bsk.rotation.set(0, 0, 0);
+      ps1ify(bsk);   // (a plain mesh in the file: into the game's own look)
+      bsk.traverse((m) => { if (!m.isMesh) return; m.frustumCulled = false; m.material = [].concat(m.material).map((x) => { const y = x.clone(); if (y.uniforms?.uFlash) { y.uniforms.uFlash.value = 0.42; y.uniforms.uFlashCol.value.setRGB(0.82, 0.77, 0.66); } return y; }); if (m.material.length === 1) m.material = m.material[0]; });   // (a touch bright: it lies in the dark)
+      const bb = new THREE.Box3().setFromObject(bsk), c = bb.getCenter(V(0, 0, 0)), sz = bb.getSize(V(0, 0, 0));
+      bsk.position.sub(c);
+      for (const o of [...sk.children]) sk.remove(o);
+      sk.add(bsk);
+      for (const s2 of [-1, 1]) { const eye = this.glow ? this.glow(0xb060ff, 0.3) : new THREE.Object3D(); eye.position.set(s2 * sz.x * 0.2, sz.y * 0.08, sz.z * 0.42); sk.add(eye); }
+      this.skullR = Math.max(sz.x, sz.y, sz.z) / 2;
+    }
   }
 
   // ---------------------------------------------------------------- the visit
@@ -205,7 +232,7 @@ export class GharnKeep {
     for (const b of this.braziers) { b.lit = false; b.f.visible = false; }
     this.glowMat.opacity = 0.42; this.gateShut = false; this.gateY = 1; this.gateSolid.off = true; this.hangChand();
   }
-  leave() { this.on = false; if (this.g) this.g.visible = false; this.root.visible = false; this.skull.visible = false; this.auraM.visible = false; this.dark = false; this.enemies.list = this.enemies.list.filter((x) => x !== this.e); for (const r of this.rings) this.scene.remove(r.m); this.rings = []; }
+  leave() { if (this.fl) this.fl.pts.visible = false; this.on = false; if (this.g) this.g.visible = false; this.root.visible = false; this.skull.visible = false; this.auraM.visible = false; this.dark = false; this.enemies.list = this.enemies.list.filter((x) => x !== this.e); for (const r of this.rings) this.scene.remove(r.m); this.rings = []; }
 
   // he comes down out of the dark onto the floor before the dais (the scene drives this; fight() starts it)
   descend(u) {
@@ -217,7 +244,8 @@ export class GharnKeep {
   }
 
   fight() {
-    this.phase = 0; this.step = 0; this.st = 'idle'; this.stT = 0; this.e.hp = GK.hp; this.e.dead = false; this.bones = false;
+    this.unbone();
+    this.phase = 0; this.step = 0; this.st = 'idle'; this.stT = 0; this.e.hp = GK.hp; this.e.dead = false; this.bones = false; this.chained = false;
     if (!this.enemies.list.includes(this.e)) this.enemies.list.push(this.e);
     this.gh.play('LockIdle', 0.2);
   }
@@ -230,6 +258,7 @@ export class GharnKeep {
   // ---------------------------------------------------------------- each frame
   update(dt, t, player, { light = false } = {}) {
     if (!this.on) return '';
+    this.stepFlakes(dt, t); this.stepSkull(dt); this.stepCrown(dt);
     const e = this.e, p = player.pos;
     this.flames.forEach((f, i) => f.scale.setScalar(1.25 + Math.sin(t * 11 + i) * 0.12));
     this.ring.flicker(t);
@@ -373,7 +402,7 @@ export class GharnKeep {
       case 'hang':
         e.pos.copy(this.at(0, 9.1, 0)); this.face(p, dt, 3);
         if ((this.did.orbT = (this.did.orbT || 0) + dt) > 2.2) { this.did.orbT = 0; const from = e.pos.clone().add(V(0, 1.2, 0)); this.proj.fire(from, p.clone().add(V(0, 1, 0)).sub(from).normalize().multiplyScalar(10), { color: 0x9a40ff, owner: e, dmg: 2, r: 0.45, heavy: true, life: 5 }); this.sfx('magic', { rate: 1.4, vol: 0.6 }); }
-        if (T > 14) { this.go('drop'); this.gh.play('Fall', 0.1); e.vy = 0; }   // (tired of waiting: he drops)
+        if (T > 9 && Math.floor(T / 9) !== Math.floor((T - dt) / 9)) this.pip('leapnag', 'He won\'t come down by himself! Chainshot the chandelier\'s gold rings!', 3);   // (only the Chainshot brings him down)
         break;
       case 'drop': case 'fall':
         e.vy -= 26 * dt; e.pos.y += e.vy * dt;
@@ -406,11 +435,21 @@ export class GharnKeep {
 
   hurt(n, at) {
     const e = this.e;
+    const floor = this.bones ? 0 : this.phase === 0 ? 60 : this.phase === 1 ? 30 : this.chained ? 0 : 1;   // (each phase played out, the chandelier never skipped)
+    const before = e.hp;
     e.hp -= n; e.flash = 0.15;
+    if (before > floor) e.hp = Math.max(floor, e.hp);
+    if (!this.bones && this.phase === 2 && !this.chained && e.hp <= 1) this.pip('leapnag', 'He\'s hanging on! Bring him down off the chandelier!', 3);
     this.fx.sparks(at || e.center, 0xb070ff, 10, 6); this.fx.sparks(at || e.center, 0xffffff, 5, 5);
     this.sfx('gob_hurt', { rate: 0.75, vol: 0.8 });
     this.hooks.hp?.(Math.max(0, e.hp) / (this.bones ? GK.bones : GK.hp));
-    if (this.bones) { if (e.hp <= 0) { this.go('dust'); this.gh.play('Knockdown', 0.1); this.hooks.event?.('dead'); } return; }
+    if (this.bones) {
+      this.fx.shatter?.(at || e.center, [0xe8e0cc, 0xb8ae98, 0x6a6058], 16, 6);   // (bone shards)
+      if (!this.crownOff && e.hp < GK.bones && e.hp > 0) this.knockCrown();   // (the first blow that cracks him knocks it off)
+      if (!this.frenzy && e.hp <= GK.bones / 2 && e.hp > 0) { this.frenzy = true; this.sfx('roar', { rate: 0.7, vol: 1 }); this.pip('frenzy', 'He\'s in a frenzy! Jump the rings he slams!', 3); }
+      if (e.hp <= 0) { this.go('dust'); this.gh.play('Knockdown', 0.1); this.hooks.event?.('dead'); }
+      return;
+    }
     if (this.phase === 0 && e.hp <= 60) { this.phase = 1; this.step = 0; this.hooks.event?.('wave', 1); }
     else if (this.phase === 1 && e.hp <= 30) { this.phase = 2; this.step = 0; this.hooks.event?.('wave', 2); }
     if (e.hp <= 0) { this.e.hp = 0; this.aura = false; this.dark = false; this.go('dust'); this.gh.play('Knockdown', 0.1); this.hooks.event?.('fell'); }
@@ -428,8 +467,9 @@ export class GharnKeep {
     if (this.bones || this.aura) return;
     this.hurt(4, null);
     if (this.st === 'dust') return;
-    this.go(this.st === 'hang' ? 'drop' : 'stagger');
-    this.gh.play(this.st === 'drop' ? 'Fall' : 'Hurt', 0.1);
+    if (this.st === 'hang' || this.st === 'leap') { this.pip('leapnag', 'It stings him, but he holds on! The Chainshot: its gold rings!', 3); return; }   // (only the Chainshot brings him down)
+    this.go('stagger');
+    this.gh.play('Hurt', 0.1);
     this.pip('stagger', 'Right back at him! Now, while he reels!', 6);
   }
 
@@ -470,6 +510,7 @@ export class GharnKeep {
     return [{ p: this.chand.position.clone().add(V(0, -0.7, 0)), r: 1.0, on: () => this.st === 'hang', yank: () => this.yank() }];
   }
   yank() {
+    this.chained = true;
     this.ring.chain(false);
     this.go('fall'); this.gh.play('Fall', 0.1); this.e.vy = 0;
     this.sfx('chain_yank'); this.sfx('gob_hurt', { rate: 0.8 });
@@ -485,7 +526,18 @@ export class GharnKeep {
     this.fx.dust(this.chand.position.clone(), 30, 0x5a4a6a); this.fx.shake = Math.max(this.fx.shake, 1); this.sfx('slam', { rate: 0.5, vol: 1.2 }); this.sfx('chain_yank', { rate: 0.7 });
     this.roofOut = 0; this.bonesDark = true;
     const e = this.e;
-    e.hp = GK.bones; e.dead = false; this.aura = false; this.dark = false;
+    e.hp = GK.bones; e.dead = false; this.aura = false; this.dark = false; this.crownOff = false; this.frenzy = false;
+    if (this.rigB) {   // his bones' own model: the king's rig hidden, the bones' on the same clips
+      this.rigKing = this.rig; this.ghKing = this.gh;
+      this.rig.visible = false; this.rigB.visible = true;
+      this.rig = this.rigB; this.gh = this.ghB;
+      if (!this.bEyes && this.glow) {
+        this.bEyes = this.eyeAt.map((at) => { const g = this.glow(0xc070ff, 0.32); if (at) g.position.copy(at); (this.gh.bones.head || this.rig).add(g); return g; });
+        this.heartGlow = this.glow(0xff3070, 0.55); if (this.heartAt) this.heartGlow.position.copy(this.heartAt); (this.gh.bones.chest || this.rig).add(this.heartGlow);
+      }
+      this.go('stalk'); this.gh.play('Walk', 0.2, 0.9);
+      return;
+    }
     this.rig.traverse((m) => {
       if (!m.isMesh) return;
       m.material = [].concat(m.material).map((x) => {
@@ -507,17 +559,20 @@ export class GharnKeep {
 
   updBones(dt, t, player) {
     const e = this.e, p = player.pos, d = Math.hypot(p.x - e.pos.x, p.z - e.pos.z), T = this.stT;
+    { const beat = Math.pow(Math.max(0, Math.sin(t * (this.frenzy ? 9 : 5.5))), 6), hc = this.bParts?.heart?.material?.uniforms?.uColor?.value;   // the cursed heart beats (faster in a frenzy)
+      if (hc && this.heartCol) hc.copy(this.heartCol).multiplyScalar(0.75 + beat * 1.6);
+      if (this.heartGlow) this.heartGlow.scale.setScalar(0.45 + beat * 0.5); }
     if (Math.random() < dt * 12) this.fx.sprite(e.center.clone().add(V((Math.random() - 0.5) * 1.2, (Math.random() - 0.2) * 2, (Math.random() - 0.5) * 1.2)), 0x3a1858, { v: V(0, 0.8, 0), life: 0.9, size: 0.5, add: false });
     switch (this.st) {
       case 'stalk':
         this.face(p, dt, 6);
-        e.pos.x += Math.sin(e.yaw) * 3.6 * dt; e.pos.z += Math.cos(e.yaw) * 3.6 * dt;
-        if ((d < 11 && T > 1.2) || T > 4) { this.go('wind'); this.gh.play('Charge', 0.15); this.sfx('ghost_laugh', { rate: 0.7, vol: 0.8 }); this.pip('block', 'He\'s going to charge! Shield up and face him (Q / LT)!', 5); }
+        e.pos.x += Math.sin(e.yaw) * (this.frenzy ? 4.8 : 3.6) * dt; e.pos.z += Math.cos(e.yaw) * (this.frenzy ? 4.8 : 3.6) * dt;
+        if ((d < 11 && T > (this.frenzy ? 0.7 : 1.2)) || T > 4) { this.go('wind'); this.gh.play('Charge', 0.15); this.sfx('ghost_laugh', { rate: 0.7, vol: 0.8 }); this.pip('block', 'He\'s going to charge! Shield up and face him (Q / LT)!', 5); }
         break;
       case 'wind':
         this.face(p, dt, 8);
         if (Math.random() < dt * 30) this.fx.sprite(e.center.clone().add(V(0, 0.6, 0)), 0xc070ff, { v: V(0, 1, 0), life: 0.3, size: 0.25 });
-        if (T > 1.0) { this.go('charge'); this.dir = V(Math.sin(e.yaw), 0, Math.cos(e.yaw)); this.gh.play('DashStab', 0.08, 0.7); this.sfx('whoosh', { rate: 0.5, vol: 1.2 }); }
+        if (T > (this.frenzy ? 0.62 : 1.0)) { this.go('charge'); this.dir = V(Math.sin(e.yaw), 0, Math.cos(e.yaw)); this.gh.play('DashStab', 0.08, 0.7); this.sfx('whoosh', { rate: 0.5, vol: 1.2 }); }
         break;
       case 'charge': {
         e.pos.addScaledVector(this.dir, 15 * dt);
@@ -527,7 +582,7 @@ export class GharnKeep {
           if (r === 'blocked') { this.go('sstun'); this.gh.play('Knockdown', 0.1); this.fx.sparks(e.center, 0xffffff, 24, 9); this.fx.shake = Math.max(this.fx.shake, 0.7); this.sfx('block', { rate: 0.6 }); this.sfx('rockhit', { rate: 0.6 }); this.pip('stunned', 'He\'s stunned! Now, the hammer!', 3); return; }
         }
         const dc = Math.hypot(e.pos.x - GK.x, e.pos.z - GK.z);
-        if (T > 1.4 || dc > GK.R - 2) { if (dc > GK.R - 2) { this.fx.dust(e.pos.clone(), 10, 0x5a4a6a); this.sfx('slam', { rate: 0.8, vol: 0.7 }); } this.go('srecover'); this.gh.play('LockIdle', 0.3); }
+        if (T > 1.4 || dc > GK.R - 2) { if (dc > GK.R - 2) { this.fx.dust(e.pos.clone(), 10, 0x5a4a6a); this.sfx('slam', { rate: 0.8, vol: 0.7 }); } this.go('srecover'); this.gh.play('LockIdle', 0.3); if (this.frenzy && !this.did.hit) this.slamRing(); }
         break;
       }
       case 'sstun':
@@ -541,7 +596,202 @@ export class GharnKeep {
     }
   }
 
+
+  // ---------------------------------------------------------------- his bones (build_gharn.py gharn_bones)
+  // where a part of the bones mesh sits on its bone at bind (the eye glow's two eyes, the heart gem): for the glows
+  bindSpot(mesh, boneName, side = 0) {
+    const sk = mesh?.skeleton, bi = sk ? sk.bones.findIndex((b) => b.name === boneName) : -1;
+    if (bi < 0) return null;
+    const pa = mesh.geometry.attributes.position, v = V(0, 0, 0), sum = V(0, 0, 0);
+    let n = 0;
+    for (let i = 0; i < pa.count; i++) {
+      v.fromBufferAttribute(pa, i);
+      if (side && Math.sign(v.x) !== side) continue;
+      sum.add(v); n++;
+    }
+    if (!n) return null;
+    return sum.divideScalar(n).applyMatrix4(mesh.bindMatrix).applyMatrix4(sk.boneInverses[bi]);
+  }
+  // the king's rig back (a retry after the bones beat you)
+  unbone() {
+    if (!this.ghKing) return;
+    this.rigB.visible = false; this.rigKing.visible = true;
+    this.gh = this.ghKing; this.rig = this.rigKing; this.ghKing = null;
+    if (this.bParts?.crown) this.bParts.crown.visible = true;
+    if (this.crown) { this.scene.remove(this.crown.g); this.crown = null; }
+    for (const c of this.cuts || []) c.set(V(0, 1, 0), -1e5);
+    this.cuts = null; this.crownOff = false; this.frenzy = false;
+  }
+  // the crown knocked off his skull (at two thirds): it flies, rings on the floor, rolls and lies there
+  knockCrown() {
+    if (this.crownOff) return;
+    this.crownOff = true;
+    if (this.bParts?.crown) this.bParts.crown.visible = false;
+    const head = this.gh.bones.head?.getWorldPosition(V(0, 0, 0)) || this.e.center.clone().add(V(0, 1, 0));
+    const g = new THREE.Group(), gold = ps1Mat({ color: 0xb08a30 }), dk = ps1Mat({ color: 0x5a3a7a });
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.25, 0.16, 8, 1, true), gold); band.material.side = THREE.DoubleSide; g.add(band);
+    for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2, sp = new THREE.Mesh(new THREE.ConeGeometry(0.06, k % 2 ? 0.2 : 0.32, 4), gold); sp.position.set(Math.cos(a) * 0.22, 0.13 + (k % 2 ? 0 : 0.05), Math.sin(a) * 0.22); g.add(sp); }
+    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.07, 0), dk); gem.position.set(0, 0.02, 0.32); g.add(gem);
+    g.position.copy(head);
+    this.scene.add(g);
+    const back = V(-Math.sin(this.e.yaw), 0, -Math.cos(this.e.yaw));
+    this.crown = { g, v: back.multiplyScalar(3.2).add(V((Math.random() - 0.5) * 2, 6, 0)), spin: V(5, 2, 7), rest: false };
+    this.fx.sparks(head, 0xffe080, 18, 6); this.fx.shatter?.(head, [0xe8e0cc, 0xb8ae98], 10, 5);
+    this.sfx('clank', { rate: 1.35, vol: 1 }); this.sfx('coin', { rate: 0.7, vol: 0.8 });
+    this.pip('crown', 'His crown\'s off! He\'s cracking! Again!', 3);
+  }
+  stepCrown(dt) {
+    const c = this.crown;
+    if (!c || c.rest) return;
+    c.v.y -= 18 * dt;
+    c.g.position.addScaledVector(c.v, dt);
+    c.g.rotation.x += c.spin.x * dt; c.g.rotation.y += c.spin.y * dt; c.g.rotation.z += c.spin.z * dt;
+    if (c.g.position.y < GK.y + 0.16) {
+      c.g.position.y = GK.y + 0.16;
+      if (Math.abs(c.v.y) > 1.5) { this.sfx('clank', { rate: 1.6, vol: 0.6 }); c.v.y = -c.v.y * 0.35; c.v.x *= 0.6; c.v.z *= 0.6; c.spin.multiplyScalar(0.55); }
+      else { c.rest = true; c.g.rotation.set(Math.PI / 2 - 0.25, c.g.rotation.y, 0.1); }
+    }
+  }
+  // a frenzied charge that missed: he slams the floor and a ring runs out (jump it)
+  slamRing() {
+    const e = this.e, m = new THREE.Mesh(this.ringGeo, this.ringMat.clone());
+    m.position.copy(e.pos).add(V(0, 0.08, 0)); this.scene.add(m);
+    this.rings.push({ c: e.pos.clone(), r: 1, m, hit: false });
+    this.fx.shake = Math.max(this.fx.shake, 0.7); this.fx.dust(e.pos.clone(), 18, 0x5a4a6a); this.sfx('quake', { vol: 0.9 }); this.sfx('slam', { rate: 0.55 });
+    this.gh.play('Earthbreaker', 0.05);
+  }
+
+  // ---------------------------------------------------------------- the end of the bones (the scene drives these)
+  // a dissolve sweeps him from his right hand to the crown of his skull: a burning violet edge, and ash, bone and
+  // ember flakes peeling off it (sampled from the skinned mesh at the edge, so they come off where it burns)
+  dissolveBegin() {
+    const R = this.rig;
+    R.updateMatrixWorld(true);
+    this.cuts = [];
+    this.meshes = [];
+    R.traverse((m) => {
+      if (!m.isMesh || !m.visible) return;
+      if (m.isSkinnedMesh) this.meshes.push(m);
+      for (const x of [].concat(m.material)) { const c = ps1Cut(x, 0xd890ff, 0.18); if (c) this.cuts.push(c); }
+    });
+    const hand = (this.gh.bones.handR || this.gh.bones['hand.R'] || this.gh.bones.head).getWorldPosition(V(0, 0, 0));   // (the loader drops the dot from bone names)
+    const head = this.gh.bones.head.getWorldPosition(V(0, 0, 0));
+    this.cutN = head.clone().sub(hand).normalize();
+    let lo = Infinity, hi = -Infinity;
+    const v = V(0, 0, 0);
+    for (const m of this.meshes) {
+      const n = m.geometry.attributes.position.count, step = Math.max(1, Math.floor(n / 300));
+      for (let i = 0; i < n; i += step) { m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld); const d = v.dot(this.cutN); lo = Math.min(lo, d); hi = Math.max(hi, d); }
+    }
+    this.cutW0 = lo - 0.06; this.cutW1 = hi + 0.06;
+    this.headW = head.dot(this.cutN);
+    this.glows = [...(this.bEyes || []), this.heartGlow].filter(Boolean);
+    this.makeFlakes();
+    for (const c of this.cuts) c.set(this.cutN, this.cutW0);
+  }
+  // u: 0 nothing gone .. 1 all of him; dt: for the flakes
+  dissolve(u, dt) {
+    if (!this.cuts) return;
+    const w = this.cutW0 + (this.cutW1 - this.cutW0) * Math.min(1, Math.max(0, u));
+    this.cutNow = w;
+    for (const c of this.cuts) c.set(this.cutN, w);
+    { const q = V(0, 0, 0); for (const gl of this.glows || []) gl.visible = gl.getWorldPosition(q).dot(this.cutN) > w + 0.05; }   // (the eyes and the heart go out as the edge passes)
+    if (u <= 0 || u >= 1 || !this.meshes.length) return;
+    const v = V(0, 0, 0);
+    let made = 0;
+    for (let k = 0; k < 120 && made < 20; k++) {
+      const m = this.meshes[(Math.random() * this.meshes.length) | 0], n = m.geometry.attributes.position.count;
+      m.getVertexPosition((Math.random() * n) | 0, v).applyMatrix4(m.matrixWorld);
+      const d = v.dot(this.cutN) - w;
+      if (d < -0.02 || d > 0.14) continue;
+      this.flake(v, Math.random());
+      made++;
+    }
+  }
+  // where on the sweep his skull is (0..1): the scene burns everything up to just short of it, then the rest
+  headFrac() { return this.cutW1 > this.cutW0 ? Math.min(0.97, Math.max(0.3, (this.headW - 0.22 - this.cutW0) / (this.cutW1 - this.cutW0))) : 0.9; }
+  // how far the sweep has got past his skull (0 not yet .. 1 gone)
+  skullGone() { return this.cutNow == null ? 0 : Math.min(1, Math.max(0, (this.cutNow - this.headW + 0.15) / 0.4)); }
+  makeFlakes() {
+    if (this.fl) { this.fl.pts.visible = true; return; }
+    const N = 2600, g = new THREE.BufferGeometry();
+    const pos = new Float32Array(N * 3).fill(-1e4), col = new Float32Array(N * 3), a = new Float32Array(N), s = new Float32Array(N);
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setAttribute('aA', new THREE.BufferAttribute(a, 1));
+    g.setAttribute('aS', new THREE.BufferAttribute(s, 1));
+    const mat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, vertexColors: true,
+      uniforms: { uScale: { value: 600 }, uMax: { value: 8 } },
+      vertexShader: 'uniform float uScale; uniform float uMax; attribute float aA; attribute float aS; varying float vA; varying vec3 vC;\n'
+        + 'void main(){ vA = aA; vC = color; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = min(aS * uScale / max(0.1, -mv.z), uMax); }',   // (never a great square at the lens)
+      fragmentShader: 'varying float vA; varying vec3 vC; void main(){ if (vA <= 0.01) discard; gl_FragColor = vec4(vC, vA); }',
+    });
+    const pts = new THREE.Points(g, mat);
+    pts.frustumCulled = false; pts.renderOrder = 5;
+    this.scene.add(pts);
+    this.fl = { N, pts, pos, col, a, s, v: new Float32Array(N * 3), life: new Float32Array(N), max: new Float32Array(N), base: new Float32Array(N * 3), i: 0 };
+  }
+  // one flake: mostly ash, some bone chips, an ember now and then (violet or orange)
+  flake(p, r) {
+    const F = this.fl, i = F.i++ % F.N, c = r < 0.55 ? [0.36, 0.33, 0.38] : r < 0.82 ? [0.86, 0.82, 0.72] : r < 0.93 ? [0.85, 0.45, 1.0] : [1.0, 0.62, 0.25];
+    F.pos.set([p.x, p.y, p.z], i * 3);
+    F.base.set(c, i * 3); F.col.set(c, i * 3);
+    const out = this.cutN;
+    F.v.set([-out.x * 0.6 + (Math.random() - 0.5) * 1.4, 0.5 + Math.random() * 1.6, -out.z * 0.6 + (Math.random() - 0.5) * 1.4], i * 3);
+    F.max[i] = F.life[i] = 1.3 + Math.random() * 1.6;
+    F.s[i] = (r > 0.82 ? 0.016 : 0.024) * (0.6 + Math.random() * 0.8);
+    F.a[i] = 1;
+  }
+  stepFlakes(dt, t) {
+    const F = this.fl;
+    if (!F || !F.pts.visible) return;
+    for (let i = 0; i < F.N; i++) {
+      if (F.life[i] <= 0) continue;
+      F.life[i] -= dt;
+      const k = i * 3, u = Math.max(0, F.life[i] / F.max[i]);
+      F.v[k] += Math.sin(t * 1.7 + i) * 0.6 * dt; F.v[k + 2] += Math.cos(t * 1.3 + i * 0.7) * 0.6 * dt;   // (a slow swirl)
+      F.v[k + 1] += 0.25 * dt;
+      F.v[k] *= 1 - dt * 0.4; F.v[k + 2] *= 1 - dt * 0.4;
+      F.pos[k] += F.v[k] * dt; F.pos[k + 1] += F.v[k + 1] * dt; F.pos[k + 2] += F.v[k + 2] * dt;
+      F.a[i] = u < 0.3 ? u / 0.3 : 1;
+      const glow = F.base[k] > 0.84 && F.base[k + 1] < 0.7 ? 1 : u;   // (embers keep their colour, ash and bone darken)
+      F.col[k] = F.base[k] * (0.45 + 0.55 * glow); F.col[k + 1] = F.base[k + 1] * (0.45 + 0.55 * glow); F.col[k + 2] = F.base[k + 2] * (0.45 + 0.55 * glow);
+      if (F.life[i] <= 0) { F.a[i] = 0; F.pos[k + 1] = -1e4; }
+    }
+    const g = F.pts.geometry;
+    g.attributes.position.needsUpdate = true; g.attributes.color.needsUpdate = true; g.attributes.aA.needsUpdate = true; g.attributes.aS.needsUpdate = true;
+    F.pts.material.uniforms.uScale.value = innerHeight * 0.55; F.pts.material.uniforms.uMax.value = Math.max(3, innerHeight / 160);
+  }
+  // the skull, all that's left: it drops from where his head was, bounces and rolls along the floor (dir: which way)
+  skullDrop(dir) {
+    const head = this.gh.bones.head.getWorldPosition(V(0, 0, 0));
+    this.skull.visible = true;
+    this.skull.position.copy(head);
+    this.skull.rotation.set(0, this.e.yaw, 0);
+    const d = dir.clone().setY(0).normalize();
+    this.sk = { v: d.multiplyScalar(2.6).add(V(0, 0.4, 0)), roll: V(d.z, 0, -d.x), rest: false, bounces: 0 };
+  }
+  stepSkull(dt) {
+    const S = this.sk;
+    if (!S || S.rest) return;
+    const r = this.skullR || 0.4, p = this.skull.position;
+    S.v.y -= 20 * dt;
+    p.addScaledVector(S.v, dt);
+    if (p.y < GK.y + r) {
+      p.y = GK.y + r;
+      if (S.v.y < -2) { S.v.y = -S.v.y * 0.38; S.bounces++; this.sfx('rockhit', { rate: 1.3 - S.bounces * 0.1, vol: 0.9 }); this.fx.dust(p.clone().setY(GK.y), 6, 0x5a4a6a); }
+      else S.v.y = 0;
+      S.v.x *= 1 - dt * 1.4; S.v.z *= 1 - dt * 1.4;
+      const sp = Math.hypot(S.v.x, S.v.z);
+      this.skull.rotateOnWorldAxis(S.roll, (sp / r) * dt);
+      if (sp < 0.12 && Math.abs(S.v.y) < 0.1) { S.rest = true; this.sfx('rockhit', { rate: 1.6, vol: 0.4 }); }
+    }
+  }
+
   // ---------------------------------------------------------------- the end of him (the scene drives these)
+  // a frame of the end scene: his pose, the flakes, the skull rolling, the crown
+  cine(dt, t) { this.e.flash = 0; this.gh.mixer.update(dt); this.stepFlakes(dt, t); this.stepSkull(dt); this.stepCrown(dt); }
   // flat on the floor, writhing, the body going to dust a little at a time (u 0..1); the skull left last
   agony(u, t) {
     const e = this.e;

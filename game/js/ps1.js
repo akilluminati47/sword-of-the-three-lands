@@ -28,6 +28,9 @@ uniform float uFogNear; uniform float uFogFar;
 uniform vec3 uPtPos; uniform vec3 uPtCol; uniform float uPtRange;
 uniform float uSnap; uniform vec2 uScroll; uniform float uTime;
 varying vec3 vLight; varying float vFog; varying vec3 vUvA; varying vec2 vUvP; varying vec3 vCol;
+#ifdef CUT
+varying vec3 vWorldC;
+#endif
 void main() {
   #include <beginnormal_vertex>
   #include <skinbase_vertex>
@@ -36,6 +39,9 @@ void main() {
   #include <begin_vertex>
   #include <skinning_vertex>
   #include <project_vertex>
+  #ifdef CUT
+  vWorldC = (modelMatrix * vec4(transformed, 1.0)).xyz;
+  #endif
   vec3 n = normalize(transformedNormal);
   vec3 sunV = normalize((viewMatrix * vec4(uSunDir, 0.0)).xyz);
   vec3 ptV = (viewMatrix * vec4(uPtPos, 1.0)).xyz - mvPosition.xyz;
@@ -72,6 +78,9 @@ uniform sampler2D tMap; uniform vec3 uColor; uniform vec3 uFogCol;
 uniform float uAlphaTest; uniform float uOpacity; uniform float uAffine;
 uniform float uFlash; uniform vec3 uFlashCol;
 varying vec3 vLight; varying float vFog; varying vec3 vUvA; varying vec2 vUvP; varying vec3 vCol;
+#ifdef CUT
+uniform vec4 uCut; uniform vec3 uCutCol; uniform float uCutW; varying vec3 vWorldC;
+#endif
 void main() {
   vec4 tex = vec4(1.0);
   #ifdef USE_TMAP
@@ -79,9 +88,17 @@ void main() {
   tex = texture2D(tMap, mix(vUvP, uvA, uAffine));
   #endif
   if (tex.a < uAlphaTest) discard;
+  #ifdef CUT
+  float cd = dot(vWorldC, uCut.xyz) - uCut.w;
+  if (cd < 0.0) discard;
+  #endif
   vec3 c = tex.rgb * uColor * vCol * vLight;
   c = mix(c, uFogCol, vFog);
   c = mix(c, uFlashCol, uFlash);
+  #ifdef CUT
+  float eg = 1.0 - smoothstep(0.0, uCutW, cd);
+  c = mix(c, uCutCol * (0.85 + eg * 0.45), eg * eg * 0.9);
+  #endif
   gl_FragColor = vec4(c, tex.a * uOpacity);
 }`;
 
@@ -101,6 +118,20 @@ export function tiledCyl(rt, rb, h, segs, tile = 3, open = false) {
     else uv.setXY(i, (uv.getX(i) - 0.5) * sc, (uv.getY(i) - 0.5) * sc);   // (the caps)
   }
   return g;
+}
+
+// a dissolve for one material: everything behind a world plane (n . p < w) is gone, a band of uCutW along it burns
+// uCutCol. Turns the CUT define on (a recompile, once); set(n, w) moves the plane each frame
+export function ps1Cut(mat, col = 0xc070ff, width = 0.14) {
+  if (!mat?.uniforms) return null;
+  if (!mat.uniforms.uCut) {
+    mat.uniforms.uCut = { value: new THREE.Vector4(0, 1, 0, -1e5) };
+    mat.uniforms.uCutCol = { value: new THREE.Color(col) };
+    mat.uniforms.uCutW = { value: width };
+    mat.defines = { ...mat.defines, CUT: '' };
+    mat.needsUpdate = true;
+  }
+  return { set: (n, w) => mat.uniforms.uCut.value.set(n.x, n.y, n.z, w) };
 }
 
 export function ps1Mat(o = {}) {

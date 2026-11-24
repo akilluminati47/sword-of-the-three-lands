@@ -2782,21 +2782,36 @@ function gharnEnd() {
   G.gkStage = 'end';
   hud.bossBar(false);
   for (const c of G.gkFoes || []) if (!c.e.dead) { c.e.hp = 0; c.g.play('Faint', 0.1); c.state = 'gone'; c.root.visible = false; }
-  const e = gk.e, floor = (dt) => shot(e.pos.clone().add(V(-3.6, 0.7, 2.4)), e.pos.clone().add(V(0, 0.4, 0)), dt, 2.5);
-  let ag = 0;
+  const e = gk.e;
+  const bHead = () => gk.gh.bones.head.getWorldPosition(V(0, 0, 0)), bHand = () => (gk.gh.bones.handR || gk.gh.bones['hand.R'] || gk.gh.bones.head).getWorldPosition(V(0, 0, 0));
+  const bFwd = () => V(Math.sin(e.yaw), 0, Math.cos(e.yaw)), bSide = () => V(Math.cos(e.yaw), 0, -Math.sin(e.yaw));
+  const camAt = (p, l) => { camera.position.copy(p); G.camLook = l.clone(); camera.lookAt(l); };
   const skullAt = () => gk.skull.position.clone();
   const stand = () => { const s = skullAt(), d = player.pos.clone().sub(s).setY(0); if (d.lengthSq() < 0.01) d.set(0, 0, 1); return s.clone().addScaledVector(d.normalize(), 1.25).setY(GK.y); };
   const heroAngle = (dt) => { const s = skullAt(), h = player.pos, d = h.clone().sub(s).setY(0).normalize(); camera.position.copy(h.clone().addScaledVector(d, 1.9).add(V(d.z * 1.4, 0.35, -d.x * 1.4))); G.camLook = h.clone().add(V(0, 2.2, 0)).lerp(s, 0.25); camera.lookAt(G.camLook); };
   startStory([
-    { say: 'LORD GHARN', text: 'The grove... was to be... dust...', ...GHARN, auto: 4.5, tick: (dt, t) => { ag = Math.min(0.55, t / 8); gk.agony(ag, G.time + t); gk.gh.mixer.update(dt); floor(dt); if (Math.random() < dt * 1.2) sfx('gob_hurt', { rate: 0.55 + Math.random() * 0.2, vol: 0.5 }); },
-      enter: () => { gk.gh.play('Knockdown', 0.1); sfx('crumble', { rate: 0.7, vol: 0.9 }); } },
-    { say: 'PIP', text: 'He\'s turning to dust... the dust he wanted his bugs to make of Mossgrove.', ...PIP, auto: 5, tick: (dt, t) => { gk.agony(Math.min(1, 0.55 + t / 9), G.time + t); gk.gh.mixer.update(dt); floor(dt); } },
+    // 1. low on the floor, pushing in on his face: on his knees, the heart guttering
+    { say: 'LORD GHARN', text: 'The grove... was to be... dust...', ...GHARN, auto: 4.4,
+      enter: () => { gk.gh.play('Kneel', 0.25); sfx('crumble', { rate: 0.7, vol: 0.9 }); const h = bHead(), f = bFwd(); camAt(V(h.x + f.x * 3.4, GK.y + 0.35, h.z + f.z * 3.4), h); },
+      tick: (dt, t) => { gk.cine(dt, G.time + t); const h = bHead(), f = bFwd(), u = Math.min(1, t / 4.4), k = u * u * (3 - 2 * u), dd = 3.4 - 1.7 * k; camAt(V(h.x + f.x * dd, GK.y + 0.35 + k * 0.45, h.z + f.z * dd), h); } },
+    // 2. the hand goes first: close on it as the burning edge starts at the fingers
+    { until: (t) => t > 2.8, enter: () => { gk.dissolveBegin(); sfx('magic', { rate: 0.4, vol: 1 }); sfx('firehum', { rate: 0.7, vol: 0.8 }); },
+      tick: (dt, t) => { gk.cine(dt, G.time + t); gk.dissolve(Math.min(1, t / 2.8) * 0.22 * gk.headFrac(), dt); const hd = bHand(); camAt(hd.clone().addScaledVector(bSide(), 0.95).addScaledVector(bFwd(), 0.55).add(V(0, 0.3, 0)), hd); } },
+    // 3. wide, circling: the sweep runs across him and the flakes swirl up into the dark
+    { say: 'PIP', text: 'He\'s turning to dust... the dust he wanted his bugs to make of Mossgrove.', ...PIP, auto: 5.4,
+      tick: (dt, t) => { gk.cine(dt, G.time + t); const hf = gk.headFrac(); gk.dissolve(hf * (0.22 + Math.min(1, t / 5.4) * 0.66), dt); const a = e.yaw + 0.9 + t * 0.3, c = e.pos.clone(); camAt(V(c.x + Math.sin(a) * 7.5, GK.y + 3.2, c.z + Math.cos(a) * 7.5), c.clone().add(V(0, 1.2, 0))); } },
+    // 4. the skull, close: the last of him burning away round it
+    { until: (t) => t > 2.1, enter: () => sfx('ghost_laugh', { rate: 0.45, vol: 0.7 }),
+      tick: (dt, t) => { gk.cine(dt, G.time + t); const hf = gk.headFrac(); gk.dissolve(hf * 0.88 + Math.min(1, t / 2.1) * (1 - hf * 0.88) * 0.55, dt); const h = bHead(); camAt(h.clone().addScaledVector(bFwd(), 0.9).add(V(0, 0.06, 0)), h); } },
+    // 5. down at the floor: the skull drops and rolls to a stop
+    { until: (t) => t > 2.8, enter: () => { gk.dissolve(1, 0); const d = V(GK.x - e.pos.x, 0, GK.z - e.pos.z); if (d.lengthSq() < 1) d.copy(player.pos).sub(e.pos).setY(0); d.normalize(); gk.skullDrop(d); gk.rig.visible = false; sfx('crumble', { rate: 1.1, vol: 0.8 }); const sd = V(-d.z, 0, d.x), p = gk.skull.position.clone().addScaledVector(d, 1.7); camAt(V(p.x + sd.x * 2.2 + d.x * 0.9, GK.y + 0.28, p.z + sd.z * 2.2 + d.z * 0.9), p.clone().setY(GK.y + 0.3)); },
+      tick: (dt, t) => { gk.cine(dt, G.time + t); const p = gk.skull.position; G.camLook = p.clone(); camera.lookAt(p); } },
     { say: 'PIP', text: 'The curse is still in that skull. End it, hero!', ...PIP, auto: 3.4, tick: (dt, t) => {
-      gk.agony(1, G.time + t);
+      gk.stepFlakes(dt, G.time + t); gk.stepSkull(dt);
       const to = stand(), u = Math.min(1, t / 1.6); player.pos.lerp(to, u * 0.15); const s = skullAt(); player.facing = Math.atan2(s.x - player.pos.x, s.z - player.pos.z);
       heroAngle(dt);
       if (Math.random() < dt * 20) fx.sprite(s.clone().add(V((Math.random() - 0.5) * 0.8, Math.random() * 0.8, (Math.random() - 0.5) * 0.8)), 0x7030b0, { v: V(0, 0.6, 0), life: 0.8, size: 0.35 });
-    }, enter: () => { gk.agony(1, G.time); if (player.item !== 'sword') { player.setItem('sword'); hud.item('sword'); } if (!player.armed) player.setArmed(true); player.clearLayers(0.1); player.layer('Raise', { ts: 0.8, fadeIn: 0.2, keep: true }); sfx('lting', { vol: 0.8 }); } },
+    }, enter: () => { gk.root.visible = false; if (player.item !== 'sword') { player.setItem('sword'); hud.item('sword'); } if (!player.armed) player.setArmed(true); player.clearLayers(0.1); player.layer('Raise', { ts: 0.8, fadeIn: 0.2, keep: true }); sfx('lting', { vol: 0.8 }); } },
     { until: (t) => t > 2.6, tick: (dt, t) => { heroAngle(dt); if (t > 0.45 && !G.gkSmote) { G.gkSmote = true; gk.smite(); hud.flash('flash', 1.2); sfx('slam', { rate: 0.8, vol: 1.2 }); sfx('magic', { rate: 0.6, vol: 1 }); sfx('lting', { vol: 1 }); G.hitstop = 0.25; } },
       enter: () => { G.gkSmote = false; player.clearLayers(0.05); player.layer('Overhead', { ts: 1.1, fadeIn: 0.05, keep: true }); } },
     { say: 'PIP', text: 'It\'s over. It\'s really, truly over!', ...PIP, tick: (dt) => shot(player.pos.clone().add(V(3, 2, 3)), player.pos.clone().add(V(0, 1.3, 0)), dt, 3), enter: () => { player.clearLayers(0.3); audio.music(null, 2); gk.shut(false); } },
