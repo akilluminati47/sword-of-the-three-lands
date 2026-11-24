@@ -27,14 +27,14 @@ const carpetMat = () => (CARPET ||= ps1Mat({ color: 0x8a1a2a }));   // (a red ru
 // how far a heavy switch's plate sinks (model units): its face comes to rest 0.04 above the stone ring's inner floor
 // (z 0.04), never on it, so the two never fight; the plate's face is at 0.2 raised, the ring's rim at 0.18
 const PLATE_SINK = 0.12;
-const NAMES = { entry: 'SKY LANDING', maproom: 'COMPASS HALL', eye: 'WATCHING HALL', crystal: 'CRYSTAL SPIRE', wind: 'GALE WALK', trial: 'SINKING STONES',
+const NAMES = { entry: 'SKY LANDING', maproom: 'COMPASS HALL', pegwalls: 'THREE GATES', eye: 'WATCHING HALL', crystal: 'CRYSTAL SPIRE', wind: 'GALE WALK', trial: 'SINKING STONES',
   swing: 'LANTERN HALL', twist: 'TURNING HALL', chasm: 'CLOUD CHASM', lever: 'DRAWBRIDGE', bootvault: 'BOOT VAULT', floatgap: 'THE DRIFT', wisp: 'STORM HALL', pegs: 'PEG HALL',
   heavy: 'WEIGHT ROOM', window: 'LANTERN WINDOW', chains: 'CHAIN HALL', combo: 'THE ANVIL', shell: 'IRON NEST', shade: 'MIRROR HALL' };
 // twenty halls, the keep's own puzzles among them made harder (skeletons, archers, shorter timers, stronger gusts), and
 // the long lantern hall. The map and compass wait in the Compass Hall: light every torch and the chest shows
-const ORDER = ['entry', 'maproom', 'bootvault', 'floatgap', 'eye', 'wisp', 'pegs', 'crystal', 'heavy', 'wind', 'window', 'trial', 'swing', 'chains',
+const ORDER = ['entry', 'maproom', 'bootvault', 'floatgap', 'eye', 'wisp', 'pegs', 'pegwalls', 'crystal', 'heavy', 'wind', 'window', 'trial', 'swing', 'chains',
   'twist', 'combo', 'chasm', 'lever', 'shell', 'shade'];
-const STRAIGHT = new Set(['floatgap', 'window', 'combo', 'lever', 'wind', 'twist', 'chasm', 'swing', 'trial']);   // (pit halls run straight through)
+const STRAIGHT = new Set(['pegwalls', 'floatgap', 'window', 'combo', 'lever', 'wind', 'twist', 'chasm', 'swing', 'trial']);   // (pit halls run straight through)
 const LONG = new Set(['swing']);
 const BIG = new Set(['wisp', 'shade']);   // (11 m halls: never side by side)
 const BARRED = new Set(['eye', 'crystal', 'wisp', 'heavy', 'window', 'combo']);   // (their way out opens when they're solved)
@@ -194,6 +194,52 @@ export class SkyBase extends Keep {
   room_eye(r) { super.room_eye(r); this.archerAt(r, 5.5, 6.5); }
   room_crystal(r) { super.room_crystal(r); this.archerAt(r, -5.5, 6.5); }
   room_twist(r) { super.room_twist(r); this.archerAt(r, 5.5, -6.5); }
+
+  // the Gale Walk up here: the walk breaks off over the clouds, six metres too far to float with the gusts shoving you
+  // off; the Chainshot bites the ringed post across the gap and hauls you over
+  room_wind(r) {
+    const M = this.M, along = DIRS[r.din][0] === 0;
+    const seg = (w0, w1) => { const p = this.L(r, 0, (w0 + w1) / 2); (along ? this.box(3.6, 1, w1 - w0, M.floor, p.x, this.Y - 0.5, p.z) : this.box(w1 - w0, 1, 3.6, M.floor, p.x, this.Y - 0.5, p.z)).m.position.y -= SEAM * 2; };
+    seg(-HALF - 1, -2.2); seg(3.8, HALF + 1);
+    for (const w of [-7.5, 7.5]) {   // landings at both doors
+      const p = this.L(r, 0, w);
+      if (along) this.box(HALF * 2 + 2, 1, 2, M.floor, p.x, this.Y - 0.5, p.z); else this.box(2, 1, HALF * 2 + 2, M.floor, p.x, this.Y - 0.5, p.z);
+    }
+    r.posts = [];
+    for (const [u, w] of [[-1.3, -5.6], [1.3, -3.3], [-1.3, 5.6]]) {
+      const p = this.L(r, u, w);
+      this.prop('Pillar', p, 0, 0.55);
+      this.cyl(p, 0.45, 6);
+      r.posts.push({ u, w });
+    }
+    this.grapplePost(r, 0.9, 4.9, 0, 0, 4.3);
+    r.gust = 0; r.gustDir = 1;
+    this.windAir = true;   // (up here the gusts take you in the air too: no floating across)
+  }
+
+  // Three Gates: three walls across the hall, each sunk by its own peg (its colour on both), and only two stay down: pound
+  // a third peg and the oldest wall comes back up, its peg with it. The first wall's peg and the last wall's wait by the way
+  // in, the middle wall's between the first two walls: the order is the puzzle (first, last, then middle)
+  room_pegwalls(r) {
+    const M = this.M, along = DIRS[r.din][0] === 0, cols = [0xff5a4a, 0x5aff7a, 0x5a9aff];
+    r.gates = []; r.order = [];
+    [-3, 1.5, 5.5].forEach((w, i) => {
+      const p = this.L(r, 0, w, 1.7);
+      const b = along ? this.box(HALF * 2, 3.4, 0.8, M.wall, p.x, p.y, p.z) : this.box(0.8, 3.4, HALF * 2, M.wall, p.x, p.y, p.z);
+      const band = new THREE.Mesh(along ? new THREE.BoxGeometry(HALF * 2 + 0.02, 0.28, 0.84) : new THREE.BoxGeometry(0.84, 0.28, HALF * 2 + 0.02), ps1Mat({ color: cols[i], emissive: true }));
+      band.position.set(0, 0.95, 0);
+      b.m.add(band);
+      r.gates.push({ i, w, m: b.m, s: b.s, y0: b.m.position.y, down: false, k: 0 });
+    });
+    for (const [u, w, gi] of [[-4.6, -5.6, 0], [4.6, -5.6, 2], [0, -0.8, 1]]) {
+      const p = this.L(r, u, w), o = this.skyProp('Peg', p, 0, 1.25);
+      const solid = this.world.addCyl(p.x, p.z, 0.42, this.Y - 1, this.Y + 1.2);
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.6, 0.82, 16).rotateX(-Math.PI / 2), ps1Mat({ color: cols[gi], emissive: true }));
+      ring.position.copy(p).add(V(0, 0.06, 0));
+      this.group.add(ring);
+      (this.gatePegs ||= []).push({ r, p, o, solid, down: false, sink: 0, gate: gi });
+    }
+  }
 
   room_bootvault(r) {
     const M = this.M;
@@ -408,6 +454,18 @@ export class SkyBase extends Keep {
   // ---------------------------------------------------------------- the hammer
   pound(p) {
     let any = false;
+    for (const g of this.gatePegs || []) if (!g.down && Math.hypot(p.x - g.p.x, p.z - g.p.z) < 1.9 && Math.abs(p.y - g.p.y) < 2) {
+      g.down = true; g.solid.off = true; g.sink = 0; any = true;
+      this.sfx('peg'); this.fx.dust(g.p.clone(), 8, 0x8a7a6a); this.sfx('gate', { rate: 0.8 });
+      const r = g.r, gate = r.gates[g.gate];
+      gate.down = true; r.order = r.order.filter((x) => x !== gate); r.order.push(gate);
+      if (r.order.length > 2) {   // only two stay down: the oldest wall comes back up, and its peg with it
+        const old = r.order.shift(); old.down = false;
+        const op = this.gatePegs.find((x) => x.r === r && x.gate === old.i);
+        if (op) { op.down = false; op.sink = 0; op.o.position.y = op.p.y; op.solid.off = false; this.fx.dust(op.p.clone(), 6, 0x8a7a6a); }
+        this.hooks.gateUp?.(r);
+      }
+    }
     for (const g of this.pegs) if (!g.down && Math.hypot(p.x - g.p.x, p.z - g.p.z) < 1.9 && Math.abs(p.y - g.p.y) < 2) {
       g.down = true;
       g.solid.off = true;
@@ -447,6 +505,19 @@ export class SkyBase extends Keep {
     const prompt = super.update(dt, t, player, inp);
     if (!this.active) return prompt;
     for (const g of this.pegs) if (g.down && g.sink < 1) { g.sink = Math.min(1, g.sink + dt * 4); g.o.position.y = g.p.y - g.sink * 1.05; }
+    for (const g of this.gatePegs || []) if (g.down && g.sink < 1) { g.sink = Math.min(1, g.sink + dt * 4); g.o.position.y = g.p.y - g.sink * 1.05; }
+    // the Three Gates' walls sinking and rising (passable once mostly down; one rising through you puts you back out)
+    for (const r of this.rooms) for (const gt of r.gates || []) {
+      const want = gt.down ? 1 : 0;
+      if (gt.k === want) continue;
+      gt.k += Math.sign(want - gt.k) * Math.min(Math.abs(want - gt.k), dt * 1.6);
+      gt.m.position.y = gt.y0 - gt.k * 3.45;
+      gt.s.off = gt.k > 0.6;
+      if (!gt.down && this.cur === r) {
+        const f = DIRS[r.din], loc = player.pos.clone().sub(r.c), w = loc.x * f[0] + loc.z * f[1];
+        if (Math.abs(w - gt.w) < 0.8 && Math.abs(player.pos.y - this.Y) < 2) player.pos.addScaledVector(V(f[0], 0, f[1]), gt.w + (w < gt.w ? -0.85 : 0.85) - w);
+      }
+    }
     for (const pl of this.plates) if (pl.down && pl.sink < 1) { pl.sink = Math.min(1, pl.sink + dt * 1.2); if (pl.top) pl.top.position.y = -pl.sink * PLATE_SINK; }
     for (const s of this.steps) if (s.show > 0 && s.show < 2) {
       s.show += dt;

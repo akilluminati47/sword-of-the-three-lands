@@ -1489,7 +1489,8 @@ export class Keep {
       const f = DIRS[r.din], side = V(f[1], 0, -f[0]).multiplyScalar(r.gustDir);
       const loc = player.pos.clone().sub(r.c), w = loc.x * f[0] + loc.z * f[1], u = loc.x * f[1] - loc.z * f[0];
       const shelter = r.posts.some((p) => Math.abs(p.w - w) < 0.9 && Math.sign(p.u - u) === -r.gustDir * 1 && Math.abs(p.u - u) < 1.8);
-      if (on && !shelter && player.grounded && Math.abs(w) < 6.6) player.pos.addScaledVector(side, dt * 3.0 * (this.windK || 1));
+      const air = this.windAir && !player.grounded && player.state !== 'zip';   // (up in the sky base the gusts take you in the air too)
+      if (on && !shelter && (player.grounded || air) && Math.abs(w) < 6.6) player.pos.addScaledVector(side, dt * (air ? 6.5 : 3.0) * (this.windK || 1));
       if (on && Math.random() < dt * 40) {
         const a = this.L(r, -r.gustDir * 8, (Math.random() - 0.5) * 14, 0.5 + Math.random() * 3);
         this.fx.sprite(a, 0xd8d0ff, { v: side.clone().multiplyScalar(14), life: 1.1, size: 0.25 });

@@ -4919,6 +4919,8 @@ skyBase.hooks.room = (r) => {
   if (r.type !== 'entry' && !r.named) { r.named = true; hud.banner(r.name, ''); if (PAN_ROOMS.has(r.type)) setTimeout(() => roomPan(r), 30); }
   if (r.type === 'floatgap') skyToast(G.hasBoots ? 'WALK OFF THE EDGE. THE BOOTS HOLD YOU' : 'TOO FAR TO JUMP...');
   if (r.type === 'chains' && !skyBase.bossKey && !r.chest?.open) pipSay('The boss key! Up on that balcony. Swing from the far lantern, or bite the post with the Chainshot!', 'bosskeyhint', 90);
+  if (r.type === 'wind') pipSay('That gap... in this wind? We\'re not floating across that.', 'galegap', 90);
+  if (r.type === 'pegwalls') pipSay('Three walls, three pegs... and only two will stay down?', 'gates', 90);
   if (r.type === 'window' && !r.solved) pipSay('Hm. Something up in that wall... and it looks cold.', 'windowhint', 90);
   if (r.type === 'wisp' && !G.wispDone && !G.wispOn) {
     G.wispOn = true;
@@ -4959,7 +4961,8 @@ const ROOM_TIPS = {
   key: (r) => !r.chest?.open && 'A small key in that chest. A locked door waits further on.',
   vault: (r) => (!r.chest?.open ? 'The big chest is up on the ledge. Shoot the eye across the pit: the ladder drops.' : 'Bite the ringed post across the pit with the Chainshot!'),
   chasm: () => 'Chainshot the ringed post up on the pillar, then on to the far side!',
-  wind: () => 'The gusts shove you about. Wait behind a pillar, then dash!',
+  wind: (r, d) => (d === skyBase ? 'Too far to float in that wind. Bite the ringed post across the gap with the Chainshot!' : 'The gusts shove you about. Wait behind a pillar, then dash!'),
+  pegwalls: (r) => !r.solved && 'Only two walls stay down: pound a third peg and the oldest wall rises. Mind the order!',
   twist: () => 'The arches roll the whole view. Watch the floor, not the walls!',
   swing: () => 'Jump onto a lantern, swing, then leap to the next. One chain climbs to the balcony!',
   trial: () => 'Pull the lever and stones rise out of the pit. Cross before they sink!',
