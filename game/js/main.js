@@ -978,7 +978,7 @@ const race = new Race({ world, scene, fx, sfx, npcs, srcs: gharnSrcRace, glow: g
 { const sh = shipGltf.scene.getObjectByName('Ship_Trireme'); sh.removeFromParent(); sh.position.set(0, 0, 0); ps1ify(sh);
   sh.traverse((o) => { if (!o.isMesh) return; for (const m of [o.material].flat()) if (m.name === 'Ship Marks') m.uniforms.uAlphaTest.value = 0.5; });   // (the shield's red marks alone, on the hull)
   race.setShip(sh); }
-window.__game.race = race; window.__game.steed = steed; window.__game.pegasus = pegasus;
+window.__game.race = race; window.__game.steed = steed; window.__game.pegasus = pegasus; window.__game.enterRace = (...a) => enterRace(...a);
 const past = new SquarePast({ scene, world, fx, sfx, npcs, gharnScene: gharnSrcPast, clips: gltf.animations, heroRest, xt: XT, colors: BIOMES.map((b) => b.color), ground: (x, z) => world.ground(x, z, HUB_H + 4) });
 window.__game.grunts = grunts; window.__game.hall = hall; window.__game.past = past; window.__game.chain = chain; window.__game.shadows = foeShadows; window.__game.XT = XT;
 grunts.hooks.dead = (c) => {
