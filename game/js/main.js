@@ -12,6 +12,7 @@ import { Boss } from './boss.js';
 import { Castle } from './castle.js';
 import { Fx } from './fx.js';
 import { Hud, DEV, devText, devIcons, iconHTML, t3d, keyCaps } from './hud.js';
+import { TitlePip } from './titlepip.js';
 import { audio, sfx } from './audio.js';
 import { TextBox, Story } from './story.js';
 import { NPCs } from './npcs.js';
@@ -1481,6 +1482,7 @@ $('menu').addEventListener('mouseover', (ev) => {
 });
 function openTitleLoad() {
   if (!anySave()) return;
+  titlePip.stop();   // (Pip's off the moment a choice is made)
   G.state = 'titlemenu';
   $('title').classList.add('hidden');
   $('pause').classList.remove('hidden');
@@ -1493,12 +1495,17 @@ intro.music = () => audio.music('overworld');
 intro.menu = () => showTitleMenu();
 intro.flash = () => hud.flash('flash', 0.5);
 window.__game.intro = intro;
+// Pip, if the player sits on the title menu (titlepip.js): bonks the glass at 45 s, then drops by now and then
+const titlePip = new TitlePip(camera, T, (n, o) => sfx(n, o), { box, style: PIP, emblem: intro.emHolder, title: $('title'), canvas,
+  menuRect: (k) => document.querySelectorAll('#tmenu .mi')[k]?.getBoundingClientRect(), fov: () => baseFov });
+titlePip.off = qs.has('nopip');   // (for filming the title)
+window.__game.titlePip = titlePip;
 const TMENU = { sel: 0 };
 const titleItems = () => [
-  { t: 'NEW GAME', a: () => start() },
+  { t: 'NEW GAME', a: () => { titlePip.stop(); start(); } },
   { t: 'LOAD GAME', dim: !anySave(), a: () => { if (anySave()) openTitleLoad(); else sfx('deny'); } },
-  { t: 'SETTINGS', a: () => { G.state = 'titlemenu'; $('title').classList.add('hidden'); $('pause').classList.remove('hidden'); openMenu('settings', 'title'); } },
-  { t: 'CONTROLS', a: () => openControls() },
+  { t: 'SETTINGS', a: () => { titlePip.stop(); G.state = 'titlemenu'; $('title').classList.add('hidden'); $('pause').classList.remove('hidden'); openMenu('settings', 'title'); } },
+  { t: 'CONTROLS', a: () => { titlePip.stop(); openControls(); } },
 ];
 function renderTitleMenu() {
   $('tmenu').innerHTML = titleItems().map((it, k) => `<div class="mi${k === TMENU.sel ? ' sel' : ''}${it.dim ? ' dim' : ''}" data-k="${k}">${t3d(it.t)}</div>`).join('');
@@ -6584,8 +6591,10 @@ function tick(now) {
   const inp = input.poll();
   if (inp.any && G.state !== 'title') audio.init();   // (resumes a context the browser held back)
   updatePipSay(dt);   // (Pip's mid-play box: gives way to cutscenes and menus)
+  if (G.state !== 'title' || G.tStage !== 'menu') titlePip.stop();
   if (G.state === 'title') {
     titleInput(dt, inp);
+    if (G.state === 'title' && G.tStage === 'menu') titlePip.update(dt, inp);
     const a = t * 0.08;
     camera.position.set(Math.sin(a) * 20, HUB_H + 7, Math.cos(a) * 20);
     camera.lookAt(0, HUB_H + 2, 0);

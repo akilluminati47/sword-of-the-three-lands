@@ -165,6 +165,7 @@
   /* the title: the 3D opening plays in front of the title camera, under the logo and the menu */
   #title { justify-content: flex-start; background: none; }
   #logo { margin-top: 45vh; text-align: center; opacity: 0; transition: opacity .9s; }
+  @media (max-height: 760px) { #logo { margin-top: 36vh; } }   /* (a short window: the buttons clear the WORLD line) */
   #logo img { display: block; width: min(80vw, 900px); margin: 0 auto; image-rendering: auto; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .7)); }
   #logo.on { opacity: 1; }
   #logo .sub { font-weight: bold; color: #e8d8b0; font-size: clamp(8px, 1.3vw, 12px); margin-top: 12px; text-shadow: 2px 2px 0 #3a1a08; max-width: none; }
@@ -316,6 +317,22 @@
   @keyframes kbreathe { 0%, 100% { transform: scale(1); filter: drop-shadow(0 0 0 rgba(255, 214, 120, 0)); }
     50% { transform: scale(1.15); filter: drop-shadow(0 0 3px rgba(255, 214, 120, .9)); } }
   @media (prefers-reduced-motion: reduce) { #phint img.ki { animation: none; } }
+  /* Pip on the title (titlepip.js): the glass Pip bonks into and knocks on, the jolt, the box up top (the menu stays clear) */
+  #tglass { position: fixed; inset: 0; pointer-events: none; z-index: 6; overflow: hidden; }
+  #tglass .smudge { position: absolute; width: 30vh; height: 22vh; transform: translate(-50%, -50%); border-radius: 50%;
+    background: radial-gradient(ellipse at 50% 45%, rgba(230, 246, 255, .5), rgba(180, 225, 255, .22) 38%, rgba(160, 210, 255, 0) 70%);
+    filter: blur(2px); animation: smudge 7s ease-out forwards; }
+  #tglass .smudge::after { content: ''; position: absolute; left: 22%; right: 22%; top: 30%; bottom: 30%; border-radius: 50%;
+    background: radial-gradient(circle, rgba(255, 255, 255, .35) 1px, transparent 2px) 0 0 / 9px 9px; opacity: .8; }
+  @keyframes smudge { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.6, .4); } 6% { opacity: 1; transform: translate(-50%, -50%) scale(1.05, .8); }
+    20% { transform: translate(-50%, -46%) scale(1, .85); } 100% { opacity: 0; transform: translate(-50%, -38%) scale(1, .9); } }
+  #tglass .ripple { position: absolute; width: 14px; height: 14px; transform: translate(-50%, -50%); border-radius: 50%;
+    border: 2px solid rgba(220, 240, 255, .85); box-shadow: 0 0 6px rgba(160, 216, 255, .7); animation: ripple .6s ease-out forwards; }
+  @keyframes ripple { from { opacity: 1; width: 14px; height: 14px; } to { opacity: 0; width: 90px; height: 90px; } }
+  .jolt { animation: jolt .42s cubic-bezier(.3, .8, .4, 1); }
+  @keyframes jolt { 0% { transform: translate(0, 0); } 15% { transform: translate(-7px, 5px); } 35% { transform: translate(6px, -4px); }
+    55% { transform: translate(-4px, 2px); } 75% { transform: translate(2px, -1px); } 100% { transform: translate(0, 0); } }
+  #dlg.titlesay { bottom: auto; top: 3vh; }
   #prompt, #toast, #banner small, #keys, .mi, #purse, .slot span, #menu .msg, #menutitle .gemcount { text-shadow: none; }
   #prompt { font-size: calc(var(--u) * 9); }
   #toast { font-size: calc(var(--u) * 7.5); }
