@@ -3833,43 +3833,82 @@ const bootParts = [], plainBoots = [];
     }
     return out;
   };
-  // a texture's average colour where a mesh's UVs fall; the PS1 shader is gamma space, so a tint is a straight ratio
-  const texAvg = (m, geo) => {
-    const tex = m.uniforms?.tMap?.value, im = tex?.image, uv = geo.attributes.uv;
-    if (!im?.width || !uv?.count) return null;
-    const cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height;
+  // recoloured: the texture made grey (its scuffs softened, so a strong tint can't blow them out to white) and tinted to
+  // `hex` on average where the mesh's UVs fall (the PS1 shader is gamma space: a tint is a straight ratio)
+  const greys = new Map();
+  const greyOf = (tex) => {
+    if (greys.has(tex)) return greys.get(tex);
+    const im = tex.image, cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height;
     const cx = cv.getContext('2d'); cx.drawImage(im, 0, 0);
-    const d = cx.getImageData(0, 0, im.width, im.height).data, s = [0, 0, 0], w1 = (v) => ((v % 1) + 1) % 1;
-    for (let i = 0; i < uv.count; i++) {
-      const x = Math.min(im.width - 1, Math.floor(w1(uv.getX(i)) * im.width)), y = Math.min(im.height - 1, Math.floor(w1(tex.flipY ? 1 - uv.getY(i) : uv.getY(i)) * im.height)), k = (y * im.width + x) * 4;
-      s[0] += d[k]; s[1] += d[k + 1]; s[2] += d[k + 2];
-    }
-    return s.map((v) => Math.max(1, v / uv.count) / 255);
+    const id = cx.getImageData(0, 0, im.width, im.height), d = id.data;
+    let mean = 0;
+    for (let k = 0; k < d.length; k += 4) mean += (d[k] * 0.3 + d[k + 1] * 0.59 + d[k + 2] * 0.11) / (d.length / 4);
+    for (let k = 0; k < d.length; k += 4) { const l = d[k] * 0.3 + d[k + 1] * 0.59 + d[k + 2] * 0.11, v = mean + (l - mean) * 0.45; d[k] = d[k + 1] = d[k + 2] = v; }
+    cx.putImageData(id, 0, 0);
+    const t = new THREE.CanvasTexture(cv);
+    Object.assign(t, { flipY: tex.flipY, wrapS: tex.wrapS, wrapT: tex.wrapT, magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter, generateMipmaps: false, colorSpace: THREE.NoColorSpace });
+    const out = { t, d, w: im.width, h: im.height };
+    greys.set(tex, out);
+    return out;
   };
   const tinted = (m, geo, hex) => {
     const y = m.clone(); y.name = m.name + ' Float';
-    const want = new THREE.Color(hex), avg = texAvg(m, geo);
-    if (avg) y.uniforms.uColor.value.setRGB(want.r / avg[0], want.g / avg[1], want.b / avg[2]); else y.uniforms.uColor.value.copy(want);
+    const want = new THREE.Color(hex), tex = m.uniforms?.tMap?.value, uv = geo.attributes.uv;
+    if (!tex?.image?.width || !uv?.count) { y.uniforms.uColor.value.copy(want); return y; }
+    const gr = greyOf(tex), w1 = (v) => ((v % 1) + 1) % 1;
+    let l = 0;
+    for (let i = 0; i < uv.count; i++) {
+      const x = Math.min(gr.w - 1, Math.floor(w1(uv.getX(i)) * gr.w)), yy = Math.min(gr.h - 1, Math.floor(w1(tex.flipY ? 1 - uv.getY(i) : uv.getY(i)) * gr.h));
+      l += gr.d[(yy * gr.w + x) * 4] / 255;
+    }
+    l = Math.max(0.05, l / uv.count);
+    y.uniforms.tMap.value = gr.t;
+    y.uniforms.uColor.value.setRGB(want.r / l, want.g / l, want.b / l);
     return y;
   };
+  // the left boot mirrored into the right one (the same wear on both, like a pair): x flipped, the winding turned back,
+  // the skin weights moved to the right side's bones
+  const swapLR = sk ? sk.skeleton.bones.map((b, i) => { const n = b.name.replace(/L$/, '#').replace(/R$/, 'L').replace(/#$/, 'R'); const j = sk.skeleton.bones.findIndex((x) => x.name === n); return j < 0 ? i : j; }) : [];
+  const mirrorGeo = (geo) => {
+    const out = geo.clone(), pos = out.attributes.position, nor = out.attributes.normal, si = out.attributes.skinIndex;
+    for (let i = 0; i < pos.count; i++) {
+      pos.array[i * 3] *= -1;
+      if (nor) nor.array[i * 3] *= -1;
+      if (si) for (let c = 0; c < 4; c++) si.array[i * 4 + c] = swapLR[si.array[i * 4 + c]] ?? si.array[i * 4 + c];
+    }
+    for (const at of Object.values(out.attributes)) {
+      const n = at.itemSize, ar = at.array;
+      for (let t = 0; t < at.count / 3; t++) { const i1 = (3 * t + 1) * n, i2 = (3 * t + 2) * n; for (let c = 0; c < n; c++) { const tmp = ar[i1 + c]; ar[i1 + c] = ar[i2 + c]; ar[i2 + c] = tmp; } }
+    }
+    return out;
+  };
+  // a triangle's highest point (for the sole: whole triangles of the bottom band, never a sawtooth across it)
+  const topY = (geo, t) => { const p = geo.attributes.position; return Math.max(p.getY(3 * t), p.getY(3 * t + 1), p.getY(3 * t + 2)); };
   if (sk && src) {
     let floor = 0;
     player.model.traverse((o) => { if (o.isSkinnedMesh) { o.geometry.computeBoundingBox(); floor = Math.min(floor, o.geometry.boundingBox.min.y); } });
     // the plain boots: the fur cuffs (a mesh of their own) and the leather below the cuff (cut out of its mesh)
     const parts = [], plainBox = { 1: new THREE.Box3(), [-1]: new THREE.Box3() };
     const boxIn = (geo) => { const p = geo.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i); plainBox[x >= 0 ? 1 : -1].expandByPoint(V(x, p.getY(i), p.getZ(i))); } };
+    const twoOf = (geo) => { const l = keepTris(geo, (c) => c.x >= 0); return [l, mirrorGeo(l)]; };   // (the +x boot, and its mirror)
     player.model.traverse((o) => {
       if (!o.isSkinnedMesh || o.name === 'FloatBoots') return;
       const bb = o.geometry.boundingBox, whole = bb.max.y < floor + 0.32, ground = bb.min.y < floor + 0.05;
       if (!whole && !ground) return;
       const low = (c) => whole || c.y <= floor + 0.27, m0 = [].concat(o.material)[0];
       plainBoots.push({ m: o, full: o.geometry, cut: whole ? null : keepTris(o.geometry, (c) => !low(c)) });
-      if (whole) { parts.push({ geo: o.geometry, mat: tinted(m0, o.geometry, 0xe6ad2e) }); boxIn(o.geometry); }   // (the fur cuffs: gold)
-      else {
-        const sole = keepTris(o.geometry, (c) => c.y < floor + 0.035), upper = keepTris(o.geometry, (c) => low(c) && c.y >= floor + 0.035);
-        parts.push({ geo: upper, mat: tinted(m0, upper, 0x2b3c9b) }, { geo: sole, mat: tinted(m0, sole, 0xbdc2cc) });
-        boxIn(upper); boxIn(sole);
-      }
+      const add = (geo, hex) => { const mat = tinted(m0, geo, hex); for (const g of twoOf(geo)) { parts.push({ geo: g, mat }); boxIn(g); } };
+      if (whole) { add(o.geometry, 0xe6ad2e); return; }   // (the fur cuffs: gold)
+      // the sole: the bottom band of the boot, whole triangles up to the first ring above the ground
+      const lowGeo = keepTris(o.geometry, (c) => low(c)), p = lowGeo.attributes.position, ys = [];
+      for (let i = 0; i < p.count; i++) if (p.getY(i) > floor + 0.004) ys.push(p.getY(i));
+      const ring = Math.min(floor + 0.08, ...ys) + 0.003;
+      let t = -1;
+      const sole = keepTris(lowGeo, () => (t++, topY(lowGeo, t) <= ring));
+      t = -1;
+      const upper = keepTris(lowGeo, () => (t++, topY(lowGeo, t) > ring));
+      add(upper, 0x2b3c9b);
+      if (sole.attributes.position.count) add(sole, 0xbdc2cc);
     });
     // worn: those same triangles, on the same skeleton, in the new colours (shown while the plain ones are cut away)
     for (const p of parts) {
