@@ -320,12 +320,13 @@
   .t3d i.sp { display: inline-block; width: 0.42em; }
   .t3d b.g3t { color: #ffe070; text-shadow: var(--x3d); align-self: center; padding: 0 0.12em; }
   /* button pictures (icons.js: Kenney's Input Prompts, CC0), sized to the text around them */
-  img.ki { display: inline-block; height: 1.7em; width: auto; vertical-align: middle; margin: -0.4em 0.1em -0.3em; -webkit-user-drag: none; }
-  .t3d img.ki { height: 1.35em; margin: 0 0.12em; align-self: center; }
-  #phint img.ki, #dlghint img.ki { height: max(2.3em, calc(var(--u) * 10)); margin: -0.8em 0.15em -0.6em; }   /* (the hint's text is a fixed 8 px: the pictures grow with the screen) */
-  .mhint img.ki { height: 2em; }
-  #menu .val .t3d img.ki { height: 2em; }
-  #ctl td img.ki { height: 2.1em; margin: -0.45em 0.05em; }
+  /* (build_inputs.py crops them to what's drawn and spells the word keys out big: the height is all picture) */
+  img.ki { display: inline-block; height: 2.4em; width: auto; vertical-align: middle; margin: -0.75em 0.12em -0.65em; -webkit-user-drag: none; }
+  .t3d img.ki { height: 1.45em; margin: 0 0.12em; align-self: center; }
+  #phint img.ki, #dlghint img.ki { height: max(3.2em, calc(var(--u) * 14)); margin: -1.2em 0.15em -1em; }   /* (the hint's text is a fixed 8 px: the pictures grow with the screen) */
+  .mhint img.ki { height: max(3.2em, calc(var(--u) * 14)); margin: -1.1em 0.12em -0.95em; }
+  #menu .val .t3d img.ki { height: 2.2em; }
+  #ctl td img.ki { height: 3.3em; margin: -0.9em 0.08em; }
   /* the button Pip asks for breathes */
   #phint img.ki { animation: kbreathe 1.6s ease-in-out infinite; }
   @keyframes kbreathe { 0%, 100% { transform: scale(1); filter: drop-shadow(0 0 0 rgba(255, 214, 120, 0)); }
@@ -535,10 +536,10 @@
       <tr><td>Put sword away</td><td data-t="{use.key}">E</td><td data-t="{use}" data-pad="1">A</td></tr>
     </table></section>
     <section><h2><img class="plate" src="assets/labels/items.png" alt="ITEMS"></h2><table><colgroup><col><col><col></colgroup>
-      <tr><td>Item wheel</td><td data-t="Hold {wheel}">Hold Tab</td><td data-t="Hold {wheel}" data-pad="1">Hold LB</td></tr>
-      <tr><td>Bow: draw, loose</td><td data-t="Hold {tech.key}">Hold K</td><td data-t="Hold {tech}" data-pad="1">Hold RT</td></tr>
+      <tr><td>Item wheel (hold)</td><td data-t="{wheel}">Tab</td><td data-t="{wheel}" data-pad="1">LB</td></tr>
+      <tr><td>Bow: draw, shoot</td><td data-t="Hold {tech.key}">Hold K</td><td data-t="Hold {tech}" data-pad="1">Hold RT</td></tr>
       <tr><td>Fire arrow (magic)</td><td>Hold on</td><td>Hold on</td></tr>
-      <tr><td>Chainshot: aim, fire</td><td data-t="Hold {tech.key}">Hold K</td><td data-t="Hold {tech}" data-pad="1">Hold RT</td></tr>
+      <tr><td>Chainshot: aim, reach</td><td data-t="Hold {tech.key}">Hold K</td><td data-t="Hold {tech}" data-pad="1">Hold RT</td></tr>
       <tr><td>Hammer: pound, tap 2× slam</td><td data-t="{sword}">J / click</td><td data-t="{sword}" data-pad="1">X</td></tr>
       <tr><td>Punch (no blade)</td><td data-t="{sword}">J / click</td><td data-t="{sword}" data-pad="1">X</td></tr>
       <tr><td>Jar: drink, catch a fairy</td><td data-t="{sword}">J / click</td><td data-t="{sword}" data-pad="1">X</td></tr>
@@ -566,7 +567,7 @@
 </div>
 <div id="mfoot"><p id="mseed" title="Copy this world's link"></p><p id="makco">AK &amp; Co.</p></div>
 <div id="pause" class="screen hidden"><h1 id="menutitle">PAUSED</h1><div id="menu"></div>
-  <p class="mhint" data-dev="UP / DOWN pick &middot; ENTER / A choose &middot; ESC / B back">UP / DOWN pick &middot; ENTER choose &middot; ESC back</p></div>
+  <p class="mhint" data-dev="UP / DOWN / DPUP / DPDOWN pick &middot; ENTER / A choose &middot; ESC / B back">UP / DOWN pick &middot; ENTER choose &middot; ESC back</p></div>
 <div id="gameover" class="screen hidden">
   <img id="goplate" src="assets/labels/game_over.png" alt="GAME OVER">
   <div id="gomenu" class="hidden"><img class="plate" src="assets/labels/continue.png" alt="CONTINUE?"><div id="golist"></div><p id="gotip"></p></div>

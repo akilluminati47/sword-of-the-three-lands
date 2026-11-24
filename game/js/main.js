@@ -5229,7 +5229,7 @@ ghosts.hooks.allDone = () => {
     { enter: () => { hud.banner('THE SISTERS ARE GONE', 'The bars rise'); }, until: (t) => t > 1.4, tick: near },
     { enter: () => { G.hasMagic = true; setMP(MP_MAX); fx.ring(player.pos.clone().add(V(0, 1, 0)), 0xff7020, 3, 0.6); fx.sparks(player.pos.clone().add(V(0, 1.2, 0)), 0xff9030, 24, 5); sfx('sigil'); sfx('fire', { rate: 0.8 }); hud.banner('FIRE ARROWS', ''); pipSay('Fire arrows! Hold the draw (K / RT) past full and it catches fire.', 'firearrows'); },
       until: (t) => t > 2.2, tick: (dt, t) => { near(dt); if (Math.random() < 0.6) fx.sprite(player.pos.clone().add(V((Math.random() - 0.5) * 0.6, 0.6 + Math.random() * 1.2, (Math.random() - 0.5) * 0.6)), 0xff8030, { v: V(0, 1.4, 0), life: 0.4, size: 0.25 }); } },
-    { say: 'PIP', text: 'Her lantern flame jumped into your arrows! Hold X or J with the bow to loose a fire arrow.', ...PIP, tick: near },
+    { say: 'PIP', text: 'Her lantern flame jumped into your arrows! Hold X or J with the bow to shoot a fire arrow.', ...PIP, tick: near },
     { say: 'PIP', text: 'Fire burns magic, that green bar. Green orbs from foes fill it back up.', ...PIP, tick: near },
   ]);
 };

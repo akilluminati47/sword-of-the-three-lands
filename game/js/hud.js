@@ -17,6 +17,10 @@ const KB_ACT = { E: 'use', F: 'use', SHIFT: 'roll', Q: 'lock', K: 'tech', J: 'sw
 const PAD_ACT = { A: 'use', B: 'roll', X: 'sword', Y: 'jump', LT: 'lock', RT: 'tech', LB: 'wheel', RB: 'wheel', SELECT: 'map', '▼': 'boots', '◀': 'ocarina', '▲': 'light', '▶': 'tip', L3: 'sprint', R3: 'sneak' };
 // the menu keys by name, for their pictures
 const KB_CODE = { ESC: 'Escape', ENTER: 'Enter', UP: 'ArrowUp', DOWN: 'ArrowDown', LEFT: 'ArrowLeft', RIGHT: 'ArrowRight', SPACE: 'Space', TAB: 'Tab', SHIFT: 'ShiftLeft' };
+// the pad's own d-pad and left stick (menus step with either, climbing takes the stick: never remapped)
+// "UP / DOWN / DPUP / DPDOWN": arrow keys on a keyboard, the d-pad's pictures on a pad
+const PAD_DIR = { DPUP: [12, '▲'], DPDOWN: [13, '▼'], DPLEFT: [14, '◀'], DPRIGHT: [15, '▶'] };
+for (const k of [...Object.keys(PAD_DIR), 'LSTICK']) PAD.add(k);
 // ic: the button's picture (icons.js) in place of its name
 function bound(t, mode, ic = false) {
   if (mode === 'kb') {
@@ -27,6 +31,8 @@ function bound(t, mode, ic = false) {
     return t.length === 1 ? (ic ? keyIcon(`Key${t}`) : keyCaps(t)) : t;
   }
   if (PAD_ACT[t]) return label(PAD_ACT[t], 'pad', ic).toUpperCase();
+  if (PAD_DIR[t]) return ic ? padIcon(PAD_DIR[t][0]) : PAD_DIR[t][1];
+  if (t === 'LSTICK') return ic ? stickIcon('l') : 'L-STICK';
   return t === 'START' ? (ic ? padIcon(9) : padName(9).toUpperCase()) : t;
 }
 export const DEV = { mode: 'kb' };
@@ -77,12 +83,13 @@ export function promptParts(text, say = (s) => s, ic = false) {
   return { line, hint };
 }
 // a key named in text by its QWERTY letter reads as what's printed on that key here (binds.js: AZERTY's Z for W...)
-import { keyCap, label, moveLabel, padName, getPadKind, padIcon, keyIcon, mouseIcon, touchIcon } from './binds.js';
+import { keyCap, label, moveLabel, padName, getPadKind, padIcon, stickIcon, keyIcon, mouseIcon, touchIcon } from './binds.js';
 import { isIcon, iconImg, iconText, iconHTML } from './icons.js';
 export { keyCap };
 export const keyCaps = (s) => String(s).replace(/\bWASD\b/g, () => ['W', 'A', 'S', 'D'].map(keyCap).join('')).replace(/\b[A-Z]\b/g, (c) => keyCap(c));
 // on touch, a pad button reads as the on-screen button that does the same (touch.js)
-const TOUCH = { A: 'USE', B: 'ROLL', X: 'SWORD', Y: 'JUMP', LT: 'LOCK', RT: 'ITEM', LB: 'ITEMS', RB: 'ITEMS', START: 'PAUSE', '▼': 'BOOTS', '◀': 'SONG', '▲': 'LIGHT', '▶': 'TIP', L3: 'SPRINT', R3: 'SNEAK' };
+const TOUCH = { A: 'USE', B: 'ROLL', X: 'SWORD', Y: 'JUMP', LT: 'LOCK', RT: 'ITEM', LB: 'ITEMS', RB: 'ITEMS', START: 'PAUSE', '▼': 'BOOTS', '◀': 'SONG', '▲': 'LIGHT', '▶': 'TIP', L3: 'SPRINT', R3: 'SNEAK',
+  DPUP: 'UP', DPDOWN: 'DOWN', DPLEFT: 'LEFT', DPRIGHT: 'RIGHT', LSTICK: 'UP / DOWN' };
 
 // the 3D font (build_font3d.py): any text set in the logo's extruded gold, glyph by glyph. Size follows font-size.
 let FONT = null;

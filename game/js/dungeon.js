@@ -985,7 +985,7 @@ export class Keep {
       player.hv.set(-Math.sin(fwd) * 3, 0, -Math.cos(fwd) * 3); player.vy = 4; player.grounded = false;
       return '';
     }
-    return 'UP / DOWN  CLIMB \u00b7 SPACE / Y  LET GO';
+    return 'UP / DOWN / LSTICK  CLIMB \u00b7 SPACE / Y  LET GO';
   }
 
   // let go: fly off with the speed of the grip, plus a hop if it was a jump
