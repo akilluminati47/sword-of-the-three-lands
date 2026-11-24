@@ -45,7 +45,8 @@ export const TYPES = {
   // ranged
   spitter: { biome: 0, hp: 3, speed: 1.4, r: 0.42, reach: 1, dmg: 1, aggro: 16, h: 0.7, build: 'spitter', ranged: true, keep: 7.5, range: 16,
     proj: { speed: 10, grav: 9, color: 0x9cff3a, count: 1 }, eye: 0xffe14a, goo: 0x9cff3a, scale: 1 },
-  stinger: { biome: 1, hp: 4, speed: 2.4, r: 0.45, reach: 1, dmg: 1, aggro: 16, h: 0.5, build: 'stinger', ranged: true, keep: 8, range: 17,
+  // (fireAt: the shot leaves that far into the attack, at the peak of the tail's whip forward)
+  stinger: { biome: 1, hp: 4, speed: 2.4, r: 0.45, reach: 1, dmg: 1, aggro: 16, h: 0.5, build: 'stinger', ranged: true, keep: 8, range: 17, fireAt: 0.1,
     proj: { speed: 15, grav: 0, color: 0xffa03a, count: 1 }, eye: 0xff3a2a, goo: 0xffa03a, scale: 1 },
   wisp: { biome: 2, hp: 3, speed: 2.8, r: 0.38, reach: 1, dmg: 1, aggro: 16, h: 0.4, build: 'wisp', ranged: true, fly: true, keep: 8, range: 17,
     proj: { speed: 12, grav: 0, color: 0x9feaff, count: 3, spread: 0.26 }, eye: 0x9feaff, goo: 0x9feaff, scale: 1 },
@@ -53,6 +54,8 @@ export const TYPES = {
 const BIOME_MIX = [['beetle', 'beetle', 'wasp', 'spitter'], ['crab', 'scarab', 'crab', 'stinger'], ['mite', 'icecrab', 'mite', 'wisp']];
 export { BIOME_MIX };
 
+const VENOM_HOT = new THREE.Color(0xfff0a0);   // (a stinger's barb, fully wound up)
+const TAIL_W = [1.8, 1.0, 0.6, 0.4, 0.3];   // (how much of the sting's swing each tail joint takes, base first)
 // (one geometry per shape and size, shared by every foe built from it: summoned foes come and go all game, and a
 // geometry left behind keeps its GPU buffers)
 const GEO = new Map();
@@ -154,23 +157,36 @@ class Enemy {
       claw.rotation.y = -s * 0.4;
       for (const z of [-0.25, -0.08, 0.1, 0.26]) this.legs.push(leg(b, legM, s * 0.3, 0.24, z, 0.3, s));
     }
-    // tail arching over the back
+    // tail arching over the back: ridged plates, smaller and smaller, each with a dark spine on top
+    const dark = m({ color: 0x3a1a08 }), bulbM = m({ map: ET.scorp, color: 0xffc890 });
     this.tail = [];
     let prev = b;
     const seg = [[0, 0.32, -0.42], [0, 0.16, -0.12], [0, 0.18, 0.02], [0, 0.16, 0.1], [0, 0.12, 0.12]];
     seg.forEach(([x, y, z], i) => {
-      const g = new THREE.Group();
+      const g = new THREE.Group(), r = 0.11 - i * 0.012;
       g.position.set(x, y, z);
-      part(g, G.ico(0.11 - i * 0.012), shell, 0, 0, 0);
+      part(g, G.dodec(r), shell, 0, 0, 0, 1, 0.9, 1.25);
+      const sp = part(g, G.cone(r * 0.32, r * 0.8, 4), dark, 0, r * 0.82, -r * 0.15);
+      sp.rotation.x = -0.5;
+      if (i) part(prev, G.ico(r * 0.75), legM, x / 2, y / 2, z / 2);   // (a joint between plates: no gaps in the tail)
       prev.add(g);
       this.tail.push(g);
       prev = g;
     });
-    const tip = part(prev, G.cone(0.06, 0.18, 4), tipM, 0, 0.06, 0.08);
-    tip.rotation.x = Math.PI / 2.4;
+    // the sting: a swollen venom bulb with glowing glands, and a hooked barb whose point glows hotter as it winds up
+    part(prev, G.ico(0.085), bulbM, 0, 0.07, 0.07, 1, 0.85, 1.4);
+    for (const s of [-1, 1]) part(prev, G.octa(0.03), tipM, s * 0.07, 0.07, 0.08, 0.6, 1, 1.8);
+    const barb = new THREE.Group();
+    barb.position.set(0, 0.08, 0.17);
+    prev.add(barb);
+    const base = part(barb, G.cone(0.05, 0.14, 4), dark, 0, 0, 0.03);
+    base.rotation.x = Math.PI / 2;
+    const hook = part(barb, G.cone(0.032, 0.13, 4), tipM, 0, -0.035, 0.12);
+    hook.rotation.x = Math.PI / 2 + 0.85;
+    this.venom = tipM;
     this.muzzle = new THREE.Object3D();
-    this.muzzle.position.set(0, 0.06, 0.14);
-    prev.add(this.muzzle);
+    this.muzzle.position.set(0, -0.08, 0.16);   // (the hook's point: the shot leaves from here)
+    barb.add(this.muzzle);
     this.colors = [0xd0802a, 0x8a4a18, 0xffa03a, 0x3a1a08];
   }
 
@@ -525,11 +541,18 @@ export class Enemies {
       }
       case 'windup':
         dirYaw = toYaw; want = 0; turn = 12; e.guarding = false;
-        if (T.ranged) { if (e.t > 0.55) { this.fire(e, player); e.state = 'attack'; e.t = 0; e.struck = true; } break; }
+        if (T.ranged) {   // (with fireAt the shot waits for the strike: see 'attack')
+          if (e.t > 0.55) { e.state = 'attack'; e.t = 0; e.struck = !T.fireAt; if (!T.fireAt) this.fire(e, player); }
+          break;
+        }
         if (e.t > (T.heavy ? 0.65 : 0.45)) { e.state = 'attack'; e.t = 0; e.struck = false; if (T.build !== 'crab') e.vel.set(Math.sin(e.yaw), 0, Math.cos(e.yaw)).multiplyScalar(T.fly ? 7 : 5); }
         break;
       case 'attack':
-        if (T.ranged) { if (e.t > 0.4) { e.state = 'chase'; e.t = 0; e.cool = rnd(2.2, 3.4); } break; }
+        if (T.ranged) {
+          if (!e.struck && e.t >= T.fireAt) { e.struck = true; this.fire(e, player); }
+          if (e.t > 0.4 + (T.fireAt || 0)) { e.state = 'chase'; e.t = 0; e.cool = rnd(2.2, 3.4); }
+          break;
+        }
         if (!e.struck && e.t > 0.1) {
           e.struck = true;
           const fwd = (dx * Math.sin(e.yaw) + dz * Math.cos(e.yaw)) / (d || 1);
@@ -644,7 +667,25 @@ export class Enemies {
     }
     for (const w of e.wings) w.w.rotation.z = w.s * Math.sin(t * 60) * 0.6;
     if (e.orbit) e.orbit.rotation.y += dt * (e.state === 'windup' ? 10 : 2.5);
-    if (e.tail) e.tail.forEach((g, i) => { g.rotation.x = (e.state === 'windup' ? -0.3 : 0) + Math.sin(t * 3 + i) * 0.08; });
+    if (e.tail) {   // the sting: coiled back over the wind-up (a shiver at the end), whipped forward, the shot away at the
+      // peak (T.fireAt), then eased back to rest; the barb's point glows hotter as it coils, venom dripping
+      const sm = (u) => { u = Math.min(1, Math.max(0, u)); return u * u * (3 - 2 * u); }, fa = T.fireAt || 0.1;
+      // (the swing is mostly at the base, like a lever: the barb reaches out over the head instead of curling onto
+      // the back. -0.13 cocks it up and back; +0.17 is its furthest reach forward, just past the eyes)
+      let pose = 0;
+      if (e.state === 'windup') pose = -0.13 * sm(e.t / 0.55);
+      else if (e.state === 'attack') pose = e.t < fa ? -0.13 + 0.3 * (1 - (1 - e.t / fa) ** 2) : 0.17 * (1 - sm((e.t - fa) / 0.3));
+      const busy = e.state === 'windup' || e.state === 'attack', shiver = e.state === 'windup' && e.t > 0.35 ? Math.sin(t * 70) * 0.05 : 0;
+      e.tail.forEach((g, i) => { g.rotation.x = pose * TAIL_W[i] + shiver + Math.sin(t * 3 + i) * (busy ? 0.02 : 0.08); });
+      if (e.venom) {
+        const heat = e.state === 'windup' ? sm(e.t / 0.55) : e.state === 'attack' ? 1 - sm(e.t / (fa + 0.25)) : 0;
+        e.venom.uniforms.uColor.value.setHex(T.proj.color).lerp(VENOM_HOT, heat);
+        if (e.state === 'windup' && e.root.visible && Math.random() < dt * 10) {
+          const p = e.muzzle.getWorldPosition(new THREE.Vector3());
+          this.fx?.sprite?.(p, T.proj.color, { v: new THREE.Vector3(0, -1.6, 0), life: 0.45, size: 0.07 });
+        }
+      }
+    }
     if (T.build === 'spitter' && e.state === 'windup') e.shell.scale.set(1 + e.t * 0.5, 1.15 - e.t * 0.3, 1 + e.t * 0.5);
     else if (T.build === 'spitter') e.shell.scale.set(1, 1.15, 1);
   }
