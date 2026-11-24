@@ -315,7 +315,7 @@ export function fleeBeats(c, rider) {
         c.giveBow();
         player.layer('Raise', { ts: 1, fadeIn: 0.15 });
         sfx('sigil');
-        hud.banner('GOBLIN BOW', 'Hold RB / LB / TAB to switch');
+        hud.banner('GOBLIN BOW', '');   // (Pip says how to switch to it, after)
         audio.music('storm', 3);
       },
       until: (t) => t > 2.6,

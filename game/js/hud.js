@@ -164,7 +164,7 @@ export class Hud {
     if (this.p === k) return;
     this.p = k;
     $('prompt').innerHTML = t3d(devText(text));
-    // Pip's box: what to do as she'd say it, and (small, in the corner, like TAP TO CONTINUE) what to press
+    // Pip's box: what to do as Pip would say it, and (small, in the corner, like TAP TO CONTINUE) what to press
     const { line, hint } = promptParts(text, this.sayAction);
     $('ptext').textContent = line;
     $('phint').textContent = hint;

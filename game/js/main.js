@@ -318,10 +318,80 @@ function spawnMagic(p, kind = 'orb') {
 }
 const spawnJar = (p, big = false) => spawnMagic(p, big ? 'big' : 'flask');
 
-// money: cut gems (extras.glb Extra_Gem): flat facets that flash as they turn, a soft glow, a twinkle.
-// Green 1, blue 5, gold 20
-const GEM = { 1: [0x2aff5a, 0x50ff88], 5: [0x3a9cff, 0x70c0ff], 20: [0xffc030, 0xffe680] };
+// money: long six-sided crystal spikes (extras.glb Extra_Gem): flat facets that flash as they turn, a soft glow, a twinkle.
+// Green 1, blue 5, red 20 out in the world; purple 50 (the Carapace Thief drops one) and yellow 100 (only the Iron Shell
+// drops one) are held up when picked up, and quest pay and prizes come as a bundle of them, held up
+const GEM = { 1: [0x2aff5a, 0x50ff88], 5: [0x3a9cff, 0x70c0ff], 20: [0xff2a3a, 0xff7080], 50: [0xa040ff, 0xd090ff], 100: [0xffd21a, 0xfff07a] };
+const GEM_WORD = { 100: 'yellow', 50: 'purple', 20: 'red', 5: 'blue', 1: 'green' };
+const DENOMS = [100, 50, 20, 5, 1];
 const gemMat = Object.fromEntries(Object.entries(GEM).map(([v, c]) => [v, ps1Mat({ color: new THREE.Color(c[0]).multiplyScalar(1.5) })]));
+// n gems as the fewest gems: the biggest first (250: yellow, yellow, purple)
+function gemSplit(n) { const out = []; for (const d of DENOMS) while (n >= d) { out.push(d); n -= d; } return out; }
+// what a bundle is, in Pip's words: "Two yellows and a purple!"
+function gemWords(n) {
+  const c = {}; for (const d of gemSplit(n)) c[d] = (c[d] || 0) + 1;
+  const NUM = ['', 'a', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+  const parts = DENOMS.filter((d) => c[d]).map((d) => (c[d] === 1 ? `a ${GEM_WORD[d]}` : `${NUM[c[d]] || c[d]} ${GEM_WORD[d]}s`));
+  const t = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0] || '';
+  return t.charAt(0).toUpperCase() + t.slice(1) + '!';
+}
+// a bundle of gems: fanned out from one point like a spread of notes, the biggest in the middle (one gem: just that
+// gem). userData.fan(k): 0 closed (one stack), 1 spread
+function makeGemBundle(n, max = 7) {
+  const list = gemSplit(n).slice(0, max), order = [];
+  list.forEach((v, i) => (i % 2 ? order.push(v) : order.unshift(v)));
+  const b = new THREE.Group(), k = order.length;
+  order.forEach((v, i) => {
+    const m = XT.Gem.clone();
+    m.traverse((o) => { if (o.isMesh) o.material = gemMat[v]; });
+    m.scale.setScalar(v >= 50 ? 1.15 : 1);
+    m.userData.off = i - (k - 1) / 2; m.userData.z = -i * 0.004;
+    b.add(m);
+  });
+  b.userData.fan = (f) => {
+    for (const m of b.children) {
+      const o = m.userData.off;
+      if (o === undefined) continue;
+      m.position.set(o * 0.115 * f, 0.21 - Math.abs(o) * 0.03 * f, m.userData.z - Math.abs(o) * 0.012 * f);
+      m.rotation.z = -o * 0.27 * f;
+    }
+  };
+  b.userData.fan(1);
+  const glow = glowSprite(GEM[list[0] || 1][1], 0.55, 0.6); glow.position.y = 0.22; b.add(glow);
+  b.userData.holdScale = 1.8;
+  return b;
+}
+// paid: the gems go in the purse, and the hero raises them closed, fans them out like a spread of notes to the camera
+// while Pip says what they are (by itself, no button), then closes the fan and tucks it away at the hip
+function payBundle(n, title, line, after) {
+  setCoins(G.coins + n);
+  readyHands();
+  const b = makeGemBundle(n), hand = player.bone('handL'), hips = player.bone('hips'), at = V(), hp = V();
+  b.userData.fan(0);
+  scene.add(b);
+  const ease = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+  let open = 0, tuck = 0, rang = false, cut = true;
+  const near = (dt) => {
+    player.model.updateMatrixWorld(true);
+    hand.getWorldPosition(at); at.y += 0.08;
+    if (tuck > 0) { hips.getWorldPosition(hp); hp.x += (at.x - hp.x) * 0.5; hp.z += (at.z - hp.z) * 0.5; at.lerp(hp, ease(tuck)); }   // (to the hip on that side)
+    b.position.copy(at);
+    b.rotation.y = Math.atan2(camera.position.x - at.x, camera.position.z - at.z);   // (the spread faces us)
+    b.scale.setScalar(1.7 * (1 - 0.9 * ease(tuck)));
+    b.userData.fan(ease(open));
+    const p = player.pos, a = player.facing + 0.5;
+    shot(V(p.x + Math.sin(a) * 2.6, p.y + 1.5, p.z + Math.cos(a) * 2.6), p.clone().add(V(0, 1.4, 0)), cut ? 1 : dt, cut ? 60 : 4);   // (a cut to it first: no swing past the hand)
+    cut = false;
+  };
+  const text = `${line ? line + ' ' : ''}${gemWords(n)}`;
+  startStory([
+    { enter: () => { player.clearLayers(0.05); player.layer('Raise', { ts: 1, fadeIn: 0.12, keep: true }); hud.banner(title, ''); sfx('gembig', { vol: 0.8 }); },
+      until: (t) => t > 1.2, tick: (dt, t) => { open = (t - 0.45) / 0.45; if (t > 0.45 && !rang) { rang = true; sfx('gem', { rate: 1.25, vol: 0.7 }); } near(dt); } },
+    { say: 'PIP', text, ...PIP, auto: 1.4 + text.length * 0.045, tick: near },
+    { until: (t) => t > 0.95, enter: () => { player.clearLayers(0.3); rang = false; },
+      tick: (dt, t) => { open = 1 - t / 0.3; tuck = (t - 0.25) / 0.55; if (tuck >= 1 && !rang) { rang = true; b.visible = false; sfx('gem', { rate: 0.85, vol: 0.7 }); } near(dt); } },
+  ], () => { scene.remove(b); player.toFree(0.2); after?.(); });
+}
 function spawnGem(p, v = 1) {
   const g = new THREE.Group(), m = XT.Gem.clone();
   m.traverse((o) => { if (o.isMesh) o.material = gemMat[v]; });
@@ -329,7 +399,7 @@ function spawnGem(p, v = 1) {
   const glow = glowSprite(GEM[v][1], v >= 20 ? 0.7 : 0.55, 0.5);
   g.add(glow);
   g.position.copy(p);
-  g.scale.setScalar(v >= 20 ? 1.9 : v >= 5 ? 1.6 : 1.35);
+  g.scale.setScalar(v >= 50 ? 2.1 : v >= 20 ? 1.9 : v >= 5 ? 1.6 : 1.35);
   const a = Math.random() * Math.PI * 2, sp = 0.8 + Math.random() * 1.8;
   g.userData = { vy: 4.5 + Math.random() * 2, vx: Math.cos(a) * sp, vz: Math.sin(a) * sp, life: 30, still: false, base: p.y, coin: v, glow, gem: true, spin: 2.4 + Math.random() };
   scene.add(g);
@@ -738,7 +808,7 @@ boss.hooks.defeated = (c) => {
   sfx('kill', { rate: 0.6, vol: 1.4 });
   G.bossDone = true;
   spawnContainer(boss.e.pos.clone().add(V(0, 1.2, 0)));   // the first heart container
-  dropGems(boss.e.pos.clone().add(V(0, 0.8, 0)), 25);
+  spawnGem(boss.e.pos.clone().add(V(0, 0.8, 0)), 50);   // (its purple: the only one out there)
   hud.bossBar(false);
   world.swordBeam.visible = true;   // a beam of light on the stone: the sword waits
   startStory([...victoryBeats(ctx), ...beastDreadBeats(ctx, beasts)], () => { G.huntOn = true; faceToward(V(0, 0, 0)); hud.banner('NIGHT FALLS', ''); pipSay('The sword! Let\'s draw it from the stone!', 'drawit'); });
@@ -1658,7 +1728,7 @@ function grab(k) {
   const n = G.got.filter(Boolean).length;
   syncHeld();   // (every sigil is carried home: Elder Bram sets them at the stone, never on pickup)
   hud.setSigil(k, true);
-  hud.banner(BIOMES[k].sigil, !G.metBram ? 'Show Elder Bram' : `${n} / 3 \u00b7 Take it to Elder Bram`);
+  hud.banner(BIOMES[k].sigil, '');   // (Pip has words on it just after)
   if (!coop.applying) setTimeout(n === 3 && !G.metBram ? pipThreeSigils : () => pipSigil(n), 1600);   // (Pip has words on each)
   hud.flash();
   sfx('sigil');
@@ -1916,9 +1986,8 @@ function raceEnd(kind) {
       race.cheer(); sfx('crowd', { vol: 0.8 });
     } }),
     say(place <= 3 ? `${prize} gems for the hero!` : 'Gems for the first three!', atCarpet, { enter: () => {
-      podium.forEach((o, k) => { const g = XT.Gem.clone(); g.traverse((x) => { if (x.isMesh) x.material = gemMat[k === 0 ? 20 : k === 1 ? 5 : 1]; }); g.scale.setScalar(3); g.position.copy(P.spots[k]).add(V(0, 2.4, 0)); scene.add(g); gems.push(g); });
+      podium.forEach((o, k) => { const g = makeGemBundle([top, Math.round(top / 2), Math.round(top / 4)][k] || 1); g.scale.setScalar(2.6); g.position.copy(P.spots[k]).add(V(0, 2.1, 0)); scene.add(g); gems.push(g); });   // (each place's prize, as gems)
       sfx('gembig'); setTimeout(() => sfx('gem', { rate: 1.2 }), 250); setTimeout(() => sfx('gem', { rate: 1.4 }), 500);
-      if (prize) { setCoins(G.coins + prize); hud.toast(`+${prize} GEMS`); }
     } }),
     // ...then the potions, raised and drunk
     say('Potions all round! To the riders!', atCarpet, { auto: 4.4, enter: () => {
@@ -1937,12 +2006,13 @@ function raceEnd(kind) {
     for (const s of sips) s.done(); sips = [];
     for (const g of gems) g.removeFromParent();
     if (place === 1) G.raceWins = (G.raceWins || 0) + 1;
-    raceHome(mount, prize, first, { place, dunes: race.theme === 'dunes' });
+    const home = () => raceHome(mount, prize, first, { place, dunes: race.theme === 'dunes' });
+    if (prize) payBundle(prize, 'RACE PRIZE', `${['', 'First', 'Second', 'Third'][place]} place! ${prize} gems.`, home); else home();
   });
 }
 // home again on the trireme: everyone down off their horses on deck, the horses at their hay, the riders standing
 // about together getting their breath back; the ship rows home and rides at anchor off the river's mouth, and the
-// hero rides down the gangway and the jetty to the bank, Pip saying what she makes of the day
+// hero rides down the gangway and the jetty to the bank, Pip saying what Pip makes of the day
 function raceHome(mount, prize, first, how = {}) {
   if (first) G.raceWon = true;
   const dunesFirst = how.dunes && how.place === 1 && !G.blackRaceWon;
@@ -2131,7 +2201,7 @@ function enterIce() {
   if (G.hasHammer) { player.setItem('hammer'); hud.item('hammer'); }
   audio.music('race_snow', 1.5);
   fade(0);
-  hud.banner("TILDA'S FISH GROTTO", `First to ${ICE_GOAL} fish`);
+  hud.banner("TILDA'S FISH GROTTO", '');   // (Tilda gives the rules inside)
   const C = icefish.C, tl = icefish.tilda;
   const T_ = (text, cam, look, extra = {}) => ({ say: 'TILDA', text, ...TILDA, tick: (dt) => { shot(cam, look, dt, 2.2); icefish.update(dt, G.time, player, false); }, ...extra });
   const P_ = (text, cam, look) => ({ say: 'PIP', text, ...PIP, tick: (dt) => { shot(cam, look, dt, 2.2); icefish.update(dt, G.time, player, false); } });
@@ -2197,7 +2267,6 @@ function fishEnd(winner) {
       L = icefish.podium(winner); player.spawn(L.hero.clone(), L.face); hud.flash('flash', 0.5); player.clearLayers(0.1);
       for (const r of icefish.rivals) icefish.play(r.n, r.i === winner ? 'Cheer' : won ? 'ArmsCrossed' : 'Nod', 0.2);
       if (tl) icefish.play(tl, 'Wave', 0.2);
-      if (won) { setCoins(G.coins + ICE_PRIZE); setTimeout(() => sfx('gembig'), 400); hud.toast(`+${ICE_PRIZE} GEMS`); }
     } }),
     T_('Now then: a drink for everyone!', { enter: () => {
       for (const r of icefish.rivals) { const s = sipper(r.n, (c) => icefish.play(r.n, c, 0.2)); if (s) sips.push(s); }
@@ -2216,7 +2285,7 @@ function fishEnd(winner) {
     } }),
     T_(won ? 'Come back any time, champ.' : 'Practise that swing, love. The fish will be here.', { enter: () => { unsip(); player.clearLayers(0.2); } }),
     { until: (t) => t > 0.6, tick: (dt, t) => { fade(t / 0.5); } },
-  ], () => { unsip(); fishLeave(); });
+  ], () => { unsip(); if (won) payBundle(ICE_PRIZE, "TILDA'S PRIZE", `The Fish Grotto's prize! ${ICE_PRIZE} gems.`, fishLeave); else fishLeave(); });
 }
 function fishLeave() {
   const won = icefish.score?.[0] >= ICE_GOAL;
@@ -2335,10 +2404,9 @@ function archeryFinale() {
     oska(place <= 3 ? `${place === 1 ? 'The champion' : ORD[place].toLowerCase().replace(/^\w/, (x) => x.toUpperCase()) + ' place'}! ${prize} gems for you, hero. And the same for the other two, by their places.` : 'Gems for the first three. Not you this time, hero.', { enter: () => {
       if (osk) npcs.play(osk, 'Point', 0.15);
       top3.forEach((o, k) => setTimeout(() => {
-        const g = XT.Gem.clone(); g.traverse((x) => { if (x.isMesh) x.material = gemMat[k === 0 ? 20 : k === 1 ? 5 : 1]; });
-        g.scale.setScalar(3); g.position.copy(L.spots[k]).add(V(0, 2.4, 0)); scene.add(g); gems.push(g); sfx('gem', { rate: 1 + k * 0.15 });
+        const g = makeGemBundle([100, 50, 20][k]);   // (each place's prize, as gems)
+        g.scale.setScalar(2.6); g.position.copy(L.spots[k]).add(V(0, 2.1, 0)); scene.add(g); gems.push(g); sfx('gem', { rate: 1 + k * 0.15 });
       }, 300 + k * 450));
-      if (prize) { setCoins(G.coins + prize); setTimeout(() => sfx('gembig'), 600); hud.toast(`+${prize} GEMS`); }
     }, tick: (dt, t) => { wide(dt); for (const g of gems) g.rotation.y += dt * 3; } }),
     // the others already hold theirs: Oska brings the hero a potion
     oska('And a drink for you. The others have theirs already.', { enter: () => {
@@ -2372,7 +2440,7 @@ function archeryFinale() {
       }, 1700);
     } }),
     oska(first ? 'Ha! Champion of the Sunscar! I\'ll have a word with Ollo about that key. One gem off, eh?' : place === 1 ? 'Champion again! Come back any time.' : 'Practise, hero. Saffron\'s lot will be here.', { enter: () => { unsip(); archery.potions(false); player.clearLayers(0.2); } }),
-  ], () => { unsip(); endArchery(place, first); });
+  ], () => { unsip(); if (prize) payBundle(prize, 'TOURNAMENT PRIZE', `${['', 'First', 'Second', 'Third'][place]} place! ${prize} gems.`, () => endArchery(place, first)); else endArchery(place, first); });
 }
 let archCarpet = null;
 function endArchery(place, first) {
@@ -2387,7 +2455,7 @@ function endArchery(place, first) {
   if (back) { player.spawn(back.p.clone(), back.f); rig.yaw = back.f + Math.PI; rig.pitch = 0.3; if (back.item && back.item !== player.item) { player.setItem(back.item); hud.item(back.item); } }
   rig.snap = true; hud.flash('flash', 0.8);   // (behind you, the way you faced: not wherever the range left it)
   audio.music('overworld', 1);
-  if (first) hud.banner('TOURNAMENT CHAMPION', 'Ollo owes Oska a favour');
+  if (first) { hud.banner('TOURNAMENT CHAMPION', ''); pipSay('Ollo owes Oska a favour now. Let\'s go and see him!', 'archfavour'); }
 }
 
 // Elder Bram's last "!": everything done, he raises Gharn's true fortress out of the sea past Mossgrove
@@ -2876,7 +2944,7 @@ function startHunt() {
   beasts.forEach((b, k) => { if (!G.beasts[k] && b.state !== 'sleep') b.wake(); });
   sfx('roar', { rate: 0.6, vol: 0.8 });
   fx.shake = Math.max(fx.shake, 0.6);
-  hud.banner('THE HUNT', 'Three beasts are out there');
+  hud.banner('THE HUNT', '');
 }
 
 // a freed land's folk build by its shrine
@@ -2915,7 +2983,7 @@ rider.hooks.remount = () => sfx('whoosh', { rate: 0.7 });
 rider.hooks.recover = () => pipSay('He\'s back on his horse! Knock him off again!', 'riderback', 40);
 rider.hooks.phase2 = () => { sfx('gob_grunt', { rate: 0.85 }); pipToast('He\'s angry now!', 60); };
 rider.hooks.dying = () => { G.slow = 1.6; sfx('gob_hurt', { rate: 0.85 }); audio.music(null, 2); };
-rider.hooks.defeated = () => { hud.bossBar(false); startStory(fleeBeats(ctx, rider), () => { G.gateOpen = true; hud.banner('THE HIVE KEEP', ''); pipSay('The gate\'s open! Into the keep!', 'keepgate'); }); };
+rider.hooks.defeated = () => { hud.bossBar(false); startStory(fleeBeats(ctx, rider), () => { G.gateOpen = true; hud.banner('THE HIVE KEEP', ''); pipSay('The gate\'s open! Into the keep!', 'keepgate'); pipSay('Hold TAB / LB / RB to switch to the bow any time.', 'swbow'); }); };
 
 // the hero's arrows
 // a drawn arrow: the fuller the draw, the faster, flatter and harder; fire costs magic
@@ -3167,7 +3235,7 @@ player.hooks.jarUse = () => {
   const i = G.jarIdx, k = G.jars[i];
   const fullH = player.hearts >= player.maxHearts, fullM = !G.hasMagic || G.mp >= MP_MAX;
   if (k === 'potion') { if (fullH && fullM) pipSay('We\'re all full! Save the potion.', 'jarfull', 6); else drinkPotion(i); return true; }
-  if (k === 'pixie') { if (fullH) pipSay('Your hearts are full. Keep her for later!', 'pixiefull', 6); else freeFairy(i); return true; }
+  if (k === 'pixie') { if (fullH) pipSay('Your hearts are full. Keep it for later!', 'pixiefull', 6); else freeFairy(i); return true; }
   if (k === 'poop' || k === 'fish') { pipSay(k === 'poop' ? 'A stinker! Ollo pays gems for those.' : `A fish! Ollo pays ${PRICE.fish} gems for it.`, 'jarsell' + k, 8); return true; }
   return k !== 'empty';   // an empty jar: swing it
 };
@@ -3593,8 +3661,10 @@ function riverFishStruck(pos, facing, reach) {
 G.heard = {};
 function newsOf(n) {
   const k = n.f.key, st = npcs.stage(G);
-  // Ollo: only once Oska has sent you for the free jar (or the winged horse is for sale)
-  if (k === 'ollo') return G.freeJar && !G.freeJarGot && !olloParasol() ? 'freejar' : G.archeryWon && !G.fortKey && !G.keyDealHeard ? 'deal' : '';   // (his "!": the free first jar, and the champion's deal; the key and the horses he just talks about)
+  // Ollo: the free first jar Oska sends you for, the champion's deal, and after the end the horses the story needs from
+  // him (the brown one first, then the winged one in stock): each "!" stays till it's bought
+  if (k === 'ollo') return G.freeJar && !G.freeJarGot && !olloParasol() ? 'freejar' : G.archeryWon && !G.fortKey && !G.keyDealHeard ? 'deal'
+    : G.won && !G.hasHorse ? 'horse' : pegasusForSale() ? 'pegasus' : '';
   // Oska: only his "oi" at Ollo, and only if you haven't met Ollo yet (meet Ollo first and he's named his prices: no free jar)
   if (k === 'oska') return !G.oskaIntro && !G.metOllo ? 'owes' : G.keyQuest >= 2 && !G.tourneyAsk ? 'tourney' : '';
   if (k === 'saffron') return G.tourneyAsk && !G.archeryWon ? 'tourney' : '';
@@ -3672,10 +3742,14 @@ function makeMapProp() {
   return g;
 }
 // the hero holds a thing up over his head and the text says what it is
-function holdUp(kind, title, lines, after, model = null, sub = '') {
+// empty hands for something held up: the sword away, a held item stowed
+function readyHands() {
   if (player.armed) player.setArmed(false);
   if (['bow', 'chain', 'hammer', 'jar'].includes(player.item)) { player.stowed = player.item === 'jar' ? null : player.item; player.item = 'sword'; player.aiming = false; hud.item('sword'); }
   if (handJar) handJar.visible = false;
+}
+function holdUp(kind, title, lines, after, model = null, sub = '') {
+  readyHands();
   const jar = model || makeJar(kind);
   jar.scale.setScalar(model ? (model.userData.holdScale ?? 2.2) : JAR_SIZE);
   scene.add(jar);
@@ -3684,7 +3758,7 @@ function holdUp(kind, title, lines, after, model = null, sub = '') {
   let ot = 0;
   const near = (dt) => { ot += dt; place(); const p = player.pos, a = player.facing + 0.5; shot(V(p.x + Math.sin(a) * 2.6, p.y + 1.5, p.z + Math.cos(a) * 2.6), p.clone().add(V(0, 1.4, 0)), dt, 4); };
   startStory([
-    { enter: () => { player.clearLayers(0.05); player.layer('Raise', { ts: 1, fadeIn: 0.12, keep: true }); hud.banner(title, sub); sfx(kind === 'poop' ? 'scoop' : kind === 'fish' ? 'fish' : kind === 'pixie' ? 'fairy' : 'sigil', { vol: 0.8 }); if (kind === 'ocarina') setTimeout(() => sfx('horsecall', { vol: 0.5 }), 300); }, until: (t) => t > 1.5, tick: near },
+    { enter: () => { player.clearLayers(0.05); player.layer('Raise', { ts: 1, fadeIn: 0.12, keep: true }); hud.banner(title, sub); sfx(kind === 'poop' ? 'scoop' : kind === 'fish' ? 'fish' : kind === 'pixie' ? 'fairy' : kind === 'gems' ? 'gembig' : 'sigil', { vol: 0.8 }); if (kind === 'ocarina') setTimeout(() => sfx('horsecall', { vol: 0.5 }), 300); }, until: (t) => t > 1.5, tick: near },
     ...lines.map((text) => ({ say: 'PIP', text, ...PIP, tick: near })),
   ], () => { scene.remove(jar); player.toFree(0.2); after?.(); });
 }
@@ -3723,7 +3797,7 @@ function drinkPotion(i = G.jars.indexOf('potion')) {
   hud.toast(G.hasMagic ? 'PURPLE POTION. HEARTS AND MAGIC FULL' : 'PURPLE POTION. HEARTS FULL');
   return true;
 }
-// a fairy in a jar: let her out for full hearts; faint with her and she brings you back
+// a fairy in a jar: let it out for full hearts; faint with it and it brings you back
 function freeFairy(i = G.jars.indexOf('pixie')) {
   if (i < 0 || G.jars[i] !== 'pixie') return false;
   G.jars[i] = 'empty';
@@ -3746,7 +3820,7 @@ player.hooks.lastChance = () => {
   G.revive = true;   // the little scene plays next frame
   return true;
 };
-// a fairy brings you back: she flies out of the jar, circles you, the hearts fill
+// a fairy brings you back: it flies out of the jar, circles you, the hearts fill
 function startRevive() { fairyScene(true); }
 // a fairy from a jar: the world stops; everything round the hero blurs and sinks to black while the camera circles
 // him; he kneels, pops the cork, and she spirals up round him and heals him; then the world comes back
@@ -3814,7 +3888,7 @@ function fairyScene(revive) {
     {   // the world comes back; he stands; she flies off
       enter: () => {
         $('focus').classList.remove('on');
-        hud.banner('FAIRY', revive ? 'She brought you back' : 'Hearts full');
+        hud.banner('FAIRY', revive ? 'It brought you back' : 'Hearts full');
         player.clearLayers(0.3);
       },
       until: (t) => t > 1.0,
@@ -4264,21 +4338,21 @@ function updateBigMap(inp, dt) {
 let mapHintWas = '';
 function mapHint(s) { if (s !== mapHintWas) { mapHintWas = s; $('bmhint').innerHTML = t3d(s); } }
 const fairies = new Fairies(scene, T, fx);
-Object.assign(window.__game, { grottos, fairies, spawnGem, spawnMagic, newsOf,spawnWildFairy: (p) => spawnWildFairy(p || player.pos.clone().addScaledVector(player.F, 1.5)) });
+Object.assign(window.__game, { grottos, fairies, spawnGem, spawnMagic, newsOf, payBundle: (...a) => payBundle(...a), gemWords: (n) => gemWords(n),spawnWildFairy: (p) => spawnWildFairy(p || player.pos.clone().addScaledVector(player.F, 1.5)) });
 const fadeEl = $('fade'), fade = (k) => { fadeEl.style.opacity = Math.max(0, Math.min(1, k)); };
 function spawnWildFairy(p) {
   const g = V(p.x, world.ground(p.x, p.z, p.y + 1), p.z);
   fairies.add(p.clone().add(V(0, 0.4, 0)), { home: g, wild: true, tint: FAIRY_TINTS[Math.random() < 0.5 ? 0 : 1] });
   sfx('fairy');
-  if (!G.sawWild) { G.sawWild = true; pipSay('A fairy! Go to her!', 'fairy'); }
+  if (!G.sawWild) { G.sawWild = true; pipSay('A fairy! Go to it!', 'fairy'); }
 }
 function jarFairy(f) {
   fairies.remove(f);
   G.jars[G.jars.indexOf('empty')] = 'pixie';
   hud.jars(G.jars);
   G.fairiesJarred = (G.fairiesJarred || 0) + 1;
-  const again = ['She\'s glowing! A spare life in a jar.', 'Got one! Keep her safe.', 'Another fairy! You won\'t faint today.'];
-  holdUp('pixie', 'FAIRY', G.fairiesJarred === 1 ? ['A fairy in a jar! Pick her on the wheel and press J / X: full hearts.', 'Faint with her in a jar and she brings you back!'] : [again[Math.floor(Math.random() * again.length)]]);
+  const again = ['It\'s glowing! A spare life in a jar.', 'Got one! Keep it safe.', 'Another fairy! You won\'t faint today.'];
+  holdUp('pixie', 'FAIRY', G.fairiesJarred === 1 ? ['A fairy in a jar! Pick it on the wheel and press J / X: full hearts.', 'Faint with it in a jar and it brings you back!'] : [again[Math.floor(Math.random() * again.length)]]);
 }
 function fallInto(h) {
   const i = grottos.holes.indexOf(h), c0 = camera.position.clone(), look = V(h.p.x, h.top, h.p.z);
@@ -4389,7 +4463,8 @@ function enterSky() {
   player.toFree(0.1);
   rig.yaw = Math.PI; rig.snap = true;
   G.checkpoint = skyBase.entry.clone();
-  hud.banner('THE SKY BASE', G.hasBoots ? '' : 'Find a way across');
+  hud.banner('THE SKY BASE', '');
+  if (!G.hasBoots) pipSay('We can\'t cross that yet. Let\'s look around!', 'skyacross');
   hud.prompt('');
   sfx('beam');
   audio.music('sky', 2);
@@ -4521,12 +4596,12 @@ skyBase.hooks.lowShot = () => pipSay('The grate turns it! Shoot from up on the p
 const itemNear = (dt) => shot(player.pos.clone().add(V(Math.sin(player.facing + 2.3) * 3.4, 1.9, Math.cos(player.facing + 2.3) * 3.4)), player.pos.clone().add(V(0, 1.2, 0)), dt, 3);
 skyBase.hooks.boots = () => {   // (held up over his head, like everything you find)
   G.hasBoots = true; sfx('float');
-  holdUp('boots', 'FLOAT BOOTS', ['Float boots! Walk off an edge and they hold you up.', 'Each step drinks magic, so watch the green bar.'], null, makeBootsProp(), 'Walk off an edge');
+  holdUp('boots', 'FLOAT BOOTS', ['Float boots! Walk off an edge and they hold you up.', 'Each step drinks magic, so watch the green bar.'], null, makeBootsProp());
 };
 skyBase.hooks.hammer = () => {
   G.hasHammer = true; sfx('pound', { vol: 0.6 });
   holdUp('hammer', 'QUAKE HAMMER', ['The Quake Hammer! Attack to bring it down. The whole floor shakes!', 'Pound pegs flat, press heavy switches, and flip anything in armor.'],
-    () => { player.setItem('hammer'); hud.item('hammer'); }, propOf(skyTpl.Hammer, 0.55), 'Hold RB / LB / TAB to switch');
+    () => { player.setItem('hammer'); hud.item('hammer'); pipSay('Hold TAB / LB / RB to switch to the hammer any time.', 'swhammer'); }, propOf(skyTpl.Hammer, 0.55));
 };
 
 // the Storm Wisp
@@ -4563,6 +4638,7 @@ shell.hooks.defeated = () => {
   skyBase.solve(skyBase.rooms.find((x) => x.type === 'shell'));
   audio.music('sky', 2);
   hud.banner('IRON SHELL', 'Scrap iron');
+  { const at = (shell.e?.pos || shell.pos || player.pos).clone(); spawnGem(at.add(V(0, 0.9, 0)), 100); }   // (its yellow: the only one out there)
 };
 // Shade
 shade.hooks.hp = (hp, max) => hud.bossBar(true, 'SHADE', hp / max);
@@ -4701,7 +4777,6 @@ function kitTrade(kit) {
       for (let k = 0; k < 3; k++) G.jars.splice(G.jars.indexOf('empty'), 1);
       G.jarsLost = (G.jarsLost || 0) + 3; hud.jars(G.jars);
       if (player.item === 'jar') { player.setItem('sword'); hud.item('sword'); }
-      setCoins(G.coins + 30); sfx('gem'); hud.toast('+30 GEMS');
     } }),
     { until: (t) => t > 2.5, enter: () => { G.talking = null; }, tick: (dt, t) => {   // smash, smash, smash
       cam(dt);
@@ -4723,7 +4798,7 @@ function kitTrade(kit) {
       } }),
     { until: (t) => t > 3.4, enter: () => { G.talking = null; npcs.play(kit, kit.f.idle, 0.3); if (pot) { pot.removeFromParent(); pot = null; } sip ||= sipper(player); sip?.drink(); setTimeout(heal, 1500); }, tick: cam },
     K('Ha! Now you\'re a jar breaker AND a potion drinker.', { enter: () => { sip?.done(); sip = null; G.talking = kit; player.clearLayers(0.2); } }),
-  ], () => { sip?.done(); G.kitDone = true; G.heard.kit = newsOf(kit); });
+  ], () => { sip?.done(); G.kitDone = true; G.heard.kit = newsOf(kit); payBundle(30, "KIT'S DEAL", '30 gems for three jars.'); });
 }
 // the brown horse at the bales, head down, grazing
 function steedToHay() {
@@ -5374,11 +5449,12 @@ function afterWake(beats, title, sub) {
   G.wakeItem = null; hud.item(player.item);
   rig.yaw = th.yaw + Math.PI; rig.pitch = 0.3; rig.snap = true;
   G.checkpoint = player.pos.clone();
-  hud.banner(title, sub);
+  hud.banner(title, '');
+  if (sub) pipSay(sub, 'wake:' + title);
 }
 function wakeUp(kind) {
   const beats = wakeBeats(kind);
-  const [title, sub] = kind === 'final' ? ['THE THREE LANDS ARE YOURS', 'Go and see everyone'] : ['THE THREE LANDS ARE FREE', 'Elder Bram has news'];
+  const [title, sub] = kind === 'final' ? ['THE THREE LANDS ARE YOURS', 'Let\'s go and see everyone!'] : ['THE THREE LANDS ARE FREE', 'Elder Bram has news for us!'];   // (sub: Pip's)
   startStory(beats, () => afterWake(beats, title, sub));
   G.cine.skip = () => { const th = world.treehouse, [x, z] = th.W(-0.05, 0.45); player.clearLayers(0.01); player.spawn(V(x, th.top, z), th.yaw); };
 }
@@ -5496,11 +5572,11 @@ function roomPan(r) {
   hud.letterbox(false);
 }
 keep.hooks.solved = (dr) => { pipToast('The bars are up!', 12); if (dr?.bars) miniShot(dr.bars.position.clone().add(V(0, 1.6, 0))); };
-keep.hooks.map = () => { G.mapT = 0; holdUp('map', 'MAP & COMPASS', ['The map and the compass! SELECT / M shows every room. The compass points the way on.'], null, makeMapProp(), 'The rooms are on your map now'); };
+keep.hooks.map = () => { G.mapT = 0; holdUp('map', 'MAP & COMPASS', ['The map and the compass! SELECT / M shows every room. The compass points the way on.'], null, makeMapProp()); };
 keep.hooks.chain = (c) => {
   G.hasChain = true; sfx('chain_bite', { vol: 0.8 });
   holdUp('chain', 'CHAINSHOT', ['The Chainshot! Its claw bites anything with the gold rings, and hauls you over.', 'Hold attack to aim, let go to fire. Rings in reach turn your sight gold!'],
-    () => { player.setItem('chain'); hud.item('chain'); }, propOf(keep.tpl.Chainshot || chain.gun, 1.2), 'Hold RB / LB / TAB to switch');
+    () => { player.setItem('chain'); hud.item('chain'); pipSay('Hold TAB / LB / RB to switch to the Chainshot any time.', 'swchain'); }, propOf(keep.tpl.Chainshot || chain.gun, 1.2));
 };
 keep.hooks.toast = (t) => pipToast(t, 25);
 // a lit brazier underfoot: it throws you (half a heart), like a horse bucking you off
@@ -5516,10 +5592,10 @@ keep.hooks.secret = (r) => { pipSay('A chest! Over there!', 'secret', 10); if (r
 keep.hooks.magic = (c) => { spawnJar(c.p.clone().add(V(0, 1.4, 0)), true); hud.banner('MAGIC JAR', 'Magic refilled'); };
 keep.hooks.guards = () => pipSay('The bars slammed shut! Beat them all!', 'bars', 30);
 keep.hooks.crystal = () => pipSay('Quick, the bars are up!', 'crystal', 20);
-keep.hooks.key = (n) => { hud.keys(n); holdUp('key', 'SMALL KEY', [(G.smallKeys = (G.smallKeys || 0) + 1) === 1 ? 'A small key! It opens one locked door.' : 'A small key!'], null, propOf(keep.tpl.Key, 2), 'It opens one lock'); };
+keep.hooks.key = (n) => { hud.keys(n); holdUp('key', 'SMALL KEY', [(G.smallKeys = (G.smallKeys || 0) + 1) === 1 ? 'A small key! It opens one locked door.' : 'A small key!'], null, propOf(keep.tpl.Key, 2)); };
 keep.hooks.keys = (n) => hud.keys(n);
 keep.hooks.lever = (r) => { pipToast('A bridge slid out!', 12); if (r?.bridge) setTimeout(() => miniShot(r.bridge.m.position.clone(), 1.6, 3), 450); };
-keep.hooks.gems = (c) => { dropGems(c.p.clone().add(V(0, 1.2, 0)), 30); hud.banner('GEMS', '+30'); };
+keep.hooks.gems = (c) => { spawnGem(c.p.clone().add(V(0, 1.2, 0)), 20); hud.banner('RED GEM', '+20'); };
 // the boss key: this one matters, so it gets the hold-up and a word from Pip
 keep.hooks.bossKey = () => {
   hud.keys(dun.keys, true);
@@ -5732,7 +5808,7 @@ function updatePlay(dt, gdt, inp) {
     sfx('fairy', { vol: 0.5, rate: 1.2 });
     return;
   }
-  // a fairy close by: take her (full hearts), or catch her in an empty jar
+  // a fairy close by: take it (full hearts), or catch it in an empty jar
   const fy = player.state === 'free' && !G.swarm ? fairies.nearest(player.pos, 1.5) : null;
   if (fy) {
     const jar = G.jars.includes('empty');
@@ -5800,7 +5876,7 @@ function updatePlay(dt, gdt, inp) {
   }
   if (folk && (inp.roll || inp.use) && folk.f.key === 'wren' && G.hasMap && !G.mapPaid && (G.mapPct || 0) >= 0.97) {
     G.mapPaid = true;
-    startStory(talkBeats(ctx, folk, ['You mapped ALL of it? Every hole and hill!', 'I said I\'d pay you well. 500 gems, hero!']), () => { setCoins(G.coins + 500); sfx('gembig'); hud.toast('+500 GEMS'); });
+    startStory(talkBeats(ctx, folk, ['You mapped ALL of it? Every hole and hill!', 'I said I\'d pay you well. 500 gems, hero!']), () => payBundle(500, "WREN'S PAY", '500 gems for the whole map!'));
     return;
   }
   // Tilda: got a jar? First she'd love three fish (100 gems and a potion for them); after that, fairies for the village
@@ -5817,7 +5893,7 @@ function updatePlay(dt, gdt, inp) {
       G.tildaFish = 2;
       const i = G.jars.indexOf('empty'); if (i >= 0) G.jars[i] = 'potion'; hud.jars(G.jars);
       startStory(talkBeats(ctx, folk, ['Three fish! Oh, you lovely thing. Smell that!', 'Here: a hundred gems. And I\'ve filled one of your jars with a potion.']),
-        () => { setCoins(G.coins + 100); sfx('gembig'); holdUp('potion', 'TILDA\'S THANKS', ['A purple potion and a hundred gems!', 'Tilda really, REALLY loves fish.']); });
+        () => holdUp('potion', 'TILDA\'S THANKS', ['A purple potion from Tilda!'], () => payBundle(100, "TILDA'S THANKS", 'And 100 gems! Tilda really, REALLY loves fish.')));
     } else startStory(talkBeats(ctx, folk, [`${n > 1 ? `${n} fish` : 'A fish'}! Lovely. ${3 - G.tildaFishN} more, please.`]), () => sfx('fish'));
     return;
   }
@@ -5867,7 +5943,7 @@ function updatePlay(dt, gdt, inp) {
   // her), or keep one to save yourself
   if (folk && (inp.roll || inp.use) && folk.f.key === 'wren' && G.hasMap && G.jars.length && !G.tildaAsk) {
     G.tildaAsk = true;
-    startStory(talkBeats(ctx, folk, ['A jar! Fairies love a jar.', 'Scoop one up (J / X by a fairy) and bring her to me. I\'ll pass them round: every villager should have a fairy.', 'Or keep her for yourself: faint with a fairy in a jar and she brings you back!']));
+    startStory(talkBeats(ctx, folk, ['A jar! Fairies love a jar.', 'Scoop one up (J / X by a fairy) and bring it to me. I\'ll pass them round: every villager should have a fairy.', 'Or keep it for yourself: faint with a fairy in a jar and it brings you back!']));
     return;
   }
   if (folk && (inp.roll || inp.use) && folk.f.key === 'wren' && G.tildaAsk && G.jars.includes('pixie')) {
@@ -5880,7 +5956,7 @@ function updatePlay(dt, gdt, inp) {
       const last = G.tildaGiven === FAIRY_ROUND.length;
       startStory(talkBeats(ctx, folk, [`A fairy! This one's for ${name}.`, last ? 'That\'s everyone in Hollowmere, even me! From now on I\'ll buy every fairy you bring: 50 gems each.' : `${FAIRY_ROUND.length - G.tildaGiven} more to go. Thank you, hero!`]), () => sfx('fairy'));
     } else {
-      startStory(talkBeats(ctx, folk, ['Another fairy! 50 gems, as promised.']), () => { setCoins(G.coins + 50); sfx('gem'); });
+      startStory(talkBeats(ctx, folk, ['Another fairy! 50 gems, as promised.']), () => payBundle(50, 'FAIRY PAY', '50 gems for the fairy.'));
     }
     return;
   }
@@ -5924,10 +6000,10 @@ function updatePlay(dt, gdt, inp) {
     return;
   }
   if (folk && (inp.roll || inp.use) && folk.f.key === 'kip' && G.hasHorse && G.hasPegasus && !G.kipHay && !riding()) {
-    startStory(kipHayBeats(folk), () => { G.kipHay = true; buildHay(); steedToHay(); hud.banner("KIP'S HAY", 'Ride the white horse, the brown one grazes here'); });
+    startStory(kipHayBeats(folk), () => { G.kipHay = true; buildHay(); steedToHay(); hud.banner("KIP'S HAY", ''); pipSay('Your brown horse can graze here now. Ride the white one!', 'kiphay'); });
     return;
   }
-  if (folk && (inp.roll || inp.use) && folk.f.key === 'bram' && G.won && !G.fortRevealed) { startStory(fortressRevealBeats(folk), () => { fortress.reveal(1); G.farSee = 0; hud.banner("GHARN'S FORTRESS", 'Past the Mossgrove coast'); }); return; }
+  if (folk && (inp.roll || inp.use) && folk.f.key === 'bram' && G.won && !G.fortRevealed) { startStory(fortressRevealBeats(folk), () => { fortress.reveal(1); G.farSee = 0; hud.banner("GHARN'S FORTRESS", ''); pipSay('Gharn\'s fortress! Out past the Mossgrove coast.', 'fortwhere'); }); return; }
   if (folk && (inp.roll || inp.use) && folk.f.key === 'bram' && G.fortDoorSeen && !G.keyQuest) {
     G.keyQuest = 1;
     startStory(talkBeats(ctx, folk, ['A lock as big as a shield... that is Gharn\'s own door.', 'Only one key ever fit it. His goblins lost it in the Sunscar, long ago.', 'Ollo deals in every lost thing in three lands. Ask him.']));
@@ -6235,7 +6311,7 @@ function updateGameOver(dt, inp) {
 window.__game.theEnd = theEnd;
 
 function updateFairy(dt, t) {
-  if (G.fairy) {   // a storyboard is flying her
+  if (G.fairy) {   // a storyboard is flying Pip
     fairy.position.lerp(G.fairy, 1 - Math.exp(-dt * 30));
     wings.forEach((w, i) => { w.rotation.y = (i ? -1 : 1) * (0.3 + Math.sin(t * 40) * 0.6); });
     fairy.lookAt(camera.position);
@@ -6394,7 +6470,7 @@ function updateBits(dt) {
     u.life -= dt;
     if (u.still) m.position.y = u.base + Math.sin(G.time * 2.5 + i) * 0.12;
     else {
-      const g = world.ground(m.position.x, m.position.z, m.position.y) + (u.orb ? 0.55 : 0.35);
+      const g = world.ground(m.position.x, m.position.z, m.position.y) + (u.orb ? 0.55 : u.gem ? 0.5 : 0.35);   // (a gem's long point clear of the grass)
       if (u.vx) { m.position.x += u.vx * dt; m.position.z += u.vz * dt; const fr = Math.exp(-dt * 2.2); u.vx *= fr; u.vz *= fr; }
       if (u.rest) m.position.y = g + Math.sin(G.time * 3 + i) * (u.orb ? 0.1 : 0.06);
       else {
@@ -6418,6 +6494,7 @@ function updateBits(dt) {
         fx.sprite(at, 0xffffff, { life: 0.25, size: 1.3 });
         sfx(u.coin >= 5 ? 'gembig' : 'gem', { rate: u.coin >= 20 ? 0.85 : 0.96 + Math.random() * 0.1, vol: 0.75 });
         u.life = 0;
+        if (u.coin >= 50 && !riding()) holdUp('gems', u.coin >= 100 ? 'YELLOW GEM' : 'PURPLE GEM', [u.coin >= 100 ? 'A yellow gem! A hundred, all in one!' : 'A purple gem! That\'s fifty in one.'], null, makeGemBundle(u.coin));
         scene.remove(m); pickups.splice(i, 1);
         continue;
       }
