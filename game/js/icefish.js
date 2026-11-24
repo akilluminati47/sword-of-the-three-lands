@@ -79,14 +79,26 @@ export class IceFish {
     // the floor: snow in small cells (no swimming), the pond's ice over dark water in the middle
     const fg = new THREE.PlaneGeometry(HALF * 2, HALF * 2, 44, 44).rotateX(-Math.PI / 2), uv = fg.attributes.uv, ps = fg.attributes.position;
     for (let k = 0; k < ps.count; k++) { const q = V(ps.getX(k), 0, ps.getZ(k)); this.clampIn(q, 0); ps.setXYZ(k, q.x, 0, q.z); uv.setXY(k, q.x / 2.4, q.z / 2.4); }
+    // (no snow under the pond: the water sits in a basin below it, so no two layers share a height)
+    { const R0 = POND - 0.25, ix = fg.index.array, keep = [], inside = [];
+      for (let k = 0; k < ps.count; k++) {   // (a vertex inside the pond goes out onto its rim: a clean round edge)
+        const x = ps.getX(k), z = ps.getZ(k), r = Math.hypot(x, z);
+        inside[k] = r < R0;
+        if (inside[k] && r > 1e-3) ps.setXYZ(k, (x / r) * R0, 0, (z / r) * R0);
+      }
+      for (let t = 0; t < ix.length; t += 3) if (!(inside[ix[t]] && inside[ix[t + 1]] && inside[ix[t + 2]])) keep.push(ix[t], ix[t + 1], ix[t + 2]);
+      fg.setIndex(keep); }
     fg.computeVertexNormals();
     add(fg, M.snow, 0, 0, 0);
     W.addBox(C.x, C.z, HALF, HALF, 0, Y - 1, Y);
-    add(new THREE.CircleGeometry(POND - 0.2, 64).rotateX(-Math.PI / 2), M.deep, 0, 0.01, 0);
+    // the layers, well apart: dark water 0.6 down in a basin, the fish shadows circling between it and the ice, the ice,
+    // and the sheen over it (each drawn in turn: the ice, then the sheen)
+    add(new THREE.CircleGeometry(POND - 0.2, 64).rotateX(-Math.PI / 2), M.deep, 0, -0.6, 0);
+    add(new THREE.CylinderGeometry(POND - 0.22, POND - 0.22, 0.62, 64, 1, true), ps1Mat({ color: 0x0e3048, emissive: true, side: THREE.DoubleSide }), 0, -0.3, 0);
     const iceG = new THREE.RingGeometry(0.01, POND, 64, 12).rotateX(-Math.PI / 2);
     { const u = iceG.attributes.uv, p = iceG.attributes.position; for (let k = 0; k < u.count; k++) u.setXY(k, p.getX(k) / 3, p.getZ(k) / 3); }
-    add(iceG, M.ice, 0, 0.05, 0);
-    add(iceG.clone(), M.sheen, 0, 0.06, 0);
+    add(iceG, M.ice, 0, 0.04, 0).renderOrder = 1;
+    add(iceG.clone(), M.sheen, 0, 0.14, 0).renderOrder = 2;
     // a lip of packed snow round the pond
     for (let k = 0; k < 60; k++) { const a = (k / 60) * Math.PI * 2, b = add(new THREE.DodecahedronGeometry(0.42 + (k % 3) * 0.1, 0), M.bank, Math.cos(a) * (POND + 0.25), 0, Math.sin(a) * (POND + 0.25)); b.scale.set(1.4, 0.35, 1); b.rotation.y = -a; }
     // fish shadows circling under the ice
@@ -118,7 +130,7 @@ export class IceFish {
     const cols = [HERO_COLOR, ...RIVALS.map((r) => r.color)];
     PENS.forEach(([sx, sz], i) => {
       const cx = sx * CK, cz = sz * CK, inward = Math.atan2(-cx, -cz);
-      const ring = add(new THREE.RingGeometry(CORNER - 0.25, CORNER, 24).rotateX(-Math.PI / 2), ps1Mat({ color: cols[i], emissive: true }), cx, 0.03, cz);
+      const ring = add(new THREE.RingGeometry(CORNER - 0.25, CORNER, 24).rotateX(-Math.PI / 2), ps1Mat({ color: cols[i], emissive: true }), cx, 0.07, cz);
       for (let k = 0; k < 9; k++) {
         const a = inward + Math.PI * 0.42 + (k / 8) * Math.PI * 1.16;
         const b = add(new THREE.DodecahedronGeometry(0.36, 0), M.bank, cx + Math.sin(a) * (CORNER + 0.35), 0.05, cz + Math.cos(a) * (CORNER + 0.35)); b.scale.set(1.2, 0.55, 1.2);
@@ -525,7 +537,7 @@ export class IceFish {
       fp.setXYZ(k, fp.getX(k) + Math.sin(t * 0.7 + k) * dt * 0.15, y, fp.getZ(k));
     }
     fp.needsUpdate = true;
-    for (const u of this.under) { u.a += u.sp * dt; u.m.position.set(this.C.x + Math.cos(u.a) * u.r, ICE_Y - 0.02, this.C.z + Math.sin(u.a) * u.r); u.m.rotation.y = -u.a + (u.sp > 0 ? Math.PI : 0); }
+    for (const u of this.under) { u.a += u.sp * dt; u.m.position.set(this.C.x + Math.cos(u.a) * u.r, ICE_Y - 0.32, this.C.z + Math.sin(u.a) * u.r); u.m.rotation.y = -u.a + (u.sp > 0 ? Math.PI : 0); }
     for (const p of this.pens) p.flag.rotation.y = p.flag0 + Math.sin(t * 2.4 + p.i) * 0.12;
     for (const c of this.crystals) {
       if (c.grow < 1) { c.grow = Math.min(1, c.grow + dt * 1.6); c.g.scale.setScalar(Math.max(0.01, c.grow)); }
