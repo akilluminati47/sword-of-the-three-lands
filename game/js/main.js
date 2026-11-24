@@ -1691,6 +1691,10 @@ function closeControls() {
   sfx('tick', { rate: 0.9 });
 }
 $('ctl').addEventListener('click', () => { if (G.state === 'controls') closeControls(); });
+// the page out of sight (another tab, the phone's home screen): the game pauses there too (audio.js stops the sound)
+document.addEventListener('visibilitychange', () => { if (document.hidden && G.state === 'play' && !window.__game?.coop?.live) setPause(true); });   // (in a lobby the others play on: no pause)
+// a tap or click on the open text box advances it, as a tap anywhere on the scene does
+$('dlg').addEventListener('click', (ev) => { ev.stopPropagation(); audio.init(); if (G.state === 'cine' || G.state === 'title') G.click = true; });
 $('title').addEventListener('click', () => { audio.init(); if (G.state === 'title' && G.tStage !== 'menu' && performance.now() > (G.introLock || 0)) G.click = true; });
 window.addEventListener('mousedown', (e) => {
   if (G.state !== 'title') return;
@@ -3336,8 +3340,11 @@ const JAR_NAME = { empty: 'EMPTY JAR', potion: 'POTION', poop: 'STINKER', fish: 
 // the gear, then the jars (square slots round the same circle; pick one to drink it)
 // (in a minigame, G.mgOnly lists what you may use there: the rest is greyed out)
 const ITEMS = () => { const off = (k) => !!G.mgOnly && !G.mgOnly.includes(k);
-  return [{ key: 'sword', name: 'SWORD', off: off('sword') }, { key: 'bow', name: 'BOW', locked: !G.hasBow && !G.coopBow, off: off('bow') }, { key: 'chain', name: 'CHAINSHOT', locked: !G.hasChain, off: off('chain') },
-    ...(G.hasHammer || G.skyOpen ? [{ key: 'hammer', name: 'HAMMER', locked: !G.hasHammer, off: off('hammer') }] : []),
+  // (only what you have: no greyed-out slots for the bow, the Chainshot or the hammer before they're found)
+  return [{ key: 'sword', name: 'SWORD', off: off('sword') },
+    ...(G.hasBow || G.coopBow ? [{ key: 'bow', name: 'BOW', off: off('bow') }] : []),
+    ...(G.hasChain ? [{ key: 'chain', name: 'CHAINSHOT', off: off('chain') }] : []),
+    ...(G.hasHammer ? [{ key: 'hammer', name: 'HAMMER', off: off('hammer') }] : []),
     ...G.jars.map((j, i) => ({ key: `jar${i}`, name: JAR_NAME[j], jar: j, idx: i, off: off('jar') }))]; };
 // a radial wheel: point the stick, WASD or the mouse at any slot, change your mind as often as you
 // like; whatever is lit when you let go is what you hold
@@ -6250,7 +6257,7 @@ function updatePlay(dt, gdt, inp) {
   const folk = tipTalk || lockTalk || (calm ? npcs.near(player.pos) : null);
   if (tipTalk) { inp = { ...inp, use: true, tip: false }; sfx('fairy', { vol: 0.5, rate: 1.2 }); }   // (Pip calls them over)
   const callN = !folk && lockN && (player.state === 'free' || saddle) ? lockN : null;   // (locked on, out of reach: the tip button calls them)
-  hud.prompt(nearSword ? 'E / A  DRAW THE SWORD' : folk ? `SHIFT / B  TALK TO ${folk.f.name}` : callN ? `T / \u25C0  CALL ${callN.f.name}` : G.horsePrompt || '',
+  hud.prompt(nearSword ? 'E / A  DRAW THE SWORD' : folk ? `SHIFT / B  TALK TO ${folk.f.name}` : callN ? `T / \u25B6  CALL ${callN.f.name}` : G.horsePrompt || '',
     nearSword ? V(0, world.ground(0, 0, HUB_H + 4) + 1.4, 0) : (folk || callN) ? (folk || callN).pos.clone().add(V(0, ((folk || callN).f.h || 1.5) + 0.2, 0)) : G.horseAt || null);
   if (folk && saddle && (inp.roll || inp.use)) G.talkMount = riding();   // (talking from the saddle: back in it after)
   if (nearSword && inp.use) {

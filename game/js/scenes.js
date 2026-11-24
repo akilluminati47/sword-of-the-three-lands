@@ -85,7 +85,7 @@ export function introBeats(c) {
       'Bugs are swarming all three lands. Elder Bram says only the old sword can stop them.',
       'But it\'s sealed. Three sigils hold it shut, one in each land.',
       'I\'m Pip, your guide. Grab a pad, or keys and mouse. Anything works!',
-      'Stuck? Press T / \u25C0 and I\'ll help. Lock on to a foe first for its weak spot.',
+      'Stuck? Press T / \u25B6 and I\'ll help. Lock on to a foe first for its weak spot.',
       'Talk to the villagers, then let\'s go get those sigils!',
     ].map((text, i, a) => ({
       say: 'PIP', text, ...PIP,
@@ -506,7 +506,7 @@ export function finalBeats(c, isle) {
   ];
 }
 
-// ---------------------------------------------------------------- Pip's tips (T / d-pad left)
+// ---------------------------------------------------------------- Pip's tips (T / d-pad right)
 // locked on: how to beat that one; otherwise: what to do next
 const TIPS = {
   beetle: 'Beetles charge straight in. Sidestep, then slash.',
@@ -554,5 +554,5 @@ export function hintFor(G, unlocked) {
   if (!G.huntOn) return 'Elder Bram wants a word. He\'s in the village.';
   if (!G.beastsDone) return 'Hunt the beasts. The compass shows where.';
   if (G.skyOpen && !G.won) return 'Ride the beam up to the sky base!';
-  return 'Lock on to a foe (Q / LT), then ask me (T / \u25C0)!';
+  return 'Lock on to a foe (Q / LT), then ask me (T / \u25B6)!';
 }

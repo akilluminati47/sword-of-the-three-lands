@@ -138,3 +138,9 @@ export const audio = {
 };
 
 export const sfx = (name, o) => audio.sfx(name, o);
+// out of sight or out of focus (another window or tab, the phone's home screen, a locked screen): no music and no sound
+// until the game's back in front
+const away = () => document.hidden || !document.hasFocus();
+const syncAway = () => { if (!ctx) return; if (away()) { if (ctx.state === 'running') ctx.suspend(); } else if (ctx.state === 'suspended') ctx.resume(); };
+for (const ev of ['blur', 'focus', 'pagehide', 'pageshow']) addEventListener(ev, syncAway);
+document.addEventListener('visibilitychange', syncAway);
