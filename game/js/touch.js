@@ -5,9 +5,9 @@
 // in play while touch is the device in use (body.touchmode.playing). The player can move and resize them (arrange(),
 // from pause > Settings > REMAP CONTROLS); where they put them is kept in the layout (binds.js).
 //   right corner: the four face buttons in a diamond, as on a pad (large): JUMP north, SWORD west, ROLL east, USE south;
-//   LOCK (LT) and ITEM (RT) in the gaps up left and up right, ITEMS (the wheel) down left (small). ROLL held runs, and the
+//   LOCK (LT) and ITEM (RT) in the gaps up left and up right, ITEMS (the wheel) down left, pause down right (small). ROLL held runs, and the
 //   camera eases round behind the run. A tap on the open screen rolls too, a touch held there sprints
-//   left: the d-pad as a small cross (LIGHT, BOOTS, TIP, SONG) above the stick · top right: pause, MAP
+//   left: the d-pad as a small cross (LIGHT, BOOTS, TIP, SONG) above the stick · top right: MAP
 import { touchFor, setTouch, setAll, current, listeners } from './binds.js';
 import { verbOf } from './hud.js';   // (what the prompt asks for: the USE button's word)
 

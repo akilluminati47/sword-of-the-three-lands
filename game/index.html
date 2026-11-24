@@ -428,7 +428,7 @@
   .tl { width: var(--tl); height: var(--tl); font-size: 10px; } .tm { width: var(--tm); height: var(--tm); font-size: 9px; }
   .ts { width: var(--ts); height: var(--ts); } .td { width: var(--td); height: var(--td); font-size: 7px; border-radius: 12px; }
   /* the right corner: the four face buttons in a diamond, as on a pad: JUMP north (Y), SWORD west (X), ROLL east (B),
-     USE south (A); LOCK (LT) and ITEM (RT) in the gaps up left and up right, ITEMS down left; pause over JUMP, MAP over ROLL */
+     USE south (A); LOCK (LT) and ITEM (RT) in the gaps up left and up right, ITEMS down left, pause down right; MAP over ROLL */
   #touchlayer { --dd: calc((var(--tl) + var(--g)) * .75); --dk: calc((var(--tl) + var(--g)) * .75 + var(--g) * .8);
     --cx: calc(var(--r0) + var(--tl) / 2 + (var(--tl) + var(--g)) * .75 + env(safe-area-inset-right));
     --cy: calc(var(--b0) + var(--tl) / 2 + (var(--tl) + var(--g)) * .75 + env(safe-area-inset-bottom)); }
@@ -439,9 +439,9 @@
   #tb-lock { right: calc(var(--cx) + var(--dk) - var(--ts) / 2); bottom: calc(var(--cy) + var(--dk) - var(--ts) / 2); }
   #tb-item { right: calc(var(--cx) - var(--dk) - var(--ts) / 2); bottom: calc(var(--cy) + var(--dk) - var(--ts) / 2); }
   #tb-wheel { right: calc(var(--cx) + var(--dk) - var(--ts) / 2); bottom: calc(var(--cy) - var(--dk) - var(--ts) / 2); }
-  /* top right, under the gems: pause, then the map, in line with JUMP and ROLL */
-  #tb-pause, #tb-map { top: calc(var(--u) * 42 + 8px + env(safe-area-inset-top)); width: 42px; height: 42px; font-size: 7px; }
-  #tb-pause { right: calc(var(--cx) - 21px); font-size: 11px; }   /* (over JUMP) */
+  #tb-pause { right: calc(var(--cx) - var(--dk) - var(--ts) / 2); bottom: calc(var(--cy) - var(--dk) - var(--ts) / 2); font-size: 13px; }   /* (the last gap: down right, opposite ITEMS) */
+  /* top right, under the gems: the map, in line with ROLL */
+  #tb-map { top: calc(var(--u) * 42 + 8px + env(safe-area-inset-top)); width: 42px; height: 42px; font-size: 7px; }
   #tb-map { right: calc(var(--cx) - var(--dd) - 21px); }   /* (over ROLL) */
   /* the d-pad, a small cross above the stick: LIGHT up, BOOTS down, TIP left, SONG right */
   #tb-light, #tb-boots, #tb-tip, #tb-song { left: calc(16px + env(safe-area-inset-left)); }
