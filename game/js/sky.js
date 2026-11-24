@@ -78,9 +78,14 @@ export class SkyBase extends Keep {
       (b.doorSides ||= {})[(dr.d + 2) % 4] = dr;
       dr.ra = a; dr.rb = b;
     }
+    for (const r of this.rooms) if (r.type === 'window') {   // the lantern window: a square recess high in a side wall
+      const sg = this.freeSide(r, 1) || 1, f = DIRS[r.din];
+      r.niche = { sg, d: DIRS.findIndex((d) => d[0] === sg * f[1] && d[1] === -sg * f[0]), p: this.L(r, sg * HALF, 0.4), w: 2.2, y0: 4.2, y1: 6.3 };
+    }
     for (const r of this.rooms) this.buildShell(r);
     for (const dr of this.doors) this.buildDoor(dr);
     for (const r of this.rooms) this['room_' + r.type]?.(r);
+    this.cleanLamps();
     // clouds drifting under the open floors
     const cm = ps1Mat({ color: 0xf2f4ff, transparent: true, opacity: 0.85, fog: true });
     for (const r of this.rooms) if (this.PITS.has(r.type)) for (let i = 0; i < 6; i++) {
@@ -148,7 +153,7 @@ export class SkyBase extends Keep {
     const M = this.M;
     // a stone ledge on the far left, far too high to jump; the big chest waits up there
     this.bx(r, 3.4, LEDGE, 5.5, M.wall, -6.3, 4.5, LEDGE / 2);
-    this.bx(r, 3.6, 0.22, 5.7, M.trim, -6.3, 4.5, LEDGE + 0.11, false);
+    this.bx(r, 3.6, 0.22, 5.7, M.trim, -6.3, 4.5, LEDGE - 0.11 + SEAM * 2, false);   // (the lip, flush with the top: what stands up there stands on it)
     this.chestAt(r, -6.5, 5.2, 'boots', true, LEDGE);
     // two ways up: bite the post on the ledge, or shoot the eye and the ladder drops
     this.grapplePost(r, -6.3, 2.6, LEDGE, -6.0, 3.5);
@@ -236,7 +241,11 @@ export class SkyBase extends Keep {
       const solid = this.world.addCyl(p.x, p.z, 0.42, this.Y - 1, this.Y + 1.2);
       this.pegs.push({ r, p, o, solid, down: false, sink: 0 });
     }
-    for (const [u, w] of [[-5, 5], [5, 5]]) this.prop('Brazier', this.L(r, u, w), 0, 1);
+    // two cold braziers you can stand on: fire arrows light them (then they burn you), and both lit, a red gem chest
+    // shows in the middle of the hall
+    for (const [u, w] of [[-5, 5], [5, 5]]) this.standBrazier(r, this.L(r, u, w), 1);
+    this.chestAt(r, 0, 1.5, 'gems');
+    r.chest.hidden = true; r.chest.o.visible = false; r.chest.solid.off = true; r.brazChest = true;
     r.crabs = [[-3, 2], [3, 2], [0, -2]];
     this.archerAt(r, -6.2, 2.5);
   }
@@ -266,17 +275,16 @@ export class SkyBase extends Keep {
     }
     this.plate(r, this.L(r, 1.6, -6.4));
     this.plates[this.plates.length - 1].lift = true;
-    // the high window: an iron grate, the brazier behind it, its flame out
-    const side = this.freeSide(r, 1) || 1, wp = this.L(r, side * (HALF - 0.35), 0.4, 5.4);
-    const yaw = this.yawIn(r) + (side > 0 ? -Math.PI / 2 : Math.PI / 2);
-    this.prop('Brazier', wp.clone().add(V(0, -1.1, 0)), 0, 0.8);
-    const fl = this.flame(wp.clone().add(V(0, 0.2, 0)), 1.0);
+    // the high window: a square recess in the side wall (buildShell cut it), a cold brazier sat in it on the sill. Its
+    // stone lip turns a shot from the floor; from up on the pillar you see right in
+    const nz = r.niche, side = nz?.sg || 1, bp = this.L(r, side * (HALF + 0.38), 0.4, nz?.y0 ?? 4.2);
+    this.prop('Brazier', bp, 0, 0.62);
+    const sill = this.L(r, side * (HALF - 0.08), 0.4, (nz?.y0 ?? 4.2) - 0.09), lint = this.L(r, side * (HALF - 0.08), 0.4, (nz?.y1 ?? 6.3) + 0.09);
+    for (const q of [sill, lint]) this.bx(r, 0.36, 0.2, (nz?.w ?? 2.2) + 0.5, M.trim, 0, 0, 0, false).m.position.copy(q);   // (sill and lintel: the frame)
+    const fp = bp.clone().add(V(0, 0.95, 0));
+    const fl = this.flame(fp, 0.8);
     fl.m.visible = fl.g.visible = false;
-    const grate = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.4, 4, 4), new THREE.MeshBasicMaterial({ color: 0x2a2a32, wireframe: true }));
-    grate.position.copy(wp).add(V(Math.sin(yaw) * 0.9, 0, Math.cos(yaw) * 0.9));
-    grate.rotation.y = yaw;
-    this.group.add(grate);
-    r.torches = [{ p: wp.clone().add(V(0, 0.2, 0)), fl, lit: false, high: Y + top - 0.4 }];   // (high: shot from below that, it rings off the grate)
+    r.torches = [{ p: fp, fl, lit: false, high: Y + top - 0.4 }];   // (high: shot from below that, it chips off the lip)
     r.spawn = [[-4, -6.5]];
     r.crabs = null;
   }
@@ -549,6 +557,8 @@ export class Wisp {
     const c = this.c, H = this.y + 3.0;
     const toP = V(player.pos.x - this.pos.x, 0, player.pos.z - this.pos.z);
     const phase2 = this.e.hp <= this.hpMax / 2;
+    // its gusts and bolts reach only its own hall: never a hero a room away (on the chain hall's swings, say)
+    const here = Math.hypot(player.pos.x - c.x, player.pos.z - c.z) < 12.5 && Math.abs(player.pos.y - this.y) < 9;
     switch (this.state) {
       case 'idle': this.pos.y = H + Math.sin(t * 1.5) * 0.2; break;
       case 'drift': {
@@ -561,7 +571,7 @@ export class Wisp {
       case 'throw':
         if (this.t > 0.6 && !this.done) {
           this.done = true;
-          const n = phase2 ? 3 : 1;
+          const n = here ? (phase2 ? 3 : 1) : 0;
           for (let i = 0; i < n; i++) {
             const from = this.pos.clone().add(V(0, 2.2, 0)), tgt = player.pos.clone().add(V(0, 0.6, 0)).addScaledVector(player.hv, 0.4);
             const d = tgt.sub(from), a = (i - (n - 1) / 2) * 0.25, sp = 16;
@@ -579,7 +589,7 @@ export class Wisp {
         }
         if (!this.done) { this.done = true; this.sfx('gust'); this.hooks.gust?.(); }
         // the blast: shoves the hero straight away from it, harder close up
-        if (this.t < 2.2 && player.state !== 'cine') {
+        if (this.t < 2.2 && player.state !== 'cine' && here) {
           const away = toP.clone().normalize(), fwd = V(Math.sin(player.facing), 0, Math.cos(player.facing));
           const braced = player.blocking && fwd.dot(away) < -0.5;   // (shield up, facing it: you hold your ground)
           const d = Math.max(1, toP.length()), push = toP.normalize().multiplyScalar((phase2 ? 5.4 : 4.2) * Math.min(1.3, 9 / d) * (braced ? 0.12 : 1));

@@ -530,6 +530,9 @@ const BOSS_TIPS = {
   'STORM WISP': 'Plain arrows bounce off. Fire arrows (hold J / X)!',
   'IRON SHELL': 'Pound the floor beside it, then hit the belly!',
   SHADE: 'It parries everything. Pound it down with the hammer!',
+  GOBLIN: 'Goblins rush in swinging. Block, then strike right back!',
+  SKELETON: 'Its buckler turns the sword. Kick it open (K / RT), or bring the hammer down!',
+  'GOBLIN ARCHER': 'Shoot it down from here, or shield up and close in!',
 };
 export function tipFor(e) {
   if (e.isBoss) {

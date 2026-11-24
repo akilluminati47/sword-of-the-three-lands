@@ -356,8 +356,8 @@ export class Player {
     const g = new THREE.Group();
     g.matrixAutoUpdate = false;
     const m = mesh.clone(true);
-    m.scale.setScalar(0.5);
-    m.rotation.y = Math.PI / 2;   // the mallet face (+X) comes down on the pound; the spike faces back
+    m.scale.setScalar(0.68);   // (a heavier look in the hand; the chest's floating one is bigger still)
+    m.rotation.y = Math.PI / 2 - 0.24;   // the mallet face (+X) comes down on the pound, square to the floor; the spike faces back
     g.add(m);
     g.visible = false;
     this.props.Hammer = g;

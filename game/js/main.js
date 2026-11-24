@@ -155,6 +155,9 @@ for (const c of [...skyGltf.scene.children]) if (c.name.startsWith('Sky_')) {
   c.removeFromParent(); c.position.set(0, 0, 0); ps1ify(c); skyTpl[c.name.slice(4)] = c;
   c.traverse((o) => { if (o.isMesh && /Glow/.test(o.material.name)) o.material = ps1Mat({ color: o.material.uniforms.uColor.value.clone(), emissive: true }); });
 }
+// the float boots wear the shield's blue: their leather texture averages (41, 86, 148), the shield's blue (43, 60, 155);
+// in this gamma-space shader a straight per-channel tint takes one to the other (the chest's pair, the held-up one, worn)
+skyTpl.Boots?.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) if (m.name === 'Sky Leather') m.uniforms.uColor.value.setRGB(43 / 41, 60 / 86, 155 / 148); });
 const skyBase = new SkyBase(scene, world, fx, enemies, proj, sfx, null, T, seed, { Y: SKY_Y, tpl: keep.tpl, skyTpl, pits: ['floatgap', 'wisp', 'combo', 'shade', 'chains', 'window'],
   colors: { wall: 0xc8d0e8, floor: 0x9aa8c8, trim: 0x8090b8, dark: 0x6a7898 } });
 const wisp = new Wisp(scene, fx, enemies, proj, sfx, ghosts);
@@ -695,6 +698,7 @@ function quake(p, k = 1, hurt = true) {
     for (const h of world.pound(p, 2.6 * k)) poundHit(h);
     for (const c of world.hitDebris(p, null, 3.2 * k, 2)) debrisHit(c);
   }
+  for (const so of world.potsNear(p, 2.4 * k)) smashPot(so);   // (pots anywhere: the keep's halls, the sky base's, Gharn's)
   if (G.inSky) {
     skyBase.pound(p);
     if (shell.onPound(p) || shade.onPound(p)) return;
@@ -3742,19 +3746,6 @@ function makeGemSack(big = false) {
   g.userData.holdScale = 1.45;
   return g;
 }
-// the float boots, for holding up: two gold boots, little wings at the heels
-function makeBootsProp() {
-  const g = new THREE.Group(), gold = ps1Mat({ color: 0xf0c040 }), wing = ps1Mat({ color: 0xfff2c0, side: THREE.DoubleSide });
-  for (const sd of [-1, 1]) {
-    const b = new THREE.Group(); b.position.x = sd * 0.075;
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.15, 7), gold); leg.position.y = 0.11; b.add(leg);
-    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.05, 0.15), gold); foot.position.set(0, 0.03, 0.035); b.add(foot);
-    const w = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.07).translate(0.055, 0, 0), wing); w.position.set(sd * 0.045, 0.15, -0.03); w.rotation.y = sd > 0 ? -0.35 : Math.PI + 0.35; b.add(w);
-    g.add(b);
-  }
-  g.userData.holdScale = 1.6;
-  return g;
-}
 const propOf = (src, sc) => { const m = src.clone(true); m.userData.holdScale = sc; m.visible = true; m.traverse((o) => { o.visible = true; }); return m; };
 function makeJar(kind) {
   const g = new THREE.Group();
@@ -3821,33 +3812,80 @@ function makeJar(kind) {
   U.uSnap.value = snap; U.uSunCol.value.copy(sun); U.uAmb.value.copy(amb);
   r.dispose(); r.forceContextLoss?.();
 }
-// the float boots on the hero: a gold cuff round each ankle with a small wing; the plain boots are the bare leather
-const bootParts = [];
+// the float boots on the hero: the chest's own pair (sky.glb), cut into a left and a right boot, each riding its foot
+// bone. Placed in the hero mesh's bind space, so each moves exactly as the foot it covers. While they're on, the plain
+// boots underneath (the leather below the knee, the fur cuffs) are taken out so the two never fight
+const bootParts = [], plainBoots = [];
 {
-  const gold = ps1Mat({ color: 0xf0c040, emissive: false }), wingM = ps1Mat({ color: 0xfff2c0, side: THREE.DoubleSide });
-  for (const sd of ['L', 'R']) {
-    const shin = player.bone('shin' + sd), foot = player.bone('foot' + sd);
-    if (!shin || !foot) continue;
-    const len = foot.position.length() || 0.4;
-    const g = new THREE.Group();
-    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(len * 0.2, len * 0.24, len * 0.22, 8, 1, true), gold);
-    cuff.material.side = THREE.DoubleSide;
-    g.add(cuff);
-    const band = new THREE.Mesh(new THREE.TorusGeometry(len * 0.235, len * 0.03, 4, 8), gold);
-    band.rotation.x = Math.PI / 2; band.position.y = -len * 0.1;
-    g.add(band);
-    const wg = new THREE.Shape();
-    wg.moveTo(0, 0); wg.lineTo(len * 0.42, len * 0.16); wg.lineTo(len * 0.3, len * 0.02); wg.lineTo(len * 0.38, -len * 0.06); wg.lineTo(0, -len * 0.05);
-    const wing = new THREE.Mesh(new THREE.ShapeGeometry(wg), wingM);
-    wing.position.set(sd === 'L' ? len * 0.2 : -len * 0.2, 0, 0); wing.rotation.y = sd === 'L' ? -0.25 : Math.PI + 0.25;
-    g.add(wing);
-    g.position.copy(foot.position).multiplyScalar(0.88);
-    shin.add(g);
-    g.visible = false;
-    bootParts.push(g);
+  let sk = null;
+  player.model.traverse((o) => { if (!sk && o.isSkinnedMesh) sk = o; });
+  const src = skyTpl.Boots;
+  // a copy of a mesh's triangles that pass `want(centroid)`, every attribute carried over (the skin weights too)
+  const keepTris = (geo, want) => {
+    const g = geo.index ? geo.toNonIndexed() : geo, pos = g.attributes.position, keep = [], c = V(0, 0, 0);
+    for (let t = 0; t < pos.count / 3; t++) {
+      c.set(0, 0, 0);
+      for (let v = 0; v < 3; v++) c.add(V(pos.getX(3 * t + v), pos.getY(3 * t + v), pos.getZ(3 * t + v)));
+      if (want(c.multiplyScalar(1 / 3))) keep.push(t);
+    }
+    const out = new THREE.BufferGeometry(), get = ['getX', 'getY', 'getZ', 'getW'];
+    for (const [k, at] of Object.entries(g.attributes)) {
+      const n = at.itemSize, arr = new (at.array.constructor === Float32Array ? Float32Array : at.array.constructor)(keep.length * 3 * n);
+      keep.forEach((t, q) => { for (let v = 0; v < 3; v++) for (let i = 0; i < n; i++) arr[(q * 3 + v) * n + i] = at[get[i]](t * 3 + v); });
+      out.setAttribute(k, new THREE.BufferAttribute(arr, n, at.normalized));
+    }
+    return out;
+  };
+  if (sk && src) {
+    let floor = 0;
+    player.model.traverse((o) => { if (o.isSkinnedMesh) { o.geometry.computeBoundingBox(); floor = Math.min(floor, o.geometry.boundingBox.min.y); } });
+    const meshes = [];
+    src.traverse((o) => { if (o.isMesh) meshes.push(o); });
+    // the plain boots: the parts of the hero's mesh down at the feet (the fur cuffs go whole; the leather, below the
+    // cuff), and each side's box, which the float boot is fitted to exactly
+    const plainBox = { 1: new THREE.Box3(), [-1]: new THREE.Box3() };
+    player.model.traverse((o) => {
+      if (!o.isSkinnedMesh) return;
+      const bb = o.geometry.boundingBox;
+      if (bb.min.y > floor + 0.3) return;
+      const whole = bb.max.y < floor + 0.32, low = (c) => whole || c.y <= floor + 0.27;
+      for (const sg of [1, -1]) { const part = keepTris(o.geometry, (c) => low(c) && Math.sign(c.x) === sg); part.computeBoundingBox(); if (part.attributes.position.count) plainBox[sg].union(part.boundingBox); }
+      plainBoots.push({ m: o, full: o.geometry, cut: whole ? null : keepTris(o.geometry, (c) => !low(c)) });
+    });
+    for (const sd of ['L', 'R']) {
+      const foot = player.bone('foot' + sd), bi = sk.skeleton.bones.indexOf(foot);
+      if (bi < 0) continue;
+      const toBone = sk.skeleton.boneInverses[bi].clone().multiply(sk.bindMatrix);   // mesh space -> the foot's own
+      const ankle = V(0, 0, 0).applyMatrix4(toBone.clone().invert());   // the ankle, in mesh space
+      const sg = Math.sign(ankle.x) || 1, g = new THREE.Group(), fb = new THREE.Box3();
+      for (const o of meshes) {
+        const hg = keepTris(o.geometry, (c) => Math.sign(c.x) === sg);
+        // the wings: a touch smaller on a foot than on the chest's pair, folded in about their root at the heel (and
+        // left out of the fit: they're what sticks out)
+        if (/Feather/.test([].concat(o.material)[0]?.name || '')) hg.translate(-sg * 0.19, -0.22, 0.05).scale(0.62, 0.62, 0.62).translate(sg * 0.19, 0.22, -0.05);
+        else { hg.computeBoundingBox(); fb.union(hg.boundingBox); }
+        g.add(new THREE.Mesh(hg, o.material));
+      }
+      // fitted box to box: the float boot takes exactly the plain boot's width, height and length, where it stood
+      const pb = plainBox[sg].isEmpty() ? new THREE.Box3(V(ankle.x - 0.08, floor, ankle.z - 0.1), V(ankle.x + 0.08, floor + 0.26, ankle.z + 0.16)) : plainBox[sg];
+      const ps = pb.getSize(V(0, 0, 0)), fs = fb.getSize(V(0, 0, 0));
+      const T = new THREE.Matrix4().makeTranslation(pb.min.x, pb.min.y, pb.min.z)
+        .multiply(new THREE.Matrix4().makeScale(ps.x / fs.x, ps.y / fs.y, ps.z / fs.z)).multiply(new THREE.Matrix4().makeTranslation(-fb.min.x, -fb.min.y, -fb.min.z));
+      g.matrixAutoUpdate = false;
+      g.matrix.copy(toBone).multiply(T);
+      foot.add(g);
+      g.visible = false;
+      bootParts.push(g);
+    }
   }
 }
-function updateBootsLook() { const on = !!G.hasBoots && G.bootsOn !== false && !player.dead; for (const g of bootParts) g.visible = on; }
+function updateBootsLook() {
+  const on = !!G.hasBoots && G.bootsOn !== false && !player.dead;
+  for (const g of bootParts) g.visible = on;
+  if (G.bootsLook === on) return;
+  G.bootsLook = on;
+  for (const b of plainBoots) { if (b.cut) b.m.geometry = on ? b.cut : b.full; else b.m.visible = !on; }
+}
 // in water underfoot? (the grotto ponds, the fountain's pool and basin, the river, the lake, the shallows)
 function inWater() {
   const p = player.pos, r = G.inGrotto;
@@ -4806,18 +4844,20 @@ skyBase.hooks.room = (r) => {
   if (r.type !== 'entry' && !r.named) { r.named = true; hud.banner(r.name, ''); if (PAN_ROOMS.has(r.type)) setTimeout(() => roomPan(r), 30); }
   if (r.type === 'floatgap') skyToast(G.hasBoots ? 'WALK OFF THE EDGE. THE BOOTS HOLD YOU' : 'TOO FAR TO JUMP...');
   if (r.type === 'chains' && !skyBase.bossKey && !r.chest?.open) pipSay('The boss key! Up on that balcony. Swing from the far lantern, or bite the post with the Chainshot!', 'bosskeyhint', 90);
-  if (r.type === 'window' && !r.solved) pipSay('A brazier up in that window... Can we get high enough to shoot it?', 'windowhint', 90);
+  if (r.type === 'window' && !r.solved) pipSay('Hm. Something up in that wall... and it looks cold.', 'windowhint', 90);
   if (r.type === 'wisp' && !G.wispDone && !G.wispOn) {
     G.wispOn = true;
     skyBase.lockIn(r);
     wisp.setup(r, SKY_Y);
-    startStory(wispBeats(ctx, wisp), () => { wisp.startFight(); faceToward(wisp.e?.pos || wisp.pos || player.pos); hud.bossBar(true, 'STORM WISP', 1); pipSay('Hold the draw (RT / K) till it burns: a fire arrow into its lantern!', 'wispTip'); });
+    startStory(G.wispMet ? [{ until: (t) => t > 0.5 }] : wispBeats(ctx, wisp), () => {
+      G.wispMet = true; wisp.startFight(); faceToward(wisp.e?.pos || wisp.pos || player.pos); hud.bossBar(true, 'STORM WISP', 1); pipSay('Hold the draw (RT / K) till it burns: a fire arrow into its lantern!', 'wispTip'); });
   }
   if (r.type === 'shell' && !G.shellDone && !G.shellOn) {
     G.shellOn = true;
     skyBase.lockIn(r);
     shell.setup(r, SKY_Y);
-    startStory(shellBeats(ctx, shell), () => { shell.startFight(); faceToward(shell.e?.pos || shell.pos || player.pos); hud.bossBar(true, 'IRON SHELL', 1); if (player.item !== 'hammer') { player.setItem('hammer'); hud.item('hammer'); } });
+    startStory(G.shellMet ? [{ until: (t) => t > 0.5 }] : shellBeats(ctx, shell), () => {
+      G.shellMet = true; shell.startFight(); faceToward(shell.e?.pos || shell.pos || player.pos); hud.bossBar(true, 'IRON SHELL', 1); if (player.item !== 'hammer') { player.setItem('hammer'); hud.item('hammer'); } });
   }
   if (r.type === 'shade' && !G.shadeOn) {
     G.shadeOn = true;
@@ -4833,11 +4873,65 @@ skyBase.hooks.room = (r) => {
 skyBase.hooks.leave = () => leaveSky();
 skyBase.hooks.pegs = () => pipSay('The pegs are down!', 'pegs', 20);
 skyBase.hooks.lift = () => pipSay('Steps! Up onto that pillar!', 'liftsteps', 30);
-skyBase.hooks.lowShot = () => pipSay('The grate turns it! Shoot from up on the pillar, with fire!', 'lowshot', 25);
+// Pip's tip button in the keeps: what the room you're in wants. Pip only wonders aloud on the way in; asking gets the how
+const ROOM_TIPS = {
+  eye: (r) => !r.solved && 'Every eye on these walls. Shoot them all and the bars lift.',
+  kill: (r) => !r.solved && 'Beat every guard and the bars rise. Block, then strike back!',
+  guard: () => 'A whole gang. The archer first, then draw them out one at a time.',
+  lever: (r) => !r.solved && 'The lever on this side runs a bridge out. Hit it!',
+  torch: (r) => !r.solved && 'Shoot through the brazier\'s flame and the arrow catches. Then the torches!',
+  crystal: () => 'Strike the crystal and the bars lift a while. Then run!',
+  key: (r) => !r.chest?.open && 'A small key in that chest. A locked door waits further on.',
+  vault: (r) => (!r.chest?.open ? 'The big chest is up on the ledge. Shoot the eye across the pit: the ladder drops.' : 'Bite the ringed post across the pit with the Chainshot!'),
+  chasm: () => 'Chainshot the ringed post up on the pillar, then on to the far side!',
+  wind: () => 'The gusts shove you about. Wait behind a pillar, then dash!',
+  twist: () => 'The arches roll the whole view. Watch the floor, not the walls!',
+  swing: () => 'Jump onto a lantern, swing, then leap to the next. One chain climbs to the balcony!',
+  trial: () => 'Pull the lever and stones rise out of the pit. Cross before they sink!',
+  bootvault: (r) => !r.chest?.open && 'The chest is up on that ledge. Shoot the eye, or bite the post with the Chainshot!',
+  floatgap: () => (G.hasBoots ? 'Walk off the edge: the boots hold you while the green bar lasts.' : 'Far too far to jump. Something in here must help.'),
+  wisp: () => !G.wispDone && 'Fire arrows into its lantern (hold the draw)! Shield up against the gusts.',
+  pegs: (r, d) => {
+    if ((d.braz || []).some((b) => b.r === r && !b.lit)) return 'Cold braziers... a fire arrow wakes them. Light both and see what turns up.';
+    if (d.pegs?.some((g) => g.r === r && !g.down)) return G.hasHammer ? 'Pound those pegs flat with the hammer!' : 'Those pegs won\'t budge for a sword.';
+    return null;
+  },
+  heavy: (r) => !r.solved && 'That plate wants real weight. Pound it with the hammer!',
+  window: (r) => !r.solved && 'Pound the plate by the door: steps rise to the pillar. From up there, a fire arrow reaches the window!',
+  chains: () => !skyBase.bossKey && 'The boss key is up on that balcony. Swing from the far lantern, or bite the post!',
+  combo: (r) => !r.solved && 'Float out to the island, then pound its plate!',
+  shell: () => !G.shellDone && 'Pound the floor beside it and it flips. Then the belly!',
+  shade: () => 'It parries every blade. Pound it down with the hammer!',
+};
+function roomTip() {
+  if (G.inGharn) return gharnTip();
+  const d = G.inSky ? skyBase : G.inKeep ? keep : null, r = d?.cur;
+  if (!r) return null;
+  const sec = r.secret && !r.secret.torches.every((t) => t.lit) ? ' Those cold sconces... fire might wake them.' : '';
+  return ((ROOM_TIPS[r.type]?.(r, d) || '') + sec).trim() || null;
+}
+// Lord Gharn, by what he's doing now
+function gharnTip() {
+  if (G.gkStage === 'horde') return 'His guards first. Clear the hall!';
+  if (gk.bones) return gk.frenzy ? 'A frenzy! Jump his rings, block the charge, then the hammer!' : 'Just bones now. Block his charge with the shield, then the hammer: only it cracks them!';
+  if (gk.aura) return 'That dark shell turns every blade. Fire arrows into all four braziers!';
+  if (gk.dark) return 'Pitch dark! Let me glow (N / ▲) and I\'ll show you where he is.';
+  if (gk.st === 'hang' || gk.st === 'leap') return 'He won\'t come down by himself. Chainshot the chandelier\'s gold rings!';
+  return 'Send his bolts back with the shield (Q / LT), then strike while he reels!';
+}
+skyBase.hooks.lowShot = () => pipSay('It just chips the stone from down here.', 'lowshot', 25);
 const itemNear = (dt) => shot(player.pos.clone().add(V(Math.sin(player.facing + 2.3) * 3.4, 1.9, Math.cos(player.facing + 2.3) * 3.4)), player.pos.clone().add(V(0, 1.2, 0)), dt, 3);
-skyBase.hooks.boots = () => {   // (held up over his head, like everything you find)
+// the boot vault's chest: the boots (the one model, sky.glb's) rise out of it a moment, then they're in your hands, held
+// up, and on your feet from then on
+skyBase.hooks.boots = (c) => {
   G.hasBoots = true; sfx('float');
-  holdUp('boots', 'FLOAT BOOTS', ['Float boots! Walk off an edge and they hold you up.', 'Each step drinks magic, so watch the green bar.'], null, makeBootsProp());
+  const sh = skyBase.shows?.at(-1), at = c?.p?.clone() || player.pos.clone();
+  const back = player.pos.clone().sub(at).setY(0); if (back.lengthSq() < 0.01) back.set(0, 0, 1); back.normalize();
+  const cam = at.clone().addScaledVector(back, 4.4).add(V(back.z * 1.2, 2.7, -back.x * 1.2));   // (from where you stand, over your shoulder)
+  startStory([{ until: (t) => t > 1.3, tick: (dt) => shot(cam, at.clone().add(V(0, 1.9, 0)), dt, 3) }], () => {
+    if (sh) sh.t = 0;   // (out of the air and into your hands)
+    holdUp('boots', 'FLOAT BOOTS', ['Float boots! Walk off an edge and they hold you up.', 'Each step drinks magic, so watch the green bar.'], undefined, propOf(skyTpl.Boots, 0.72));
+  });
 };
 skyBase.hooks.hammer = () => {
   G.hasHammer = true; sfx('pound', { vol: 0.6 });
@@ -5838,7 +5932,7 @@ keep.hooks.burn = (b) => {
   G.burnT = G.time;
   if (player.hurt(1, b.p.clone(), true)) { const a = Math.random() * Math.PI * 2; player.hv.set(Math.sin(a) * 5, 0, Math.cos(a) * 5); player.vy = 6.5; player.grounded = false; sfx('fire', { rate: 1.3 }); fx.sparks(b.p.clone().add(V(0, b.top - b.p.y, 0)), 0xff8030, 14, 5); pipSay('Hot! Not on a lit one!', 'burnt', 60); }
 };
-keep.hooks.brazier = (r, k) => { if (k >= 1) pipSay('Every brazier lit! That\'s better.', 'braziers', 60); };
+keep.hooks.brazier = (r, k) => { if (k >= 1 && !r.brazChest) pipSay('Every brazier lit! That\'s better.', 'braziers', 60); };
 keep.hooks.ladder = () => { pipToast('A ladder dropped!', 12); const lr = dun.cur?.ladder; if (lr) miniShot(lr.base.clone().add(V(0, 1.5, 0)), 1.3); };
 keep.hooks.needFire = () => gToast('THE RED EYE SHRUGS IT OFF');
 keep.hooks.secret = (r) => { pipSay('A chest! Over there!', 'secret', 10); if (r?.chest) miniShot(r.chest.p.clone().add(V(0, 0.8, 0)), 1.4, 2); };
@@ -5874,7 +5968,7 @@ keep.hooks.fell = (p) => {
   player.vy = 0;
   rig.snap = true;
 };
-for (const k of ['fell', 'solved', 'secret', 'magic', 'guards', 'key', 'keys', 'map', 'ladder', 'needFire', 'crystal', 'lever', 'chain', 'gems', 'bossKey', 'bossDoor', 'trial', 'trialTick', 'trialEnd', 'hang', 'toast']) skyBase.hooks[k] = keep.hooks[k];
+for (const k of ['fell', 'solved', 'secret', 'magic', 'guards', 'key', 'keys', 'map', 'ladder', 'needFire', 'crystal', 'lever', 'chain', 'gems', 'bossKey', 'bossDoor', 'trial', 'trialTick', 'trialEnd', 'hang', 'toast', 'burn', 'brazier']) skyBase.hooks[k] = keep.hooks[k];
 const KEEP_ATM = { fog: [0.05, 0.035, 0.07], zen: [0.02, 0.01, 0.03], near: 7, far: 48, sun: [0.55, 0.48, 0.62], amb: [0.36, 0.3, 0.42] };
 // Gharn's hall: torchlit purple; snuffed (Pip's light shows a little)
 const GHARN_ATM = { fog: [0.035, 0.018, 0.055], zen: [0.01, 0.005, 0.02], near: 12, far: 52, sun: [0.55, 0.42, 0.62], amb: [0.27, 0.2, 0.33] };
@@ -6037,9 +6131,12 @@ function updatePlay(dt, gdt, inp) {
   const calm = player.state === 'free' && player.grounded && !player.target;
   const lockN = lockedOn()?.isNpc ? lockedOn().npc : null, saddle = player.state === 'ride' && riding() && !riding().flying && !G.racing;
   const lockTalk = lockN && (player.state === 'free' || saddle) && Math.hypot(lockN.pos.x - player.pos.x, lockN.pos.z - player.pos.z) < (saddle ? 4.2 : 3.2) && Math.abs(lockN.pos.y - player.pos.y) < 2.2 ? lockN : null;
-  const folk = lockTalk || (calm ? npcs.near(player.pos) : null);
-  hud.prompt(nearSword ? 'E / A  DRAW THE SWORD' : folk ? `SHIFT / B  TALK TO ${folk.f.name}` : G.horsePrompt || '',
-    nearSword ? V(0, world.ground(0, 0, HUB_H + 4) + 1.4, 0) : folk ? folk.pos.clone().add(V(0, (folk.f.h || 1.5) + 0.2, 0)) : G.horseAt || null);
+  const tipTalk = inp.tip && lockN && !lockTalk && G.state === 'play' && (['free', 'attack', 'guard'].includes(player.state) || saddle) ? lockN : null;
+  const folk = tipTalk || lockTalk || (calm ? npcs.near(player.pos) : null);
+  if (tipTalk) { inp = { ...inp, use: true, tip: false }; sfx('fairy', { vol: 0.5, rate: 1.2 }); }   // (Pip calls them over)
+  const callN = !folk && lockN && (player.state === 'free' || saddle) ? lockN : null;   // (locked on, out of reach: the tip button calls them)
+  hud.prompt(nearSword ? 'E / A  DRAW THE SWORD' : folk ? `SHIFT / B  TALK TO ${folk.f.name}` : callN ? `T / \u25C0  CALL ${callN.f.name}` : G.horsePrompt || '',
+    nearSword ? V(0, world.ground(0, 0, HUB_H + 4) + 1.4, 0) : (folk || callN) ? (folk || callN).pos.clone().add(V(0, ((folk || callN).f.h || 1.5) + 0.2, 0)) : G.horseAt || null);
   if (folk && saddle && (inp.roll || inp.use)) G.talkMount = riding();   // (talking from the saddle: back in it after)
   if (nearSword && inp.use) {
     if (G.beastsDone) startStory([...swordBeats(ctx), ...gateBeats(ctx, rider)], startGharn);
@@ -6100,7 +6197,7 @@ function updatePlay(dt, gdt, inp) {
   } else { G.horsePrompt = ''; player.blob.visible = true; }
   // Pip: a tip on whatever you're locked on to, or what to do next
   if (inp.tip && ['free', 'attack', 'guard'].includes(player.state) && !G.swarm) {
-    const text = player.target && !player.target.isNpc ? tipFor(player.target) : hintFor(G, world.unlocked);
+    const text = player.target && !player.target.isNpc ? (player.target.kind === 'gharnking' ? gharnTip() : tipFor(player.target)) : roomTip() || hintFor(G, world.unlocked);
     startStory([{ say: 'PIP', text, ...PIP, tick: () => { G.fairy = player.pos.clone().add(V(Math.sin(player.facing + 0.6) * 0.7, 1.55, Math.cos(player.facing + 0.6) * 0.7)); } }]);
     G.cine.freeze = true;
     sfx('fairy', { vol: 0.5, rate: 1.2 });
@@ -6430,6 +6527,13 @@ function updatePlay(dt, gdt, inp) {
     { const fwd = Math.atan2(-Math.sin(rig.yaw), -Math.cos(rig.yaw)), br = skyBase.rooms.find((x) => ['wisp', 'shell', 'shade'].includes(x.type) && !x.solved) || skyBase.rooms.find((x) => x.type === 'shade');
       const a = br ? wrapA(Math.atan2(br.c.x - player.pos.x, br.c.z - player.pos.z) - fwd) : 0;
       hud.compass([{ on: false }, { on: false }, { on: false }, { rel: a, on: !!br && skyBase.hasCompass && skyBase.cur !== br }]); }
+    // a boss fights only while you're in its hall. Out of it (a fall, a revive, a load), it settles and waits, its door
+    // opens, and walking back in starts the fight again: no gusts or bolts reaching you two rooms away
+    for (const [b, on] of [[wisp, 'wispOn'], [shell, 'shellOn']]) if (G[on] && b.room && skyBase.cur && skyBase.cur !== b.room && !['dead', 'die'].includes(b.state)) {
+      b.state = 'dormant'; (b.root || b.g).visible = false; if (b.g) b.g.visible = false;
+      if (b.e) { b.e.dead = true; enemies.list = enemies.list.filter((x) => x !== b.e); }
+      G[on] = false; hud.bossBar(false); skyBase.unlockOut(b.room.type);
+    }
     wisp.update(gdt, player, G.time);
     shell.update(gdt, player, G.time);
     shade.update(gdt, player, G.time);

@@ -234,6 +234,7 @@ export class Keep {
     for (const r of this.rooms) this.buildShell(r);
     for (const dr of this.doors) this.buildDoor(dr);
     for (const r of this.rooms) this['room_' + r.type]?.(r);
+    this.cleanLamps();
   }
 
   buildShell(r) {
@@ -249,7 +250,13 @@ export class Keep {
         if (along) this.box(len, WALL, 1, M.wall, c.x + mid, this.Y + WALL / 2, wz);
         else this.box(1, WALL, len, M.wall, wx, this.Y + WALL / 2, c.z + mid);
       };
-      if (!door) seg(-S - 1, S + 1);
+      const nz = !door && r.niche?.d === d ? r.niche : null;
+      if (nz) {   // a square recess in this wall (the lantern window's): the wall either side, under it, over it, and its back
+        const a = along ? nz.p.x - c.x : nz.p.z - c.z, hw = nz.w / 2;
+        seg(-S - 1, a - hw); seg(a + hw, S + 1);
+        const part = (h, y, t, off) => along ? this.box(nz.w, h, t, M.wall, c.x + a, this.Y + y, wz + dz * off) : this.box(t, h, nz.w, M.wall, wx + dx * off, this.Y + y, c.z + a);
+        part(nz.y0, nz.y0 / 2, 1, 0); part(WALL - nz.y1, (nz.y1 + WALL) / 2, 1, 0); part(nz.y1 - nz.y0, (nz.y0 + nz.y1) / 2, 0.3, 0.35);
+      } else if (!door) seg(-S - 1, S + 1);
       else {
         seg(-S - 1, -DOOR); seg(DOOR, S + 1);
         if (along) this.box(DOOR * 2, WALL - 4, 1, M.wall, c.x, this.Y + 4 + (WALL - 4) / 2, wz);
@@ -262,17 +269,17 @@ export class Keep {
       }
     }
     // a band of trim and torches round the top, dark beams overhead
-    const glow = (p) => { const g = this.world.glow(0xff9a40, 2.2); g.position.copy(p); this.group.add(g); };
+    const glow = (p) => { const g = this.world.glow(0xff9a40, 2.2); g.position.copy(p); this.group.add(g); return g; };
     for (const [u, w] of [[-H + 0.3, -4], [H - 0.3, 4]]) {
       const side = u < 0 ? 3 : 1;
       const d = (r.din + side) % 4;
       if (r.doorSides?.[d] && Math.abs(w) < 2.5) continue;
       if (r.type === 'torch') continue;
       const p = this.L(r, u, w, 3.2);
-      this.prop('Sconce', p, this.yawIn(r) + (u < 0 ? Math.PI / 2 : -Math.PI / 2), 1.6);
+      const yaw = this.yawIn(r) + (u < 0 ? Math.PI / 2 : -Math.PI / 2), o = this.prop('Sconce', p, yaw, 1.6);
       const f = this.box(0.18, 0.34, 0.18, this.M.flame, p.x, p.y + 0.95, p.z, false);
       f.m.position.copy(this.L(r, u + (u < 0 ? 0.4 : -0.4), w, 4.15));
-      glow(f.m.position);
+      (this.lamps ||= []).push({ r, o, p, yaw, parts: [f.m, glow(f.m.position)] });
     }
     for (let k = -3; k <= 3; k++) if (Math.abs(k * 6) < EZ - 1) this.box(EX * 2 + 2, 0.5, 0.6, this.M.dark, c.x, this.Y + WALL + 0.25, c.z + k * 6, false);
   }
@@ -421,7 +428,7 @@ export class Keep {
     bx(HALF * 2 + 2, 1, HALF + 1 - 5, M.floor, 0, (5 + HALF + 1) / 2, -0.5);
     // a stone ledge on the near left, far too high to jump; the big chest waits up there
     bx(3.4, LEDGE, 5.5, M.wall, -6.3, -5.25, LEDGE / 2);
-    bx(3.6, 0.22, 5.7, M.trim, -6.3, -5.25, LEDGE + 0.11, false);
+    bx(3.6, 0.22, 5.7, M.trim, -6.3, -5.25, LEDGE - 0.11 + SEAM * 2, false);   // (the lip, flush with the top: what stands up there stands on it)
     this.chestAt(r, -6.5, -5.3, 'chain', true, LEDGE);
     // the ladder is hauled up on the ledge; the eye across the pit lets it drop
     const f = DIRS[r.din], lp = this.L(r, -4.45, -3.8);
@@ -728,12 +735,51 @@ export class Keep {
     return along ? this.box(su, h, sw, mat, p.x, p.y, p.z, solid) : this.box(sw, h, su, mat, p.x, p.y, p.z, solid);
   }
 
-  // a lit sconce on a side wall
+  // is (u, w) on a wall, over one of the room's doorways? (a side wall's door is at w = 0, an end wall's at u = 0)
+  inDoorway(r, u, w, pad = 1.2) {
+    const f = DIRS[r.din], HL = r.hl ?? r.h, side = (sg) => DIRS.findIndex((d) => d[0] === sg * f[1] && d[1] === -sg * f[0]);
+    if (Math.abs(u) > r.h - 1.5 && r.doorSides?.[side(Math.sign(u))] && Math.abs(w) < DOOR + pad) return true;
+    if (Math.abs(w) > HL - 1.5 && r.doorSides?.[w > 0 ? r.din : (r.din + 2) % 4] && Math.abs(u) < DOOR + pad) return true;
+    return false;
+  }
+
+  // a lit sconce on a side wall (never over a doorway: slid along the wall clear of it)
   wallLamp(r, u, w, y) {
+    if (this.inDoorway(r, u, w)) w = (w >= 0 ? 1 : -1) * (DOOR + 1.6);
     const p = this.L(r, u, w, y), yaw = this.yawIn(r) + (u < 0 ? Math.PI / 2 : -Math.PI / 2);
-    this.prop('Sconce', p, yaw, 1.6);
+    const o = this.prop('Sconce', p, yaw, 1.6);
     const fl = this.flame(p.clone().add(V(Math.sin(yaw) * 0.4, 0.9, Math.cos(yaw) * 0.4)), 0.8);
+    (this.lamps ||= []).push({ r, o, p, yaw, u, w, fl, parts: [fl.m, fl.g] });
     return fl;
+  }
+
+  // the walls' lamps (just for light: a puzzle's torches are never touched): one that clips anything, a doorway, a
+  // balcony, a ladder, a banner, a chest, a pillar, another lamp, comes down, so the rest read clean
+  cleanLamps() {
+    const lamps = this.lamps || [];
+    if (!lamps.length) return;
+    const own = new Set();
+    for (const l of lamps) for (const o of [l.o, ...l.parts]) if (o?.isObject3D) o.traverse((x) => own.add(x));
+    this.group.updateMatrixWorld(true);
+    const obst = [];
+    for (const m of this.group.children) {
+      if (own.has(m) || m.isSprite || m.isPoints || m.isLine) continue;
+      const b = new THREE.Box3().setFromObject(m);
+      if (!b.isEmpty()) obst.push(b);
+    }
+    const hide = (l) => {
+      for (const o of [l.o, ...l.parts]) if (o?.isObject3D) o.removeFromParent();
+      if (l.fl) this.flames = (this.flames || []).filter((f) => f !== l.fl);
+    };
+    for (const l of lamps) {
+      // the lamp's room in front of its wall: from 0.2 off the wall's face (the wall it hangs on never counts) out 0.7
+      const n = V(Math.sin(l.yaw), 0, Math.cos(l.yaw)), c = l.p.clone().addScaledVector(n, 0.15);
+      const ex = Math.abs(n.x) * 0.25 + Math.abs(n.z) * 0.32, ez = Math.abs(n.z) * 0.25 + Math.abs(n.x) * 0.32;
+      const box = new THREE.Box3(V(c.x - ex, l.p.y - 0.2, c.z - ez), V(c.x + ex, l.p.y + 1.25, c.z + ez));
+      const loc = l.u != null ? [l.u, l.w] : null;
+      if ((loc && this.inDoorway(l.r, loc[0], loc[1], 0.9)) || obst.some((b) => b.intersectsBox(box))) { hide(l); continue; }
+      obst.push(box.clone().expandByVector(V(Math.abs(n.z) * 0.8 + 0.1, 0.4, Math.abs(n.x) * 0.8 + 0.1)));   // (kept: the next lamp keeps its distance)
+    }
   }
 
   room_swing(r) {
@@ -1187,6 +1233,7 @@ export class Keep {
       b.lit = true; b.fl.m.visible = b.fl.g.visible = true;
       this.sfx('torch'); this.fx.sparks(b.fl.m.position.clone(), 0xffa040, 14, 4);
       this.hooks.brazier?.(r, this.litLevel(r));
+      if (r.brazChest && this.litLevel(r) >= 1) this.reveal(r);   // (a room's cold braziers, all lit: its hidden chest)
       return true;
     }
     if (r.eyes) for (const e of r.eyes) if (!e.hit && p.pos.distanceTo(e.p) < 0.85) {
@@ -1298,6 +1345,7 @@ export class Keep {
     s.doors.forEach((o, i) => { const d = this.doors[i]; if (d && o) { d.opened = true; if (d.solid) d.solid.off = true; d.lift = 4.2; } });
     for (const r of this.rooms) if (r.ladder && r.solved) { r.ladder.y = 0; r.ladder.fell = true; r.ladder.o.position.y = r.ladder.y0; }
     for (const r of this.rooms) if (r.trialEye && r.chest?.open) { r.trialEye.hit = true; this.reveal(r, true); }
+    for (const r of this.rooms) if (r.brazChest && r.chest?.open) { this.reveal(r, true); for (const b of this.braz || []) if (b.r === r) { b.lit = true; b.fl.m.visible = b.fl.g.visible = true; } }
     return true;
   }
 
