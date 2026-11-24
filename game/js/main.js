@@ -4976,7 +4976,7 @@ const ROOM_TIPS = {
   window: (r) => !r.solved && 'Pound the plate by the door: steps rise to the pillar. From up there, a fire arrow reaches the window!',
   chains: () => !skyBase.bossKey && 'The boss key is up on that balcony. Swing from the far lantern, or bite the post!',
   combo: (r) => !r.solved && 'Float out to the island, then pound its plate!',
-  shell: () => !G.shellDone && 'Pound the floor beside it and it flips. Then the belly!',
+  shell: () => !G.shellDone && 'Pound the floor beside it and it flips. Then the belly! When its horns crackle, shield up or roll.',
   shade: () => (shade.phase2 ? 'Break its guard (a fire arrow, or its beam blocked back), then float over on the boots and close the gap!' : 'It parries every blade. Pound it down with the hammer!'),
 };
 function roomTip() {
@@ -5040,6 +5040,7 @@ shell.hooks.flipped = () => { G.slow = Math.max(G.slow, 0.5); pipToast('It\'s on
 shell.hooks.hurt = () => { sfx('hit'); G.hitstop = Math.max(G.hitstop, 0.06); };
 shell.hooks.recover = () => pipSay('It rolled back over! Flip it again.', 'shellrec', 40);
 shell.hooks.charge = () => skyToast('IT\'S CHARGING! SIDESTEP!');
+shell.hooks.zapCharge = () => pipSay('Its horns are crackling! Shield up, or roll out of the way!', 'shellzap', 40);
 shell.hooks.phase2 = () => { sfx('roar', { rate: 1.1 }); fx.shake = 1.2; pipToast('It\'s furious now! Careful!', 60); };
 shell.hooks.dying = () => { G.slow = 2; audio.music(null, 2); };
 shell.hooks.defeated = () => {

@@ -700,7 +700,9 @@ export class IronShell {
     this.body = N('Sky_ShellBody'); this.head = N('Sky_ShellHead'); this.belly = N('Sky_ShellBelly');
     this.jaws = [N('Sky_ShellJawL'), N('Sky_ShellJawR')];
     this.legs = [0, 1, 2, 3, 4, 5].map((i) => N('Sky_ShellLeg' + i));
-    this.horns = this.makeHorns();
+    this.horns = N('Sky_ShellHornT');   // (the long horn, off the pronotum: it flails on its back, digs in to right itself)
+    this.tips = [N('Sky_ShellTipT'), N('Sky_ShellTipC')];   // (where the zap comes from)
+    this.arc = this.makeArc();
     this.mats = [];
     this.g.traverse((o) => { if (o.isMesh) this.mats.push(o.material); });
     this.hpMax = 48;   // (twice the old shell: the horns make it a proper fight)
@@ -711,45 +713,27 @@ export class IronShell {
     this.e = bossRecord(this, 'shell', { r: 1.5, h: 1.8, goo: 0xffa040, name: 'IRON SHELL' }, this.pos, this.root, this.mats, () => 0.9);
   }
 
-  // a hercules beetle's horns, on its head: a long one arching forward off the crown and curving down, a short one
-  // from under the jaws curving up to meet it. Sized from the head; on its back it digs them in to lever itself over
-  makeHorns() {
-    const head = this.head || this.body;
-    if (!head) return null;
-    this.g.updateMatrixWorld(true);
-    const hb = new THREE.Box3().setFromObject(head), bb = this.body ? new THREE.Box3().setFromObject(this.body) : hb;
-    const hc = hb.getCenter(V(0, 0, 0)), bc = bb.getCenter(V(0, 0, 0)), sz = hb.getSize(V(0, 0, 0));
-    const f = hc.clone().sub(bc).setY(0); if (f.lengthSq() < 1e-6) f.set(0, 0, 1); f.normalize();   // (which way it faces)
-    const s = Math.max(sz.x, sz.y, sz.z), front = hc.clone().addScaledVector(f, Math.max(sz.x, sz.z) * 0.45);
-    const at = (base, fw, up) => base.clone().addScaledVector(f, fw * s).add(V(0, up * s, 0));
-    const mat = ps1Mat({ color: 0x2e323a }), tip = ps1Mat({ color: 0x8a929e });   // (dark iron, polished tips)
-    const g = new THREE.Group();
-    const horn = (pts, r0, r1) => {
-      const curve = new THREE.CatmullRomCurve3(pts), geo = new THREE.TubeGeometry(curve, 10, 1, 5, false);
-      const pos = geo.attributes.position, n = 11, rs = 6;   // (taper: rings from thick to thin)
-      for (let i = 0; i < n; i++) {
-        const k = i / (n - 1), c = curve.getPoint(k), r = r0 + (r1 - r0) * k;
-        for (let j = 0; j < rs; j++) { const q = i * rs + j, v = V(pos.getX(q), pos.getY(q), pos.getZ(q)).sub(c).multiplyScalar(r); pos.setXYZ(q, c.x + v.x, c.y + v.y, c.z + v.z); }
-      }
-      geo.computeVertexNormals();
-      const m = new THREE.Mesh(geo, mat);
-      const t = new THREE.Mesh(new THREE.ConeGeometry(r1 * 1.6, r1 * 6, 5), tip);
-      const a = curve.getPoint(1), d = curve.getTangent(1);
-      t.position.copy(a); t.quaternion.setFromUnitVectors(V(0, 1, 0), d);
-      g.add(m, t);
-    };
-    const crown = hc.clone().add(V(0, sz.y * 0.45, 0)).addScaledVector(f, -sz.z * 0.1);
-    horn([crown, at(crown, 0.45, 0.42), at(crown, 1.15, 0.34), at(crown, 1.55, 0.02)], s * 0.13, s * 0.025);   // the long one
-    const chin = front.clone().add(V(0, -sz.y * 0.15, 0));
-    horn([chin, at(chin, 0.5, 0.04), at(chin, 0.85, 0.28), at(chin, 1.0, 0.48)], s * 0.1, s * 0.02);   // the short one
-    for (const k of [0.45, 0.75]) {   // two teeth under the long horn
-      const t = new THREE.Mesh(new THREE.ConeGeometry(s * 0.05, s * 0.2, 4), tip);
-      t.position.copy(at(crown, 0.45 + k * 0.9, 0.38 - k * 0.25)); t.rotation.x = Math.PI; g.add(t);
-    }
-    for (const m of g.children) { if (m.geometry?.type === 'TubeGeometry') m.geometry.translate(-crown.x, -crown.y, -crown.z); else m.position.sub(crown); }
-    g.position.copy(crown);   // (its pivot at the horns' root: they tip from the crown)
-    head.attach(g);   // (made in the model's frame; it rides the head from here)
-    return g;
+  // the horns' crackle: a jagged line between the two tips while it charges, redrawn every frame
+  makeArc() {
+    const m = new THREE.LineBasicMaterial({ color: 0xcffaff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
+    const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints(Array.from({ length: 9 }, () => V(0, 0, 0))), m);
+    ln.frustumCulled = false; ln.visible = false;
+    this.scene.add(ln);
+    return ln;
+  }
+
+  tipAt(o) { return o ? o.getWorldPosition(V(0, 0, 0)) : this.pos.clone().add(V(0, 1, 0)); }
+
+  // a bolt: a jagged line from the horns to where it strikes, there and gone in a blink
+  bolt(a, b) {
+    const pts = [];
+    for (let i = 0; i <= 12; i++) { const p = a.clone().lerp(b, i / 12); if (i && i < 12) p.add(V(rnd(-0.35, 0.35), rnd(-0.3, 0.3), rnd(-0.35, 0.35))); pts.push(p); }
+    const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xe8fdff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    ln.frustumCulled = false;
+    this.scene.add(ln);
+    (this.bolts ||= []).push({ ln, t: 0.22 });
+    this.fx.sparks(b.clone(), 0xbff8ff, 16, 7);
+    this.fx.ring?.(b.clone().setY(this.y + 0.1), 0x9ff0ff, 1.6, 0.3);
   }
 
   setup(room, y) {
@@ -854,7 +838,11 @@ export class IronShell {
         turn(3);
         if (d > 2.6) move(phase2 ? 3.2 : 2.4);
         if (d < 3.0 && this.t > 0.8) this.go('snap');
-        else if (this.t > (phase2 ? 2.2 : 3.2) && d > 5) { this.go('aim'); this.sfx('snort', { rate: 0.6 }); }
+        else if (this.t > (phase2 ? 2.2 : 3.2) && d > 5) {
+          this.zapNext = !this.zapNext;
+          if (this.zapNext && d < 15) { this.go('zap'); this.sfx('magic', { rate: 0.55, vol: 0.9 }); this.hooks.zapCharge?.(); }
+          else { this.go('aim'); this.sfx('snort', { rate: 0.6 }); }
+        }
         break;
       case 'snap':
         turn(2);
@@ -882,6 +870,23 @@ export class IronShell {
         break;
       }
       case 'daze': if (this.t > 1.2) this.go('stalk'); break;
+      case 'zap': {   // the horns crackle a second (it squares up to you), then lightning off their tips
+        turn(this.t < 0.8 ? 5 : 0.5);
+        if (!this.done && this.t > 1.0) {
+          this.done = true;
+          const from = this.tipAt(this.tips[0]).lerp(this.tipAt(this.tips[1]), 0.5), n = phase2 ? 3 : 1;
+          for (let i = 0; i < n; i++) {
+            const to = player.pos.clone().add(V(0, 0.6, 0)), dv = to.sub(from).applyAxisAngle(V(0, 1, 0), (i - (n - 1) / 2) * 0.28);
+            this.bolt(from, from.clone().add(dv.clone().setLength(Math.min(dv.length(), 13))));
+            this.proj.fire(from.clone(), dv.normalize().multiplyScalar(26), { color: 0xbff8ff, grav: 0, dmg: 2, owner: this.e, r: 0.5, life: 0.7 });
+          }
+          this.sfx('thunder', { rate: 1.7, vol: 0.7 });
+          this.fx.shake = Math.max(this.fx.shake, 0.35);
+          this.hooks.zap?.();
+        }
+        if (this.t > 1.5) this.go('stalk');
+        break;
+      }
       case 'flip':
         this.flipT = Math.min(1, this.t / 0.45);
         if (this.flipT >= 1) { this.go('flipped'); this.fx.dust(this.pos.clone(), 14, 0x8a8aa0); this.sfx('land', { rate: 0.5, vol: 1.3 }); }
@@ -906,12 +911,26 @@ export class IronShell {
           this.enemies.list = this.enemies.list.filter((x) => x !== this.e);
           this.fx.shatter?.(this.pos.clone().add(V(0, 1, 0)), [0x5a5a6a, 0x3a3a48, 0xffa040], 40, 7);
           this.root.visible = false;
+          if (this.arc) this.arc.visible = false;
           this.hooks.defeated?.();
         }
         break;
     }
     this.pos.y = this.y;
     this.sync(dt, t);
+    // the crackle between the tips: charging, and a flicker as it stalks in its anger
+    const arcOn = this.state === 'zap' && this.t < 1.1 || (phase2 && this.state === 'stalk' && Math.sin(t * 9) > 0.7);
+    if (this.arc) {
+      this.arc.visible = arcOn;
+      if (arcOn) {
+        const a = this.tipAt(this.tips[0]), b = this.tipAt(this.tips[1]), pos = this.arc.geometry.attributes.position, j = this.state === 'zap' ? 0.06 + this.t * 0.14 : 0.06;
+        for (let i = 0; i < pos.count; i++) { const p = a.clone().lerp(b, i / (pos.count - 1)); if (i && i < pos.count - 1) p.add(V(rnd(-j, j), rnd(-j, j), rnd(-j, j))); pos.setXYZ(i, p.x, p.y, p.z); }
+        pos.needsUpdate = true;
+        if (Math.random() < dt * (this.state === 'zap' ? 40 : 10)) this.fx.sparks(Math.random() < 0.5 ? a : b, 0xbff8ff, 3, 2.5);
+      }
+    }
+    for (const bo of this.bolts || []) { bo.t -= dt; bo.ln.material.opacity = Math.max(0, bo.t / 0.22); if (bo.t <= 0) { bo.ln.removeFromParent(); bo.ln.geometry.dispose(); } }
+    if (this.bolts) this.bolts = this.bolts.filter((bo) => bo.t > 0);
   }
 }
 

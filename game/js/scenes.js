@@ -474,7 +474,7 @@ export function shellBeats(c, shell) {
     { enter: () => { audio.music(null, 1.2); sfx('clank', { rate: 0.5 }); sfx('roar', { rate: 1.3, vol: 0.6 }); fx.shake = 0.6; }, until: (t) => t > 2, tick: cam },
     { say: 'PIP', text: 'Iron plates, head to tail! Your sword will just bounce.', ...PIP, tick: cam },
     { say: 'PIP', text: 'Pound the floor next to it with the hammer. Flip it over!', ...PIP, tick: cam },
-    { enter: () => { hud.card('IRON SHELL', 'The Plated Thief'); audio.music('shell'); }, until: (t) => t > 1.8, tick: cam },
+    { enter: () => { hud.card('IRON SHELL', 'The Thunder Beetle'); audio.music('shell'); }, until: (t) => t > 1.8, tick: cam },
   ];
 }
 
@@ -528,7 +528,7 @@ const BOSS_TIPS = {
   TALLOW: 'Only the real one has a lit lantern. Find her!',
   EMBER: 'Blades bounce off. Send her fireball back (Q / LT)!',
   'STORM WISP': 'Plain arrows bounce off. Fire arrows (hold J / X)!',
-  'IRON SHELL': 'Pound the floor beside it, then hit the belly!',
+  'IRON SHELL': 'Pound the floor beside it, then hit the belly! Horns crackling? Shield up or roll!',
   SHADE: 'It parries everything. Pound it down with the hammer!',
   GOBLIN: 'Goblins rush in swinging. Block, then strike right back!',
   SKELETON: 'Its buckler turns the sword. Kick it open (K / RT), or bring the hammer down!',
