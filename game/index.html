@@ -187,9 +187,8 @@
   #seed.copy, #mseed { pointer-events: auto; cursor: pointer; -webkit-user-select: text; user-select: text; }
   #seed.copy:hover, #mseed:hover { opacity: 1; color: var(--gold); }
   #mseed { display: table; margin: 0 auto !important; }
-  /* any pause page: the item slot and passing HUD bits step out, as under the black bars; hearts and the wallet stay */
-  body.menus #item, body.menus #keys, body.menus #carrots, body.menus #combo, body.menus #toast, body.menus #banner, body.menus #prompt,
-  body.menus #archhud, body.menus #pbox, body.menus #wheel, body.menus #cross { visibility: hidden !important; opacity: 0 !important; transition: none !important; }
+  /* any pause page: the whole HUD steps out, as under the black bars (compass, hearts, magic, wallet, the item) */
+  body.menus #hud, body.menus #pbox, body.menus #wheel, body.menus #cross { visibility: hidden !important; opacity: 0 !important; transition: none !important; }
   /* controls: grouped, keyboard and pad side by side */
   #ctl { z-index: 30; background: rgba(6, 8, 24, .94); justify-content: flex-start; padding-top: 4vh; overflow-y: auto; }
   #ctlgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 18px; width: min(980px, 94vw); margin: 18px 0; }
