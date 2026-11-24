@@ -136,7 +136,7 @@ export class Archery {
   // set up round i: its targets, the people round the line
   round(i) {
     const R = this.plan()[i], W = this.world;
-    this.i = i; this.R = R;
+    this.i = i; this.R = R; this.safe = null;
     for (const t of this.targets) this.scene.remove(t.m);
     this.targets = R.targets.map((t) => {
       const m = this.XT.Target.clone();
@@ -232,9 +232,20 @@ export class Archery {
     }
     this.bits = this.bits.filter((b) => b.life > 0);
     if (this.oska && this.oskaFairy) { const a = t * 2.2; this.oskaFairy.position.copy(this.oska.pos).add(V(Math.sin(a) * 0.55, 2.0 + Math.sin(t * 3.1) * 0.12, Math.cos(a) * 0.55)); }
-    // the hero keeps to the line
-    const S = this.R.S, dx = player.pos.x - S.x, dz = player.pos.z - S.z, d = Math.hypot(dx, dz);
-    if (d > 3.2 && !this.finale) { player.pos.x = S.x + (dx / d) * 3.2; player.pos.z = S.z + (dz / d) * 3.2; }
+    // the hero keeps to the line, up on the mesa: never forward past the rim, never a step off its top (the rim
+    // wanders), and a drop after all puts you back on the line
+    if (!this.finale) {
+      const S = this.R.S, dir = this.R.dir;
+      let dx = player.pos.x - S.x, dz = player.pos.z - S.z;
+      const fwd = dx * dir.x + dz * dir.z;
+      if (fwd > 0.8) { dx -= dir.x * (fwd - 0.8); dz -= dir.z * (fwd - 0.8); }
+      const d = Math.hypot(dx, dz);
+      if (d > 3.2) { dx *= 3.2 / d; dz *= 3.2 / d; }
+      if (this.world.ground(S.x + dx, S.z + dz, S.y + 2) < S.y - 0.8) { dx = this.safe?.x ?? 0; dz = this.safe?.z ?? 0; }
+      else this.safe = { x: dx, z: dz };
+      player.pos.x = S.x + dx; player.pos.z = S.z + dz;
+      if (player.pos.y < S.y - 1.5) { player.pos.set(S.x, S.y, S.z); player.vy = 0; player.hv.set(0, 0, 0); this.safe = null; }
+    }
     const left = this.targets.filter((x) => x.alive).length;
     if (!this.doneT && (left === 0 || (this.shots >= ARROWS && t - this.lastShot > 2.2))) this.doneT = t;
     if (this.doneT && t - this.doneT > 1.2 && !this.told) { this.told = true; return 'done'; }

@@ -2001,8 +2001,10 @@ function enterRace(mount, fee, rush = false) {
     race.ship.visible = false; race.plank(false); hud.flash('flash', 0.6);
     G.voyage = false;
     race.start(mount, player);
+    if (player.item !== 'sword') { player.setItem('sword'); hud.item('sword'); }   // (unarmed the whole race: blade sheathed, items away)
+    if (player.armed) player.setArmed(false);
     remount(mount);
-    G.racing = true; G.raceGo = false; G.raceCount = 3.99; G.raceT = 0;
+    G.racing = true; G.raceGo = false; G.raceCount = 3.99; G.raceT = 0; G.offT = 0; G.offLeft = 0;
     $('archhud').classList.remove('hidden');
     rig.yaw = mount.yaw + Math.PI; rig.snap = true;
     audio.music(race.theme === 'dunes' ? 'ollo' : 'race_snow', 1); G.raceGrove = race.theme === 'dunes';   // (Ollo's song, all the way, on the dunes)
@@ -2028,13 +2030,15 @@ const racePrize = () => [500, 250, 125][Math.min(2, G.raceWins || 0)];
 function raceEnd(kind) {
   G.racing = false; G.raceGo = false;
   $('archhud').classList.add('hidden');
-  const mount = G.raceMount, dq = kind === 'dq', place = dq ? race.bots.length + 1 : race.place;
+  const mount = G.raceMount, dq = kind === 'dq' || kind === 'dqfoot', place = dq ? race.bots.length + 1 : race.place;
   const top = racePrize(), prize = dq ? 0 : [0, top, Math.round(top / 2), Math.round(top / 4)][place] || 0, first = !dq && place === 1 && !G.raceWon;
   const say = (text, tick, extra = {}) => ({ say: 'FERN', text, color: '#9cff7a', pitch: 1.05, tick, ...extra });
   if (dq) {
     const near = (dt) => { const p = player.pos; shot(p.clone().add(V(4, 3, 4)), p.clone().add(V(0, 1.5, 0)), dt, 3); };
-    startStory([say('DISQUALIFIED! Wings off the ground on this course? Out you go.', near, { enter: () => { sfx('deny'); if (mount.flying) mount.flying = false; } }),
-      say('No prize for flyers. Come back and race it properly!', near)], () => raceHome(mount, 0, false, { dq: true }));
+    const why = kind === 'dqfoot' ? ['DISQUALIFIED! Off your horse in a horse race? Out you go.', 'Stay in the saddle next time!']
+      : ['DISQUALIFIED! Wings off the ground on this course? Out you go.', 'No prize for flyers. Come back and race it properly!'];
+    startStory([say(why[0], near, { enter: () => { sfx('deny'); if (mount.flying) mount.flying = false; } }),
+      say(why[1], near)], () => raceHome(mount, 0, false, { dq: true }));
     return;
   }
   // the finishing order: who crossed first, the hero, then the rest as they were
@@ -2451,11 +2455,11 @@ function oskaOi() {
 function startArchery() {
   const on = riding(); if (on) on.dismount(player);
   G.archFrom = { p: player.pos.clone(), f: player.facing, item: player.item };
-  G.mpKept = null; G.mpTaken = 0; G.oiN = 0; G.oiWant = false; G.mgOnly = ['bow', 'jar'];
+  G.mpKept = null; G.mpTaken = 0; G.oiN = 0; G.oiWant = false; G.mgOnly = ['bow'];   // (the bow only, held till it's over)
   const replay = (G.archeryRuns || 0) > 0;
   archery.start(replay);
   archeryPlace(0);
-  if (G.hasBow) { player.setItem('bow'); hud.item('bow'); }
+  if (G.hasBow) { player.setItem('bow'); hud.item('bow'); player.itemLock = 'bow'; }
   $('archhud').classList.remove('hidden'); archHud();
   audio.music('ollo', 1);
   hud.banner('THE SUNSCAR TOURNAMENT', replay ? 'Griska the goblin archer joins!' : `Round 1 \u00b7 ${ARROWS} arrows`);
@@ -2541,7 +2545,7 @@ let archCarpet = null;
 function endArchery(place, first) {
   if (first) G.archeryWon = true;
   G.archeryRuns = (G.archeryRuns || 0) + 1;
-  archery.stop(); G.mgOnly = null;
+  archery.stop(); G.mgOnly = null; player.itemLock = null;
   $('archhud').classList.add('hidden');
   G.mpLock = false; if (G.mpKept != null) { setMP(G.mpKept); G.mpKept = null; }
   if (G.mpTaken) { setMP(Math.min(MP_MAX, (G.mp || 0) + G.mpTaken)); G.mpTaken = 0; }   // (a skipped finale: it's still yours)
@@ -3225,7 +3229,7 @@ function updateWheel(inp) {
   hud.wheel(true, items, W.sel, angs);
 }
 // a cut from the saddle to one side (-1 left, 1 right): the hammer pounds there instead, its weight turning the horse
-function rideSwing(steed, sideSign, low = false) {
+function rideSwing(steed, sideSign, low = false, heavy = false) {
   const item = player.item, F = V(Math.sin(steed.yaw), 0, Math.cos(steed.yaw)), side = V(Math.cos(steed.yaw), 0, -Math.sin(steed.yaw)).multiplyScalar(-sideSign);
   if (low) {   // the second cut: over the side, low and long (the lean is drawn in rideAttack)
     player.layer(sideSign > 0 ? 'RideSwing' : 'Backhand', { mask: sideSign > 0 ? null : player.UPPER, fadeIn: 0.05, auto: true, keep: true, ts: 1.15 });   // (the same sweep, slower, leaning down that side)
@@ -3243,18 +3247,19 @@ function rideSwing(steed, sideSign, low = false) {
     }, 230);
     return;
   }
-  player.layer(sideSign > 0 ? 'RideSwing' : 'Backhand', { mask: sideSign > 0 ? null : player.UPPER, fadeIn: 0.05, auto: true, keep: true, ts: 1.4 });
-  sfx('swing', { rate: item === 'hammer' ? 0.6 : 0.9, vol: 1.1 });
+  const ham = item === 'hammer';   // (the hammer swings slower and lands later; the second blow of its string, heavier)
+  player.layer(sideSign > 0 ? 'RideSwing' : 'Backhand', { mask: sideSign > 0 ? null : player.UPPER, fadeIn: 0.05, auto: true, keep: true, ts: ham ? (heavy ? 0.85 : 1.0) : 1.4 });
+  sfx('swing', { rate: ham ? (heavy ? 0.5 : 0.6) : 0.9, vol: ham && heavy ? 1.3 : 1.1 });
   setTimeout(() => {
     if (!steed.riding) return;
-    if (item === 'hammer') { player.hooks.pound(steed.pos.clone().addScaledVector(side, 1.8).addScaledVector(F, 0.6)); steed.nudge(-0.22 * sideSign); steed.lean = 0.25; return; }
+    if (ham) { player.hooks.pound(steed.pos.clone().addScaledVector(side, heavy ? 2.0 : 1.8).addScaledVector(F, 0.6), heavy ? 1.35 : 1); steed.nudge((heavy ? -0.34 : -0.22) * sideSign); steed.lean = heavy ? 0.4 : 0.25; return; }
     const face = player.facing, m = { range: 2.8, arc: 170, dmg: player.bladeName === 'LegendSword' ? 3 : 2, kb: 6, up: 2 };
     player.facing = Math.atan2(side.x, side.z);
     enemies.hitTest(player, m, 0, new Set(), (e) => onPlayerHit(e, m));
     for (const h of world.strike(player.pos, player.facing, 2.6, player.bladeName === 'LegendSword', new Set())) sceneryHit(h);
     for (const p of world.cutTufts(player.pos, player.facing)) { burst(p); plantDrop(p, p.kind === 'shroom' ? 'shroom' : 'grass'); }
     player.facing = face;
-  }, 160);
+  }, ham ? (heavy ? 380 : 300) : 160);
 }
 // fighting from the saddle: the sword cuts to the side, the bow shoots ahead (aim helps), the hammer pounds beside
 // you and its weight turns the horse
@@ -3265,6 +3270,13 @@ function rideAttack(inp, dt) {
   if (player.item === 'chain') { if ((inp.sword || inp.tech) && G.rideCd <= 0) { G.rideCd = 0.6; player.hooks.chain?.(1, true); } return; }
   if (player.item === 'sword' || player.item === 'hammer') {   // X: a cut to the left; RT: a cut to the right
     if (G.rideCd > 0 || !(inp.sword || inp.tech)) return;
+    if (player.item === 'hammer') {   // the hammer: two heavy blows, slower than the sword, then a rest before the next pair
+      const second = G.rideCombo === 1 && G.time - (G.rideComboT || -9) < 1.5;
+      G.rideCombo = second ? 0 : 1; G.rideComboT = G.time;
+      G.rideCd = second ? 1.3 : 0.75;
+      rideSwing(riding() || MOUNTS[0], inp.sword ? -1 : 1, false, second);
+      return;
+    }
     if (player.item === 'sword' && !player.armed) player.setArmed(true);   // (the blade out, so you see it swing)
     // the sword cuts in twos: a second press soon after the first leans out over that side and cuts low
     const low = player.item === 'sword' && G.rideCombo === 1 && G.time - (G.rideComboT || -9) < 0.8;
@@ -4434,7 +4446,7 @@ function updateBigMap(inp, dt) {
 let mapHintWas = '';
 function mapHint(s) { if (s !== mapHintWas) { mapHintWas = s; $('bmhint').innerHTML = t3d(s); } }
 const fairies = new Fairies(scene, T, fx);
-Object.assign(window.__game, { grottos, fairies, enterGrotto, leaveGrotto, enterIce, fishEnd, spawnGem, spawnMagic, newsOf, payBundle: (...a) => payBundle(...a), gemWords: (n) => gemWords(n),spawnWildFairy: (p) => spawnWildFairy(p || player.pos.clone().addScaledVector(player.F, 1.5)) });
+Object.assign(window.__game, { grottos, fairies, enterGrotto, leaveGrotto, enterIce, fishEnd, startArchery, raceEnd, spawnGem, spawnMagic, newsOf, payBundle: (...a) => payBundle(...a), gemWords: (n) => gemWords(n),spawnWildFairy: (p) => spawnWildFairy(p || player.pos.clone().addScaledVector(player.F, 1.5)) });
 const fadeEl = $('fade'), fade = (k) => { fadeEl.style.opacity = Math.max(0, Math.min(1, k)); };
 function spawnWildFairy(p) {
   const g = V(p.x, world.ground(p.x, p.z, p.y + 1), p.z);
@@ -5835,13 +5847,18 @@ function updatePlay(dt, gdt, inp) {
     pipSay(pot ? 'You\'re hurt! Quick, a potion! (R, or the wheel: TAB / LB)' : fay ? 'You\'re hurt! Your fairy can help! (R, or the wheel: TAB / LB)' : 'Careful! You\'re nearly out of hearts!', 'lowhp', 45);
   }
   if (G.racing) {
-    inp.sword = inp.tech = inp.swordHeld = inp.techHeld = inp.map = false;   // (no blades, no items: ride)
+    inp.sword = inp.tech = inp.swordHeld = inp.techHeld = inp.map = inp.drink = false;   // (no blades, no items: ride)
     if (riding()) inp.use = inp.useHeld = false;
     if (!G.raceGo) {
       inp.ix = inp.iy = 0; inp.jump = inp.roll = inp.jumpHeld = inp.rollHeld = false;
       const was = Math.ceil(G.raceCount); G.raceCount -= dt; const now = Math.ceil(G.raceCount);
       if (now !== was) { if (now > 0) { hud.toast(String(now)); sfx('tick', { rate: 1.2 }); } else { G.raceGo = true; G.raceT = 0; hud.toast('GO!'); sfx('horn'); sfx('crowd', { vol: 0.5 }); } }
     } else G.raceT += dt;
+    // off the horse mid-race (thrown, bucked): back in the saddle within 3 s or you're out
+    G.offT = riding() || !G.raceGo ? 0 : (G.offT || 0) + dt;
+    if (G.offT > 0) { const left = Math.ceil(3 - G.offT); if (left !== G.offLeft) { G.offLeft = left; if (left > 0) { hud.toast(`BACK IN THE SADDLE! ${left}`); sfx('tick', { rate: 1.3 }); } } }
+    else G.offLeft = 0;
+    if (G.offT > 3) { raceEnd('dqfoot'); return; }
     const r = race.update(dt, G.time, player, G.raceGo);
     if (!G.raceGrove && race.heroI / race.P.length > 0.6) { G.raceGrove = true; audio.music('race_grove', 2.5); }   // (out of the snow, into the woods)
     if (r) { raceEnd(r); return; }
@@ -5849,7 +5866,7 @@ function updatePlay(dt, gdt, inp) {
     $('archhud').innerHTML = t3d(G.raceGo ? `PLACE ${race.place || race.bots.length + 1}/${race.bots.length + 1} \u00b7 ${Math.round(race.left ?? race.len)} M TO GO \u00b7 ${Math.floor(tm / 60)}:${String(tm % 60).padStart(2, '0')}` : 'NO FLYING!');
   }
   if (archery.on) {
-    if (player.item !== 'bow' && player.item !== 'jar' && player.state === 'free') { player.setItem('bow'); hud.item('bow'); }
+    if (player.item !== 'bow' && player.state === 'free') { player.setItem('bow'); hud.item('bow'); }
     if (G.oiWant && G.state === 'play') { G.oiWant = false; oskaOi(); return; }
     if (archery.update(dt, G.time, player) === 'done') { archeryRound(); return; }
     archHud();
@@ -5954,7 +5971,7 @@ function updatePlay(dt, gdt, inp) {
       }
     }
   }
-  if (inp.drink && G.state === 'play' && player.state === 'free' && !G.inIce) {   // (no drinking in Tilda's match)
+  if (inp.drink && G.state === 'play' && player.state === 'free' && !G.inIce && !archery.on && !G.racing) {   // (no drinking in the games)
     const fullH = player.hearts >= player.maxHearts, fullM = !G.hasMagic || G.mp >= MP_MAX;
     if (G.jars.includes('potion') && !(fullH && fullM)) drinkPotion();
     else if (G.jars.includes('pixie') && !fullH) freeFairy();

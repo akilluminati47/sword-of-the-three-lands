@@ -40,11 +40,9 @@ const TECH = new Set([...STRINGS.tech, ...FIST, 'ShieldBash', 'Earthbreaker', 'F
 const BLADE = new Set(['Crescent', 'Uppercut']);   // technique moves that still swing the blade (they cut like it)
 // the hammer's X string: 1, the overhead smash (lands when the haft points straight out, 0.25 s in); 2, pressed again
 // as it lands, the leaping slam (the Finisher's leap, landing on its frame ~10.4 of 22): further, wider, heavier
-// Slower than the sword on purpose (heavy, not spammy): both blows played slower, a beat before the slam, and a rest
-// after the string (rest, s) before the next can start
 const POUND = {
-  1: { clip: 'Overhead', ts: 0.64, hitAt: 0.3, reach: 1.0, k: 1, rest: 0.35 },
-  2: { clip: 'Finisher', ts: 0.76, hitFrac: 9.4 / 21, reach: 1.25, k: 1.35, lunge: 3.2, rest: 0.75 },
+  1: { clip: 'Overhead', ts: 0.78, hitAt: 0.25, reach: 1.0, k: 1 },
+  2: { clip: 'Finisher', ts: 0.9, hitFrac: 9.4 / 21, reach: 1.25, k: 1.35, lunge: 3.2 },
 };
 // hold the button, release in context
 const CHARGED = {
@@ -369,11 +367,10 @@ export class Player {
 
   // hammer: X swings it overhead and the head lands in front with a quake; X again while it lands (press fast) leaps
   // into a second, heavier slam
-  hammerInput(inp, dt = 0) {
-    this.poundCool = Math.max(0, (this.poundCool || 0) - dt);
+  hammerInput(inp) {
     if (!inp.sword) return;
     if (this.state === 'pound') { if (this.poundStep === 1 && this.stateT > 0.06) this.poundNext = true; return; }
-    if (!['free', 'land'].includes(this.state) || !this.grounded || this.live(this.sheathL) || this.poundCool > 0) return;   // (still resting from the last string)
+    if (!['free', 'land'].includes(this.state) || !this.grounded || this.live(this.sheathL)) return;
     this.startPound(1);
   }
 
@@ -405,8 +402,8 @@ export class Player {
       this.pounded = true;
       this.hooks.pound?.(this.pos.clone().addScaledVector(this.F, P.reach), P.k);
     }
-    if (this.poundNext && this.pounded && this.stateT > hitAt + 0.22) { this.startPound(2); return; }   // (a heavy beat before the slam)
-    if (this.stateT >= (L?.dur || 1) / P.ts - 0.1 || (this.pounded && !this.poundNext && this.stateT > hitAt + 0.5 && (this.inDir.mag > 0.4 || this.jbuf > 0 || this.rbuf > 0))) { this.poundCool = P.rest; this.toFree(0.15); }
+    if (this.poundNext && this.pounded && this.stateT > hitAt + 0.12) { this.startPound(2); return; }
+    if (this.stateT >= (L?.dur || 1) / P.ts - 0.1 || (this.pounded && !this.poundNext && this.stateT > hitAt + 0.35 && (this.inDir.mag > 0.4 || this.jbuf > 0 || this.rbuf > 0))) this.toFree(0.15);
   }
 
   // hauled along the chain to `hang` (the Chainshot moves us; no gravity on the line)
@@ -885,7 +882,7 @@ export class Player {
       inp = { ...inp, tech: false, techHeld: false };
     } else this.shieldHeld = false;
     if (inp && this.item === 'hammer' && !['cine', 'dead', 'ride', 'hang'].includes(this.state)) {
-      this.hammerInput(inp, dt);
+      this.hammerInput(inp);
       inp = { ...inp, sword: false, swordHeld: false };
     }
     if (inp && !['cine', 'dead'].includes(this.state)) {
