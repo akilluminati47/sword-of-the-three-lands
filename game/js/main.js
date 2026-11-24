@@ -5785,6 +5785,22 @@ function region(dt) {
   else { G.visited[r] = true; hud.banner(BIOMES[r].name, ''); }
 }
 
+// Frostreach's cold: stand still out in the snow for 2 s and it bites, half a heart (a hit, as from a foe), and again
+// every 2 s you stay put; a frosty breath just before. Moving or jumping keeps it off, and so does the saddle (the
+// horse keeps the hero warm); not in a talk or a scene, a race, Gharn's hall or underground
+function coldBite(dt) {
+  const still = player.state === 'free' && player.grounded && player.speed < 0.4;
+  const cold = !G.inGharn && !G.racing && !G.voyage && !riding() && world.region(player.pos.x, player.pos.z).idx === 2;
+  if (!cold || !still || (box.open && !box.el.classList.contains('auto'))) { G.coldT = 0; G.coldPuff = false; return; }
+  G.coldT = (G.coldT || 0) + dt;
+  if (G.coldT > 1.2 && !G.coldPuff) { G.coldPuff = true; fx.sparks(player.pos.clone().add(V(0, 1.5, 0)).addScaledVector(player.F, 0.25), 0xe8f6ff, 6, 0.8); }
+  if (G.coldT < 2) return;
+  G.coldT = 0; G.coldPuff = false;
+  fx.sparks(player.pos.clone().add(V(0, 1, 0)), 0xd8f0ff, 14, 2.5);
+  sfx('crystal', { rate: 1.6, vol: 0.4 });
+  if (player.hurt(1, player.pos.clone().addScaledVector(player.F, -1), false)) pipSay("It's cold! Better keep moving!", 'cold', 40);
+}
+
 function fallNet() {
   const p = player.pos;
   if (![p.x, p.y, p.z, player.vy].every(Number.isFinite)) { player.spawn((G.checkpoint || world.start).clone(), 0); rig.snap = true; return true; }
@@ -6303,7 +6319,7 @@ function updatePlay(dt, gdt, inp) {
   { const rm = riding(), sp = rm ? rm.speed || 0 : Math.hypot(player.hv.x, player.hv.z);
     rig.chase = DEV.mode === 'touch' && !!window.__game.touch?.chase && sp > 3 && !player.target && ['free', 'ride'].includes(player.state); }
   rig.update(dt, player, world);
-  if (G.inKeep) twistView(dt); else if (!under()) region(dt);
+  if (G.inKeep) twistView(dt); else if (!under()) { region(dt); coldBite(dt); }
 
   for (const s of world.shrines) {
     if (s.collected) continue;
