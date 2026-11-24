@@ -997,7 +997,7 @@ chain.hooks.home = (h) => {
 chain.hooks.pot = (b) => { const so = world.potAt(b); if (!so) return false; smashPot(so); return true; };
 // rooms that get grunts on the first visit: goblins in the keep's halls; skeletons in the sky base's (they come back)
 const GOB_ROOMS = new Set(['eye', 'torch', 'crystal', 'key', 'lever', 'twist', 'wind', 'chasm']);
-const SKEL_ROOMS = new Set(['bootvault', 'floatgap', 'pegs', 'heavy', 'chains', 'combo']);
+const SKEL_ROOMS = new Set(['bootvault', 'floatgap', 'pegs', 'heavy', 'chains', 'combo', 'maproom', 'eye', 'crystal', 'twist', 'lever', 'chasm', 'wind']);
 function gruntsFor(d, r, kind) {
   if (r.grunts) return;
   r.grunts = true;
@@ -4963,6 +4963,7 @@ const ROOM_TIPS = {
   twist: () => 'The arches roll the whole view. Watch the floor, not the walls!',
   swing: () => 'Jump onto a lantern, swing, then leap to the next. One chain climbs to the balcony!',
   trial: () => 'Pull the lever and stones rise out of the pit. Cross before they sink!',
+  maproom: (r) => !r.chest?.open && 'Shoot through the brazier\'s flame and the arrow catches. Light every torch and the map turns up!',
   bootvault: (r) => !r.chest?.open && 'The chest is up on that ledge. Shoot the eye, or bite the post with the Chainshot!',
   floatgap: () => (G.hasBoots ? 'Walk off the edge: the boots hold you while the green bar lasts.' : 'Far too far to jump. Something in here must help.'),
   wisp: () => !G.wispDone && 'Fire arrows into its lantern (hold the draw)! Shield up against the gusts.',
@@ -4976,7 +4977,7 @@ const ROOM_TIPS = {
   chains: () => !skyBase.bossKey && 'The boss key is up on that balcony. Swing from the far lantern, or bite the post!',
   combo: (r) => !r.solved && 'Float out to the island, then pound its plate!',
   shell: () => !G.shellDone && 'Pound the floor beside it and it flips. Then the belly!',
-  shade: () => 'It parries every blade. Pound it down with the hammer!',
+  shade: () => (shade.phase2 ? 'Break its guard (a fire arrow, or its beam blocked back), then float over on the boots and close the gap!' : 'It parries every blade. Pound it down with the hammer!'),
 };
 function roomTip() {
   if (G.inGharn) return gharnTip();
@@ -5058,7 +5059,7 @@ shade.hooks.noLight = () => { sfx('clank', { rate: 0.8 }); pipSay('It hides in t
 
 shade.hooks.hurt = () => { sfx('hit'); G.hitstop = Math.max(G.hitstop, 0.06); };
 shade.hooks.recover = () => pipToast('It\'s up again!', 40);
-shade.hooks.phase2 = () => { fx.shake = 1.4; pipSay('The floor\'s going! Walk the gold path between the islands!', 'shadefloor'); };
+shade.hooks.phase2 = () => { fx.shake = 1.4; pipSay('The floor\'s going! Break its guard, then float over on the boots and close the gap!', 'shadefloor'); };
 shade.hooks.stagger = () => { G.slow = Math.max(G.slow, 0.5); pipToast('It\'s reeling! Get over there!', 25); };
 shade.hooks.dying = () => { G.slow = 2.4; audio.music(null, 2); };
 shade.hooks.defeated = () => { G.shadeDark = false; skyBase.unlockOut('shade'); hud.bossBar(false); audio.music(null, 2); startStory(summitBeats(), startDuel); };

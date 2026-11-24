@@ -339,7 +339,7 @@ export class Keep {
       r.eyes.push(this.eye({ p, yaw: Math.atan2(-dx, -dz) }));
     }
     r.spawn = [[-4, 0], [4, 1]];
-    this.chestAt(r, -5.6, -5.6, 'map');
+    this.chestAt(r, -5.6, -5.6, this.eyeChest ?? 'map');
   }
 
   // a chest facing the middle of its room (kind: key, map, chain)
@@ -676,7 +676,7 @@ export class Keep {
       r.rings.push(g);
     }
     r.spawn = [[-3, 2], [3, -2]];
-    this.secretTorches(r, [[-HALF + 0.3, 2.5, 'l'], [HALF - 0.3, -2.5, 'r']], -5.2, 6.2, 'boss');
+    this.secretTorches(r, [[-HALF + 0.3, 2.5, 'l'], [HALF - 0.3, -2.5, 'r']], -5.2, 6.2, this.twistChest ?? 'boss');
   }
 
   room_dining(r) {
@@ -1095,7 +1095,7 @@ export class Keep {
 
   // the rising hall's switch: pulled, struck with the sword or shot, the stones rise and the clock starts (again)
   pullTrial(r) {
-    const T = r.trial, again = T.t > 0, D = T.T || TRIAL_T;
+    const T = r.trial, again = T.t > 0, D = (T.T || TRIAL_T) * (this.trialK || 1);
     T.t = D; T.last = Math.ceil(D);
     T.handle && (T.handle.rotation.x = 0.7);   // (it snaps back and goes over again)
     this.sfx('lever'); this.sfx('quake', { vol: 0.5, rate: 1.3 });
@@ -1275,7 +1275,7 @@ export class Keep {
       t.fl.m.visible = t.fl.g.visible = true;
       this.sfx('torch');
       this.fx.sparks(t.p.clone(), 0xffa040, 12, 4);
-      if (r.torches.every((x) => x.lit)) this.solve(r);
+      if (r.torches.every((x) => x.lit)) { this.solve(r); if (r.torchChest) this.reveal(r); }   // (the Compass Hall's map)
       return true;
     }
     return false;
@@ -1300,7 +1300,7 @@ export class Keep {
 
   strikeCrystal(r, cr = r.crystal) {
     if (r.solved) return;
-    cr.act = 9;
+    cr.act = this.crystalT ?? 9;
     this.sfx('crystal', { rate: 1.1 + r.crystals.filter((c) => c.act > 0).length * 0.15 });
     this.fx.sparks(cr.hitP.clone(), 0x50ff80, 16, 6);
     if (r.crystals.every((c) => c.act > 0)) { this.solve(r); this.sfx('puzzle'); this.hooks.crystal?.(r); }
@@ -1345,6 +1345,7 @@ export class Keep {
     s.doors.forEach((o, i) => { const d = this.doors[i]; if (d && o) { d.opened = true; if (d.solid) d.solid.off = true; d.lift = 4.2; } });
     for (const r of this.rooms) if (r.ladder && r.solved) { r.ladder.y = 0; r.ladder.fell = true; r.ladder.o.position.y = r.ladder.y0; }
     for (const r of this.rooms) if (r.trialEye && r.chest?.open) { r.trialEye.hit = true; this.reveal(r, true); }
+    for (const r of this.rooms) if (r.torchChest && (r.chest?.open || r.torches?.every((t) => t.lit))) this.reveal(r, true);
     for (const r of this.rooms) if (r.brazChest && r.chest?.open) { this.reveal(r, true); for (const b of this.braz || []) if (b.r === r) { b.lit = true; b.fl.m.visible = b.fl.g.visible = true; } }
     return true;
   }
@@ -1488,7 +1489,7 @@ export class Keep {
       const f = DIRS[r.din], side = V(f[1], 0, -f[0]).multiplyScalar(r.gustDir);
       const loc = player.pos.clone().sub(r.c), w = loc.x * f[0] + loc.z * f[1], u = loc.x * f[1] - loc.z * f[0];
       const shelter = r.posts.some((p) => Math.abs(p.w - w) < 0.9 && Math.sign(p.u - u) === -r.gustDir * 1 && Math.abs(p.u - u) < 1.8);
-      if (on && !shelter && player.grounded && Math.abs(w) < 6.6) player.pos.addScaledVector(side, dt * 3.0);
+      if (on && !shelter && player.grounded && Math.abs(w) < 6.6) player.pos.addScaledVector(side, dt * 3.0 * (this.windK || 1));
       if (on && Math.random() < dt * 40) {
         const a = this.L(r, -r.gustDir * 8, (Math.random() - 0.5) * 14, 0.5 + Math.random() * 3);
         this.fx.sprite(a, 0xd8d0ff, { v: side.clone().multiplyScalar(14), life: 1.1, size: 0.25 });

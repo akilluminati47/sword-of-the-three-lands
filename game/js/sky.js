@@ -27,13 +27,19 @@ const carpetMat = () => (CARPET ||= ps1Mat({ color: 0x8a1a2a }));   // (a red ru
 // how far a heavy switch's plate sinks (model units): its face comes to rest 0.04 above the stone ring's inner floor
 // (z 0.04), never on it, so the two never fight; the plate's face is at 0.2 raised, the ring's rim at 0.18
 const PLATE_SINK = 0.12;
-const NAMES = { entry: 'SKY LANDING', bootvault: 'BOOT VAULT', floatgap: 'THE DRIFT', wisp: 'STORM HALL', pegs: 'PEG HALL',
+const NAMES = { entry: 'SKY LANDING', maproom: 'COMPASS HALL', eye: 'WATCHING HALL', crystal: 'CRYSTAL SPIRE', wind: 'GALE WALK', trial: 'SINKING STONES',
+  swing: 'LANTERN HALL', twist: 'TURNING HALL', chasm: 'CLOUD CHASM', lever: 'DRAWBRIDGE', bootvault: 'BOOT VAULT', floatgap: 'THE DRIFT', wisp: 'STORM HALL', pegs: 'PEG HALL',
   heavy: 'WEIGHT ROOM', window: 'LANTERN WINDOW', chains: 'CHAIN HALL', combo: 'THE ANVIL', shell: 'IRON NEST', shade: 'MIRROR HALL' };
-const ORDER = ['entry', 'bootvault', 'floatgap', 'wisp', 'pegs', 'heavy', 'window', 'chains', 'combo', 'shell', 'shade'];
-const DIN = [0, 0, 0, 0, 1, 0, 0, 0, 3, 3, 0];   // the way in to each room (pit rooms run straight through)
+// twenty halls, the keep's own puzzles among them made harder (skeletons, archers, shorter timers, stronger gusts), and
+// the long lantern hall. The map and compass wait in the Compass Hall: light every torch and the chest shows
+const ORDER = ['entry', 'maproom', 'bootvault', 'floatgap', 'eye', 'wisp', 'pegs', 'crystal', 'heavy', 'wind', 'window', 'trial', 'swing', 'chains',
+  'twist', 'combo', 'chasm', 'lever', 'shell', 'shade'];
+const STRAIGHT = new Set(['floatgap', 'window', 'combo', 'lever', 'wind', 'twist', 'chasm', 'swing', 'trial']);   // (pit halls run straight through)
+const LONG = new Set(['swing']);
+const BIG = new Set(['wisp', 'shade']);   // (11 m halls: never side by side)
+const BARRED = new Set(['eye', 'crystal', 'wisp', 'heavy', 'window', 'combo']);   // (their way out opens when they're solved)
 // door out of each room; the mirror hall's is the boss door (its key is up the chain hall's balcony); the lantern
 // window's bars lift when its high brazier burns
-const REQ = ['open', 'open', 'open', 'barred', 'open', 'barred', 'barred', 'open', 'barred', 'boss'];
 
 // the boss record the enemy system hits (sword, arrows, reflected bolts all land in onHit)
 function bossRecord(boss, kind, T, pos, root, mats, centerY) {
@@ -54,24 +60,51 @@ export class SkyBase extends Keep {
     this.plates = [];
     this.steps = [];
     this.tiles = [];
+    // the keep's rooms, harder up here: the eye hall's chest is gems (the map is the Compass Hall's), the turning hall's
+    // secret is magic (the boss key is the chain hall's), crystals hold the bars 6 s, the stones sink sooner, gusts shove harder
+    Object.assign(this, { eyeChest: 'gems', twistChest: 'magic', crystalT: 6, trialK: 0.8, windK: 1.35 });
   }
 
+  // the halls on the grid: a seeded walk that never crosses itself, pit halls straight through, the lantern hall two
+  // cells long, the two 11 m halls never side by side
   gen(seed) {
-    this.R = mulberry32(seed * 31 + 5);
-    const rooms = [];
-    let gx = 0, gz = 0;
-    ORDER.forEach((type, i) => {
-      if (i) { gx += DIRS[DIN[i]][0]; gz += DIRS[DIN[i]][1]; }
-      rooms.push({ type, gx, gz, din: DIN[i], dout: i < ORDER.length - 1 ? DIN[i + 1] : -1 });
-    });
-    this.rooms = rooms;
-    this.doors = REQ.map((req, i) => ({ a: i, b: i + 1, d: rooms[i].dout, req }));
-    this.attempts = 1;
+    for (let attempt = 0; attempt < 400; attempt++) {
+      const R = mulberry32(seed * 31 + 5 + attempt * 977);
+      const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+      const rooms = [{ type: 'entry', gx: 0, gz: 0, din: 0 }], used = new Set(['0,0']), big = new Set();
+      let ok = true, dir = 0;
+      for (let i = 1; i < ORDER.length && ok; i++) {
+        const prev = rooms[i - 1], type = ORDER[i], long = LONG.has(type);
+        const opts = STRAIGHT.has(prev.type) || prev.type === 'entry' ? [dir] : shuffle([dir, (dir + 1) % 4, (dir + 3) % 4]);
+        ok = false;
+        for (const d of opts) {
+          const bx = prev.long ? prev.ex : prev.gx, bz = prev.long ? prev.ez : prev.gz;
+          const gx = bx + DIRS[d][0], gz = bz + DIRS[d][1], ex = gx + DIRS[d][0], ez = gz + DIRS[d][1];
+          if (used.has(`${gx},${gz}`) || (long && used.has(`${ex},${ez}`))) continue;
+          const lx = long ? ex : gx, lz = long ? ez : gz;
+          if (STRAIGHT.has(type) && used.has(`${lx + DIRS[d][0]},${lz + DIRS[d][1]}`)) continue;   // (its straight way out must be free)
+          if (BIG.has(type) && DIRS.some(([x, z]) => big.has(`${gx + x},${gz + z}`))) continue;
+          rooms.push(long ? { type, gx, gz, din: d, long, ex, ez } : { type, gx, gz, din: d });
+          used.add(`${gx},${gz}`); if (long) used.add(`${ex},${ez}`);
+          if (BIG.has(type)) big.add(`${gx},${gz}`);
+          prev.dout = d; dir = d; ok = true;
+          break;
+        }
+      }
+      if (!ok) continue;
+      rooms[rooms.length - 1].dout = -1;
+      this.rooms = rooms;
+      this.doors = rooms.slice(0, -1).map((r, i) => ({ a: i, b: i + 1, d: r.dout, req: rooms[i + 1].type === 'shade' ? 'boss' : BARRED.has(r.type) ? 'barred' : 'open' }));
+      this.R = R;
+      this.attempts = attempt + 1;
+      return;
+    }
+    throw new Error('sky base: no layout');
   }
 
   // (the keep's build, minus the gate out: the landing has the lift beam instead)
   build() {
-    this.rooms.forEach((r, i) => { r.i = i; r.c = this.center(r); r.h = this.roomH[r.type] || HALF; r.name = this.names[r.type]; r.solved = false; r.visited = false; });
+    this.rooms.forEach((r, i) => { r.i = i; r.c = this.center(r); r.h = this.roomH[r.type] || HALF; r.hl = r.long ? P / 2 + r.h : r.h; r.name = this.names[r.type]; r.solved = false; r.visited = false; });
     for (const dr of this.doors) {
       const a = this.rooms[dr.a], b = this.rooms[dr.b];
       (a.doorSides ||= {})[dr.d] = dr;
@@ -133,7 +166,6 @@ export class SkyBase extends Keep {
   room_entry(r) {
     for (const [u, w] of [[-5, -2], [5, -2], [-5, 4], [5, 4]]) { this.prop('Pillar', this.L(r, u, w), 0, 1.2); this.cyl(this.L(r, u, w), 0.85, 6); }
     for (const s of [-1, 1]) this.banner(this.L(r, s * 7.4, 1, 3.5), this.yawIn(r) + s * Math.PI / 2);
-    this.chestAt(r, 4.6, 4.6, 'map', false);   // (the map and compass, first of all)
     const pad = this.L(r, 0, -4.5);
     this.skyProp('Lift', pad, 0, 0.9);
     this.beamAt(pad);
@@ -148,6 +180,20 @@ export class SkyBase extends Keep {
     this.group.add(m);
     (this.beams ||= []).push(m);
   }
+
+  // the Compass Hall: the keep's torch room (a plain arrow through the brazier's flame catches; carry it to each cold
+  // torch on the walls), and when every torch burns the map and compass show in their chest
+  room_maproom(r) {
+    this.room_torch(r);
+    this.chestAt(r, -4.6, 4.6, 'map');
+    r.chest.hidden = true; r.chest.o.visible = false; r.chest.solid.off = true; r.torchChest = true;
+    this.archerAt(r, 5.5, 6.5);
+  }
+
+  // the keep's halls, harder: an archer watching each
+  room_eye(r) { super.room_eye(r); this.archerAt(r, 5.5, 6.5); }
+  room_crystal(r) { super.room_crystal(r); this.archerAt(r, -5.5, 6.5); }
+  room_twist(r) { super.room_twist(r); this.archerAt(r, 5.5, -6.5); }
 
   room_bootvault(r) {
     const M = this.M;
