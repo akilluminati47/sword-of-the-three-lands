@@ -3579,8 +3579,27 @@ function spawnPoop(p) {
   g.position.set(p.x, world.ground(p.x, p.z, p.y + 1), p.z);
   g.rotation.y = Math.random() * Math.PI * 2;
   scene.add(g);
-  poops.push({ g, t: Math.random() * 5 });
+  const pp = { g, t: Math.random() * 5 };
+  poops.push(pp);
   sfx('splat', { rate: 1.3, vol: 0.5 });
+  return pp;
+}
+// fed three mouthfuls of hay from the saddle, a horse may leave a stinker behind it (an even chance, you still on its
+// back); no roll again till you've scooped that one up. Pip has a word about it
+const HORSE_POOP = ['Clean that up, hero! Ollo will want it.', 'I don\'t know what Ollo does with them all, but he loves stinkers.',
+  'Another one! Scoop it before somebody steps in it.'];
+function horseFed(h) {
+  h.fed = (h.fed || 0) + 1;
+  if (h.fed < 3 || (h.poop && poops.includes(h.poop))) return;   // (its last one still lies there: no roll)
+  h.fed = 0;
+  if (Math.random() >= (G.poopOdds ?? 0.5)) return;   // (G.poopOdds: tests only, never saved)
+  setTimeout(() => {
+    if (!h.riding) return;
+    h.poop = spawnPoop(h.pos.clone().addScaledVector(V(Math.sin(h.yaw), 0, Math.cos(h.yaw)), -1.5));
+    sfx('snort', { rate: 0.8, vol: 0.7 });
+    G.horsePoops = (G.horsePoops || 0) + 1;
+    pipSay(G.horsePoops === 1 ? 'Ew! Your horse left a stinker. Scoop it up for Ollo!' : HORSE_POOP[Math.floor(Math.random() * HORSE_POOP.length)], 'horsepoop', 20);
+  }, 1300);
 }
 window.__game.enterGharn = (inside) => enterGharn(inside); window.__game.bangs = () => [...npcs.list].filter((n) => !n.puppet && !n.f.noTalk).map((n) => [n.f.name, newsOf(n), n.f.key]).filter(([, b, k]) => b && G.heard[k] !== b).map(([a, b]) => [a, b]); window.__game.shopList = () => shopItems().map((i) => i.t.replace(/&middot;/g, '·')).filter((t) => t !== 'LEAVE'); window.__game.blackHorse = blackHorse; window.__game.postGame = () => postGame(); window.__game.setCoins = (n) => setCoins(n); window.__game.openShop = () => openShop(); window.__game.olloF = () => OLLO_JARS.f; window.__game.crewSlots = () => CREW.slots; window.__game.olloKey = () => OLLO_KEY; window.__game.spawnPoop = spawnPoop; window.__game.dropGems = (p, n) => dropGems(p, n); window.__game.pickups = pickups;   // (debug)
 // a glass jar with something in it, for holding up and for the carpet
@@ -4933,7 +4952,7 @@ function haySlotFor(m) {
 const inHollowmere = (p) => Math.hypot(p.x, p.z) < 42 && Math.abs(p.y - world.ground(0, 0, HUB_H + 4)) < 8;
 for (const m of [steed, pegasus]) {
   m.hayNear = (p) => !!HAY.slots && HAY.slots.some((s) => Math.hypot(s.at.x - p.x, s.at.z - p.z) < 1.5);   // (in the saddle, stood at the hay)
-  m.hooks.munch = (h) => { setTimeout(() => { if (!h.riding) return; sfx('leaves', { rate: 0.8, vol: 0.8 }); sfx('chip', { rate: 0.55, vol: 0.5 }); const F = V(Math.sin(h.yaw), 0, Math.cos(h.yaw)); for (let i = 0; i < 6; i++) fx.sprite(h.pos.clone().addScaledVector(F, 1.1).add(V(rnd(-0.15, 0.15), 0.5, rnd(-0.15, 0.15))), 0x9ad050, { v: V(rnd(-0.8, 0.8), rnd(0.8, 1.6), rnd(-0.8, 0.8)), life: 0.5, size: 0.1, add: false }); }, 500); };
+  m.hooks.munch = (h) => { setTimeout(() => { if (!h.riding) return; horseFed(h); sfx('leaves', { rate: 0.8, vol: 0.8 }); sfx('chip', { rate: 0.55, vol: 0.5 }); const F = V(Math.sin(h.yaw), 0, Math.cos(h.yaw)); for (let i = 0; i < 6; i++) fx.sprite(h.pos.clone().addScaledVector(F, 1.1).add(V(rnd(-0.15, 0.15), 0.5, rnd(-0.15, 0.15))), 0x9ad050, { v: V(rnd(-0.8, 0.8), rnd(0.8, 1.6), rnd(-0.8, 0.8)), life: 0.5, size: 0.1, add: false }); }, 500); };
   m.hooks.shake = (h) => { if (h.pos.distanceTo(player.pos) < 22) sfx('snort', { rate: 0.9 + Math.random() * 0.2, vol: 0.7 * earVol(h.pos) }); };
 }
 rider.linger = () => !G.darkCleared;   // (Gharn's horse is long gone; its smoke hangs over the stone till then)
