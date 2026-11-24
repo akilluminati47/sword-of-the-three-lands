@@ -1458,7 +1458,7 @@ function openMenu(page, from) {
 }
 function renderMenu() {
   const items = menuItems();
-  $('menutitle').innerHTML = (hud.plate(MENU.title) || t3d(MENU.title)) + (MENU.page === 'shop' ? `<small class="gemcount">${t3d(`${G.coins}`)}${hud.icons?.gem ? `<img class="gemimg" src="${hud.icons.gem}" alt="">` : ''}</small>` : '');
+  $('menutitle').innerHTML = (hud.plate(MENU.title) || t3d(MENU.title)) + (MENU.page === 'shop' ? `<small class="gemcount">${t3d(`${G.coins}`)}${hud.gemIcon() ? `<img class="gemimg" src="${hud.gemIcon()}" alt="">` : ''}</small>` : '');
   $('menu').classList.toggle('striped', MENU.page === 'settings' || MENU.page === 'remap');
   $('menu').innerHTML = items.map((it, k) => (it.field ? fieldRow(it, k) : it.slider
     ? `<div class="mi slider${k === MENU.sel ? ' sel' : ''}" data-k="${k}"><span class="lbl">${t3d(it.t)}</span><span class="bar" data-key="${it.slider.k}" data-lo="${it.slider.lo}"><i style="width:${SET[it.slider.k] * 10}%"></i></span><b class="val">${SET[it.slider.k]}</b></div>`
@@ -1553,6 +1553,21 @@ window.__game.intro = intro;
 const titlePip = new TitlePip(camera, T, (n, o) => sfx(n, o), { box, style: PIP, emblem: intro.emHolder, title: $('title'), canvas,
   menuRect: (k) => document.querySelectorAll('#tmenu .mi')[k]?.getBoundingClientRect(), fov: () => baseFov });
 titlePip.off = qs.has('nopip');   // (for filming the title)
+// the world's number, on the title and on every pause page: click it and this world's link is copied (to share it)
+for (const el of [$('seed'), $('mseed')]) {
+  el.textContent = `WORLD ${seed}`;
+  el.classList.add('copy');
+  el.title = 'Copy this world\'s link';
+  el.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    if (window.getSelection?.().toString()) return;   // (selecting the text by hand: leave it be)
+    const url = `${location.origin}${location.pathname}?seed=${seed}`;
+    navigator.clipboard?.writeText(url).then(() => {
+      el.textContent = 'LINK COPIED'; sfx('enter');
+      clearTimeout(el.back); el.back = setTimeout(() => { el.textContent = `WORLD ${seed}`; }, 1400);
+    }).catch(() => {});
+  });
+}
 window.__game.titlePip = titlePip;
 const TMENU = { sel: 0 };
 const titleItems = () => [
@@ -3524,7 +3539,7 @@ function leaveKeep() {
 // ---------------------------------------------------------------- money, jars, stinkers and Ollo's carpet
 const purseCap = () => G.purse || 999;   // (999; Kib's big gem bag 1999; the giant one 4999)
 function setCoins(n) { G.coins = Math.max(0, Math.min(purseCap(), n)); hud.coins(G.coins); }
-function purseWide() { hud.wide = (G.keyQuest >= 2 && !G.fortKey) || purseCap() > 999; hud.coinN = null; hud.coins(G.coins); }
+function purseWide() { hud.wide = (G.keyQuest >= 2 && !G.fortKey) || purseCap() > 999; hud.cap = purseCap(); hud.coinN = null; hud.coins(G.coins); }
 G.coins = 0; G.jars = []; G.jarsBought = 0;
 hud.coins(0); hud.jars([]);
 // a stinker: the title's swirl, small, steaming; scoop it into an empty jar, sell it to Ollo
@@ -3637,9 +3652,10 @@ function makeJar(kind) {
     sc.remove(g);
     return url;
   };
-  const gem = XT.Gem.clone();
-  gem.traverse((o) => { if (o.isMesh) o.material = gemMat[1]; });
-  hud.icons = { gem: fit(gem, 0.28, 0.35, 0, 64), key: fit(keep.tpl.Key, 0, 0.5, 0.75), bossKey: fit(XT.BossKey, 0.15, 0.45, 0.6) };
+  // the wallet's gem in each colour (hud.coins picks one by how full it is)
+  const gemIcon = (v) => { const gm = XT.Gem.clone(); gm.traverse((o) => { if (o.isMesh) o.material = gemMat[v]; }); return fit(gm, 0.28, 0.35, 0, 64); };
+  const gems = { green: gemIcon(1), blue: gemIcon(5), red: gemIcon(20), purple: gemIcon(50), yellow: gemIcon(100) };
+  hud.icons = { gem: gems.green, gems, key: fit(keep.tpl.Key, 0, 0.5, 0.75), bossKey: fit(XT.BossKey, 0.15, 0.45, 0.6) };
   { const hv = steed.root.visible; steed.root.visible = true; hud.icons.horse = fit(steed.root, 0.1, -0.9, 0, 72); steed.root.visible = hv; }
   hud.icons.ocarina = fit(XT.Ocarina, 0.55, 0.5, 0.25, 72);
   if (XT.OcarinaGold) hud.icons.ocarinaGold = fit(XT.OcarinaGold, 0.55, 0.5, 0.25, 72);
@@ -6705,6 +6721,7 @@ function tick(now) {
   coop.update(dt, camera);   // the other heroes, and what this one sends them
   touch.update();
   $('pbox').classList.toggle('on', G.state === 'play' && !!hud.promptRaw && !box.open);
+  { const m = ['pause', 'titlemenu', 'controls', 'lobby'].includes(G.state); if (m !== G.menusOn) { G.menusOn = m; document.body.classList.toggle('menus', m); } }   // (every pause page)
   // wherever the screen shakes, the pad in use rumbles with it (even with screen shake off)
   if (fx.shake > (G.lastShake || 0) + 0.05) { const k = Math.min(1, fx.shake); input.rumble(0.25 + k * 0.5, k * 0.9, 90 + k * 280); }
   if (!SET.shake) fx.shake = 0;

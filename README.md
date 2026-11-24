@@ -26,7 +26,7 @@ an ocarina, jars, potions, Wren's map, gems, heart containers and boss keys.
 
 Keyboard and mouse, controller or touch.
 
-**Share a world:** every world has a number (WORLD on the title screen and on each save). Once you load a save or quit to the title, the link carries it (`?seed=4242`), so just send the link. Or add `?seed=` and the number yourself.
+**Share a world:** click WORLD on the title or pause screen to copy its link (or add `?seed=` and its number).
 
 **Saving:** pause, pick SAVE GAME and one of 3 slots (kept in your browser). To carry on, pick LOAD GAME on the title screen.
 
