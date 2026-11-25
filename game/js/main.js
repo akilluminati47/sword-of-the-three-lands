@@ -42,6 +42,8 @@ import * as binds from './binds.js';
 import { Fortress, FORT } from './fortress.js';
 import { IceFish, FEE as ICE_FEE, PRIZE as ICE_PRIZE, GOAL as ICE_GOAL, CARRY as ICE_CARRY, RIVALS as ICE_RIVALS, POND as ICE_POND } from './icefish.js';
 import { GharnKeep, GK, LightRing } from './gharnkeep.js';
+import { Jail, JAIL } from './jail.js';
+import { Gangs } from './gangs.js';
 import { Archery, ARROWS, ROUND_T, potion } from './archery.js';
 import { Race, RACE, RIDERS, makeCarpet } from './race.js';
 const own = (o) => { o.traverse((m) => { if (m.isMesh) m.material = Array.isArray(m.material) ? m.material.map((x) => x.clone()) : m.material.clone(); }); return o; };   // (a copied prop with its own materials)
@@ -180,7 +182,7 @@ player.setupHammer(skyTpl.Hammer);
 let dun = keep;
 let shadeRing = null;   // (the Mirror Hall's lanterns)
 chain.points = () => (G.inGharn ? gk.grapples : G.inKeep ? (G.inSky ? [...skyBase.grapples, ...shell.hornGrapple()] : [...keep.grapples, throne.grapple])
-  : G.inGrotto?.spear ? [{ p: G.inGrotto.spear.p, r: 0.4, yank: () => zapSpear(player.pos.clone().add(V(0, 1.2, 0)), true) }] : []);   // (the claw on the fountain's spire: zap)
+  : G.inGrotto?.spear ? [{ p: G.inGrotto.spear.p, r: 0.4, yank: () => zapSpear(player.pos.clone().add(V(0, 1.2, 0)), true) }] : G.inJail ? [] : fortress.on && fortress.grapples ? fortress.grapples.filter((g) => !g.on || g.on(player.pos)) : []);   // (the claw on the fountain's spire: zap)
 const CHAIN_HIT = { dmg: 1, kb: -5, up: 1, arc: 360, range: 1, tech: true };
 // magic: the last supper sister's lantern lights your arrows; fire arrows burn it, green jars refill it
 const MP_MAX = 32, MP_COST = 4;
@@ -690,6 +692,7 @@ player.hooks.pound = (p, k = 1) => {
 // (a skeleton's buckler can't turn it). hurt: the pound's own blow (RT's moves deal theirs)
 function quake(p, k = 1, hurt = true) {
   if (G.inGharn) gk.onPound(p, k);
+  if (G.inJail) jail.pound(p);
   for (const t of world.cutTufts(p, player.facing)) { burst(t); if (t.kind === 'shroom') { shroomPop(t); plantDrop(t, 'shroom'); } }
   if (!G.inKeep && !under()) {
     for (const h of world.pound(p, 2.6 * k)) poundHit(h);
@@ -896,10 +899,11 @@ const hall = new GharnHall(scene, fx, grunts, gharnSrcHall, gltf.animations, her
 // Gharn's true fortress past Mossgrove (fortress.js): Elder Bram's last "!" raises it; its roof door needs his key
 const fortress = new Fortress({ world, scene, fx, sfx, grunts, glow: glowSprite });
 fortress.lockTpl = keep.tpl.LockSkull || null;   // (his door's lock: the gold skull)
+fortress.postTpl = keep.tpl.GrapplePost || null;   // (the gold rings: a way out from inside)
 fortress.hooks.doorPrompt = () => (G.fortKey ? 'E / A  UNLOCK THE DOOR' : 'E / A  INSPECT THE DOOR');
 fortress.hooks.shut = () => pipSay('They dropped the gate! No way in down here. Over the walls, then!', 'fortgate', 90);
 window.__game.fortress = fortress;
-fortress.hooks.enterPrompt = () => (G.gharnDone ? '' : "E / A  ENTER GHARN'S HALL");
+fortress.hooks.enterPrompt = () => (G.gharnDone ? '' : 'E / A  DOWN TO THE CELLS');
 fortress.hooks.done = () => !!G.gharnDone;
 // Gharn's true hall and the last fight (gharnkeep.js)
 const gk = new GharnKeep({ world, scene, fx, sfx, grunts, proj, enemies, glow: glowSprite, src: gharnSrcBoss, clips: gltf.animations, heroRest, T, XT });
@@ -908,6 +912,15 @@ gk.hooks.hp = (f) => hud.bossBar(true, null, f);
 gk.hooks.fell = () => { player.spawn(gk.entry.clone(), Math.PI); rig.snap = true; };
 gk.hooks.event = (kind, n) => gkEvent(kind, n);
 window.__game.gk = gk;
+const jail = new Jail({ world, scene, fx, sfx, grunts, glow: glowSprite, T, keepTpl: keep.tpl });
+jail.hooks.opened = () => { G.hitstop = Math.max(G.hitstop, 0.05); pipSay('The bars dropped! Here it comes!', 'jailpeg', 30); };
+jail.hooks.guardsGone = () => !!G.prisonerFree;
+// Gharn's search parties out in the lands after the prisoner (gangs.js); a trooper's swing at a bug or beast lands
+const gangs = new Gangs({ world, grunts });
+grunts.hooks.hunt = (c, b) => { if (!b.dead && b.pos.distanceTo(c.e.pos) < c.K.reach + 0.6) enemies.hit(b, { pos: c.e.pos.clone(), facing: c.yaw }, { dmg: 2, kb: 4, arc: 360, range: 1.2 }, 0); };
+window.__game.gangs = gangs;
+window.__game.enterJail = () => enterJail(); window.__game.prisoner = () => prisoner; window.__game.freePrisoner = () => freePrisoner();   // (debug)
+window.__game.jail = jail;
 // the Sunscar archery tournament (archery.js)
 const archery = new Archery({ world, scene, fx, sfx, npcs, XT, glow: glowSprite, bow: rider.bow, grunts });
 archery.hooks.hit = (pts, t) => {
@@ -1300,6 +1313,7 @@ function stageLabel() {
   if (G.inSky) return (G.shadeDark ? 'THE SHADE' : 'THE SKY BASE');
   if (G.inKeep) return 'THE KEEP';
   if (G.inGharn) return 'GHARN\'S HALL';
+  if (G.inJail) return 'GHARN\'S JAIL';
   if (G.racing) return 'THE RACE';
   if (archery.on) return 'ARCHERY';
   if (G.skyOpen && !G.skyDone) return 'THE BEAM';
@@ -1314,7 +1328,7 @@ function stageLabel() {
 
 // where a save may put you: here, if it's a real place on solid ground; else the last checkpoint; else the start
 function safePos() {
-  if (G.inGharn) return fortress.door.clone().addScaledVector(fortress.d, -3);
+  if (G.inGharn || G.inJail) return fortress.door.clone().addScaledVector(fortress.d, -3);
   if (G.racing && G.raceFrom) return G.raceFrom.p.clone();
   if (archery.on && G.archFrom) return G.archFrom.p.clone();
   if (G.inIce && G.iceFrom) return G.iceFrom.clone();
@@ -1336,7 +1350,7 @@ function snapshot() {
     coins: G.coins, jars: G.jars.slice(), jarsBought: G.jarsBought, oskaIntro: !!G.oskaIntro, freeJar: !!G.freeJar, freeJarGot: !!G.freeJarGot, hasMap: !!G.hasMap, mapPaid: !!G.mapPaid, heard: G.heard, toBram: !!G.toBram, bramHunt: !!G.bramHunt, post: { jb: G.jarsBroken || 0, jl: G.jarsLost || 0, jr: G.jarsReplaced || 0, kit: G.kitAsk || 0, kitDone: !!G.kitDone, bag1: !!G.bag1, bag2: !!G.bag2, purse: G.purse || 999, brw: !!G.blackRaceWon, brr: G.blackRaceRuns || 0 }, tildaFish: G.tildaFish || 0, tildaFishN: G.tildaFishN || 0, stinkersSold: G.stinkersSold || 0, potionJar: !!G.potionJar, mapSeen: wmap.save(), holesFound: grottos.holes.map((h, i) => (h.found ? i : -1)).filter((i) => i >= 0), tildaAsk: !!G.tildaAsk, tildaGiven: G.tildaGiven || 0, stinkers: G.stinkers || 0, metOllo: !!G.metOllo, bootsOn: G.bootsOn !== false,
     olloSpent: G.olloSpent || 0, fish: G.fishCaught || 0, fairies: G.fairiesJarred || 0, at: Date.now(), layout: binds.current(),
     hasHorse: !!G.hasHorse, hasOcarina: !!G.hasOcarina, horse: G.hasHorse ? [steed.pos.x, steed.pos.y, steed.pos.z, steed.yaw] : null,
-    kipHay: !!G.kipHay, darkCleared: !!G.darkCleared, gharnDone: !!G.gharnDone, fort: { revealed: !!G.fortRevealed, door: !!G.fortDoorSeen, quest: G.keyQuest || 0, key: !!G.fortKey, open: !!G.fortOpen, deal: !!G.keyDealHeard }, events: { tAsk: !!G.tourneyAsk, aWon: !!G.archeryWon, aRuns: G.archeryRuns || 0, rAsk: !!G.raceAsk, rWon: !!G.raceWon, rRuns: G.raceRuns || 0, rWins: G.raceWins || 0, fAsk: !!G.fishAsk, fRuns: G.fishRuns || 0, fWins: G.fishWins || 0, fWon: !!G.fishWon }, hasPegasus: !!G.hasPegasus, pegasus: G.hasPegasus ? [pegasus.pos.x, pegasus.pos.y, pegasus.pos.z, pegasus.yaw] : null,
+    kipHay: !!G.kipHay, darkCleared: !!G.darkCleared, gharnDone: !!G.gharnDone, fort: { revealed: !!G.fortRevealed, door: !!G.fortDoorSeen, quest: G.keyQuest || 0, key: !!G.fortKey, open: !!G.fortOpen, deal: !!G.keyDealHeard, pris: G.prisonerPotions || 0, free: !!G.prisonerFree, chainAt: G.chainAt || null, jail: !!G.jailSeen, horde: !!G.gkHordeDone, gangs: gangs?.save?.() || null }, events: { tAsk: !!G.tourneyAsk, aWon: !!G.archeryWon, aRuns: G.archeryRuns || 0, rAsk: !!G.raceAsk, rWon: !!G.raceWon, rRuns: G.raceRuns || 0, rWins: G.raceWins || 0, fAsk: !!G.fishAsk, fRuns: G.fishRuns || 0, fWins: G.fishWins || 0, fWon: !!G.fishWon }, hasPegasus: !!G.hasPegasus, pegasus: G.hasPegasus ? [pegasus.pos.x, pegasus.pos.y, pegasus.pos.z, pegasus.yaw] : null,
     // (saved inside a grotto: you'll be standing beside its hole)
     ...(G.inGrotto ? { pos: grottos.exitOf(G.grottoHole).toArray() } : {}),
     ...(G.summit ? { checkpoint: null } : {}),   // (saved on the summit: back at the sky landing)
@@ -1816,8 +1830,10 @@ function bootFromSave(d) {
   G.metOllo = !!d.metOllo;
   const fo = d.fort || {}, ev = d.events || {};
   Object.assign(G, { fortRevealed: !!fo.revealed, fortDoorSeen: !!fo.door, keyQuest: fo.quest || 0, fortKey: !!fo.key, fortOpen: !!fo.open, keyDealHeard: !!fo.deal,
+    prisonerPotions: fo.pris || 0, prisonerFree: !!fo.free, chainAt: fo.chainAt || null, jailSeen: !!fo.jail, gkHordeDone: !!fo.horde,
     tourneyAsk: !!ev.tAsk, archeryWon: !!ev.aWon, archeryRuns: ev.aRuns || 0, raceAsk: !!ev.rAsk, raceWon: !!ev.rWon, raceRuns: ev.rRuns || 0, raceWins: ev.rWins || 0, fishAsk: !!ev.fAsk, fishRuns: ev.fRuns || 0, fishWins: ev.fWins || 0, fishWon: !!ev.fWon });
-  if (G.fortRevealed) { fortress.build(false); if (G.fortOpen) fortress.open(true); }
+  if (G.fortRevealed) { fortress.build(false); if (G.fortOpen) fortress.open(true); if (G.prisonerFree && !d.gharnDone) fortress.free(); }
+  if (G.prisonerFree && !d.gharnDone) { if (fo.gangs) gangs?.load?.(fo.gangs); else gangs?.spread?.(); }   // (an older save: the search parties sent out now)
   if (d.gharnDone) { G.gharnDone = true; if (G.fortRevealed) fortress.ending(true); populateTowns(); }
   purseWide();
   G.olloSpent = d.olloSpent || 0;
@@ -2762,13 +2778,239 @@ function fortDoor() {
   }
   fortress.open();
   G.fortOpen = true;
-  startStory([pip('It turned! The door\'s open...'), pip('Stairs, going down into the dark. And something is breathing.'), pip('This is it, hero. Gharn\'s true hall.')], () => enterGharn());
+  startStory([pip('It turned! The door\'s open...'), pip('Stairs, going down into the dark. And something is breathing.'), pip('Cells, by the smell of it. Careful, hero.')], () => enterJail());
+}
+
+
+// ---------------------------------------------------------------- Gharn's jail (jail.js): behind his roof door
+// The stair down from his door: cells of skeletons (their pegs drop their bars), dune goblin guards, and in the last
+// cell a goblin in rags, the MYSTERIOUS PRISONER: too weak to come to the bars. Lock on and send Pip over (the tip);
+// he can't speak, only breathe, and purple potions are what he needs: three in all, as many at a time as you like.
+// Back on his feet he asks for one thing: your Chainshot (no peg on his door, but he can see the gold rings). Hand it
+// over and he's gone: up through the hatch, out of a window on the keep, across the moat on the Chainshot, off the
+// wall in a cloud of dust, a spin through the skeletons at the gate, and a sprint for Hollowmere with Gharn's whole
+// army after him. The gate's left open. (The Chainshot turns up on Ollo's carpet: Oska sorts that out.)
+const PRISONER = { color: '#b6e870', pitch: 0.82 };
+let prisoner = null;
+function makePrisoner() {
+  if (prisoner || !npcs.pristine.prisoner) return prisoner;
+  prisoner = npcs.build({ key: 'prisoner', name: 'MYSTERIOUS PRISONER', h: 1.5, voice: 0.82, color: PRISONER.color, idle: 'Kneel', talk: ['Kneel'], noHail: true }, jail.prisonerAt.clone(), SkeletonUtils.clone(npcs.pristine.prisoner));
+  if (!prisoner) return null;
+  npcs.list.push(prisoner);
+  // his sword, Oska's kind, strapped on his back; in his hand for the spin
+  const sw = own(XT.Longsword.clone());
+  prisoner.sword = sw;
+  prisoner.strap = () => { const ch = prisoner.bones.chest; if (!ch) return; ch.add(sw); const ws = ch.getWorldScale(V(0, 0, 0)).x || 1; sw.scale.setScalar(0.78 / ws); sw.position.set(0.0, 0.3 / ws, -0.2 / ws); sw.rotation.set(Math.PI, 0, 0.62); };
+  prisoner.grip = () => { const h = prisoner.bones.handL; if (!h) return; h.add(sw); const ws = h.getWorldScale(V(0, 0, 0)).x || 1; sw.scale.setScalar(1.05 / ws); sw.position.set(0, 0.06 / ws, 0); sw.rotation.set(Math.PI / 2, 0, 0); };
+  prisoner.strap();
+  return prisoner;
+}
+function placePrisoner() {
+  if (G.prisonerFree) { if (prisoner) { prisoner.pos.set(0, -200, 0); prisoner.root.position.copy(prisoner.pos); prisoner.root.visible = false; } return; }
+  const n = makePrisoner(); if (!n) return;
+  n.puppet = false; n.pos.copy(jail.prisonerAt); n.yaw = 0; n.homeYaw = 0; n.root.position.copy(n.pos); n.root.rotation.y = 0; n.root.visible = true;
+  const up = (G.prisonerPotions || 0) >= 3;
+  n.f.idle = up ? 'IdleRelaxed' : 'Kneel'; n.f.talk = up ? ['Talk', 'Talk2'] : ['Kneel'];
+  npcs.play(n, n.f.idle, 0.01);
+}
+function enterJail() {
+  const on = riding(); if (on) on.dismount(player);
+  jail.enter();
+  G.inJail = true;
+  showOutdoors(false);
+  if (race.ship) race.ship.visible = false;
+  hud.compass([{ on: false }, { on: false }, { on: false }, { on: false }]);
+  hud.flash('flash', 0.8);
+  player.toFree(0.1);
+  player.spawn(jail.entry.clone(), Math.PI);
+  rig.yaw = 0; rig.snap = true;
+  G.checkpoint = jail.entry.clone();
+  sfx('door');
+  audio.music('jail', 2);
+  placePrisoner();
+  hud.banner("GHARN'S JAIL", G.prisonerFree ? '' : 'Something stirs in the last cell');
+  if (!G.jailSeen) { G.jailSeen = true; G.jailPipT = 1.5; }
+}
+function leaveJail() {
+  jail.leave();
+  G.inJail = false;
+  showOutdoors(true);
+  if (prisoner) { prisoner.root.visible = false; prisoner.pos.set(0, -200, 0); }
+  player.toFree(0.1);
+  const at = fortress.door.clone().addScaledVector(fortress.d, -2.4); at.y = fortress.roofY + 0.1;
+  player.spawn(at, Math.atan2(-fortress.d.x, -fortress.d.z)); rig.yaw = player.facing + Math.PI; rig.snap = true;
+  hud.flash('flash', 0.6); sfx('door', { rate: 0.9 });
+}
+// each frame down there: the cells, the stair out, a word from Pip at the far end
+function jailTick(dt, gdt, inp) {
+  const kp = jail.update(gdt, G.time, player);
+  grunts.update(gdt, player, G.time, () => true);
+  if (player.pos.y < JAIL.y - 6) { player.spawn(jail.entry.clone(), Math.PI); rig.snap = true; }
+  if (G.jailPipT > 0 && (G.jailPipT -= dt) <= 0) pipSay('Cells... full of skeletons. And someone in the last one? Careful, hero.', 'jailin');
+  if (prisoner && !G.prisonerFree && G.state === 'play' && prisoner.pos.distanceTo(player.pos) < 9 && G.heard.prisoner !== newsOf(prisoner))
+    pipSay((G.prisonerPotions || 0) >= 3 ? 'He\'s waiting on you. Lock on and send me over!' : 'He\'s too weak to come to the bars. Lock on to him and send me over!', 'jailtip', 30);
+  if (kp && G.state === 'play') { hud.prompt(kp, jail.stairs.clone().add(V(0, 2.6, 0))); if (inp.use) { leaveJail(); return true; } }
+  return false;
+}
+function jailTip() { return G.prisonerFree ? 'He\'s gone, with the Chainshot. The gate\'s open now: Gharn\'s hall is through it.' : (G.prisonerPotions || 0) >= 3 ? 'He wants the Chainshot. Lock on to him, then T to call him over.' : 'He needs purple potions. Lock on to him, then T to call him over.'; }
+// talking to him (Pip calls him: lock on, then the tip)
+function prisonerTalk(n) {
+  const near = (dt) => { const a = n.pos.clone().add(V(1.6, 1.4, 4.2)); shot(a, n.pos.clone().add(V(0, 0.9, 0)), dt, 4); };
+  const he = (text, extra = {}) => ({ say: 'MYSTERIOUS PRISONER', text, ...PRISONER, tick: near, ...extra });
+  const pip = (text, extra = {}) => ({ say: 'PIP', text, ...PIP, tick: near, ...extra });
+  G.heard.prisoner = newsOf(n);
+  const back = () => { audio.music('jail', 1); };
+  if ((G.prisonerPotions || 0) < 3) {
+    const have = G.jars.filter((j) => j === 'potion').length, need = 3 - (G.prisonerPotions || 0);
+    startStory([he('...'), he('... ...'), pip((G.prisonerPotions || 0) ? 'He\'s stirring! A little more and he might come round.' : 'He\'s barely breathing! A purple potion might help... maybe a few.')], () => {
+      if (!have) { startStory([pip('We haven\'t got a purple potion. Ollo sells them, in jars.')], back); return; }
+      askChoice('GIVE HIM POTIONS', [1, 2, 3].filter((k) => k <= need).map((k) => ({ t: `GIVE ${k}`, dim: k > have, why: 'NOT ENOUGH PURPLE POTIONS', a: () => givePotions(n, k) }))
+        .concat([{ t: 'NOT NOW', a: back }]));
+    });
+    return;
+  }
+  // on his feet: will you lend him the Chainshot?
+  startStory([he('Back again! Lend me that Chainshot, friend?'), he('No peg on my door. But those gold rings up there... I can see them from here.')], () => {
+    askChoice('LEND THE CHAINSHOT?', [{ t: 'HAND IT OVER', dim: !G.hasChain, why: 'NO CHAINSHOT', a: () => prisonerEscape(n) }, { t: 'NOT YET', a: () => { startStory([he('I\'ll be here. Not going anywhere. Hah.')], back); } }]);
+  });
+}
+// potions through the bars: he drinks them down one after another; three in all and he's up
+function givePotions(n, k) {
+  for (let i = 0; i < k; i++) G.jars[G.jars.indexOf('potion')] = 'empty';
+  hud.jars(G.jars);
+  G.prisonerPotions = Math.min(3, (G.prisonerPotions || 0) + k);
+  const up = G.prisonerPotions >= 3;
+  const near = (dt) => { const a = n.pos.clone().add(V(1.4, 1.3, 3.6)); shot(a, n.pos.clone().add(V(0, 0.9, 0)), dt, 4); };
+  let left = k, cur = null, rest = 0;
+  const sipNext = () => { cur?.done(); cur = left-- > 0 ? sipper(n) : null; if (cur) cur.drink(() => { rest = 0.3; }); else rest = -1; };
+  const beats = [
+    { say: 'PIP', text: k === 1 ? 'One purple potion, through the bars.' : `${k} purple potions, through the bars.`, ...PIP, tick: near, auto: 2.2, enter: () => { sfx('cork'); } },
+    { until: () => rest < 0, tick: (dt) => { near(dt); if (rest > 0 && (rest -= dt) <= 0) { fx.sparks(n.pos.clone().add(V(0, 1.2, 0)), 0xd080ff, 10, 2.5); sipNext(); } }, enter: () => { sipNext(); } },
+  ];
+  if (!up) beats.push({ say: 'MYSTERIOUS PRISONER', text: '... more ...', ...PRISONER, tick: near }, { say: 'PIP', text: `He needs more. ${3 - G.prisonerPotions} more, I think.`, ...PIP, tick: near });
+  else beats.push(
+    { until: (t) => t > 1.6, tick: near, enter: () => { cur?.done(); fx.sparks(n.pos.clone().add(V(0, 1.2, 0)), 0xd080ff, 30, 4); sfx('heal'); n.f.idle = 'IdleRelaxed'; n.f.talk = ['Talk', 'Talk2']; npcs.play(n, 'Stretch', 0.3); } },
+    { say: 'MYSTERIOUS PRISONER', text: 'Hahh... The fog\'s gone. I couldn\'t lift my head for weeks.', ...PRISONER, tick: near, enter: () => npcs.play(n, 'IdleRelaxed', 0.3) },
+    { say: 'MYSTERIOUS PRISONER', text: 'You healed me, friend. Thank you.', ...PRISONER, tick: near },
+    { say: 'MYSTERIOUS PRISONER', text: 'Now... lend me your Chainshot? There\'s no peg on my door, but I can see gold rings up there.', ...PRISONER, tick: near },
+  );
+  startStory(beats, () => {
+    cur?.done();
+    audio.music('jail', 1);
+    if (up) askChoice('LEND THE CHAINSHOT?', [{ t: 'HAND IT OVER', dim: !G.hasChain, why: 'NO CHAINSHOT', a: () => prisonerEscape(n) }, { t: 'NOT YET', a: () => audio.music('jail', 1) }]);
+  });
+}
+// a chain an NPC shoots: the line out to its claw on a ring
+function npcChain(from) {
+  const g = new THREE.Group();
+  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([from.clone(), from.clone()]), new THREE.LineBasicMaterial({ color: 0x9a9aa6 }));
+  line.frustumCulled = false; g.add(line);
+  const hook = keep.tpl.ChainHook ? keep.tpl.ChainHook.clone() : null;
+  if (hook) { hook.scale.setScalar(1.3); g.add(hook); }
+  scene.add(g);
+  return { set(a, b) { line.geometry.setFromPoints([a, b]); if (hook) { hook.position.copy(b); hook.lookAt(a); } }, done() { scene.remove(g); } };
+}
+// the escape: the Chainshot through the bars, up through the hatch, out of the keep, over the moat, off the wall, a
+// spin through the skeletons at the gate, and the sprint for Hollowmere with his army after him
+function prisonerEscape(n) {
+  const B = FORT.B, L = (u, v, y) => fortress.L(u, v, y);
+  const hand = () => (n.bones.handR ? n.bones.handR.getWorldPosition(V(0, 0, 0)) : n.pos.clone().add(V(0, 1.3, 0)));
+  const put = (p, yaw) => { n.pos.copy(p); if (yaw != null) n.yaw = yaw; n.root.position.copy(n.pos); n.root.rotation.y = n.yaw; };
+  const mix = (dt) => { n.mixer.update(dt); };
+  const ease = (u) => u * u * (3 - 2 * u);
+  let ch = null, dummies = [], chasers = [], held = null;
+  const ring = jail.rings[0].position.clone(), hatch = jail.hatch;
+  const W0 = L(458, 13.6, B + 21.5), RA = L(458, 25.0, B + 20.6), WALK = L(458, 23.6, B + 18.05), EDGE = L(458, 27.6, B + 18.05), LAND = L(458, 34.5, B);
+  LAND.y = world.ground(LAND.x, LAND.z, B + 6);
+  const PACK = L(424, 30), ROAD0 = L(418, 14), ROAD1 = L(300, 0);
+  PACK.y = world.ground(PACK.x, PACK.z, B + 6); ROAD0.y = world.ground(ROAD0.x, ROAD0.z, B + 6);
+  const outdoors = (on) => { showOutdoors(on); if (jail.g) jail.g.visible = !on; };
+  const beats = [
+    // in the jail: the Chainshot handed through the bars
+    { say: 'PIP', text: 'You pass the Chainshot through the bars...', ...PIP, auto: 2.4, tick: (dt) => { shot(n.pos.clone().add(V(-1.6, 1.4, 4.0)), n.pos.clone().add(V(0, 1.1, 0)), dt, 4); },
+      enter: () => {
+        n.puppet = true; npcs.list = npcs.list.filter((x) => x !== n);   // (his own scene now: out of the village's hands)
+        G.hasChain = false; if (player.item === 'chain') { player.setItem('sword'); hud.item('sword'); }
+        held = keep.tpl.Chainshot.clone(); held.scale.setScalar(0.9); scene.add(held);
+        npcs.play(n, 'Raise', 0.2);
+      } },
+    { say: 'MYSTERIOUS PRISONER', text: 'Hah! Now THAT\'S a key.', ...PRISONER, tick: (dt) => { mix(dt); if (held) held.position.copy(hand()); shot(n.pos.clone().add(V(-1.6, 1.4, 4.0)), n.pos.clone().add(V(0, 1.1, 0)), dt, 4); } },
+    { until: (t) => t > 2.0, tick: (dt, t) => {   // up to the ring, and through the hatch
+        mix(dt); if (held) held.position.copy(hand());
+        const a = hand();
+        if (t < 0.3) ch.set(a, a.clone().lerp(ring, t / 0.3));
+        else { const u = ease(Math.min(1, (t - 0.3) / 0.9)); put(jail.prisonerAt.clone().lerp(ring.clone().add(V(0, -1.4, 0)), u)); ch.set(hand(), ring); if (t > 1.25) { put(n.pos.clone().lerp(hatch.clone().add(V(0, 1.2, 0)), Math.min(1, (t - 1.25) / 0.5))); } }
+        shot(jail.at(0, 1.4, -JAIL.L + 13), ring.clone().add(V(0, -1.2, 0)), dt, 3);
+      },
+      enter: () => { npcs.play(n, 'Point', 0.1); sfx('chain_fire'); jail.freeCell(); ch = npcChain(hand()); setTimeout(() => { sfx('chain_bite'); sfx('chain_pull'); npcs.play(n, 'Hang', 0.1); }, 300); } },
+    // outside: out of a window on the keep's side, OI!, across the moat on the Chainshot
+    { say: 'MYSTERIOUS PRISONER', text: 'OI! You lot! Over HERE!', ...PRISONER, auto: 1.8, tick: (dt) => { mix(dt); if (held) held.position.copy(hand()); shot(L(449, 18.5, B + 23.0), W0.clone().add(V(0, 0.4, 0)), dt, 6); },
+      enter: () => { ch.done(); ch = null; outdoors(true); put(W0, Math.atan2(fortress.t.x, fortress.t.z)); npcs.play(n, 'Point', 0.1); sfx('oi'); fx.dust(W0.clone(), 16, 0x8a7a6a); sfx('crumble'); camera.position.copy(L(449, 18.5, B + 23.0)); G.camLook = W0.clone(); camera.lookAt(W0); } },
+    { until: (t) => t > 1.5, tick: (dt, t) => {
+        mix(dt); if (held) held.position.copy(hand());
+        if (t < 0.3) ch.set(hand(), hand().lerp(RA, t / 0.3));
+        else { const u = ease(Math.min(1, (t - 0.3) / 0.85)); const p = W0.clone().lerp(WALK, u); p.y += Math.sin(u * Math.PI) * 1.5; put(p); ch.set(hand(), RA); }
+        shot(L(448, 17, B + 24.5), n.pos.clone().add(V(0, 1, 0)), dt, 4);
+      },
+      enter: () => { sfx('chain_fire'); ch = npcChain(hand()); npcs.play(n, 'Hang', 0.1); setTimeout(() => sfx('chain_pull'), 300); camera.position.copy(L(448, 17, B + 24.5)); G.camLook = n.pos.clone().add(V(0, 1, 0)); } },
+    // along the wall and off it: a big cloud of dust where he lands
+    { until: (t) => t > 1.7, tick: (dt, t) => {
+        mix(dt);
+        if (t < 0.4) put(WALK.clone().lerp(EDGE, t / 0.4));
+        else { const u = Math.min(1, (t - 0.4) / 0.95); const p = EDGE.clone().lerp(LAND, u); p.y = EDGE.y + (LAND.y - EDGE.y) * u * u + Math.sin(u * Math.PI) * 2.2; put(p);
+          if (u >= 1 && !held.landed) { held.landed = true; fx.dust(LAND.clone(), 44, 0xb8a888); fx.ring(LAND.clone().add(V(0, 0.1, 0)), 0xd8c8a8, 5, 0.6); fx.shake = Math.max(fx.shake, 1.0); sfx('slam', { rate: 0.7 }); npcs.play(n, 'Land', 0.05); } }
+        shot(L(448, 35.5, B + 3.0), n.pos.clone().add(V(0, 0.9, 0)), dt, 7);
+      },
+      enter: () => { ch?.done(); ch = null; camera.position.copy(L(448, 35.5, B + 3.0)); G.camLook = n.pos.clone().add(V(0, 0.9, 0)); npcs.play(n, 'Run', 0.1); held.visible = false; setTimeout(() => { npcs.play(n, 'Jump', 0.05); sfx('jump'); }, 380); } },
+    // round the wall to the gate: a pack of skeletons in his way, and his spin through them
+    { until: (t) => t > 2.6, tick: (dt, t) => {
+        mix(dt); for (const d of dummies) d.g.mixer.update(dt);
+        const u = Math.min(1, t / 1.3);
+        if (t < 1.3) { const p = LAND.clone().lerp(PACK, ease(u)); p.y = world.ground(p.x, p.z, p.y + 3); put(p, Math.atan2(PACK.x - LAND.x, PACK.z - LAND.z)); }
+        else if (!held.spun) { held.spun = true; npcs.play(n, 'Whirlwind', 0.05); n.grip(); sfx('swing', { rate: 0.7, vol: 1.1 }); fx.ring(PACK.clone().add(V(0, 0.4, 0)), 0xffd060, 4, 0.4);
+          setTimeout(() => { for (const d of dummies) { fx.shatter?.(d.e.pos.clone().add(V(0, 1, 0)), [0xe8e0c8, 0xc8c0a8], 14, 6); sfx('kill', { rate: 1.1 }); grunts.remove(d); } dummies = []; }, 380); }
+        shot(L(430, 22.5, B + 5.5), n.pos.clone().add(V(0, 1.1, 0)), dt, 4);
+      },
+      enter: () => {
+        npcs.play(n, 'Sprint', 0.1); camera.position.copy(L(430, 22.5, B + 5.5)); G.camLook = n.pos.clone().add(V(0, 1.1, 0));
+        for (let i = 0; i < 5; i++) { const a = i * 1.26, p = PACK.clone().add(V(Math.cos(a) * 2.4, 0, Math.sin(a) * 2.4)); p.y = world.ground(p.x, p.z, p.y + 3); const d = grunts.spawn('skeleton', p, { yaw: Math.atan2(PACK.x - p.x, PACK.z - p.z) }); if (d) { grunts.go(d, 'emote'); d.g.play('Taunt', 0.1); d.root.position.copy(p); dummies.push(d); } }
+      } },
+    // and away down the road for Hollowmere, the army pouring out of the gate after him
+    { say: 'PIP', text: 'He\'s dragging Gharn\'s whole army after him!', ...PIP, auto: 3.2, tick: (dt, t) => {
+        mix(dt);
+        const u = Math.min(1, t / 3.0), p = PACK.clone().lerp(ROAD0, Math.min(1, u * 3)).lerp(ROAD1, Math.max(0, u * 1.5 - 0.5)); p.y = world.ground(p.x, p.z, p.y + 4); put(p, Math.atan2(ROAD1.x - ROAD0.x, ROAD1.z - ROAD0.z));
+        if (Math.random() < dt * 30) fx.dust(n.pos.clone(), 2, 0xb8a888);
+        for (const c of chasers) { c.g.mixer.update(dt); const q = c.from.clone().lerp(ROAD1, Math.min(1, Math.max(0, (t - c.d) / 4.2))); q.y = world.ground(q.x, q.z, q.y + 4); c.root.position.copy(q); c.root.rotation.y = Math.atan2(ROAD1.x - ROAD0.x, ROAD1.z - ROAD0.z); }
+        { const back = fortress.d.clone(), side = fortress.t.clone(); shot(n.pos.clone().addScaledVector(back, 5.5).addScaledVector(side, 2.6).add(V(0, 2.6, 0)), n.pos.clone().addScaledVector(back, -5).add(V(0, 1.2, 0)), dt, 6); }
+      },
+      enter: () => {
+        n.strap(); npcs.play(n, 'Sprint', 0.1); sfx('roar', { rate: 1.4, vol: 0.5 });
+        fortress.setGate(true, true);
+        for (let i = 0; i < 9; i++) { const from = L(424 + (i % 3), (i % 3 - 1) * 2.2); from.y = world.ground(from.x, from.z, B + 6); const c = grunts.spawn(i % 4 === 3 ? 'skeleton' : 'goblin', from, {}); if (c) { c.d = 0.4 + i * 0.22; c.from = from; c.g.play('Run', 0.1); grunts.go(c, 'emote'); chasers.push(c); } }
+        setTimeout(() => sfx('gob_grunt', { rate: 1.3, vol: 0.9 }), 500);
+      } },
+    // back in the jail
+    { say: 'PIP', text: 'He\'s gone... with our Chainshot! He ran for Hollowmere!', ...PIP, tick: (dt) => { shot(jail.at(0, 1.6, -JAIL.L + 10), jail.hatch.clone().add(V(0, -1.5, 0)), dt, 3); },
+      enter: () => { for (const c of chasers) grunts.remove(c); chasers = []; for (const d of dummies) grunts.remove(d); dummies = []; outdoors(false); put(V(0, -200, 0)); n.root.visible = false; camera.position.copy(jail.at(0, 1.6, -JAIL.L + 10)); G.camLook = jail.hatch.clone().add(V(0, -1.5, 0)); } },
+    { say: 'PIP', text: 'But the fortress gate\'s wide open now. That way leads to Gharn!', ...PIP, tick: (dt) => { shot(jail.at(0, 1.6, -JAIL.L + 10), jail.hatch.clone().add(V(0, -1.5, 0)), dt, 3); } },
+  ];
+  startStory(beats, () => { ch?.done(); if (held) scene.remove(held); freePrisoner(); audio.music('jail', 1.5); });
+}
+// what changes once he's out: his army chasing him into the lands, the fortress empty and its gate open
+function freePrisoner() {
+  G.prisonerFree = true; G.chainAt = 'ollo';
+  G.heard.prisoner = '';
+  fortress.free();
+  for (const c of jail.guards()) grunts.remove(c);
+  gangsOut?.();
+  hud.banner('THE GATE IS OPEN', 'Gharn\'s hall lies through it');
 }
 
 // ---------------------------------------------------------------- Gharn's true hall (gharnkeep.js)
 // in through the roof door: the hallway, his room full of his horde, and no Gharn
 function enterGharn(inside = false) {
   if (G.gharnDone) return;
+  if (G.gkHordeDone) { enterGharnFight(); return; }
   const on = riding(); if (on) on.dismount(player);
   gk.enter();
   G.inGharn = true; G.gkStage = 'horde';
@@ -2834,10 +3076,21 @@ function gharnTick(dt, gdt, inp) {
   if (G.gkStage === 'fight' || G.gkStage === 'bones') hud.bossBar(true, null, Math.max(0, gk.e.hp) / (gk.bones ? GK.bones : GK.hp));
   // he fell off? (never down out of the hall for good)
   if (player.pos.y < GK.y - 8) { player.spawn(gk.entry.clone(), Math.PI); rig.snap = true; }
+  // up on his chandelier with no Chainshot to bring him down (the prisoner has it): Pip calls it, and out you go
+  if (gk.st === 'hang' && !G.hasChain && G.state === 'play') {
+    G.hangNoChain = (G.hangNoChain || 0) + dt;
+    if (G.hangNoChain > 5) {
+      G.hangNoChain = 0;
+      const pip = (text) => ({ say: 'PIP', text, ...PIP, tick: (d) => shot(gk.at(0, 3, 12), gk.at(0, 8, 0), d, 3) });
+      startStory([pip('He\'s up on the chandelier for good... only the Chainshot could pull him down!'), pip('And that prisoner has it! He ran for Hollowmere. Let\'s go get it back.')], leaveGharnToGate);
+      return;
+    }
+  } else G.hangNoChain = 0;
 }
 
 // the room cleared: the dark gathers over the dais and Gharn comes down out of it
 function gharnDoom() {
+  G.gkHordeDone = true;
   const low = gk.at(5.5, 0.9, -1), up = gk.at(0, 3.2, -9);
   const doom = (dt, t) => { camera.position.copy(low); G.camLook = up.clone(); camera.lookAt(up); };
   startStory([
@@ -2942,7 +3195,7 @@ function gharnEnd() {
   ], () => {
     for (const f of G.homeFairies || []) scene.remove(f.s);
     G.homeFairies = [];
-    G.gharnDone = true; G.farSee = 0;
+    G.gharnDone = true; G.farSee = 0; gangs.clear();
     const m = G.hasPegasus ? pegasus : steed;
     m.riding = false; m.place(V(5, 0, 21), Math.PI);
     showEnd();   // THE END: the square in sepia, everyone's toast, save & continue
@@ -4123,6 +4376,8 @@ function newsOf(n) {
   if (k === 'ollo') return G.freeJar && !G.freeJarGot && !olloParasol() ? 'freejar' : G.archeryWon && !G.fortKey && !G.keyDealHeard ? 'deal'
     : G.won && !G.hasHorse ? 'horse' : pegasusForSale() ? 'pegasus' : '';
   // Oska: only his "oi" at Ollo, and only if you haven't met Ollo yet (meet Ollo first and he's named his prices: no free jar)
+  if (k === 'prisoner') return G.prisonerFree ? '' : (G.prisonerPotions || 0) >= 3 ? 'chain' : 'weak';
+  if (k === 'oska' && G.chainAt === 'ollo') return 'chain';
   if (k === 'oska') return !G.oskaIntro && !G.metOllo ? 'owes' : G.keyQuest >= 2 && !G.tourneyAsk ? 'tourney' : '';
   if (k === 'saffron') return G.tourneyAsk && !G.archeryWon ? 'tourney' : '';
   if (k === 'bramble') return G.raceAsk && !G.raceWon ? 'race' : '';
@@ -4213,7 +4468,15 @@ function holdUp(kind, title, lines, after, model = null, sub = '') {
   const hand = player.bone('handL');
   const place = () => { player.model.updateMatrixWorld(true); hand.getWorldPosition(jar.position); jar.position.y += 0.08; jar.rotation.y += 0.03; jar.userData.fairy?.userData.wings.forEach((w, i) => { w.rotation.y = (i ? -1 : 1) * (0.3 + Math.sin(G.time * 40) * 0.6); }); };
   let ot = 0;
-  const near = (dt) => { ot += dt; place(); const p = player.pos, a = player.facing + 0.5; shot(V(p.x + Math.sin(a) * 2.6, p.y + 1.5, p.z + Math.cos(a) * 2.6), p.clone().add(V(0, 1.4, 0)), dt, 4); };
+  // (the side of the hero with nobody standing in the way of the camera)
+  const clearOf = (off) => {
+    const p = player.pos, a = player.facing + off, c = V(p.x + Math.sin(a) * 2.6, p.y + 1.5, p.z + Math.cos(a) * 2.6), h = p.clone().add(V(0, 1.4, 0)), seg = new THREE.Line3(c, h), q = V(0, 0, 0);
+    let m = 9;
+    for (const n of npcs.list) if (n.root.visible && n.pos.distanceTo(p) < 6) { seg.closestPointToPoint(n.pos.clone().add(V(0, 1.1, 0)), true, q); m = Math.min(m, q.distanceTo(n.pos.clone().add(V(0, 1.1, 0)))); }
+    return m;
+  };
+  const side = [0.5, -0.5, 1.1, -1.1].reduce((b, o) => (clearOf(b) >= 1.5 ? b : clearOf(o) > clearOf(b) ? o : b), 0.5);
+  const near = (dt) => { ot += dt; place(); const p = player.pos, a = player.facing + side; shot(V(p.x + Math.sin(a) * 2.6, p.y + 1.5, p.z + Math.cos(a) * 2.6), p.clone().add(V(0, 1.4, 0)), dt, 4); };
   startStory([
     { enter: () => { player.clearLayers(0.05); player.layer('Raise', { ts: 1, fadeIn: 0.12, keep: true }); hud.banner(title, sub); sfx(kind === 'poop' ? 'scoop' : kind === 'fish' ? 'fish' : kind === 'pixie' ? 'fairy' : kind === 'gems' ? 'gembig' : 'sigil', { vol: 0.8 }); if (kind === 'ocarina') setTimeout(() => sfx('horsecall', { vol: 0.5 }), 300); }, until: (t) => t > 1.5, tick: near },
     ...lines.map((text) => ({ say: 'PIP', text, ...PIP, tick: near })),
@@ -4484,7 +4747,91 @@ const OLLO_KEY = (() => {
   piv.visible = false; scene.add(piv);
   return { k: piv, par };
 })();
+
+// ---------------------------------------------------------------- the Chainshot, after the prisoner
+// he ran for Hollowmere with it, and it turns up on Ollo's carpet, leant on his parasol: 3000 gems (more than any
+// purse holds). Oska won't stand for it: one OI at Ollo, his sword up, and it's yours again, free. Without it Gharn
+// hangs on his chandelier for good: Pip sends you back out for it
+const OLLO_CHAIN = (() => {
+  const par = RICHES.find((r) => r.k === 'Parasol');
+  const k = keep.tpl.Chainshot ? keep.tpl.Chainshot.clone() : null;
+  const piv = new THREE.Group();
+  if (k && par) {
+    k.position.set(0, 0, 0); k.rotation.set(0, 0, 0); k.scale.setScalar(1); k.updateMatrixWorld(true);
+    const sz = new THREE.Box3().setFromObject(k).getSize(V(0, 0, 0));
+    k.scale.setScalar(0.85 / Math.max(sz.x, sz.y, sz.z));
+    if (sz.z >= sz.x && sz.z >= sz.y) k.rotation.x = -Math.PI / 2; else if (sz.x >= sz.y) k.rotation.z = Math.PI / 2;   // (stood on its butt, the long way up)
+    piv.add(k); piv.updateMatrixWorld(true);
+    const bb = new THREE.Box3().setFromObject(k), c = bb.getCenter(V(0, 0, 0));
+    k.position.set(-c.x, -bb.min.y, -c.z);
+    const yaw = Math.atan2(-olloAt.x, -olloAt.z), f = V(Math.sin(yaw), 0, Math.cos(yaw)), sd = V(f.z, 0, -f.x);
+    const side = Math.sign(olloAt.clone().sub(par.m.position).dot(sd)) || 1;
+    const away = sd.clone().multiplyScalar(side).addScaledVector(f, 0.4).normalize();   // (the other side of the pole from the key)
+    piv.position.copy(par.m.position).addScaledVector(away, 0.32); piv.position.y = par.m.position.y + 0.02;
+    piv.rotation.y = Math.atan2(away.z, -away.x); piv.rotateZ(-0.22);
+  }
+  piv.visible = false; scene.add(piv);
+  return { k: piv, par };
+})();
+window.__game.olloChain = () => OLLO_CHAIN; window.__game.snap = () => snapshot();   // (debug)
+function updateOlloChain() {
+  const on = G.chainAt === 'ollo';
+  OLLO_CHAIN.k.visible = on && !G.inKeep && !under() && !G.inSky && !G.inGharn && !G.inJail;
+  if (on && OLLO_CHAIN.par && !OLLO_CHAIN.par.m.visible) OLLO_CHAIN.par.m.visible = true;
+}
+function chainBack() {
+  G.hasChain = true; G.chainAt = null;
+  const m = keep.tpl.Chainshot ? keep.tpl.Chainshot.clone() : null;
+  holdUp('chain', 'THE CHAINSHOT', ['The Chainshot! Back where it belongs.', 'Now Gharn can\'t hide up on that chandelier.'], null, m);
+}
+// Oska sorts it out: OI, his sword up, and Ollo hands it over. They stand apart (his post, Ollo's carpet), so the
+// shots go back and forth: the Chainshot on the carpet, Oska yelling across, Ollo cowering, Oska's sword up
+function oskaChain(osk) {
+  const ollo = npcs.list.find((n) => n.f.key === 'ollo') || npcs.merchant;
+  const dir = () => (ollo ? ollo.pos.clone().sub(osk.pos).setY(0).normalize() : V(1, 0, 0));
+  const on = (who, sign) => () => { const a = dir().multiplyScalar(sign), sd = V(a.z, 0, -a.x); return [who.pos.clone().addScaledVector(a, 3.1).addScaledVector(sd, 1.4).add(V(0, 1.65, 0)), who.pos.clone().add(V(0, 1.3, 0))]; };
+  const onOska = on(osk, 1), onOllo = ollo ? on(ollo, -1) : onOska;
+  const onChain = () => { const p = OLLO_CHAIN.k.getWorldPosition(V(0, 0, 0)), a = dir(); return [p.clone().addScaledVector(a, -2.4).add(V(1.0, 1.2, 0.6)), p.clone().add(V(0, 0.45, 0))]; };
+  const cam = (f, k = 4) => ({ tick: (dt) => { const [p, l] = f(); shot(p, l, dt, k); }, cut: () => { const [p, l] = f(); camera.position.copy(p); G.camLook = l.clone(); camera.lookAt(l); } });
+  const beat = (who, text, f, extra = {}) => {
+    const c = cam(f), en = extra.enter;
+    return { say: who === 'OSKA' ? 'OSKA' : 'OLLO', text, color: who === 'OSKA' ? '#ffb84a' : ollo?.f.color || '#ffd070', pitch: who === 'OSKA' ? 0.86 : ollo?.f.voice || 1, ...extra, tick: c.tick, enter: () => { c.cut(); en?.(); } };
+  };
+  G.heard.oska = newsOf(osk);
+  if (ollo) { osk.faceTo = ollo.pos; ollo.faceTo = osk.pos; }
+  startStory([
+    beat('OSKA', 'That\'s your Chainshot on Ollo\'s carpet, isn\'t it? A goblin sold it to him this morning.', onChain),
+    beat('OSKA', 'OI! OLLO!', onOska, { auto: 1.6, enter: () => { npcs.play(osk, 'Point', 0.1); sfx('oi'); fx.shake = Math.max(fx.shake, 0.3); } }),
+    beat('OLLO', 'What?! I paid good gems for that! Three thousand, it\'s worth!', onOllo, { enter: () => { if (ollo) npcs.play(ollo, 'Cower', 0.15); } }),
+    beat('OSKA', 'I TOLD you that was not for sale!', onOska, { enter: () => { osk.grip?.(); npcs.play(osk, 'Raise', 0.15); sfx('sword', { rate: 0.9 }); fx.sparks(osk.pos.clone().add(V(0, 2.3, 0)), 0xffffff, 10, 3); } }),
+    beat('OLLO', 'Fine! FINE! Take it, take it!', onOllo, { enter: () => { if (ollo) npcs.play(ollo, 'Raise', 0.15); } }),
+    beat('OSKA', 'Rich old crook. Go on, hero. Gharn won\'t come down off that chandelier by himself.', onOska, { enter: () => { osk.strap?.(); npcs.play(osk, osk.f.idle || 'ArmsCrossed', 0.3); if (ollo) npcs.play(ollo, ollo.f.idle || 'OldIdle', 0.3); } }),
+  ], () => {
+    osk.faceTo = null; if (ollo) ollo.faceTo = null;
+    if (ollo) player.facing = Math.atan2(ollo.pos.x - player.pos.x, ollo.pos.z - player.pos.z);   // (turned to Ollo for the hold-up, Oska not in the way)
+    chainBack();
+  });
+}
+// out of his hall to the open gate (a fall, a softlock fixed, a continue)
+function gateOut() { const p = fortress.L(408, 0); p.y = world.ground(p.x, p.z, FORT.B + 6); return { p, f: Math.atan2(fortress.d.x, fortress.d.z) }; }
+function leaveGharnToGate() {
+  leaveGharn();
+  const o = gateOut();
+  player.toFree(0.1); player.spawn(o.p, o.f); rig.yaw = o.f + Math.PI; rig.snap = true;
+  hud.flash('flash', 0.8);
+}
+// back into his hall once his horde's beaten: straight to him (he's waiting in the dark)
+function enterGharnFight() {
+  const on = riding(); if (on) on.dismount(player);
+  gk.enter(); G.inGharn = true; showOutdoors(false); if (race.ship) race.ship.visible = false;
+  G.gkFoes = []; gk.shut(true);
+  player.spawn(gk.at(0, 0, 9), Math.PI); rig.yaw = 0; rig.snap = true; G.checkpoint = gk.entry.clone();
+  gk.descend(1); gk.fight(); G.gkStage = 'fight';
+  hud.bossBar(true, 'LORD GHARN', 1); audio.music('boss', 1); hud.banner("GHARN'S HALL", 'He\'s waiting');
+}
+function gangsOut() { gangs?.spread?.(); }
 function updateOlloKey() {
+  updateOlloChain();
   const on = !!G.fortDoorSeen && !G.fortKey;
   OLLO_KEY.k.visible = on && !G.inKeep && !under() && !G.inSky;
   if (on && !OLLO_KEY.par.m.visible) OLLO_KEY.par.m.visible = true;   // (the key needs its pole)
@@ -4547,6 +4894,11 @@ function shopItems() {
   const horsePrice = (G.stinkersSold || 0) >= 5 ? Math.round(PRICE.horse / 2) : PRICE.horse;
   if (!G.hasHorse) list.push({ t: `HORSE &middot; ${horsePrice} GEMS`, a: () => { if (!pay(horsePrice)) return; closeShop(); buyHorse(); } });
   if (pegasusForSale()) list.push({ t: `WINGED HORSE &middot; ${PRICE.pegasus} GEMS`, a: () => { if (!pay(PRICE.pegasus)) return; closeShop(); buyPegasus(); } });
+  if (G.chainAt === 'ollo') list.push({ t: 'A CHAINSHOT &middot; 3000 GEMS', a: () => {
+    if (3000 > purseCap()) { sfx('deny'); say('"3000 GEMS. YOUR PURSE CAN\'T EVEN HOLD THAT, HERO."'); return; }
+    if (!pay(3000)) return;
+    closeShop(); chainBack();
+  } });
   if (G.keyQuest >= 2 && !G.fortKey) {
     const price = G.keyDealHeard ? 999 : 1000;
     list.push({ t: `GHARN'S KEY &middot; ${price} GEMS`, a: () => {
@@ -4638,7 +4990,7 @@ const wmap = new WorldMap(world, ISLAND_R, [{ map: 0x4f8f3c }, { map: 0xd9b46e }
 window.__game.wmap = wmap;
 const mmapC = $('mmap'), bigC = $('bigc');
 function exploreTick(dt) {
-  if (G.inKeep || G.inGrotto || G.summit || G.inGharn) return;
+  if (G.inKeep || G.inGrotto || G.summit || G.inGharn || G.inJail) return;
   G.exploreT = (G.exploreT || 0) - dt;
   if (G.exploreT > 0) return;
   G.exploreT = 0.25;
@@ -4649,7 +5001,7 @@ function exploreTick(dt) {
 // where the story wants you next (the compass's fourth mark, the map's star), act by act and after the end. (The
 // three land marks show the sigils, then the beasts)
 function objectivePoint() {
-  if (G.inGharn || G.racing || G.voyage || archery.on) return null;
+  if (G.inGharn || G.inJail || G.racing || G.voyage || archery.on) return null;
   const at = (k) => { const n = k === 'ollo' ? npcs.merchant : npcs.list.find((x) => x.f.key === k); return n ? [n.pos.x, n.pos.z] : null; };
   const roof = () => [fortress.door.x, fortress.door.z];
   // act 1: Bram, the sigils (their marks), home to Bram with all three, the thief at the stone, the sword
@@ -5093,6 +5445,7 @@ const ROOM_TIPS = {
 };
 function roomTip() {
   if (G.inGharn) return gharnTip();
+  if (G.inJail) return jailTip();
   const d = G.inSky ? skyBase : G.inKeep ? keep : null, r = d?.cur;
   if (!r) return null;
   const sec = r.secret && !r.secret.torches.every((t) => t.lit) ? ' Those cold sconces... fire might wake them.' : '';
@@ -5909,7 +6262,7 @@ function wakeBeats(kind) {
   const beats = [
     { enter: () => {
         hud.show(true); hud.flash('flash', 1.6); hud.letterbox(true);
-        if (G.inSky || G.inKeep || G.summit || G.inGharn) { G.summit = false; G.inKeep = G.inSky = false; G.inGharn = false; showOutdoors(true); }
+        if (G.inSky || G.inKeep || G.summit || G.inGharn || G.inJail) { G.summit = false; G.inKeep = G.inSky = false; G.inGharn = false; if (G.inJail) { jail.leave(); G.inJail = false; } showOutdoors(true); }
         for (const m of MOUNTS) if (m.riding) m.dismount(player);
         G.wakeItem = player.item; player.item = 'sword';   // (nothing in his hands in bed: the bow or hammer back after)
         player.setArmed(false); player.clearLayers(0.01);
@@ -6232,7 +6585,7 @@ function spawnContainer(p) {
 const LAND_TRACK = ['forest', 'dunes', 'snow'], LAND_SET = new Set(['overworld', 'forest', 'dunes', 'snow']);
 audio.landTrack = () => (G.inKeep || G.inGrotto || G.summit || G.region == null || G.region < 0 ? 'overworld' : LAND_TRACK[G.region]);
 function region(dt) {
-  if (G.inGharn || G.racing || G.voyage) return;   // (his hall, the race island and the ship are no land's)
+  if (G.inGharn || G.inJail || G.racing || G.voyage) return;   // (his hall, his jail, the race island and the ship are no land's)
   const r = world.region(player.pos.x, player.pos.z).idx;
   if (r === G.region) { G.cand = null; return; }
   if (r !== G.cand) { G.cand = r; G.candT = 0; }
@@ -6285,7 +6638,7 @@ function horseZap(from) {
 }
 function coldBite(dt) {
   const still = player.state === 'free' && player.grounded && player.speed < 0.4;
-  const cold = !G.inGharn && !G.racing && !G.voyage && !riding() && world.region(player.pos.x, player.pos.z).idx === 2;
+  const cold = !G.inGharn && !G.inJail && !G.racing && !G.voyage && !riding() && world.region(player.pos.x, player.pos.z).idx === 2;
   if (!cold || !still || (box.open && !box.el.classList.contains('auto'))) { G.coldT = 0; G.coldPuff = false; return; }
   G.coldT = (G.coldT || 0) + dt;
   if (G.coldT > 1.2 && !G.coldPuff) { G.coldPuff = true; fx.sparks(player.pos.clone().add(V(0, 1.5, 0)).addScaledVector(player.F, 0.25), 0xe8f6ff, 6, 0.8); }
@@ -6462,6 +6815,8 @@ function updatePlay(dt, gdt, inp) {
     const h = grottos.holeAt(player.pos);
     if (h) { fallInto(h); return; }
   }
+  if (folk && (inp.roll || inp.use) && folk.f.key === 'prisoner') { prisonerTalk(folk); return; }
+  if (folk && (inp.roll || inp.use) && folk.f.key === 'oska' && G.chainAt === 'ollo') { oskaChain(folk); return; }
   if (folk && (inp.roll || inp.use) && folk.f.shop && (G.keyQuest === 1 || (G.archeryWon && !G.fortKey && !G.keyDealHeard))) {
     G.metOllo = true;
     audio.music('ollo', 1.2);
@@ -6757,6 +7112,8 @@ function updatePlay(dt, gdt, inp) {
     shade.update(gdt, player, G.time);
     shadeRing?.flicker(G.time);
     if (player.grounded && player.state === 'free' && skyBase.plateUnder(player.pos)) skyToast(G.hasHammer ? 'TOO HEAVY TO STEP DOWN. POUND IT!' : 'TOO HEAVY TO PRESS');
+  } else if (G.inJail) {
+    if (jailTick(dt, gdt, inp)) return;
   } else if (G.inGharn) {
     gharnTick(dt, gdt, inp);
   } else if (G.inKeep) {
@@ -6772,13 +7129,18 @@ function updatePlay(dt, gdt, inp) {
     throne.update(gdt, player, G.time);
   } else roam(dt);
   // the trireme at anchor off Mossgrove's river mouth (once Kip has told of the race), when it's in sight
-  if (decorHorses.length && !G.inGharn) decorTick(gdt);
-  if (G.raceAsk && !G.voyage && race.ship && !G.inGharn) {
+  if (decorHorses.length && !G.inGharn && !G.inJail) decorTick(gdt);
+  if (G.raceAsk && !G.voyage && race.ship && !G.inGharn && !G.inJail) {
     const P = race.port(), near = Math.hypot(player.pos.x - P.A.x, player.pos.z - P.A.z) < 320;
     if (near) race.shipAt(P.A, P.yaw, G.time, 0); else race.ship.visible = false;
   }
+  // Gharn's search parties (gangs.js): real near you, put away far off and indoors
+  if (gangs.list.length) {
+    const outside = !G.inKeep && !under() && !G.summit && !G.inGharn && !G.inJail && !G.racing && !G.voyage && !archery.on;
+    if (gangs.update(gdt, player, outside) && outside && !(fortress.on && fortress.near)) grunts.update(gdt, player, G.time, gruntSees);
+  }
   // Gharn's fortress: its gate, his army, the archers on the roof, the door
-  if (fortress.on && !G.inKeep && !under() && !G.summit && !G.inGharn) {
+  if (fortress.on && !G.inKeep && !under() && !G.summit && !G.inGharn && !G.inJail) {
     const fp = fortress.update(gdt, G.time, player);
     if (fortress.near) grunts.update(gdt, player, G.time, gruntSees);
     // the moat inside his walls is deep: in you go, out you come, back up on the wall walk
@@ -6788,7 +7150,8 @@ function updatePlay(dt, gdt, inp) {
       player.toFree(0.1); player.spawn(q, player.facing); rig.snap = true; hud.toast('TOO DEEP! BACK UP ON THE WALL');
     }
     G.fortSee = fortress.near ? 240 : 0;
-    if (fp) { hud.prompt(fp, fortress.door.clone().add(V(0, 1.6, 0))); if (inp.use) { if (fortress.doorOpen) enterGharn(); else fortDoor(); return; } }
+    if (fp) { hud.prompt(fp, fortress.door.clone().add(V(0, 1.6, 0))); if (inp.use) { if (fortress.doorOpen) enterJail(); else fortDoor(); return; } }
+    if (!G.gharnDone && fortress.atHall(player.pos) && player.state === 'free') { hud.prompt("E / A  INTO GHARN'S HALL", fortress.hallAt); if (inp.use) { enterGharn(); return; } }
   }
   // the beam up to the sky base
   if (G.skyOpen && !G.skyDone && !G.inKeep && player.state === 'free' && isle.pad.visible) {
@@ -6908,9 +7271,10 @@ function saveContinue() {
   if (G.inSky && isle.pad) { const p = isle.pad.position; at = V(p.x + 4, 0, p.z + 4); face = Math.atan2(p.x - at.x, p.z - at.z); }
   else if (G.inKeep) { at = castle.at(0, 20).addScaledVector(castle.fwd, 7); face = Math.atan2(castle.c.x - at.x, castle.c.z - at.z); }
   else if (G.inGrotto) { const h = grottos.holes[grottos.rooms.indexOf(G.inGrotto)]; if (h) at = V(h.p.x + 2.5, 0, h.p.z + 2.5); }
-  else if (G.inGharn) { at = fortress.door.clone().addScaledVector(fortress.d, -3); face = Math.atan2(fortress.d.x, fortress.d.z); }   // (his hall: back on his roof, by the door)
+  else if (G.inGharn && G.prisonerFree) { const o = gateOut(); at = o.p; face = o.f; }   // (his hall, through the open gate: out in front of it)
+  else if (G.inGharn || G.inJail) { at = fortress.door.clone().addScaledVector(fortress.d, -3); face = Math.atan2(fortress.d.x, fortress.d.z); }   // (his hall, his jail: back on his roof, by the door)
   else if (G.inIce && G.iceFrom) at = G.iceFrom.clone();
-  at.y = G.inGharn ? fortress.roofY + 0.1 : world.ground(at.x, at.z, world.terrain(at.x, at.z) + 3);
+  at.y = G.inGharn && G.prisonerFree ? at.y : G.inGharn || G.inJail ? fortress.roofY + 0.1 : world.ground(at.x, at.z, world.terrain(at.x, at.z) + 3);
   G.inKeep = G.inSky = false; G.inGrotto = null;
   Object.assign(d, { pos: at.toArray(), facing: face, inKeep: false, inSky: false, hearts: Math.min(3, player.maxHearts), checkpoint: null, stage: stageLabel() });
   [G.inKeep, G.inSky, G.inGrotto] = was;
@@ -7016,8 +7380,8 @@ function updateAtmosphere(dt, at) {
   const ws = [hub, ...w.map((v) => v * (1 - hub))];
   const src = [HUB, ...BIOMES];
   const night = G.storm;
-  if (G.inKeep || G.inGrotto || G.inGharn) {
-    const k = 1 - Math.exp(-dt * 3), A = G.inGharn ? (gk.dark ? (G.nightLight ? GHARN_LIT : GHARN_DARK) : gk.bonesDark ? GHARN_BONES : GHARN_ATM) : G.inSky && G.shadeDark ? SHADE_DARK : G.inGrotto ? (G.inGrotto.fountain ? FOUNTAIN_ATM : GROTTO_ATM) : G.inSky ? SKY_ATM : KEEP_ATM;
+  if (G.inKeep || G.inGrotto || G.inGharn || G.inJail) {
+    const k = 1 - Math.exp(-dt * 3), A = G.inJail ? KEEP_ATM : G.inGharn ? (gk.dark ? (G.nightLight ? GHARN_LIT : GHARN_DARK) : gk.bonesDark ? GHARN_BONES : GHARN_ATM) : G.inSky && G.shadeDark ? SHADE_DARK : G.inGrotto ? (G.inGrotto.fountain ? FOUNTAIN_ATM : GROTTO_ATM) : G.inSky ? SKY_ATM : KEEP_ATM;
     for (const key of ['fog', 'zen', 'sun', 'amb']) atm[key].lerp(new THREE.Color(...A[key]), k);
     { const lit = G.inKeep && !G.inSky && dun?.cur ? dun.litLevel?.(dun.cur) || 0 : 0; if (lit) { atm.amb.lerp(new THREE.Color(0.62, 0.5, 0.42), lit * 0.5 * k); atm.sun.lerp(new THREE.Color(0.85, 0.62, 0.42), lit * 0.4 * k); } }   // (a room's braziers lit: warmer, brighter)
     atm.near += (A.near - atm.near) * k;
@@ -7078,7 +7442,7 @@ function updateWeather(dt) {
     rain.position.set(c.x, c.y, c.z);
   }
   if (under()) { rain.visible = false; audio.amb('rain', 0); audio.amb('wind', 0.06); return; }
-  if (G.inKeep || G.inGharn) { rain.visible = false; audio.amb('rain', 0); audio.amb('wind', (G.inSky ? 0.45 : 0.15) + (dun.wind || 0) * 0.8); return; }
+  if (G.inKeep || G.inGharn || G.inJail) { rain.visible = false; audio.amb('rain', 0); audio.amb('wind', (G.inSky ? 0.45 : 0.15) + (dun.wind || 0) * 0.8); return; }
   audio.amb('rain', G.storm * 0.9);
   audio.amb('wind', Math.max(atm.snow * 0.6, G.storm * 0.5));
 }
@@ -7351,7 +7715,9 @@ const DEBUG = [
   { key: 'tourney', name: 'The Sunscar tournament', has: (d) => { d.fort = { ...d.fort, quest: 2 }; d.events = { ...(d.events || {}), tAsk: true }; }, at: npcAt('saffron') },
   { key: 'race', name: 'The island race', has: (d) => { d.events = { ...d.events, aWon: true, aRuns: 1, rAsk: true }; d.coins = 400; }, at: npcAt('bramble') },
   { key: 'deal', name: 'Gharn\'s key: the deal', has: (d) => { d.events = { ...d.events, rWon: true, rRuns: 1, rWins: 1 }; d.coins = 999; }, at: npcAt('ollo') },
-  { key: 'hall', name: 'Into Gharn\'s hall', has: (d) => { d.fort = { ...d.fort, deal: true, key: true }; d.coins = 0; jarsOf('potion', 'potion', 'pixie')(d); }, at: roofAt },
+  { key: 'jail', name: 'Gharn\'s jail: the prisoner', has: (d) => { d.fort = { ...d.fort, deal: true, key: true, open: true }; d.coins = 0; jarsOf('potion', 'potion', 'potion')(d); }, at: roofAt, go: () => enterJail() },
+  { key: 'chainback', name: 'The Chainshot on Ollo\'s carpet', has: (d) => { d.fort = { ...d.fort, deal: true, key: true, open: true, pris: 3, free: true, chainAt: 'ollo', horde: true }; d.hasChain = false; }, at: npcAt('oska') },
+  { key: 'hall', name: 'Into Gharn\'s hall (the gate open)', has: (d) => { d.fort = { ...d.fort, deal: true, key: true, open: true, pris: 3, free: true, chainAt: null, horde: false }; d.hasChain = true; d.coins = 0; jarsOf('potion', 'potion', 'pixie')(d); }, at: () => gateOut() },
   { act: 'The last stand', key: 'gharn', name: 'Gharn comes down (horde cleared)', has: (d) => { d.fort = { ...d.fort, open: true }; }, at: roofAt, go: () => { G.debugClearHorde = true; enterGharn(true); } },
   { key: 'bones', name: 'His bones rise', at: roofAt, go: () => { enterGharnQuiet(); gk.fight(); G.gkStage = 'fight'; gk.e.hp = 1; gk.go('stun'); gk.hurt(1, gk.e.center); } },
   { key: 'end', name: 'The end of him, and THE END', at: roofAt, go: () => { enterGharnQuiet(); gk.fight(); gk.skeleton(); G.gkStage = 'bones'; if (G.hasHammer) { player.setItem('hammer'); hud.item('hammer'); } gk.go('sstun'); gk.e.hp = 1; gk.hurt(1, gk.e.center); } },

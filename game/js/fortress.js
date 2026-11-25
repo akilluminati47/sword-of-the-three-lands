@@ -171,6 +171,9 @@ export class Fortress {
       { const p = this.L(u, v); A.box(p.x, p.z, 0.3, 0.3, yaw, R, R + 1.5); }   // (solid: no one stands in the fire)
       if (this.glow) { const f = this.glow(0xff8a30, 2.2); f.position.copy(this.L(u, v, R + 1.8)); g.add(f); this.flames.push(f); }
     }
+    // a high window on the keep's side (over the moat): the prisoner's way out
+    put(tBox(0.25, 2.4, 1.6, 2.4, [458, 13.05, B + 21.5]), M.dark, 458, 13.05, B + 21.5);
+    put(tBox(0.5, 0.3, 2.2, 2.4, [458, 13.2, B + 20.2]), wallM, 458, 13.2, B + 20.2);
     // his banners down the keep's front
     for (const v of [-8, 0, 8]) { const b = put(new THREE.PlaneGeometry(3, 12), purple, k0 - 0.05, v, R - 8, Math.PI); b.material.side = THREE.DoubleSide; put(tBox(3.4, 0.3, 0.3), M.gold, k0 - 0.2, v, R - 1.9); }
     for (const v of [-14, 14]) { const b = put(new THREE.PlaneGeometry(2.4, 9), purple, 425.9, v, B + 11, Math.PI); b.material.side = THREE.DoubleSide; }
@@ -192,6 +195,21 @@ export class Fortress {
     let s = 9001; const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
     A.plant('pine', 2600, (x, z, h) => { const [u, v] = this.uv(x, z); return !(u > 222 && u < 432 && Math.abs(v) < 7) && !(Math.abs(u - 458) < 40 && Math.abs(v) < 36) && h < 26; }, rnd);
     A.plant('tree', 500, (x, z, h) => { const [u, v] = this.uv(x, z); return u < 330 && Math.abs(v) > 7 && h < 12; }, rnd);
+    // the gold rings: a post on the front wall walk (from the keep's roof, the Chainshot carries you over the moat to
+    // it), and a post out on the road by the gate (from the wall walk, down to it). From outside they're out of reach:
+    // the way in is still the winged horse (or the gate, once it's open)
+    this.grapples = [];
+    if (this.postTpl) {
+      const post = (u, v, y, lu, lv, ly, on) => {
+        const p = this.L(u, v, y), o = this.postTpl.clone(); o.position.copy(p); o.rotation.y = yaw; g.add(o);
+        A.cyl(p.x, p.z, 0.32, p.y - 1, p.y + 2.8);
+        this.grapples.push({ p: p.clone().add(V(0, 3.15, 0)), r: 0.8, land: this.L(lu, lv, ly), on });
+      };
+      const R = this.roofY;
+      post(431.6, -14, B + H, 433.0, -12.6, B + H + 0.05, (q) => q.y > R - 2 && this.inside(q));
+      post(413.0, -9, B, 411.0, -8.2, B + 0.1, (q) => q.y > B + H - 3 && this.inside(q));
+      for (const gp of this.grapples) gp.land.y = Math.max(gp.land.y, this.world.ground(gp.land.x, gp.land.z, gp.land.y + 2));
+    }
     if (!rising) A.settle();
     this.setGate(true, true);
   }
@@ -330,6 +348,14 @@ export class Fortress {
       setTimeout(brawl, Math.random() * 600);
     }
   }
+
+  // the prisoner out (main.js): his army gone after him into the lands, the garrison with it, the gate left open
+  free() { this.freed = true; this.ending(true); }
+  // at the hallway's end, by the keep's door (the way to his hall once the gate's open)
+  atHall(p) { const [u, v] = this.uv(p.x, p.z); return !!this.freed && u > 439 && u < 447.5 && Math.abs(v) < 3.6 && Math.abs(p.y - FORT.B) < 2.5; }
+  get hallAt() { return this.L(446.2, 0, FORT.B + 2.4); }
+  // inside the walls, or up on them or the keep's roof
+  inside(p) { const [u, v] = this.uv(p.x, p.z); return u > 427 && u < 489 && Math.abs(v) < 28.5 && p.y > FORT.B - 1; }
 
   // the key turns: the door swings in on the dark
   open(quiet = false) {

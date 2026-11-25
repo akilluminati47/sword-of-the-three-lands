@@ -147,7 +147,7 @@ export class NPCs {
       const a = mixer.clipAction(retarget(clip, bones, this.heroRest));
       if (['Wave', 'Cheer', 'Nod', 'Surprised'].includes(name)) { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = false; }
       if (['Toast', 'ToastLow', 'Drink'].includes(name)) { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; }
-      if (['Jump', 'Land', 'Fall', 'Stretch', 'Resolve'].includes(name)) { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; }   // (the prisoner's escape)   // (a potion: raised and held, or drunk)
+      if (['Jump', 'Land', 'Fall', 'Stretch', 'Resolve', 'Kneel'].includes(name)) { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; }   // (the prisoner's escape; a knee held, down there)   // (a potion: raised and held, or drunk)
       acts[name] = a;
     }
     const idle = acts[f.idle] || acts.IdleRelaxed;
@@ -273,7 +273,7 @@ export class NPCs {
       const want = n.faceTo ? Math.atan2(n.faceTo.x - n.pos.x, n.faceTo.z - n.pos.z) : engaged ? Math.atan2(dx, dz) : n.homeYaw;
       n.yaw += wrap(want - n.yaw) * (1 - Math.exp(-dt * (engaged || n.faceTo ? 5 : 1.2)));
       n.root.rotation.y = n.yaw;
-      if (G.swordDrawn && !n.hailed && d < 8) { n.hailed = true; this.once(n, n.f.kid ? 'Cheer' : 'Wave'); this.onHail?.(n); }
+      if (G.swordDrawn && !n.hailed && !n.f.noHail && d < 8) { n.hailed = true; this.once(n, n.f.kid ? 'Cheer' : 'Wave'); this.onHail?.(n); }
       // talking loop while the line types; back to idle after
       const tk = n === talking && typing;
       // (some talk their own way: Oska folds his arms in tight while he speaks)
