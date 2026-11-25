@@ -6270,9 +6270,11 @@ function updatePipSay(dt) {
     PIPQ.cur = PIPQ.q.shift();
     box.el.classList.add('auto');
     box.show(PIPQ.cur.who, PIPQ.cur.text, PIPQ.cur.style);
+    PIPQ.cur.full = box.full;
     if (PIPQ.cur.who === 'PIP') sfx('fairy', { vol: 0.5, rate: 1.3 });
   }
   if (!PIPQ.cur) return;
+  if (!box.open || box.full !== PIPQ.cur.full) { pipDrop(false); return; }   // (someone else's line has the box now: let it be, never close it)
   box.update(dt, false);
   if (!box.typing && box.readT > 1.5 + PIPQ.cur.text.length * 0.03) { box.hide(); pipDrop(false); }
 }
