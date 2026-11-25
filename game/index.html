@@ -192,7 +192,16 @@
   /* the same line on every pause page (pause, settings, saves, controls, co-op): the world's number, click to copy its link */
   #mfoot { display: none; position: fixed; left: 0; right: 0; bottom: 0; padding: 22px 0 14px; z-index: 31; pointer-events: none; text-shadow: 2px 2px 0 #000;
     background: linear-gradient(rgba(6, 8, 24, 0), rgba(6, 8, 24, .8) 55%); }   /* (a soft strip: pages that scroll pass under it) */
-  #ctl { padding-bottom: 64px; }
+  #ctl { padding-bottom: 120px; }
+  /* BACK on the Controls page and under the maps, as on the Settings list (Esc, Enter, A, B still work) */
+  #ctlback { position: fixed; z-index: 32; left: 50%; transform: translateX(-50%); bottom: calc(2.4vh + 34px + env(safe-area-inset-bottom)); min-width: 160px; text-align: center; cursor: pointer; }
+  #bmback { min-width: 160px; text-align: center; cursor: pointer; }
+  /* touch: the menus explain themselves (no key hints, no SWIPE FOR MORE) */
+  body.touchmode .mhint, body.touchmode #ctlmore { display: none !important; }
+  body.mapon #hud > :not(#bigmap), body.mapon #pbox, body.mapon #dlg.auto, body.mapon #wheel, body.mapon #cross { visibility: hidden !important; }
+  body.menus #dlg.auto { visibility: hidden !important; }   /* (Pip's passing remark waits under a menu or the shop) */
+  /* (the keys a little smaller than in prompts and their columns a little wider, so a long row of them fits) */
+  #ctl table col:first-child { width: 34%; } #ctl table col { width: 33%; } #ctl table td img.ki { height: 2em; margin: -0.5em 0.06em; } #ctl table td { padding: 3px 4px; }
   body.menus #mfoot { display: block; }
   #mfoot p { margin: 0; font-size: clamp(8px, 1.4vw, 12px); line-height: 2.1; opacity: .6; }
   #mseed { text-align: center; }
@@ -212,7 +221,7 @@
   #ctlthumb { position: absolute; left: 2px; right: 2px; top: 2px; height: 30%; background: var(--gold); box-shadow: inset 0 -4px 0 #8a5a10, inset 0 3px 0 #ffe9a0; }
   #ctlbar::before, #ctlbar::after { content: ''; position: absolute; left: 50%; margin-left: -9px; border: 9px solid transparent; }
   #ctlbar::before { top: -27px; border-bottom-color: #e8dcc0; } #ctlbar::after { bottom: -27px; border-top-color: #e8dcc0; }
-  #ctlmore { position: fixed; z-index: 31; left: 50%; bottom: calc(2.4vh + 34px); transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 8px 16px; font-size: clamp(9px, 0.85vw, 14px); color: #e8dcc0; background: rgba(10, 14, 40, .92); border: 3px solid #e8dcc0; box-shadow: 0 0 0 3px #000; pointer-events: none; animation: ctlbob 1.1s ease-in-out infinite; }
+  #ctlmore { position: fixed; z-index: 31; left: auto; right: max(48px, calc(1.6vw + 32px)); bottom: calc(2.4vh + 34px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 12px; padding: 8px 16px; font-size: clamp(9px, 0.85vw, 14px); color: #e8dcc0; background: rgba(10, 14, 40, .92); border: 3px solid #e8dcc0; box-shadow: 0 0 0 3px #000; pointer-events: none; animation: ctlbob 1.1s ease-in-out infinite; }
   #ctlmore img.ki { height: 2.8em; margin: -0.6em 0; }
   #ctlmore::after { content: ''; border: 0.6em solid transparent; border-top-color: var(--gold); margin-top: 0.6em; }
   @keyframes ctlbob { 50% { transform: translate(-50%, 6px); } }
@@ -507,6 +516,46 @@
   /* menus taller than the screen scroll instead of losing their title */
   #pause, #gameover { overflow-y: auto; justify-content: safe center; }
   @media (max-height: 720px) { #menu { gap: 6px; } .mi { padding: 8px 14px; } #pause { gap: 12px; } }
+  @media (max-height: 500px) {
+    .screen { gap: 10px; padding: 8px 16px; }
+    .screen h1 { font-size: clamp(18px, 10vh, 40px); font-size: clamp(18px, 10dvh, 40px); }
+    #menutitle img.plate, #ctltitle img.plate, #gomenu > img.plate { height: min(clamp(34px, 6.5vw, 70px), 11vh); height: min(clamp(34px, 6.5vw, 70px), 11dvh); }
+    #menutitle .gemcount { margin-top: 4px; }
+    #pause, #gameover { padding-bottom: 44px; }
+    #menu { gap: 4px; }
+    .mi { padding: 5px 12px; }
+    #mfoot { padding: 8px 0 2px; }
+    #mfoot p { line-height: 1.6; }
+    #makco { bottom: 2px; }
+    #logo { margin-top: 18vh; margin-top: 18dvh; }
+    #logo img { width: auto; height: min(30vh, calc(min(80vw, 900px) / 4.36)); height: min(30dvh, calc(min(80vw, 900px) / 4.36)); }
+    #logo .sub { margin-top: 6px; }
+    #tmenu { margin-top: 2.5vh; gap: 8px; }
+    #tmenu .mi { min-width: 120px; padding: 7px 12px; }
+    #tapkey { bottom: 14vh; }
+    #title #seed, #title #akco { bottom: 4px; }
+    #ctl { padding-top: 8px; }
+    #ctlbar { top: 12vh; bottom: 18vh; }
+    #ctlback, #ctlmore { bottom: calc(26px + env(safe-area-inset-bottom)); }
+    #ctlback { padding: 5px 12px; }
+    #bigmap { gap: 6px; }
+    #bigc { width: min(calc(100vh - 118px), 92vw); height: min(calc(100vh - 118px), 92vw); width: min(calc(100dvh - 118px), 92vw); height: min(calc(100dvh - 118px), 92vw); border-width: 4px; }
+    #bmback { padding: 5px 12px; }
+    #goplate { width: auto; height: min(22vh, calc(min(86vw, 860px) / 6.98)); height: min(22dvh, calc(min(86vw, 860px) / 6.98)); }
+  }
+  @media (max-height: 500px) {
+    #end { padding: 8px 0 34px; }
+    #end h1 { font-size: clamp(18px, 9vh, 40px); font-size: clamp(18px, 9dvh, 40px); }
+    #endstats { margin-top: 2px; }
+    #endphoto { max-height: 36vh; max-height: 36dvh; }
+    #endlist { flex-direction: row; justify-content: center; gap: 10px; min-width: 0; }
+    #endlist .mi { min-width: 140px; }
+  }
+  #golist .mi, #endlist .mi { box-sizing: border-box; }   /* (their padding inside the list's width: never past a phone's edge) */
+  /* (a narrow screen: the Controls tables clear of the scrollbar down the side) */
+  @media (max-width: 700px) { #ctl { padding-left: 8px; padding-right: 46px; } #ctlgrid { width: 100%; } }
+  /* (sideways and short: the pause list in two columns, so all of it shows at once) */
+  @media (max-height: 500px) and (orientation: landscape) { #menu.cols { display: grid; grid-template-columns: 1fr 1fr; min-width: min(640px, calc(100vw - 32px)); } }
 </style>
 <script type="importmap">
 { "imports": {
@@ -529,7 +578,7 @@
   <div id="combo"></div>
   <div id="carrots" class="hidden"></div>
   <div id="compass"></div><canvas id="kmap" class="hidden" width="40" height="40"></canvas><canvas id="mmap" class="hidden" width="120" height="120"></canvas>
-  <div id="bigmap" class="hidden"><div id="bmtitle"></div><canvas id="bigc" width="480" height="480"></canvas><p id="bmhint"></p></div>
+  <div id="bigmap" class="hidden"><div id="bmtitle"></div><canvas id="bigc" width="480" height="480"></canvas><p id="bmhint"></p><div id="bmback" class="mi sel">BACK</div></div>
   <div id="time" class="hidden">0:00</div>
   <div id="banner"></div>
   <div id="toast"></div>
@@ -561,7 +610,8 @@
   <div id="ctlgrid">
     <section><h2><img class="plate" src="assets/labels/move.png" alt="MOVE"></h2><table><colgroup><col><col><col></colgroup>
       <tr><td>Move</td><td data-t="{move}">WASD</td><td data-t="{lstick}" data-pad="1">Left stick</td></tr>
-      <tr><td>Camera</td><td data-t="{mouse}">Mouse</td><td data-t="{rstick}" data-pad="1">Right stick</td></tr>
+      <tr><td>Camera</td><td data-t="{mouse} {arrows}">Mouse, arrows</td><td data-t="{rstick}" data-pad="1">Right stick</td></tr>
+      <tr><td>Camera zoom</td><td data-t="{mwheel}">Wheel</td><td>–</td></tr>
       <tr><td>Jump</td><td data-t="{jump}">Space</td><td data-t="{jump}" data-pad="1">Y</td></tr>
       <tr><td>Roll, hold to sprint</td><td data-t="{roll}">Shift</td><td data-t="{roll}" data-pad="1">B</td></tr>
       <tr><td>Sprint on (till you slow)</td><td data-t="Hold {roll.key}">Hold Shift</td><td data-t="{sprint}" data-pad="1">L3</td></tr>
@@ -571,27 +621,33 @@
     </table></section>
     <section><h2><img class="plate" src="assets/labels/fight.png" alt="FIGHT"></h2><table><colgroup><col><col><col></colgroup>
       <tr><td>Sword, hold to charge</td><td data-t="{sword}">J / click</td><td data-t="{sword}" data-pad="1">X</td></tr>
-      <tr><td>Kick (sword out)</td><td data-t="{tech}">K / middle</td><td data-t="{tech}" data-pad="1">RT</td></tr>
-      <tr><td>Shield bash (sword away)</td><td data-t="{tech}">K / middle</td><td data-t="{tech}" data-pad="1">RT</td></tr>
+      <tr><td>Spin: circle, then attack</td><td data-t="{move} {sword.key}">WASD, J</td><td data-t="{lstick} {sword}" data-pad="1">Left stick, X</td></tr>
+      <tr><td>In the air: slash, plunge</td><td data-t="{sword.key} / {tech.key}">J / K</td><td data-t="{sword} / {tech}" data-pad="1">X / RT</td></tr>
+      <tr><td>Roll, then slash or bash</td><td data-t="{roll.key} {sword.key} / {tech.key}">Shift, J / K</td><td data-t="{roll} {sword} / {tech}" data-pad="1">B, X / RT</td></tr>
+      <tr><td>Kick, hold to charge (sword out)</td><td data-t="{tech}">K / middle</td><td data-t="{tech}" data-pad="1">RT</td></tr>
+      <tr><td>Shield bash (sword away, moving)</td><td data-t="{tech}">K / middle</td><td data-t="{tech}" data-pad="1">RT</td></tr>
       <tr><td>Run behind, duck under</td><td data-t="Hold {tech.key}">Hold K</td><td data-t="Hold {tech}" data-pad="1">Hold RT</td></tr>
       <tr><td>Lock on</td><td data-t="{lock}">Q / right</td><td data-t="{lock}" data-pad="1">LT</td></tr>
+      <tr><td>Locked on + a way: hop, backflip</td><td data-t="{jump.key} / {roll.key}">Space / Shift</td><td data-t="{jump} / {roll}" data-pad="1">Y / B</td></tr>
       <tr><td>Shield (sword away)</td><td data-t="Hold {lock.key}">Hold Q</td><td data-t="Hold {lock}" data-pad="1">Hold LT</td></tr>
-      <tr><td>Put sword away</td><td data-t="{use.key}">E</td><td data-t="{use}" data-pad="1">A</td></tr>
+      <tr><td>Sword or item away, out again</td><td data-t="{use.key}">E</td><td data-t="{use}" data-pad="1">A</td></tr>
     </table></section>
     <section><h2><img class="plate" src="assets/labels/items.png" alt="ITEMS"></h2><table><colgroup><col><col><col></colgroup>
       <tr><td>Item wheel (hold)</td><td data-t="{wheel}">Tab</td><td data-t="{wheel}" data-pad="1">LB</td></tr>
-      <tr><td>Bow: draw, shoot</td><td data-t="Hold {tech.key}">Hold K</td><td data-t="Hold {tech}" data-pad="1">Hold RT</td></tr>
-      <tr><td>Fire arrow (magic)</td><td>Hold on</td><td>Hold on</td></tr>
+      <tr><td>Bow: draw, let go to shoot</td><td data-t="Hold {tech.key}">Hold K</td><td data-t="Hold {tech}" data-pad="1">Hold RT</td></tr>
+      <tr><td>Fire arrow: keep holding (magic)</td><td data-t="Hold {tech.key}">Hold K</td><td data-t="Hold {tech}" data-pad="1">Hold RT</td></tr>
+      <tr><td>Snap shot (locked on)</td><td data-t="Tap {tech.key}">Tap K</td><td data-t="Tap {tech}" data-pad="1">Tap RT</td></tr>
       <tr><td>Chainshot: aim, reach</td><td data-t="Hold {tech.key}">Hold K</td><td data-t="Hold {tech}" data-pad="1">Hold RT</td></tr>
       <tr><td>Hammer: pound, tap 2× slam</td><td data-t="{sword}">J / click</td><td data-t="{sword}" data-pad="1">X</td></tr>
-      <tr><td>Punch (no blade)</td><td data-t="{sword}">J / click</td><td data-t="{sword}" data-pad="1">X</td></tr>
+      <tr><td>Punch (bow or Chainshot out)</td><td data-t="{sword}">J / click</td><td data-t="{sword}" data-pad="1">X</td></tr>
       <tr><td>Jar: drink, catch a fairy</td><td data-t="{sword}">J / click</td><td data-t="{sword}" data-pad="1">X</td></tr>
+      <tr><td>Drink a potion, any time</td><td data-t="{drink}">R</td><td>–</td></tr>
     </table></section>
     <section><h2><img class="plate" src="assets/labels/quick_menus.png" alt="QUICK &amp; MENUS" style="--k:1.184"></h2><table><colgroup><col><col><col></colgroup>
       <tr><td>Float boots</td><td data-t="{boots}">B</td><td data-t="{boots.long}" data-pad="1">D-pad down</td></tr>
       <tr><td>Night light</td><td data-t="{light}">N</td><td data-t="{light.long}" data-pad="1">D-pad up</td></tr>
       <tr><td>Ocarina: call horse</td><td data-t="{ocarina}">O</td><td data-t="{ocarina.long}" data-pad="1">D-pad left</td></tr>
-      <tr><td>Ask Pip</td><td data-t="{tip}">T</td><td data-t="{tip.long}" data-pad="1">D-pad right</td></tr>
+      <tr><td>Ask Pip (locked on: calls them)</td><td data-t="{tip}">T</td><td data-t="{tip.long}" data-pad="1">D-pad right</td></tr>
       <tr><td>Wren's map</td><td data-t="{map}">M</td><td data-t="{map}" data-pad="1">Back</td></tr>
       <tr><td>Skip line, hold to rush</td><td data-t="{use.key}">E</td><td data-t="{use}" data-pad="1">A</td></tr>
       <tr><td>Pause, save, load</td><td data-t="{esc} / {pause}">Esc</td><td data-t="{start}" data-pad="1">Start</td></tr>
@@ -600,14 +656,16 @@
       <tr><td>Get on, get off</td><td data-t="{use.key}">E</td><td data-t="{use}" data-pad="1">A</td></tr>
       <tr><td>Kick: a carrot for a gallop</td><td data-t="{roll.key}">Shift</td><td data-t="{roll}" data-pad="1">B</td></tr>
       <tr><td>Leap: a carrot, from a run</td><td data-t="{jump}">Space</td><td data-t="{jump}" data-pad="1">Y</td></tr>
-      <tr><td>Sword: cut left, cut right</td><td data-t="{sword.key} / {tech.key}">J / K</td><td data-t="{sword} / {tech}" data-pad="1">X / RT</td></tr>
-      <tr><td>Winged: take off, flap up</td><td data-t="{jump}">Space</td><td data-t="{jump}" data-pad="1">Y</td></tr>
+      <tr><td>Sword: cut left, right (twice: low)</td><td data-t="{sword.key} / {tech.key}">J / K</td><td data-t="{sword} / {tech}" data-pad="1">X / RT</td></tr>
+      <tr><td>Bow: shoot, hold for a fire arrow</td><td data-t="{sword.key}, hold {tech.key}">J, hold K</td><td data-t="{sword}, hold {tech}" data-pad="1">X, hold RT</td></tr>
+      <tr><td>Winged: take off, flap up (hold)</td><td data-t="{jump}">Space</td><td data-t="{jump}" data-pad="1">Y</td></tr>
       <tr><td>Winged: flap on</td><td data-t="{roll.key}">Shift</td><td data-t="{roll}" data-pad="1">B</td></tr>
       <tr><td>Winged: dive (both: steeper)</td><td data-t="{use.key}, {sneak.key}">E, C</td><td data-t="{use}, {sneak}" data-pad="1">A, R3</td></tr>
     </table></section>
   </div>
   <p class="mhint" data-dev="ESC / B / ENTER back">ESC / ENTER back</p>
 </div>
+<div id="ctlback" class="mi sel hidden">BACK</div>
 <div id="mfoot"><p id="mseed" title="Copy this world's link"></p><p id="makco">AK &amp; Co.</p></div>
 <div id="pause" class="screen hidden"><h1 id="menutitle">PAUSED</h1><div id="menu"></div>
   <p class="mhint" data-dev="UP / DOWN / DPUP / DPDOWN pick &middot; ENTER / A choose &middot; ESC / B back">UP / DOWN pick &middot; ENTER choose &middot; ESC back</p></div>

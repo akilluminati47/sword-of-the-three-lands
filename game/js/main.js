@@ -1534,11 +1534,13 @@ function renderMenu() {
   const items = menuItems();
   $('menutitle').innerHTML = (hud.plate(MENU.title) || t3d(MENU.title)) + (MENU.page === 'shop' ? `<small class="gemcount">${t3d(`${G.coins}`)}${hud.gemIcon() ? `<img class="gemimg" src="${hud.gemIcon()}" alt="">` : ''}</small>` : '');
   $('menu').classList.toggle('striped', MENU.page === 'settings' || MENU.page === 'remap');
+  $('menu').classList.toggle('cols', MENU.page === 'main');
   $('menu').innerHTML = items.map((it, k) => (it.field ? fieldRow(it, k) : it.slider
     ? `<div class="mi slider${k === MENU.sel ? ' sel' : ''}" data-k="${k}"><span class="lbl">${t3d(it.t)}</span><span class="bar" data-key="${it.slider.k}" data-lo="${it.slider.lo}"><i style="width:${SET[it.slider.k] * 10}%"></i></span><b class="val">${SET[it.slider.k]}</b></div>`
     : it.t.includes(' &nbsp;') ? `<div class="mi pair${k === MENU.sel ? ' sel' : ''}${it.dim ? ' dim' : ''}${it.cap ? ' cap' : ''}" data-k="${k}"><span class="lbl">${t3d((it.raw ? String : devIcons)(it.t.split(' &nbsp;')[0]))}</span><b class="val">${it.cap ? t3d(DEV.mode === 'pad' ? 'PRESS A BUTTON' : 'PRESS A KEY OR BUTTON') : t3d((it.raw ? String : devIcons)(it.t.split(' &nbsp;')[1]))}</b></div>`
       : `<div class="mi${k === MENU.sel ? ' sel' : ''}${it.dim ? ' dim' : ''}" data-k="${k}">${t3d(devIcons(it.t))}</div>`)).join('')
     + (MENU.msg ? `<p class="msg">${t3d(devIcons(MENU.msg))}</p>` : '');
+  $('menu').querySelector('.mi.sel')?.scrollIntoView?.({ block: 'nearest' });   // (a long list on a short screen: the chosen line shows)
 }
 // a text box row (the lobby's name and password): typing goes to the box, not the game (coop.js)
 function fieldRow(it, k) {
@@ -1709,12 +1711,13 @@ function openControls() {
   $('ctltitle').innerHTML = hud.plate('CONTROLS') || 'CONTROLS';
   // (the player's own layout, the keys as printed on this keyboard: binds.js)
   const FIXED = { move: () => binds.moveLabel(true), start: () => binds.padIcon(9), esc: () => binds.keyIcon('Escape'), mouse: () => binds.mouseIcon('move'),
-    lstick: () => binds.stickIcon('l'), rstick: () => binds.stickIcon('r') };
+    lstick: () => binds.stickIcon('l'), rstick: () => binds.stickIcon('r'), mwheel: () => binds.mouseIcon('scroll'),
+    arrows: () => ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].map((k) => binds.keyIcon(k)).join('') };
   const fill = (tpl, pad) => tpl.replace(/\{(\w+)(?:\.(\w+))?\}/g, (_, id, how) => (FIXED[id] ? FIXED[id]() : binds.label(id, pad ? (how === 'long' ? 'padlong' : 'pad') : how || 'kb', true)));
   for (const td of document.querySelectorAll('#ctlgrid td[data-t]')) td.innerHTML = iconHTML(fill(td.dataset.t, !!td.dataset.pad));
   G.ctlPrev = G.state;
   G.state = 'controls';
-  $('ctl').classList.remove('hidden');
+  $('ctl').classList.remove('hidden'); $('ctlback').classList.remove('hidden');
   $('ctl').scrollTop = 0;
   ctlBar();
   sfx('enter');
@@ -1735,12 +1738,14 @@ function ctlBar() {
 $('ctl').addEventListener('scroll', ctlBar);
 addEventListener('resize', ctlBar);
 function closeControls() {
-  $('ctl').classList.add('hidden');
+  $('ctl').classList.add('hidden'); $('ctlback').classList.add('hidden');
   ctlBar();
   G.state = G.ctlPrev || 'title';
   sfx('tick', { rate: 0.9 });
 }
-$('ctl').addEventListener('click', () => { if (G.state === 'controls') closeControls(); });
+$('ctlback').innerHTML = t3d('BACK'); $('bmback').innerHTML = t3d('BACK');
+$('ctlback').addEventListener('click', () => { if (G.state === 'controls') closeControls(); });
+$('bmback').addEventListener('click', () => { if (G.mapOpen) closeMap(); });
 // the page out of sight (another tab, the phone's home screen): the game pauses there too (audio.js stops the sound)
 document.addEventListener('visibilitychange', () => { if (document.hidden && G.state === 'play' && !window.__game?.coop?.live) setPause(true); });   // (in a lobby the others play on: no pause)
 // a tap or click on the open text box advances it, as a tap anywhere on the scene does
@@ -4807,6 +4812,7 @@ const OLLO_CHAIN = (() => {
   piv.visible = false; scene.add(piv);
   return { k: piv, par };
 })();
+window.__game.ui = { setPause: (on) => setPause(on), openControls: () => openControls(), openMap: () => openMap(), gameOver: () => gameOver(), menu: () => MENU, openMenu: (pg, from) => openMenu(pg, from) };   // (debug: the screens, for layout tests)
 window.__game.audio = audio; window.__game.olloChain = () => OLLO_CHAIN; window.__game.snap = () => snapshot();   // (debug)
 function updateOlloChain() {
   const on = G.chainAt === 'ollo';
@@ -5159,7 +5165,7 @@ function updateBigMap(inp, dt) {
   const close = { kb: `${devIcons('M / SELECT')}  CLOSE`, pad: `${devIcons('SHIFT / B')}  CLOSE`, touch: `${binds.touchIcon('tap')} OUTSIDE  CLOSE` }[DEV.mode];
   if (G.inKeep) {
     drawKeepMap(bigC, 26, true);
-    mapHint(dun.hasMap ? close : `ROOMS YOU HAVE SEEN  \u00b7  ${close}`);
+    mapHint(DEV.mode === 'touch' ? (dun.hasMap ? '' : 'ROOMS YOU HAVE SEEN') : dun.hasMap ? close : `ROOMS YOU HAVE SEEN  \u00b7  ${close}`);
     return;
   }
   M.zoom = Math.max(1, Math.min(6, M.zoom * Math.exp(-(inp.padCamY || 0) * 2.2 * dt)));
@@ -5176,7 +5182,7 @@ function updateBigMap(inp, dt) {
     pad: `${binds.stickIcon('l')}  PAN  \u00b7  ${binds.stickIcon('r')}  ZOOM  \u00b7  ${devIcons('SPACE / Y')}  YOU`,
     touch: `${binds.touchIcon('swipe_move')}  PAN  \u00b7  ${binds.touchIcon('zoom_in')}  ZOOM  \u00b7  ${binds.touchIcon('tap_hold')}  YOU`,
   }[DEV.mode];
-  mapHint(`MAPPED ${Math.floor(wmap.pct * 100)}%  \u00b7  ${how}  \u00b7  ${close}`);
+  mapHint(DEV.mode === 'touch' ? `MAPPED ${Math.floor(wmap.pct * 100)}%` : `MAPPED ${Math.floor(wmap.pct * 100)}%  \u00b7  ${how}  \u00b7  ${close}`);
 }
 let mapHintWas = '';
 function mapHint(s) { if (s !== mapHintWas) { mapHintWas = s; $('bmhint').innerHTML = t3d(s); } }
@@ -7734,7 +7740,8 @@ function tick(now) {
   coop.update(dt, camera);   // the other heroes, and what this one sends them
   touch.update();
   $('pbox').classList.toggle('on', G.state === 'play' && !!hud.promptRaw && !box.open);
-  { const m = ['pause', 'titlemenu', 'controls', 'lobby'].includes(G.state); if (m !== G.menusOn) { G.menusOn = m; document.body.classList.toggle('menus', m); } }   // (every pause page)
+  { const m = ['pause', 'titlemenu', 'controls', 'lobby', 'shop'].includes(G.state); if (m !== G.menusOn) { G.menusOn = m; document.body.classList.toggle('menus', m); } }   // (every pause page, the shop)
+  document.body.classList.toggle('mapon', !!G.mapOpen);   // (the big map up: Pip's box and the HUD wait under it)
   // wherever the screen shakes, the pad in use rumbles with it (even with screen shake off)
   if (fx.shake > (G.lastShake || 0) + 0.05) { const k = Math.min(1, fx.shake); input.rumble(0.25 + k * 0.5, k * 0.9, 90 + k * 280); }
   if (!SET.shake) fx.shake = 0;
