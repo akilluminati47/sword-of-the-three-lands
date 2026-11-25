@@ -3,6 +3,7 @@
 // Speakers act while their line types (talk) and hold a pose after (hold).
 import { iconHTML } from './icons.js';
 const $ = (id) => document.getElementById(id);
+const untyped = (html) => `<span style="visibility:hidden">${html}</span>`;
 
 export class TextBox {
   constructor(sfx) {
@@ -24,7 +25,7 @@ export class TextBox {
     this.nameEl.textContent = name || '';
     this.nameEl.style.display = name ? 'block' : 'none';
     this.nameEl.style.color = color;
-    this.textEl.textContent = '';
+    this.textEl.innerHTML = untyped(iconHTML(this.full));   // (the whole line laid out at once, unseen: the box takes its full size now, never grows as it types)
     this.shown = 0;
     this.nextEl.style.visibility = 'hidden';
     this.el.classList.add('on');
@@ -43,7 +44,7 @@ export class TextBox {
       if (adv) { this.n = this.full.length; adv = false; }
       else this.n = Math.min(this.full.length, this.n + dt * (held ? 240 : this.cps || 46));
       const k = Math.floor(this.n);
-      if (k !== this.shown) { this.shown = k; this.textEl.innerHTML = iconHTML(this.full.slice(0, k)); }   // (button pictures as they type)
+      if (k !== this.shown) { this.shown = k; this.textEl.innerHTML = iconHTML(this.full.slice(0, k)) + (k < this.full.length ? untyped(iconHTML(this.full.slice(k))) : ''); }   // (button pictures as they type; the rest already in place, unseen)
       this.blipT -= dt;
       if (!this.silent && this.blipT <= 0 && k < this.full.length && this.full[k] !== ' ') { this.blipT = 0.075; this.sfx?.('tick', { rate: this.pitch, vol: 0.5, vary: 0.05 }); }
       if (k >= this.full.length) { this.typing = false; this.nextEl.style.visibility = 'visible'; this.readT = 0; }
