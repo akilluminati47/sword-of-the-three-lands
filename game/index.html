@@ -194,8 +194,7 @@
     background: linear-gradient(rgba(6, 8, 24, 0), rgba(6, 8, 24, .8) 55%); }   /* (a soft strip: pages that scroll pass under it) */
   #ctl { padding-bottom: 120px; }
   /* BACK on the Controls page and under the maps, as on the Settings list (Esc, Enter, A, B still work) */
-  #ctlback { position: fixed; z-index: 32; left: 50%; transform: translateX(-50%); bottom: calc(2.4vh + 34px + env(safe-area-inset-bottom)); min-width: 160px; text-align: center; cursor: pointer; }
-  #bmback { min-width: 160px; text-align: center; cursor: pointer; }
+  #ctlback, #bmback { position: fixed; z-index: 32; left: 50%; transform: translateX(-50%); bottom: calc(2.4vh + 34px + env(safe-area-inset-bottom)); min-width: 160px; text-align: center; cursor: pointer; }
   /* touch: the menus explain themselves (no key hints, no SWIPE FOR MORE) */
   body.touchmode .mhint, body.touchmode #ctlmore { display: none !important; }
   body.mapon #hud > :not(#bigmap), body.mapon #pbox, body.mapon #dlg.auto, body.mapon #wheel, body.mapon #cross { visibility: hidden !important; }
@@ -245,11 +244,11 @@
   /* Wren's map: a corner minimap, and the big parchment view */
   #mmap { position: fixed; right: 16px; top: calc(var(--u) * 36 + 10px);   /* (under the wallet at any size: it grows with --u) */ width: calc(var(--u) * 92); height: calc(var(--u) * 92); image-rendering: pixelated; border: 3px solid #e8dcc0;
     border-radius: 6px; box-shadow: 0 0 0 2px #000, 0 4px 10px rgba(0, 0, 0, .6); z-index: 5; pointer-events: none; }
-  #bigmap { position: fixed; inset: 0; z-index: 25; pointer-events: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: rgba(6, 8, 24, .82); }
+  #bigmap { position: fixed; inset: 0; z-index: 25; pointer-events: auto; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 10px; padding-top: 4vh; padding-top: 4dvh; box-sizing: border-box; background: rgba(6, 8, 24, .82); }
   #bigc { cursor: grab; touch-action: none; }
   #bigc.drag { cursor: grabbing; }
-  #bigc { width: min(80vh, 92vw); height: min(80vh, 92vw); image-rendering: pixelated; border: 6px solid #d8c090; box-shadow: 0 0 0 3px #000, 0 0 30px rgba(0, 0, 0, .8); background: #e2cf9e; }
-  #bmhint { font-size: clamp(8px, 1.2vw, 11px); color: #e8dcc0; margin: 0; }
+  #bigc { --side: min(80vh, 92vw, calc(93.6vh - 136px - env(safe-area-inset-bottom))); --side: min(80dvh, 92vw, calc(93.6dvh - 136px - env(safe-area-inset-bottom))); width: var(--side); height: var(--side); image-rendering: pixelated; border: 6px solid #d8c090; box-shadow: 0 0 0 3px #000, 0 0 30px rgba(0, 0, 0, .8); background: #e2cf9e; }
+  #bmhint { position: fixed; left: 0; right: 0; bottom: calc(14px + env(safe-area-inset-bottom)); text-align: center; line-height: 2.1; font-size: clamp(8px, 1.2vw, 11px); color: #e8dcc0; margin: 0; max-width: none !important; }
   @keyframes blink { 50% { opacity: 0; } }
   .hidden { display: none !important; }
   #loading { background: #000; z-index: 100; font-size: clamp(14px, 3vw, 28px); letter-spacing: 2px; white-space: nowrap; display: flex; flex-direction: row; align-items: center; justify-content: center; flex-wrap: nowrap; gap: 0; }
@@ -536,11 +535,11 @@
     #title #seed, #title #akco { bottom: 4px; }
     #ctl { padding-top: 8px; }
     #ctlbar { top: 12vh; bottom: 18vh; }
-    #ctlback, #ctlmore { bottom: calc(26px + env(safe-area-inset-bottom)); }
-    #ctlback { padding: 5px 12px; }
-    #bigmap { gap: 6px; }
-    #bigc { width: min(calc(100vh - 118px), 92vw); height: min(calc(100vh - 118px), 92vw); width: min(calc(100dvh - 118px), 92vw); height: min(calc(100dvh - 118px), 92vw); border-width: 4px; }
-    #bmback { padding: 5px 12px; }
+    #ctlback, #ctlmore, #bmback { bottom: calc(26px + env(safe-area-inset-bottom)); }
+    #ctlback, #bmback { padding: 5px 12px; }
+    #bmhint { bottom: calc(2px + env(safe-area-inset-bottom)); line-height: 1.6; }
+    #bigmap { gap: 6px; padding-top: 8px; }
+    #bigc { --side: min(calc(100vh - 125px - env(safe-area-inset-bottom)), 92vw); --side: min(calc(100dvh - 125px - env(safe-area-inset-bottom)), 92vw); border-width: 4px; }
     #goplate { width: auto; height: min(22vh, calc(min(86vw, 860px) / 6.98)); height: min(22dvh, calc(min(86vw, 860px) / 6.98)); }
   }
   @media (max-height: 500px) {
