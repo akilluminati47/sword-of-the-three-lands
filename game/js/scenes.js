@@ -528,7 +528,7 @@ const BOSS_TIPS = {
   TALLOW: 'Only the real one has a lit lantern. Find her!',
   EMBER: 'Blades bounce off. Send her fireball back (Q / LT)!',
   'STORM WISP': 'Plain arrows bounce off. Fire arrows (hold J / X)!',
-  'IRON SHELL': 'Pound the floor beside it, then hit the belly! Horns crackling? Shield up or roll!',
+  'IRON SHELL': 'Pound the floor in front of it, then the belly! Flying? Fire arrow the horn, then the Chainshot!',
   SHADE: 'It parries everything. Pound it down with the hammer!',
   GOBLIN: 'Goblins rush in swinging. Block, then strike right back!',
   SKELETON: 'Its buckler turns the sword. Kick it open (K / RT), or bring the hammer down!',

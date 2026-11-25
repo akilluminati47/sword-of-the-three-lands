@@ -208,6 +208,7 @@ export class Ghosts {
 
   think(s, dt, player, t) {
     s.t += dt;
+    s.sumT = (s.sumT ?? -4) + dt;   // (the call for one of Gharn's skeletons: every so often, instead of a strike)
     const e = s.e, D = s.D, hurt = 1 - s.hp / D.hp;
     const toP = Math.atan2(player.pos.x - s.pos.x, player.pos.z - s.pos.z), dP = Math.hypot(player.pos.x - s.pos.x, player.pos.z - s.pos.z);
     let opWant = 1, yOff = 0.6;
@@ -216,7 +217,15 @@ export class Ghosts {
         s.yaw += wrap(toP - s.yaw) * (1 - Math.exp(-dt * 6));
         e.dead = false;
         if (!s.done) { s.done = true; if (D.style === 'decoy') this.makeDecoys(s, player); }
+        if (s.t > 1.9 - hurt * 0.6 && s.sumT > 11 - hurt * 3 && (this.hooks.summonOK?.() ?? false)) { s.sumT = 0; this.go(s, 'summon'); this.sfx('ghost_laugh', { rate: D.voice * 0.8 }); break; }
         if (s.t > 1.9 - hurt * 0.6) this.go(s, D.style === 'fire' ? 'throw' : 'swoop'), (s.target = player.pos.clone()), this.sfx('ghost_swoosh', { rate: D.voice });
+        break;
+      }
+      case 'summon': {   // the lantern up, and one of the table's old guests claws up out of the floor by the hero
+        s.yaw += wrap(toP - s.yaw) * (1 - Math.exp(-dt * 6));
+        s.swing = -Math.min(1.4, s.t * 3);
+        if (!s.done && s.t > 0.6) { s.done = true; this.hooks.summon?.(s, player.pos.clone()); }
+        if (s.t > 1.5) this.go(s, 'drift');
         break;
       }
       case 'swoop': {   // dash through the hero, lantern swinging

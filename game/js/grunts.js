@@ -16,14 +16,17 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const rnd = (a, b) => a + Math.random() * (b - a);
 const wrap = (a) => (Number.isFinite(a) ? a - Math.PI * 2 * Math.round(a / (Math.PI * 2)) : 0);
 const CLIPS = ['IdleRelaxed', 'Ride', 'LockIdle', 'Run', 'Walk', 'Slash', 'Overhead', 'Backhand', 'Hurt', 'Knockdown', 'Taunt', 'Point', 'Cheer', 'Faint',
-  'ShieldHold', 'SideHopL', 'SideHopR', 'Backflip', 'Kneel'];
-const ONCE = ['Slash', 'Overhead', 'Backhand', 'Hurt', 'Knockdown', 'Taunt', 'Point', 'Cheer', 'Faint', 'SideHopL', 'SideHopR', 'Backflip', 'Kneel'];
+  'ShieldHold', 'SideHopL', 'SideHopR', 'Backflip', 'Kneel', 'LookAround', 'ShiftWeight', 'Stretch', 'CheckSword', 'ArmsCrossed', 'Wave', 'Raise', 'WakeUp'];
+const ONCE = ['Slash', 'Overhead', 'Backhand', 'Hurt', 'Knockdown', 'Taunt', 'Point', 'Cheer', 'Faint', 'SideHopL', 'SideHopR', 'Backflip', 'Kneel', 'LookAround', 'ShiftWeight', 'Stretch', 'CheckSword', 'ArmsCrossed', 'Wave', 'Raise', 'WakeUp'];
 const KIND = {
   goblin: { name: 'GOBLIN', hp: 4, speed: 3.1, scale: 0.6, r: 0.42, h: 1.5, goo: 0x8ad050, reach: 1.9, hand: 'handL' },
   skeleton: { name: 'SKELETON', hp: 5, speed: 2.7, scale: 1.0, r: 0.4, h: 1.75, goo: 0xe8e0c8, reach: 2.0, hand: 'handL' },
   archer: { name: 'GOBLIN ARCHER', hp: 3, speed: 0, scale: 0.6, r: 0.42, h: 1.5, goo: 0x8ad050, reach: 0, hand: 'handR' },
+  // his jailers: goblins from the dunes in turbans and sand-coloured rags, with swords, fighting the skeletons' way
+  dunegob: { name: 'DUNE GOBLIN', hp: 5, speed: 3.2, scale: 0.6, r: 0.42, h: 1.5, goo: 0x8ad050, reach: 2.0, hand: 'handL' },
 };
 const GOB_TINT = [[0.85, 1.05, 0.8], [1.0, 0.95, 0.7], [1.1, 0.8, 0.7]];
+const DUNE_TINT = [1.35, 1.12, 0.72];   // (sun-bleached rags of the dunes)
 
 // drop the triangles skinned to the head bone (and its crown spikes) from a mesh: the archer's iron keeps its pauldrons only
 function noCrown(m) {
@@ -41,6 +44,7 @@ function noCrown(m) {
 export class Grunts {
   constructor(scene, world, fx, enemies, sfx, rigs, clips, heroRest, xt) {
     Object.assign(this, { scene, world, fx, enemies, sfx, rigs, clips, heroRest, xt });
+    if (rigs.goblin && !rigs.dunegob) this.rigs = { ...rigs, dunegob: rigs.goblin };   // (the jailers: the goblins' own body)
     this.list = [];
     this.hooks = {};
   }
@@ -70,7 +74,7 @@ export class Grunts {
     root.scale.setScalar(K.scale);
     this.scene.add(root);
     const mats = [];
-    const tint = kind !== 'skeleton' ? GOB_TINT[this.list.length % 3] : null;
+    const tint = kind === 'dunegob' ? DUNE_TINT : kind !== 'skeleton' ? GOB_TINT[this.list.length % 3] : null;
     const bone = kind === 'goblin' && (o.bone ?? Math.random() < 0.45);   // a goblin's club: a big bone (shoulder pads, backflips) or knotted wood
     let skinMat = null;   // (each material is its own mesh: find the skin first, for the bare chest)
     rig.traverse((m) => { if (m.isMesh && !skinMat) for (const x of (Array.isArray(m.material) ? m.material : [m.material])) if (/Gob Skin/.test(x.name)) { skinMat = x.clone(); skinMat.name = x.name; if (tint && skinMat.uniforms?.uColor) skinMat.uniforms.uColor.value.multiply(new THREE.Color(...tint)); mats.push(skinMat); } });
@@ -78,8 +82,9 @@ export class Grunts {
       if (!m.isMesh) return;
       m.frustumCulled = false;
       const list = (Array.isArray(m.material) ? m.material : [m.material]).map((x) => { const y = x.clone(); y.name = x.name; if (tint && y.uniforms?.uColor && !/Grunt (Pad|Spike)/.test(x.name)) y.uniforms.uColor.value.multiply(new THREE.Color(...tint)); mats.push(y); return y; });   // (the iron pads keep their own colour)
-      if (kind === 'archer') list.forEach((x) => { if (/Gob (Cape|Gold|Gem|Blade)/.test(x.name)) x.visible = false; });   // the minion armour: no cape, gold, gem or blade
-      if (kind === 'archer' && list.some((x) => /Gob Iron/.test(x.name))) noCrown(m);   // nor Gharn's crown (iron like the pauldrons, so cut by bone)
+      if (kind === 'archer' || kind === 'dunegob') list.forEach((x) => { if (/Gob (Cape|Gold|Gem|Blade)/.test(x.name)) x.visible = false; });   // the minion armour: no cape, gold, gem or blade
+      if ((kind === 'archer' || kind === 'dunegob') && list.some((x) => /Gob Iron/.test(x.name))) noCrown(m);   // nor Gharn's crown (iron like the pauldrons, so cut by bone)
+      if (kind === 'dunegob') list.forEach((x) => { if (/Grunt (Pad|Spike)/.test(x.name)) x.visible = false; });
       if (kind === 'goblin' && !bone) list.forEach((x) => { if (/Grunt (Pad|Spike)/.test(x.name)) x.visible = false; });   // the pads are the bone-club goblins' alone
       m.material = list.length === 1 ? list[0] : list;
     });
@@ -92,10 +97,11 @@ export class Grunts {
       if (kind === 'archer' && this.bow) {
         weapon = own(this.bow.clone());
         weapon.scale.setScalar(1.1 / ws); weapon.rotation.set(0, 0, 0);
-      } else if (kind === 'skeleton' && this.xt.Longsword) {
+      } else if ((kind === 'skeleton' || kind === 'dunegob') && this.xt.Longsword) {
         weapon = this.xt.Longsword.clone();
-        weapon.traverse((m) => { if (m.isMesh) { m.material = m.material.clone(); m.material.uniforms?.uColor?.value.multiply(new THREE.Color(0.75, 0.6, 0.5)); } });
-        weapon.scale.setScalar(0.72 / ws);
+        weapon.traverse((m) => { if (m.isMesh) { m.material = m.material.clone(); m.material.uniforms?.uColor?.value.multiply(kind === 'dunegob' ? new THREE.Color(1.0, 0.95, 0.85) : new THREE.Color(0.75, 0.6, 0.5)); } });
+        weapon.scale.setScalar((kind === 'dunegob' ? 1.05 : 0.72) / ws);
+        if (kind === 'dunegob') o.sword = true;
         this.grip(weapon, ws);
       } else {
         // one club each: knotted wood, or a big bone (the bone-club ones are the nimble kind: they backflip away)
@@ -110,6 +116,18 @@ export class Grunts {
         this.grip(weapon, ws);
       }
       hand.add(weapon);
+    }
+    // a dune goblin's turban: wound cloth, a red stone at the front
+    if (kind === 'dunegob' && g.bones.head) {
+      const hb = g.bones.head, hs = hb.getWorldScale(V(0, 0, 0)).x || 1;
+      const tur = new THREE.Group();
+      const cloth = ps1Mat({ color: 0xe6d8b8 }), red = ps1Mat({ color: 0xc8302a, emissive: true });
+      const pts = [[0.2, 0], [0.235, 0.05], [0.245, 0.12], [0.225, 0.19], [0.16, 0.245], [0.05, 0.27], [0.0, 0.272]].map(([r, y]) => new THREE.Vector2(r, y));
+      const lt = new THREE.Mesh(new THREE.LatheGeometry(pts, 9), cloth); tur.add(lt);
+      for (let k = 0; k < 3; k++) { const band = new THREE.Mesh(new THREE.TorusGeometry(0.228 - k * 0.012, 0.022, 4, 10), cloth); band.rotation.x = Math.PI / 2; band.position.y = 0.05 + k * 0.055; band.rotation.z = k * 0.4; tur.add(band); }
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.045, 0), red); gem.position.set(0, 0.11, 0.235); tur.add(gem);
+      tur.position.set(0, 0.17 / hs, 0.01 / hs); tur.scale.setScalar(1 / hs);
+      hb.add(tur);
     }
     // half the skeletons carry a rusty buckler in the off hand: they bang it, block with it, hop aside
     let buckler = null;
@@ -128,13 +146,14 @@ export class Grunts {
       buckler.scale.setScalar(1 / ws);
       off.add(buckler);
     }
-    const c = { kind, K, g, root, rig, mats, weapon, buckler, flip: !!o.flip, patrol: o.patrol || null, pi: 0, state: 'idle', t: rnd(0, 2), cool: 1, stun: 0, yaw: o.yaw ?? rnd(0, 6.28), home: pos.clone(), room: o.room, respawn: !!o.respawn, mate: null, block: 0 };
+    const c = { kind, K, g, root, rig, mats, weapon, buckler, flip: !!o.flip, patrol: o.patrol || null, pi: 0, loopFrom: o.loopFrom ?? null, pace: o.pace || 0, state: 'idle', t: rnd(0, 2), cool: 1, stun: 0, yaw: o.yaw ?? rnd(0, 6.28), home: pos.clone(), room: o.room, respawn: !!o.respawn, mate: null, block: 0 };
     const e = {
       isBoss: true, boss: { onHit: (...a) => this.onHit(c, ...a) }, kind, T: { r: K.r, scale: 1, h: K.h, biome: 0, goo: K.goo, heavy: false, name: K.name },
       pos: pos.clone(), vel: V(0, 0, 0), vy: 0, yaw: c.yaw, hp: K.hp, state: 'idle', dead: false, flash: 0, guarding: false, mats, root,
     };
     Object.defineProperty(e, 'center', { get: () => e.pos.clone().add(V(0, K.h * 0.55, 0)) });
     c.e = e;
+    if (o.sword) c.sword = true;   // (a sword: it fights the skeletons' way)
     this.enemies.list.push(e);
     this.list.push(c);
     g.play('IdleRelaxed', 0.01);
@@ -150,6 +169,59 @@ export class Grunts {
   }
 
   go(c, s) { c.state = s; c.t = 0; c.done = false; c.e.state = s === 'dying' ? 'dying' : s; }
+
+  // a taunt when it sees you (each kind its own few), in its own voice
+  taunt(c) {
+    const set = c.buckler ? ['Backhand'] : c.kind === 'skeleton' ? ['Taunt', 'Point', 'Wave', 'Raise'] : ['Taunt', 'Point', 'Cheer', 'Wave', 'Raise'];
+    c.g.play(set[Math.floor(Math.random() * set.length)], 0.15);
+    this.sfx(c.kind === 'skeleton' ? 'ghost_laugh' : 'gob_grunt', { rate: c.kind === 'skeleton' ? 1.6 : 1.5, vol: 0.55 });
+  }
+
+  // one called up out of the ground (an archer's call, the Supper Sisters'): dust and a dark churned ring on the floor,
+  // and it claws its way up, then looks for you. near: a few steps from `at`, on the same floor, inside `room`
+  raise(kind, at, o = {}) {
+    let p = null;
+    for (let k = 0; k < 12 && !p; k++) {
+      const a = Math.random() * Math.PI * 2, r = o.near === false ? 0 : rnd(2.4, 3.8), q = at.clone().add(V(Math.cos(a) * r, 0, Math.sin(a) * r));
+      const gy = this.world.ground(q.x, q.z, at.y + 1);
+      if (!(Math.abs(gy - at.y) < 0.6) || this.world.pointSolid(V(q.x, gy + 0.8, q.z)) || (o.room && this.inRoom && !this.inRoom({ room: o.room }, q))) continue;
+      q.y = gy; p = q;
+    }
+    if (!p) return null;
+    const c = this.spawn(kind, p, { room: o.room, yaw: Math.atan2(at.x - p.x, at.z - p.z) });
+    if (!c) return null;
+    c.summoned = true; c.respawn = false;
+    this.go(c, 'rise'); c.sink = 1.7; c.g.play('WakeUp', 0.05);
+    this.fx.dust(p.clone(), 14, 0x6a5a40); this.fx.ring(p.clone().add(V(0, 0.05, 0)), 0x5a4a30, 2.2, 0.8);
+    this.sfx('crumble', { rate: 0.9, vol: 0.8 });
+    this.scar(p);
+    return c;
+  }
+  raised() { return this.list.filter((c) => c.summoned && c.state !== 'gone' && !c.e.dead); }
+  // the nearest bug or beast of the land close to a search party's trooper (not one of Gharn's own)
+  preyNear(c, r = 10) {
+    let best = null, bd = r;
+    for (const e of this.enemies.alive()) { if (e.isBoss) continue; const d = e.pos.distanceTo(c.e.pos); if (d < bd) { bd = d; best = e; } }
+    return best;
+  }
+
+  // the ground where one climbs out: a dark ring of churned earth that swirls open and fades
+  scar(p) {
+    if (!this.scarMat) {
+      const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+      const x = cv.getContext('2d'), gr = x.createRadialGradient(32, 32, 4, 32, 32, 31);
+      gr.addColorStop(0, 'rgba(20,14,8,0.95)'); gr.addColorStop(0.55, 'rgba(58,42,24,0.8)'); gr.addColorStop(1, 'rgba(90,70,40,0)');
+      x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+      for (let i = 0; i < 90; i++) { const a = Math.random() * 6.28, r = Math.random() * 26; x.fillStyle = `rgba(${110 + Math.random() * 40},${84 + Math.random() * 30},${50 + Math.random() * 20},0.7)`; x.fillRect(32 + Math.cos(a) * r, 32 + Math.sin(a) * r, 2, 2); }
+      const tex = new THREE.CanvasTexture(cv); tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter;
+      this.scarTex = tex;
+    }
+    const m = new THREE.Mesh(new THREE.CircleGeometry(1.5, 14), new THREE.MeshBasicMaterial({ map: this.scarTex, transparent: true, depthWrite: false, opacity: 0.9 }));
+    m.rotation.x = -Math.PI / 2; m.position.copy(p).add(V(0, 0.04, 0)); m.scale.setScalar(0.1); m.renderOrder = 2;
+    this.scene.add(m);
+    (this.scars ||= []).push({ m, t: 0 });
+  }
+
 
   own(e) { return this.list.find((c) => c.e === e) || null; }
 
@@ -249,14 +321,16 @@ export class Grunts {
             break;
           }
           if (c.patrol && !sees) { this.go(c, 'patrol'); c.g.play('Walk', 0.2); break; }
-          if (c.g.cur !== c.g.acts.IdleRelaxed) c.g.play('IdleRelaxed', 0.3);
+          c.fid = (c.fid ?? rnd(3, 8)) - dt;   // (left alone: now and then a look round, a stretch, a check of the blade)
+          if (c.fid <= 0 && !sees) { c.fid = rnd(5, 10); const set = c.kind === 'skeleton' ? ['LookAround', 'CheckSword', 'ShiftWeight'] : ['LookAround', 'Stretch', 'ShiftWeight', 'ArmsCrossed']; c.g.play(set[Math.floor(Math.random() * set.length)], 0.3); c.fidEnd = t + 2.6; }
+          else if (!(c.fidEnd > t) && c.g.cur !== c.g.acts.IdleRelaxed) c.g.play('IdleRelaxed', 0.3);
           if (sees) {
             this.go(c, 'emote');
-            c.g.play(c.buckler ? 'Backhand' : c.kind === 'skeleton' ? (Math.random() < 0.5 ? 'Taunt' : 'Point') : 'Taunt', 0.15);
-            this.sfx(c.kind === 'skeleton' ? 'ghost_laugh' : 'gob_grunt', { rate: c.kind === 'skeleton' ? 1.6 : 1.5, vol: 0.55 });
+            this.taunt(c);
             if (c.buckler) for (const ms of [250, 600, 950]) setTimeout(() => this.sfx('clank', { rate: 1.1 + Math.random() * 0.2, vol: 0.6 }), ms);   // sword on buckler
           }
-          else if (c.kind === 'goblin' && !c.mate && Math.random() < dt * 0.06) {   // a squabble with a neighbour
+          else if (c.gang && Math.random() < dt * 2) { const b = this.preyNear(c); if (b) { c.prey = b; this.go(c, 'hunt'); } }
+          else if (c.kind === 'goblin' && !c.mate && !c.gang && Math.random() < dt * 0.06) {   // a squabble with a neighbour (never in a search party)
             const m = this.list.find((o) => o !== c && o.kind === 'goblin' && o.state === 'idle' && !o.mate && o.e.pos.distanceTo(e.pos) < 4);
             if (m) { c.mate = m; m.mate = c; this.go(c, 'squabble'); this.go(m, 'squabble'); }
           }
@@ -264,6 +338,11 @@ export class Grunts {
         case 'draw': {   // the archer: a draw, a loose, a reload
           face = toP;
           if (!canSee(c) || player.dead) { this.go(c, 'idle'); c.g.play('IdleRelaxed', 0.3); break; }
+          // now and then, instead of a shot: the call (one of its own up at a time, three in all)
+          c.sumCD = (c.sumCD ?? rnd(6, 12)) - dt;
+          if (c.sumCD <= 0 && !c.done && d < 24 && player.grounded !== false && !(c.mine && c.mine.state !== 'gone' && !c.mine.e.dead) && this.raised().length < 3) {
+            c.sumCD = rnd(14, 20); this.go(c, 'summon'); c.g.play('Point', 0.12); this.sfx('gob_grunt', { rate: 1.25, vol: 0.95 }); break;
+          }
           if (c.t > 1.3 && !c.done) {
             c.done = true;
             const from = c.nock?.visible ? c.nock.getWorldPosition(V(0, 0, 0)) : e.pos.clone().add(V(0, K.h * 0.75, 0)), tgt = player.pos.clone().add(V(0, 1.0, 0)).addScaledVector(player.hv, 0.35);
@@ -283,9 +362,47 @@ export class Grunts {
         }
         case 'patrol': {   // its round: corner to corner (seeing you, it stops to taunt, then comes)
           const tgt = c.patrol[c.pi % c.patrol.length], tx = tgt.x - e.pos.x, tz = tgt.z - e.pos.z;
-          face = Math.atan2(tx, tz); want = K.speed * 0.42;
-          if (Math.hypot(tx, tz) < 0.7) { c.pi++; c.home.copy(c.patrol[c.pi % c.patrol.length]); }
-          if (sees) { this.go(c, 'emote'); c.g.play('Taunt', 0.15); this.sfx('ghost_laugh', { rate: 1.6, vol: 0.55 }); }
+          face = Math.atan2(tx, tz); want = K.speed * (c.pace || 0.42);
+          if (Math.hypot(tx, tz) < 0.7) { c.pi++; if (c.loopFrom != null && c.pi >= c.patrol.length) c.pi = c.loopFrom; c.home.copy(c.patrol[c.pi % c.patrol.length]); }   // (loopFrom: a march out, then round its own few points)
+          if (c.walkClip !== 'go' && c.pace > 0.6) { c.walkClip = 'go'; c.g.play('Run', 0.2); }
+          if (sees) { this.go(c, 'emote'); this.taunt(c); }
+          else if (c.gang && Math.random() < dt * 2) { const b = this.preyNear(c); if (b) { c.prey = b; this.go(c, 'hunt'); } }
+          break;
+        }
+        case 'caged':   // behind bars (the jail): it watches you go by, and rattles and jeers when you come close
+          face = toP;
+          if (d < 5 && c.cool <= 0) { c.cool = rnd(2.4, 4.2); this.taunt(c); this.sfx('clank', { rate: rnd(1.0, 1.3), vol: 0.5 }); }
+          if (c.cage?.open) { this.go(c, 'emote'); this.taunt(c); }
+          break;
+        case 'hunt': {   // a search party's trooper after the wildlife: up to a bug and a swing at it
+          const b = c.prey;
+          if (!b || b.dead || b.state === 'dying' || sees) { c.prey = null; this.go(c, sees ? 'emote' : 'idle'); if (sees) this.taunt(c); break; }
+          const bx = b.pos.x - e.pos.x, bz = b.pos.z - e.pos.z, bd = Math.hypot(bx, bz);
+          face = Math.atan2(bx, bz);
+          if (bd > K.reach - 0.4) { want = K.speed * 0.9; if (c.g.cur !== c.g.acts.Run) c.g.play('Run', 0.2); }
+          else if (c.cool <= 0) {
+            c.cool = rnd(0.8, 1.3); c.g.play(Math.random() < 0.6 ? 'Slash' : 'Overhead', 0.08, 0.9);
+            this.sfx('swing', { rate: 1.1, vol: 0.4 });
+            this.hooks.hunt?.(c, b);
+          }
+          if (c.t > 12) { c.prey = null; this.go(c, 'idle'); }
+          break;
+        }
+        case 'balk':   // at the edge of a drop it won't take: it stands its ground and jeers at you
+          face = toP;
+          if (c.t > 1.7) { this.go(c, 'chase'); c.g.play('Run', 0.2); }
+          break;
+        case 'rise': {   // clawing up out of the ground
+          face = toP;
+          c.sink = Math.max(0, 1.7 * (1 - c.t / 1.2));
+          if (Math.random() < dt * 14) this.fx.dust(e.pos.clone(), 2, 0x6a5a40);
+          if (c.t > 1.2) { c.sink = 0; this.go(c, 'emote'); this.taunt(c); }
+          break;
+        }
+        case 'summon': {   // the archer's call: a point at you and a grunt, and a skeleton claws up out of the ground by you
+          face = toP;
+          if (!c.done && c.t > 0.45) { c.done = true; const s = this.raise('skeleton', player.pos, { room: c.room }); if (s) c.mine = s; }
+          if (c.t > 1.3) this.nextDraw(c, player);
           break;
         }
         case 'emote':
@@ -308,9 +425,12 @@ export class Grunts {
           const sk = c.kind === 'skeleton' || c.sword;
           if (player.state === 'attack' && d < 2.8 && (c.dodgeT || 0) <= 0 && (sk || c.flip)) {
             c.dodgeT = sk ? rnd(1.6, 3) : rnd(2.5, 4);
-            if (Math.random() < (sk ? (c.buckler ? 0.5 : 0.35) : 0.45)) {
+            const lands = (vx, vz) => this.world.ground(e.pos.x + vx * 0.5, e.pos.z + vz * 0.5, e.pos.y + 0.55) > e.pos.y - 1.3;   // (a dodge only onto floor)
+            const sd0 = Math.random() < 0.5 ? 1 : -1;
+            const safe = sk ? lands(Math.cos(c.yaw) * sd0 * 5, -Math.sin(c.yaw) * sd0 * 5) : lands(-Math.sin(c.yaw) * 5.5, -Math.cos(c.yaw) * 5.5);
+            if (safe && Math.random() < (sk ? (c.buckler ? 0.5 : 0.35) : 0.45)) {
               if (sk) {
-                const sd = Math.random() < 0.5 ? 1 : -1;
+                const sd = sd0;
                 this.go(c, 'hop'); c.g.play(sd > 0 ? 'SideHopR' : 'SideHopL', 0.06);
                 e.vel.set(Math.cos(c.yaw) * sd * 5, 0, -Math.sin(c.yaw) * sd * 5); e.vy = 3.5;
               } else {
@@ -380,6 +500,18 @@ export class Grunts {
       const k = 1 - Math.exp(-dt * 7);
       if (want) { e.vel.x += (Math.sin(c.yaw) * want - e.vel.x) * k; e.vel.z += (Math.cos(c.yaw) * want - e.vel.z) * k; }
       else if (!['hop', 'flip'].includes(c.state) || e.vy === 0) e.vel.multiplyScalar(Math.exp(-dt * 6));
+      // never off a ledge on its own feet: a drop just ahead stops it at the edge (chasing you there, it jeers instead).
+      // A hit can still knock it over
+      if (e.vy === 0 && !['hop', 'flip', 'hurt', 'stunned', 'dying', 'gone'].includes(c.state)) {
+        const sp = Math.hypot(e.vel.x, e.vel.z);
+        if (sp > 0.05) {
+          const ga = this.world.ground(e.pos.x + e.vel.x / sp * 0.7, e.pos.z + e.vel.z / sp * 0.7, e.pos.y + 0.55);
+          if (!(ga > e.pos.y - 1.3)) {
+            e.vel.x = 0; e.vel.z = 0; c.edge = (c.edge || 0) + dt;
+            if (c.state === 'chase' && c.edge > 0.35) { c.edge = 0; this.go(c, 'balk'); this.taunt(c); }
+          } else c.edge = 0;
+        }
+      }
       e.pos.x += e.vel.x * dt; e.pos.z += e.vel.z * dt;
       this.world.resolve(e.pos, 0.36, e.pos.y, 1.5);
       const gnd = this.world.ground(e.pos.x, e.pos.z, e.pos.y + 0.55);
@@ -398,6 +530,14 @@ export class Grunts {
       if (!frozen || c.t < 0.12) c.g.mixer.update(dt);   // (frozen: the pose holds)
       if (c.kind === 'archer' && !c.sword) this.poseArcher(c, player);
     }
+    for (const s of this.scars || []) {
+      s.t += dt; s.m.rotation.z += dt * 1.5;
+      s.m.scale.setScalar(Math.min(1, 0.1 + s.t * 2.5));
+      s.m.material.opacity = 0.9 * Math.min(1, Math.max(0, (2.6 - s.t) / 1.2));
+      if (s.t > 2.6) { this.scene.remove(s.m); s.m.geometry.dispose(); s.m.material.dispose(); }
+    }
+    if (this.scars) this.scars = this.scars.filter((s) => s.t <= 2.6);
+    for (const c of this.list.filter((x) => x.summoned && x.state === 'gone')) this.remove(c);
   }
 
   // the next draw: standing, or on one knee (when it can still see you from down there)

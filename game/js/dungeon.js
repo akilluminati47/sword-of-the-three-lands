@@ -306,10 +306,11 @@ export class Keep {
     dr.solid = this.world.addBox(p.x, p.z, along ? DOOR : 0.3, along ? 0.3 : DOOR, 0, this.Y - 1, this.Y + 4.2);
     dr.lift = 0;
     if (dr.req === 'locked' || dr.req === 'boss') {
-      dr.lock = this.prop('Lock', p.clone().add(V(-dx * 0.25, dr.req === 'boss' ? 1.8 : 1.6, -dz * 0.25)), yaw, dr.req === 'boss' ? 2.2 : 1.3);
-      dr.lock.rotation.x = 0;
-      if (dr.req === 'boss') {   // the boss lock: big, red and gold
-        dr.lock.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.uniforms?.uColor?.value.lerp(new THREE.Color(0xff3a2a), 0.5); } });
+      // a gold padlock (keep.glb Keep_Lock); a boss door's is the gold skull with horns and red eyes (Keep_LockSkull)
+      const boss = dr.req === 'boss' && this.tpl.LockSkull;
+      dr.lock = this.prop(boss ? 'LockSkull' : 'Lock', p.clone().add(V(-dx * 0.25, dr.req === 'boss' ? 1.9 : 1.6, -dz * 0.25)), yaw, dr.req === 'boss' ? (boss ? 1.55 : 2.2) : 1.3);
+      dr.lock.rotation.x = 0; dr.lock.rotation.y = yaw + Math.PI;   // (its face toward the way you come: room a's side)
+      if (dr.req === 'boss') {   // the boss lock: a red glow about the skull
         const g = this.world.glow(0xff6040, 1.8); g.position.copy(dr.lock.position); this.group.add(g); dr.glow = g;
       }
     }
@@ -515,7 +516,8 @@ export class Keep {
       const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 5.6, 5), M.dark);
       arm.position.y = -2.8; g.add(arm);
       let head;
-      if (kind === 'axe') {
+      if (kind === 'axe') head = this.axeOn(g, arm);
+      if (head) { /* the crescent pendulum axe */ } else if (kind === 'axe') {
         const sh = new THREE.Shape(); sh.moveTo(0, 0.28); sh.absarc(0, 0, 0.8, Math.PI * 0.5, Math.PI * 1.5, false); sh.lineTo(0, -0.28);
         sh.absarc(0, 0, 0.8, -Math.PI * 0.5, Math.PI * 0.5, false);
         head = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.08, bevelEnabled: false }), ps1Mat({ color: 0xc8ccd8 }));
@@ -525,7 +527,7 @@ export class Keep {
         head.position.y = -5.6;
         const gl = this.world.glow(0xff8030, 2.4); gl.position.y = -5.6; g.add(gl);
       }
-      g.add(head);
+      if (!head.parent) g.add(head);
       g.visible = false;
       this.group.add(g);
       return { g, head, kind, ph, uax, pivot, w };
@@ -563,6 +565,16 @@ export class Keep {
     r.archers = [this.L(r, -6.7, 3.0, 4.0)];
   }
 
+  // a pendulum's axe: the Blender one (keep.glb Keep_PendulumAxe: a brass pole, a collar, a crescent blade with a bright
+  // edge, after the old pit-and-pendulum blade), its own pole in place of the plain arm. Returns the blade
+  axeOn(g, arm) {
+    const m = this.tpl.PendulumAxe?.clone();
+    if (!m) return null;
+    m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); m.scale.setScalar(1);
+    g.add(m); arm.visible = false;
+    return m.getObjectByName('K_AxeBlade') || m;
+  }
+
   // pendulums over a walk: [w, 'axe' | 'fire', phase]. A double-bitted axe swings flat across (its broad blade to you);
   // a fireball on a chain
   swingers(r, list) {
@@ -574,7 +586,8 @@ export class Keep {
       const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 5.6, 5), M.dark);
       arm.position.y = -2.8; g.add(arm);
       let head;
-      if (kind === 'axe') {
+      if (kind === 'axe') head = this.axeOn(g, arm);
+      if (head) { /* the crescent pendulum axe */ } else if (kind === 'axe') {
         const sh = new THREE.Shape();
         sh.moveTo(0, 0.28); sh.absarc(0, 0, 0.8, Math.PI * 0.5, Math.PI * 1.5, false); sh.lineTo(0, -0.28);
         sh.absarc(0, 0, 0.8, -Math.PI * 0.5, Math.PI * 0.5, false);
@@ -586,7 +599,7 @@ export class Keep {
         head.position.y = -5.6;
         const gl = this.world.glow(0xff8030, 2.4); gl.position.y = -5.6; g.add(gl);
       }
-      g.add(head);
+      if (!head.parent) g.add(head);
       g.visible = false;
       this.group.add(g);
       return { g, head, kind, ph, uax, pivot, w };
@@ -1396,7 +1409,7 @@ export class Keep {
         const tip = S.pivot.clone().addScaledVector(S.uax, Math.sin(th) * 5.6).add(V(0, -Math.cos(th) * 5.6, 0));
         const dw = Math.abs((player.pos.x - S.pivot.x) * DIRS[rm.din][0] + (player.pos.z - S.pivot.z) * DIRS[rm.din][1]);
         const du = (player.pos.x - tip.x) * S.uax.x + (player.pos.z - tip.z) * S.uax.z, dy = tip.y - player.pos.y;
-        if (dw < 0.75 && Math.abs(du) < 0.8 && dy > -0.4 && dy < 2.0 && player.iframes <= 0) {
+        if (dw < 0.75 && Math.abs(du) < (S.kind === 'axe' ? 1.05 : 0.8) && dy > -0.4 && dy < 2.0 && player.iframes <= 0) {   // (the crescent: a broad blade)
           const dir = Math.cos(t * 1.6 + S.ph) >= 0 ? 1 : -1;
           if (player.hurt(1, tip.clone().addScaledVector(S.uax, -dir), true)) {
             player.hv.addScaledVector(S.uax, dir * 7);

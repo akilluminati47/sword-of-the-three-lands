@@ -12,6 +12,7 @@ const own = (o) => { o.traverse((m) => { if (m.isMesh) m.material = Array.isArra
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 export const RINGS = [[0.34, 10], [0.64, 8], [0.94, 6], [1.24, 4], [1.62, 2]];
 export const ARROWS = 8, BONUS = 3;
+export const ROUND_T = 30;   // (seconds a round: a rush, and no hero holds a lobby up by sitting on a mesa)
 // on every tournament after the first: a goblin archer, recurve bow and all (goblins know their bows)
 export const GOBLIN = { name: 'GRISKA', skill: 0.88, goblin: true };
 export const RIVALS = [{ name: 'OLD MIRRA', skill: 0.8, body: 'tilda' }, { name: 'DUNE HAWK', skill: 0.72, body: 'oska' }, { name: 'SANDY', skill: 0.62, body: 'wren' }];
@@ -107,7 +108,7 @@ export class Archery {
     // Oska: the real thing to talk to (he came along), with his fairy
     const base = this.npcs.list.find((n) => n.f.key === 'oska');
     this.oska = this.npcs.build({ ...(base?.f || {}), key: 'oskaT', name: 'OSKA', voice: 0.86, color: '#ffb84a', idle: 'ArmsCrossed', talk: ['TalkOpen'],
-      lines: ['Aim for the middle! The bullseye is worth ten.', 'Every arrow you don\'t need is worth three more.', 'No fire arrows, mind. Oi.'] }, V(0, -100, 0), SkeletonUtils.clone(P.oska));
+      lines: ['Aim for the middle! The bullseye is worth ten.', 'Thirty seconds a round. Quick hands win!', 'Every arrow you don\'t need is worth three more.', 'No fire arrows, mind. Oi.'] }, V(0, -100, 0), SkeletonUtils.clone(P.oska));
     if (this.oska) {
       this.npcs.list.push(this.oska);
       this.oskaFairy = this.glow?.(0x9fd8ff, 0.5);
@@ -150,6 +151,7 @@ export class Archery {
       return { ...t, m, home: t.p.clone(), alive: true, ph: Math.random() * 6 };
     });
     this.shots = 0; this.score = 0; this.hits = 0; this.lastShot = -9; this.doneT = 0;
+    this.clock = ROUND_T; this.timeUp = false; this.clocking = false;   // (main.js runs the clock while you play: not in the talk, not while your arrow's camera flies)
     this.makeFolk();
     const at = (along, across) => { const p = R.S.clone().addScaledVector(R.dir, along).addScaledVector(R.side, across); p.y = W.ground(p.x, p.z, R.S.y + 2); return p; };
     const look = R.S.clone().addScaledVector(R.dir, 30);
@@ -176,6 +178,30 @@ export class Archery {
   shot(fire) {
     this.shots++; this.lastShot = this.t || 0;
     if (fire) this.fireShots = (this.fireShots || 0) + 1;
+  }
+
+  // where a shot just loosed will land: its flight run ahead (the swaying targets where they'll be by then). A target's
+  // face and the ring it would strike, or null. (The arrow camera follows a bullseye in)
+  predict(p, t0) {
+    const pos = p.pos.clone(), vel = p.vel.clone(), h = 1 / 120;
+    for (let k = 0; k < 360; k++) {
+      const prev = pos.clone();
+      vel.y -= p.grav * h; pos.addScaledVector(vel, h);
+      const tt = t0 + (k + 1) * h;
+      for (const t of this.targets) {
+        if (!t.alive) continue;
+        let base = t.m.position;
+        if (t.sway) { base = t.home.clone().addScaledVector(this.R.side, Math.sin(tt * 0.8 + t.ph) * 3.2); base.y = t.m.position.y; }
+        const n = V(Math.sin(t.m.rotation.y), 0, Math.cos(t.m.rotation.y)), C = base.clone().add(V(0, 2.2, 0)).addScaledVector(n, 0.15);
+        const da = prev.clone().sub(C).dot(n), db = pos.clone().sub(C).dot(n);
+        if (!(da > 0 && db <= 0)) continue;
+        const hit = prev.clone().lerp(pos, da / (da - db)), r = hit.distanceTo(C);
+        if (r > RINGS[RINGS.length - 1][0]) continue;
+        return { t, at: hit, pts: p.fire ? 0 : RINGS.find(([rr]) => r <= rr)[1], time: (k + 1) * h };
+      }
+      if (pos.y < this.world.ground(pos.x, pos.z, pos.y + 0.3)) return null;
+    }
+    return null;
   }
 
   // a friendly arrow this frame: through the face of a target? Then it scores its ring and the clay breaks
@@ -247,6 +273,10 @@ export class Archery {
       if (player.pos.y < S.y - 1.5) { player.pos.set(S.x, S.y, S.z); player.vy = 0; player.hv.set(0, 0, 0); this.safe = null; }
     }
     const left = this.targets.filter((x) => x.alive).length;
+    if (this.clocking && !this.doneT && !this.finale) {   // the round's clock: out of time, the round ends where it stands
+      this.clock = Math.max(0, this.clock - dt);
+      if (this.clock <= 0 && !this.timeUp) { this.timeUp = true; this.doneT = t; this.hooks.timeUp?.(); }
+    }
     if (!this.doneT && (left === 0 || (this.shots >= ARROWS && t - this.lastShot > 2.2))) this.doneT = t;
     if (this.doneT && t - this.doneT > 1.2 && !this.told) { this.told = true; return 'done'; }
     return null;

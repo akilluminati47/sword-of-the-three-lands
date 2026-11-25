@@ -42,7 +42,7 @@ import * as binds from './binds.js';
 import { Fortress, FORT } from './fortress.js';
 import { IceFish, FEE as ICE_FEE, PRIZE as ICE_PRIZE, GOAL as ICE_GOAL, CARRY as ICE_CARRY, RIVALS as ICE_RIVALS, POND as ICE_POND } from './icefish.js';
 import { GharnKeep, GK, LightRing } from './gharnkeep.js';
-import { Archery, ARROWS, potion } from './archery.js';
+import { Archery, ARROWS, ROUND_T, potion } from './archery.js';
 import { Race, RACE, RIDERS, makeCarpet } from './race.js';
 const own = (o) => { o.traverse((m) => { if (m.isMesh) m.material = Array.isArray(m.material) ? m.material.map((x) => x.clone()) : m.material.clone(); }); return o; };   // (a copied prop with its own materials)
 
@@ -179,7 +179,7 @@ audio.onSfx = (name, vol = 1) => {
 player.setupHammer(skyTpl.Hammer);
 let dun = keep;
 let shadeRing = null;   // (the Mirror Hall's lanterns)
-chain.points = () => (G.inGharn ? gk.grapples : G.inKeep ? (G.inSky ? skyBase.grapples : [...keep.grapples, throne.grapple])
+chain.points = () => (G.inGharn ? gk.grapples : G.inKeep ? (G.inSky ? [...skyBase.grapples, ...shell.hornGrapple()] : [...keep.grapples, throne.grapple])
   : G.inGrotto?.spear ? [{ p: G.inGrotto.spear.p, r: 0.4, yank: () => zapSpear(player.pos.clone().add(V(0, 1.2, 0)), true) }] : []);   // (the claw on the fountain's spire: zap)
 const CHAIN_HIT = { dmg: 1, kb: -5, up: 1, arc: 360, range: 1, tech: true };
 // magic: the last supper sister's lantern lights your arrows; fire arrows burn it, green jars refill it
@@ -698,7 +698,7 @@ function quake(p, k = 1, hurt = true) {
   for (const so of world.potsNear(p, 2.4 * k)) smashPot(so);   // (pots anywhere: the keep's halls, the sky base's, Gharn's)
   if (G.inSky) {
     skyBase.pound(p);
-    if (shell.onPound(p) || shade.onPound(p)) return;
+    if (shell.onPound(p, k) || shade.onPound(p)) return;
   }
   const r = 3.4 * k, m = { range: 3.2 * k, arc: 360, dmg: k > 1 ? 3 : 2, kb: 7 * k, up: 6, tech: true };
   for (const e of enemies.alive()) {
@@ -895,6 +895,7 @@ const foeShadows = new Shadows(scene, world);
 const hall = new GharnHall(scene, fx, grunts, gharnSrcHall, gltf.animations, heroRest, glowSprite);   // (Bram's telling: Gharn in his hall)
 // Gharn's true fortress past Mossgrove (fortress.js): Elder Bram's last "!" raises it; its roof door needs his key
 const fortress = new Fortress({ world, scene, fx, sfx, grunts, glow: glowSprite });
+fortress.lockTpl = keep.tpl.LockSkull || null;   // (his door's lock: the gold skull)
 fortress.hooks.doorPrompt = () => (G.fortKey ? 'E / A  UNLOCK THE DOOR' : 'E / A  INSPECT THE DOOR');
 fortress.hooks.shut = () => pipSay('They dropped the gate! No way in down here. Over the walls, then!', 'fortgate', 90);
 window.__game.fortress = fortress;
@@ -931,6 +932,7 @@ function onCoopMg(m) {
     if (r) { const was = icefish.score[r.i]; icefish.score[r.i] = m.s; if (m.s > was) hud.toast(`${who} BANKS ONE! (${m.s})`); }
   } else if (m.k === 'race') {
     if (m.ev === 'enter') { G.coopRace = { kind: m.kind, at: G.time }; hud.toast(`${who} ENTERED THE RACE ON THE ${RACE_KIND[m.kind] || 'HORSE'}`); }
+    else if (m.ev === 'stink' && G.racing && race.on && Array.isArray(m.p)) race.addStink(V(...m.p), 'peer');   // (another hero's horse left one: it's on your course too)
     else if (m.ev === 'finish' && G.racing) { (G.peerRace ||= []).push({ slot: m.from, t: m.t, dq: !!m.dq }); hud.toast(m.dq ? `${who} IS OUT!` : `${who} CROSSES THE LINE!`); }
   }
 }
@@ -1262,6 +1264,7 @@ function afterIntro() {
 const ctx = { G, world, player, fx, sfx, hud, audio, camera, npcs, boss, castle, enemies, shot: (p, l, dt, k) => shot(p, l, dt, k) };
 
 function startStory(beats, onDone, kind = 'story') {
+  if (G.acam) { G.acam.p.ts = 1; G.acam = null; rig.snap = true; }   // (a scene cuts in: the arrow's camera lets go)
   startCine(kind);
   try { for (const b of bangs.values()) b.visible = false; } catch { /* (before the marks exist) */ }   // (no "!" hanging over a cutscene)
   G.cine.story = new Story(box, beats, () => {
@@ -1683,10 +1686,28 @@ function openControls() {
   G.ctlPrev = G.state;
   G.state = 'controls';
   $('ctl').classList.remove('hidden');
+  $('ctl').scrollTop = 0;
+  ctlBar();
   sfx('enter');
 }
+// the page runs longer than most screens: a bar down the side shows how far down you are; while there's more below, a
+// hint at the foot says so, with what scrolls it here (the wheel, the right stick, a swipe)
+function ctlBar() {
+  const el = $('ctl'), bar = $('ctlbar'), more = $('ctlmore'), open = !el.classList.contains('hidden');
+  const max = el.scrollHeight - el.clientHeight, over = open && max > 4;
+  bar.classList.toggle('hidden', !over);
+  more.classList.toggle('hidden', !over || el.scrollTop >= max - 4);
+  if (!over) return;
+  const track = bar.clientHeight - 4, th = Math.max(30, track * el.clientHeight / el.scrollHeight);
+  $('ctlthumb').style.height = `${th}px`; $('ctlthumb').style.top = `${2 + (track - th) * Math.min(1, el.scrollTop / max)}px`;
+  const how = DEV.mode === 'pad' ? `${binds.stickIcon('r')} ` : DEV.mode === 'touch' ? 'SWIPE FOR ' : `${binds.mouseIcon('scroll')} `;
+  if (more.dataset.how !== how) { more.dataset.how = how; more.innerHTML = iconHTML(`${how}MORE`); }
+}
+$('ctl').addEventListener('scroll', ctlBar);
+addEventListener('resize', ctlBar);
 function closeControls() {
   $('ctl').classList.add('hidden');
+  ctlBar();
   G.state = G.ctlPrev || 'title';
   sfx('tick', { rate: 0.9 });
 }
@@ -2060,6 +2081,17 @@ function remount(m) {
   player.pos.copy(m.pos).add(V(0, m.seatY - (m.hipsH || 0.95) + 0.06, 0));
 }
 race.hooks.botIn = (b) => { if (!race.heroIn) hud.toast(`${b.r.name} CROSSES THE LINE!`); };
+// the course's stinkers (race.js): the model down, picked up again; yours sent to the other heroes in the race; one
+// under your horse throws you (scramble back on: the race's clock to get back in the saddle runs)
+race.hooks.stink = (p, by) => { const pp = spawnPoop(p, 'horse'); pp.race = true; return pp; };   // (the course's own rule: race.js)
+race.hooks.squish = (k) => { const pp = k.pp; if (!pp) return; scene.remove(pp.g); const i = poops.indexOf(pp); if (i >= 0) poops.splice(i, 1); sfx('splat', { rate: 0.9, vol: 0.6 }); };
+race.hooks.heroDrop = (k) => { coop.mg({ k: 'race', ev: 'stink', p: k.p.toArray().map((v) => +v.toFixed(2)) }); };
+race.hooks.botThrown = (b) => { if (b.s.pos.distanceTo(player.pos) < 40) hud.toast(`${b.r.name} HIT A STINKER!`); };
+race.hooks.heroStink = () => {
+  const m = riding(); if (!m) return;
+  m.speed = (m.speed || 0) * 0.15; m.buckT = 0; m.bucked = false; m.forceToss = true; m.tossWhy = 'stink';
+  sfx('snort', { rate: 0.75, vol: 1.2 });
+};
 const RACE_OFF = 10;   // (seconds off your horse mid-race before you're out)
 // each rider's marker on the race compass, the colour of their horse's coat (by name; the grunt riders by place)
 const RIDER_C = { ROWAN: '#34343e', BIRCH: '#c4c6cc', HAZEL: '#c0602a', ASH: '#c8a468', WILLOW: '#f4efe4', 0: '#8a5a3a', 1: '#6a7a4a', 2: '#9a8a7a', 3: '#5a4a6a', 4: '#a05040' };
@@ -2297,8 +2329,34 @@ function raceHome(mount, prize, first, how = {}) {
 const ORD = ['', 'FIRST', 'SECOND', 'THIRD', 'FOURTH'];
 const SAFF = { color: '#ffc86a', pitch: 0.95 };
 function archHud() {
-  const left = archery.targets.filter((t) => t.alive).length;
-  $('archhud').innerHTML = t3d(`ROUND ${archery.i + 1} \u00b7 TARGETS ${5 - left}/5 \u00b7 ARROWS ${Math.max(0, ARROWS - archery.shots)} \u00b7 SCORE ${archery.score}`);
+  const left = archery.targets.filter((t) => t.alive).length, sec = Math.ceil(archery.clock ?? ROUND_T);
+  if (sec !== G.archSec) { if (G.archSec != null && sec <= 5 && sec > 0 && archery.clocking) sfx('tick', { rate: 1.35, vol: 0.8 }); G.archSec = sec; }   // (the last five seconds tick)
+  $('archhud').innerHTML = t3d(`ROUND ${archery.i + 1} \u00b7 TARGETS ${5 - left}/5 \u00b7 ARROWS ${Math.max(0, ARROWS - archery.shots)} \u00b7 TIME ${sec} \u00b7 SCORE ${archery.score}`);
+}
+archery.hooks.timeUp = () => { hud.toast('TIME!'); sfx('deny', { rate: 0.7, vol: 0.9 }); sfx('crowd', { vol: 0.4 }); };
+// a bullseye on its way: the camera rides your arrow in (that arrow alone slowed; the rivals, the crowd and the other
+// heroes run on, and your round's clock waits), sees the clay burst, then cuts back to you
+const ACAM = { slow: 0.38, hold: 0.8 };
+function startArrowCam(p, h) {
+  p.ts = ACAM.slow;
+  G.acam = { p, h, t: 0, end: null, set: false };
+  sfx('whoosh', { rate: 0.6, vol: 0.7 });
+}
+function arrowCam(dt) {
+  const A = G.acam, p = A.p;
+  A.t += dt;
+  if (A.end == null && (!p.alive || A.t > 4)) { A.end = A.t; A.at = A.set ? A.h.at.clone() : null; if (!A.at) { G.acam = null; rig.snap = true; return; } }
+  if (A.end == null) {
+    const dir = p.vel.clone().normalize(), side = V(dir.z, 0, -dir.x).normalize();
+    const want = p.pos.clone().addScaledVector(dir, -1.4).addScaledVector(side, 0.32).add(V(0, 0.28, 0));
+    if (A.set) camera.position.lerp(want, 1 - Math.exp(-dt * 16)); else camera.position.copy(want);
+    A.set = true;
+    camera.lookAt(p.pos.clone().addScaledVector(dir, 3));
+  } else {   // the burst: held, a slow push in on where it broke
+    camera.position.lerp(A.at, 1 - Math.exp(-dt * 0.5));
+    camera.lookAt(A.at);
+    if (A.t - A.end > ACAM.hold) { G.acam = null; rig.snap = true; }
+  }
 }
 function archeryPlace(i) {
   const R = archery.plan()[i];
@@ -2724,17 +2782,22 @@ function enterGharn(inside = false) {
   G.checkpoint = gk.entry.clone();
   sfx('door');
   audio.music('keep', 2);
-  // his horde, waiting in the room: goblins in front, skeletons and archers behind
-  G.gkFoes = [];
+  gharnHorde();
+  G.gkStage = 'hall';   // (down the hallway on foot: the room's mouth shuts behind you)
+  pipSay('Gharn\'s hall... Stay sharp, hero.', 'gkhall');
+  hud.banner("GHARN'S HALL", '');
+  if (inside) { player.spawn(gk.at(0, 0, 14), Math.PI); rig.yaw = 0; rig.snap = true; }
+}
+// his horde, waiting in the room: goblins in front, skeletons and archers behind (the same again if it ever went missing)
+function gharnHorde() {
+  for (const c of G.gkFoes || []) if (grunts.list.includes(c)) { scene.remove(c.root); grunts.list = grunts.list.filter((x) => x !== c); enemies.list = enemies.list.filter((e) => e !== c.e); }
+  G.gkFoes = []; G.gkHordeN = 0;
   const spots = [[-3, 6, 'goblin'], [3, 6.5, 'goblin'], [0, 4, 'goblin'], [-6, 2, 'goblin'], [6, 1.5, 'goblin'], [-4, -3, 'skeleton'], [4, -3.5, 'skeleton'], [0, -6, 'skeleton'], [-9, -8, 'archer'], [9, -8, 'archer']];
   for (const [x, z, kind] of spots) {
     const p = gk.at(x, 0, z), c = grunts.spawn(kind, p, { yaw: 0 });
     if (c) { c.gk = true; G.gkFoes.push(c); }
   }
-  G.gkStage = 'hall';   // (down the hallway on foot: the room's mouth shuts behind you)
-  pipSay('Gharn\'s hall... Stay sharp, hero.', 'gkhall');
-  hud.banner("GHARN'S HALL", '');
-  if (inside) { player.spawn(gk.at(0, 0, 14), Math.PI); rig.yaw = 0; rig.snap = true; }
+  G.gkHordeN = G.gkFoes.length;
 }
 // in through his gate: it slams down behind you; his army fills the room, and Gharn's nowhere to be seen
 function gharnShut() {
@@ -2763,8 +2826,11 @@ function gharnTick(dt, gdt, inp) {
   grunts.update(gdt, player, G.time, gruntSees);
   if (G.debugClearHorde && G.gkStage === 'horde' && G.state === 'play') { G.debugClearHorde = false; for (const c of G.gkFoes || []) { c.e.dead = true; c.state = 'gone'; c.root.visible = false; } }
   if (G.gkStage === 'hall' && G.state === 'play' && Math.hypot(player.pos.x - gk.at(0, 0, 0).x, player.pos.z - gk.at(0, 0, 0).z) < GK.R - 0.5) { gharnShut(); return; }
+  // (his horde not there, or not in the fight any more, when it should be: it's put back. He comes down only for a
+  // horde that stood here and fell, every one of them)
+  if (['hall', 'horde'].includes(G.gkStage) && (!G.gkFoes?.length || G.gkFoes.some((c) => !grunts.list.includes(c) && c.state !== 'gone' && !c.e.dead))) gharnHorde();
   const alive = (G.gkFoes || []).filter((c) => !c.e.dead && c.state !== 'gone');
-  if (G.gkStage === 'horde' && G.state === 'play' && !alive.length) { G.gkStage = 'doom'; gharnDoom(); return; }
+  if (G.gkStage === 'horde' && G.state === 'play' && G.gkHordeN > 0 && G.gkFoes.length === G.gkHordeN && !alive.length) { G.gkStage = 'doom'; gharnDoom(); return; }
   if (G.gkStage === 'fight' || G.gkStage === 'bones') hud.bossBar(true, null, Math.max(0, gk.e.hp) / (gk.bones ? GK.bones : GK.hp));
   // he fell off? (never down out of the hall for good)
   if (player.pos.y < GK.y - 8) { player.spawn(gk.entry.clone(), Math.PI); rig.snap = true; }
@@ -3236,7 +3302,8 @@ player.hooks.shoot = (draw, fire) => {
   tgt.y += 0.5 * grav * t * t;
   const dir = tgt.sub(hand).normalize();
   const dmg = (draw >= 1 ? 3 : draw >= 0.6 ? 2 : 1) + (fire ? 1 : 0);
-  proj.fire(hand, dir.multiplyScalar(sp), { color: fire ? 0xff7020 : 0xffe8b0, grav, dmg, friendly: true, arrow: true, r: 0.25, life: 3, fire });
+  const shotP = proj.fire(hand, dir.multiplyScalar(sp), { color: fire ? 0xff7020 : 0xffe8b0, grav, dmg, friendly: true, arrow: true, r: 0.25, life: 3, fire });
+  if (archery.on && !archery.finale && !archery.doneT && !G.acam && !G.oiWant && shotP) { const h = archery.predict(shotP, archery.t || G.time); if (h && h.pts === 10) startArrowCam(shotP, h); }   // (a bullseye on its way: ride it in)
   if (fire) sfx('firearrow', { rate: 0.95 + Math.random() * 0.1 });
   else sfx('arrow', { rate: 0.8 + draw * 0.4 });
 };
@@ -3727,7 +3794,7 @@ function spawnPoop(p, how = 'found') {
   g.position.set(p.x, world.ground(p.x, p.z, p.y + 1), p.z);
   g.rotation.y = Math.random() * Math.PI * 2;
   scene.add(g);
-  const pp = { g, t: Math.random() * 5 };
+  const pp = { g, t: Math.random() * 5, armed: how !== 'horse' };   // (a horse's own: live once you've gone a way off; one your sword turns up: live at once)
   poops.push(pp);
   stinkSound(how);
   return pp;
@@ -5081,13 +5148,20 @@ wisp.hooks.defeated = () => {
 // the Iron Shell
 shell.hooks.hp = (hp, max) => hud.bossBar(true, 'IRON SHELL', hp / max);
 shell.hooks.clank = () => { G.hitstop = Math.max(G.hitstop, 0.04); skyToast('ALL IRON! POUND THE FLOOR NEXT TO IT'); };
-shell.hooks.flipped = () => { G.slow = Math.max(G.slow, 0.5); pipToast('It\'s on its back! The belly!', 25); };
+shell.hooks.flipped = () => { G.slow = Math.max(G.slow, 0.5); pipToast('It\'s on its back! Pound the belly!', 25); };
+shell.hooks.bellyClank = () => { G.hitstop = Math.max(G.hitstop, 0.04); skyToast('ONLY THE HAMMER\'S POUND HURTS ITS BELLY'); };
 shell.hooks.hurt = () => { sfx('hit'); G.hitstop = Math.max(G.hitstop, 0.06); };
 shell.hooks.recover = () => pipSay('It rolled back over! Flip it again.', 'shellrec', 40);
 shell.hooks.charge = () => skyToast('IT\'S CHARGING! SIDESTEP!');
 shell.hooks.zapCharge = () => pipSay('Its horns are crackling! Shield up, or roll out of the way!', 'shellzap', 40);
 shell.hooks.phase2 = () => { sfx('roar', { rate: 1.1 }); fx.shake = 1.2; pipToast('It\'s furious now! Careful!', 60); };
 shell.hooks.dying = () => { G.slow = 2; audio.music(null, 2); };
+// up on its wings: a fire arrow at the horn shorts it out; then the Chainshot's claw on the horn drags it down
+shell.hooks.lift = () => pipSay('It\'s flying! A fire arrow at that horn!', 'shellfly', 40);
+shell.hooks.shorted = () => pipSay('Its horn\'s shorted out! Now the Chainshot, on the horn!', 'shellshort', 25);
+shell.hooks.downed = () => { G.slow = Math.max(G.slow, 0.5); pipToast('Down it comes! It\'s on its back!', 25); };
+shell.hooks.chainFrom = () => player.pos.clone().add(V(0, 1.2, 0));
+shell.hooks.zapChain = () => { player.hurt(1, shell.pos.clone(), true); fx.shake = Math.max(fx.shake, 0.6); pipSay('Ow! Its horn\'s still live. Short it with a fire arrow first!', 'shelllive', 25); };
 shell.hooks.defeated = () => {
   G.shellDone = true;
   skyBase.unlockOut('shell');
@@ -5131,7 +5205,8 @@ for (const m of [steed, pegasus, blackHorse]) {
     sfx('snort', { rate: 0.75, vol: 1.2 }); fx.dust(m.pos.clone(), 8); fx.shake = Math.max(fx.shake, 0.3);
     if (!toss || player.state !== 'ride') return;
     const F = V(Math.sin(m.yaw), 0, Math.cos(m.yaw));
-    if (player.hurt(1, player.pos.clone().addScaledVector(F, 2), true)) { sfx('land', { rate: 0.6, vol: 1.2 }); pipToast(why === 'fall' ? 'Too far a drop! It threw you.' : why === 'tired' ? 'It had nothing left! Let the carrots come back first.' : 'Thrown! Get up to speed before you jump.', 20); }
+    if (why === 'stink') player.iframes = 0;   // (a stinker throws you, flashing or not)
+    if (player.hurt(1, player.pos.clone().addScaledVector(F, 2), true)) { sfx('land', { rate: 0.6, vol: 1.2 }); pipToast(why === 'fall' ? 'Too far a drop! It threw you.' : why === 'stink' ? 'A stinker! It threw you. Back on, quick!' : why === 'tired' ? 'It had nothing left! Let the carrots come back first.' : 'Thrown! Get up to speed before you jump.', 20); }
   };
   m.hooks.bump = () => { sfx('snort', { rate: 0.9 }); fx.shake = Math.max(fx.shake, 0.3); };
 }
@@ -5560,6 +5635,9 @@ keep.hooks.room = (r) => {
 // the Supper Sisters
 const sisToast = (m) => pipToast(m, 30);
 ghosts.hooks.appear = (s) => hud.bossBar(true, s.D.name, Math.max(0, s.hp) / s.D.hp);
+// the sisters call up a skeleton now and then (two up at a time at most): out of the dining room's floor by the hero
+ghosts.hooks.summonOK = () => grunts.raised().length < 2;
+ghosts.hooks.summon = (s, at) => grunts.raise('skeleton', at, { room: dun.cur });
 ghosts.hooks.hit = (s) => { hud.bossBar(true, s.D.name, Math.max(0, s.hp) / s.D.hp); sfx('hit'); G.hitstop = Math.max(G.hitstop, 0.05); };
 ghosts.hooks.recover = (s) => pipToast(`${s.D.name} SLIPS AWAY! KNOCK HER DOWN AGAIN!`, 40);
 ghosts.hooks.reel = () => sisToast('SHE\'S DOWN! CUT HER!');
@@ -6174,6 +6252,23 @@ function region(dt) {
 // horse keeps the hero warm); not in a talk or a scene, a race, Gharn's hall or underground
 // a horse that isn't yours, touched on foot (a racer's mid-race, Gharn's as it circles or charges): a kick, the same
 // zap and knock-down as the fountain's spire, half a heart
+// a stinker under your horse's hooves throws you, as on the race course. A horse's own fresh one waits till you've gone
+// a way off from it (never a throw at the hay where it was dropped); one your sword turned up is live from the start.
+// Thrown, that one rests till you've gone off again
+function horseStinks() {
+  const m = riding();
+  for (const pp of poops) {
+    if (pp.race) continue;
+    const q = pp.g.position;
+    if (!pp.armed) { if (Math.hypot(q.x - player.pos.x, q.z - player.pos.z) > 7) pp.armed = true; continue; }
+    if (!m || m.flying || player.state !== 'ride') continue;
+    if (Math.hypot(q.x - m.pos.x, q.z - m.pos.z) < 0.95 && Math.abs(q.y - m.pos.y) < 1.2) {
+      pp.armed = false;
+      m.speed = (m.speed || 0) * 0.15; m.buckT = 0; m.bucked = false; m.forceToss = true; m.tossWhy = 'stink';
+      sfx('splat', { rate: 0.9, vol: 0.6 }); sfx('snort', { rate: 0.75, vol: 1.2 });
+    }
+  }
+}
 function horseTouch() {
   if (!['free', 'land'].includes(player.state) || riding()) return;
   const P = player.pos, near = (q, r) => Math.hypot(q.x - P.x, q.z - P.z) < r && Math.abs(q.y - P.y) < 1.6;
@@ -6244,6 +6339,7 @@ function updatePlay(dt, gdt, inp) {
       hud.raceTrack({ me, riders: race.bots.map((b, i) => { const d = b.sAlong - heroS; return { f: me + (d / (Math.abs(d) + 60)) * 0.3, near: Math.abs(d) < 45, c: RIDER_C[b.name] || RIDER_C[i % 5] }; }) }); }
   } else if (hud.rt) hud.raceTrack(null);
   if (archery.on) {
+    archery.clocking = G.state === 'play' && !G.acam;   // (your clock: it waits through the talk and your arrow's flight)
     if (player.item !== 'bow' && player.state === 'free') { player.setItem('bow'); hud.item('bow'); }
     if (G.oiWant && G.state === 'play') { G.oiWant = false; oskaOi(); return; }
     if (archery.update(dt, G.time, player) === 'done') { archeryRound(); return; }
@@ -6685,6 +6781,12 @@ function updatePlay(dt, gdt, inp) {
   if (fortress.on && !G.inKeep && !under() && !G.summit && !G.inGharn) {
     const fp = fortress.update(gdt, G.time, player);
     if (fortress.near) grunts.update(gdt, player, G.time, gruntSees);
+    // the moat inside his walls is deep: in you go, out you come, back up on the wall walk
+    if (fortress.inMoat(player.pos) && player.state !== 'ride' && !riding()) {
+      const q = fortress.wallSpot(player.pos);
+      sfx('splash', { rate: 0.8, vol: 1 }); fx.dust(player.pos.clone(), 10, 0xd8f0ff);
+      player.toFree(0.1); player.spawn(q, player.facing); rig.snap = true; hud.toast('TOO DEEP! BACK UP ON THE WALL');
+    }
     G.fortSee = fortress.near ? 240 : 0;
     if (fp) { hud.prompt(fp, fortress.door.clone().add(V(0, 1.6, 0))); if (inp.use) { if (fortress.doorOpen) enterGharn(); else fortDoor(); return; } }
   }
@@ -6739,8 +6841,8 @@ function updatePlay(dt, gdt, inp) {
   // touch: running on ROLL (no finger on the camera) eases the camera round behind the run, on foot or in the saddle
   { const rm = riding(), sp = rm ? rm.speed || 0 : Math.hypot(player.hv.x, player.hv.z);
     rig.chase = DEV.mode === 'touch' && !!window.__game.touch?.chase && sp > 3 && !player.target && ['free', 'ride'].includes(player.state); }
-  rig.update(dt, player, world);
-  if (G.inKeep) twistView(dt); else if (!under()) { region(dt); coldBite(dt); horseTouch(); }
+  if (G.acam && archery.on) arrowCam(dt); else { G.acam = null; rig.update(dt, player, world); }
+  if (G.inKeep) twistView(dt); else if (!under()) { region(dt); coldBite(dt); horseTouch(); horseStinks(); }
 
   for (const s of world.shrines) {
     if (s.collected) continue;
@@ -7122,6 +7224,7 @@ function tick(now) {
     else {   // the page scrolls: up / down (d-pad, stick, keys) or the right stick
       const el = $('ctl'), dy = (inp.down ? 90 : 0) - (inp.up ? 90 : 0) + (inp.padCamY || 0) * 900 * dt;
       if (dy) el.scrollTop += dy;
+      ctlBar();
     }
     if (G.ctlPrev === 'title') { const a = t * 0.08; camera.position.set(Math.sin(a) * 20, HUB_H + 7, Math.cos(a) * 20); camera.lookAt(0, HUB_H + 2, 0); }
   } else if (G.state === 'pause' || G.state === 'titlemenu' || G.state === 'shop' || G.state === 'lobby') {

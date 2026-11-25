@@ -773,6 +773,15 @@ export class IronShell {
     this.legs = [0, 1, 2, 3, 4, 5].map((i) => N('Sky_ShellLeg' + i));
     this.horns = N('Sky_ShellHornT');   // (the long horn, off the pronotum: it flails on its back, digs in to right itself)
     this.tips = [N('Sky_ShellTipT'), N('Sky_ShellTipC')];   // (where the zap comes from)
+    this.cases = [N('Sky_ShellCaseL'), N('Sky_ShellCaseR')];   // (the wing cases: up and out in the air)
+    this.wings = [N('Sky_ShellWingL'), N('Sky_ShellWingR')];   // (the membranes: folded away on the ground)
+    this.fly = 0; this.alt = 0; this.shortT = 0; this.flyCD = 12; this.sweepCD = 0;
+    // the belly plate: dull steel the right way up; the glow shows only when it's on its back (the opening)
+    { let steel = null; this.g.traverse((m) => { if (m.isMesh && m.material?.name === 'Sky Steel') steel = m.material; });
+      this.bellyMesh = []; this.belly?.traverse((m) => { if (m.isMesh && m.material?.name === 'Sky Belly Glow') this.bellyMesh.push(m); });
+      for (const m of this.bellyMesh) { m.userData.hot = m.material; m.userData.cold = steel || m.material; m.material = m.userData.cold; } }
+    // the membranes: see-through amber, both faces
+    for (const w of this.wings) w?.traverse((m) => { if (!m.isMesh) return; m.material = m.material.clone(); m.material.transparent = true; m.material.depthWrite = false; m.material.side = THREE.DoubleSide; if (m.material.uniforms?.uOpacity) m.material.uniforms.uOpacity.value = 0.62; m.renderOrder = 3; });
     this.arc = this.makeArc();
     this.mats = [];
     this.g.traverse((o) => { if (o.isMesh) this.mats.push(o.material); });
@@ -817,6 +826,7 @@ export class IronShell {
     this.root.visible = this.g.visible = true;
     this.state = 'idle';
     this.flipT = 0;
+    this.fly = 0; this.alt = 0; this.shortT = 0; this.flyCD = 12; this.sweepCD = 0;
     this.sync(0, 0);
   }
 
@@ -834,19 +844,43 @@ export class IronShell {
 
   onHit(move, front, breaker, at) {
     if (['dormant', 'idle', 'die', 'dead'].includes(this.state)) return;
-    if (this.state !== 'flipped') {
-      this.fx.sparks(at, 0xffffff, 10, 5);
-      this.sfx('clank', { rate: 0.75 });
-      this.e.flash = 0.03;
-      this.hooks.clank?.();
-      return;
+    if (this.alt > 0.6 && move.fire && !this.shortT) {   // in the air, a fire arrow at its horn: the coils short out
+      const near = Math.min(this.tipAt(this.tips[0]).distanceTo(at), this.tipAt(this.tips[1]).distanceTo(at), (this.horns ? this.horns.getWorldPosition(V(0, 0, 0)).distanceTo(at) : 9));
+      if (near < 2.2) {
+        this.shortT = 9;
+        this.fx.sparks(at, 0xffe070, 24, 7); this.fx.ring?.(at.clone(), 0xffd040, 2, 0.4);
+        this.sfx('thunder', { rate: 2.2, vol: 0.6 });
+        this.hooks.shorted?.();
+        return;
+      }
     }
-    this.damage(Math.ceil(move.dmg * 1.5), at);
+    this.fx.sparks(at, 0xffffff, 10, 5);
+    this.sfx('clank', { rate: 0.75 });
+    this.e.flash = 0.03;
+    if (this.state === 'flipped') this.hooks.bellyClank?.(); else this.hooks.clank?.();   // (on its back too: only the hammer's pound hurts the belly)
+  }
+
+  // in the air its horn is a mark for the Chainshot's claw: shorted, the yank brings it crashing down on its back;
+  // still live, the zap runs back up the chain
+  hornGrapple() {
+    if (!['lift', 'hover'].includes(this.state) || this.alt < 1.4) return [];
+    return [{ p: this.tipAt(this.tips[0]), r: 0.8, yank: (pl) => this.yanked(pl) }];
+  }
+  yanked() {
+    if (this.shortT > 0) { this.go('fall'); this.vy = 0; this.sfx('chain_yank'); this.hooks.downed?.(); }
+    else { this.bolt(this.tipAt(this.tips[0]), this.hooks.chainFrom?.() || this.pos.clone()); this.sfx('thunder', { rate: 1.6, vol: 0.8 }); this.hooks.zapChain?.(); }
   }
 
   // the hammer, close by: over it goes
-  onPound(p) {
-    if (['dormant', 'idle', 'die', 'dead', 'flipped', 'flip', 'right'].includes(this.state)) return false;
+  onPound(p, k = 1) {
+    if (this.state === 'flipped' && Math.hypot(p.x - this.pos.x, p.z - this.pos.z) < 3.8) {   // on its back: the pound on the belly is the blow that counts
+      const at = this.pos.clone().add(V(0, 1.4, 0));
+      this.damage(Math.round(9 * k), at);
+      this.fx.shake = Math.max(this.fx.shake, 0.8);
+      this.sfx('clank', { rate: 0.5, vol: 1.2 });
+      return true;
+    }
+    if (['dormant', 'idle', 'die', 'dead', 'flipped', 'flip', 'right', 'lift', 'hover', 'land', 'fall'].includes(this.state) || this.alt > 0.4) return false;
     if (Math.hypot(p.x - this.pos.x, p.z - this.pos.z) > 3.6) return false;
     this.go('flip');
     this.windows++;
@@ -870,8 +904,25 @@ export class IronShell {
 
   sync(dt, t) {
     this.root.position.copy(this.pos);
+    this.root.position.y += this.alt;
     this.root.rotation.y = this.yaw;
     const k = this.flipT;   // 0 upright, 1 on its back
+    const fl = this.fly;
+    this.cases.forEach((c, i) => { if (!c) return; const s = i ? 1 : -1; c.rotation.x = 1.25 * fl; c.rotation.z = s * 0.75 * fl; c.rotation.y = -s * 0.25 * fl; });
+    const hot = k > 0.5 || this.state === 'die';
+    for (const m of this.bellyMesh || []) { const want = hot ? m.userData.hot : m.userData.cold; if (m.material !== want) m.material = want; }
+    this.wings.forEach((w, i) => {
+      if (!w) return;
+      const s = i ? 1 : -1;
+      w.visible = fl > 0.04;
+      w.scale.setScalar(Math.max(0.05, fl));
+      w.rotation.y = -s * (1 - fl) * 1.4;   // (folded: swept back along the body)
+      w.rotation.z = s * (Math.sin(t * 44) * 0.55 + 0.42) * fl;   // (open: a blur of beats, held up in a V)
+      w.rotation.x = 0.25 * fl;   // (swept a little back)
+    });
+    this.g.rotation.x = -0.58 * fl;   // (nose well up in the air, about its own middle)
+    this.g.rotation.y = 0;
+    this.root.rotation.z = this.state === 'hover' ? Math.sin(this.ha || 0) * 0.12 + 0.18 * fl : 0;   // (banked into its circle)
     this.g.rotation.z = Math.PI * k;
     if (this.horns) this.horns.rotation.x = this.state === 'right' ? -Math.sin(Math.PI * k) * 0.5 : this.state === 'flipped' ? Math.sin(t * 6) * 0.12 : 0;   // (on its back they flail; righting, they dig in)
     this.g.position.y = Math.sin(Math.PI * k) * 1.2 + k * 1.75;
@@ -879,7 +930,7 @@ export class IronShell {
     this.legs.forEach((L, i) => {
       if (!L) return;
       const side = i % 2 ? 1 : -1, ph = t * (k > 0.5 ? 16 : walk) + i * 1.7;
-      L.rotation.x = (walk || k > 0.5 ? Math.sin(ph) * 0.35 : 0);
+      L.rotation.x = (walk || k > 0.5 ? Math.sin(ph) * 0.35 : 0) + fl * (0.55 + Math.sin(t * 3 + i) * 0.08);   // (in the air: hanging down and back)
       L.rotation.y = side * (k > 0.5 ? Math.sin(ph * 1.3) * 0.4 : 0);
     });
     const open = this.state === 'snap' ? Math.max(0, Math.sin(Math.min(1, this.t / 0.5) * Math.PI)) : 0.1 + Math.sin(t * 3) * 0.05;
@@ -905,7 +956,18 @@ export class IronShell {
     };
     switch (this.state) {
       case 'idle': break;
-      case 'stalk':
+      case 'stalk': {
+        // close in on its flank (or come at it with the hammer) and it whips round, the horn sweeping
+        const off = Math.abs(wrap(want - this.yaw));
+        if (d < 3.7 && this.sweepCD <= 0 && (off > 0.7 || player.state === 'pound' || player.item === 'hammer')) {
+          this.go('twist'); this.sweepDir = Math.sign(wrap(want - this.yaw)) || 1; this.sweepCD = phase2 ? 2.2 : 3.0;
+          this.sfx('snort', { rate: 0.7 });
+          break;
+        }
+        // now and then: up on its wings
+        this.flyCD -= dt;
+        if (this.flyCD <= 0 && d > 2.8) { this.flyCD = phase2 ? rnd(13, 17) : rnd(17, 22); this.go('lift'); this.sfx('gust', { rate: 0.8 }); this.hooks.lift?.(); break; }
+      }
         turn(3);
         if (d > 2.6) move(phase2 ? 3.2 : 2.4);
         if (d < 3.0 && this.t > 0.8) this.go('snap');
@@ -941,6 +1003,65 @@ export class IronShell {
         break;
       }
       case 'daze': if (this.t > 1.2) this.go('stalk'); break;
+      case 'twist':   // round on you, fast
+        turn(18);
+        if (this.t > 0.22) { this.go('sweep'); this.sfx('whoosh', { rate: 0.55, vol: 1 }); }
+        break;
+      case 'sweep': {   // the horn swung across in a wide arc: anything close on that side gets it
+        this.yaw += this.sweepDir * dt * (this.t < 0.32 ? 7 : -3);
+        if (!this.done && this.t > 0.12) {
+          this.done = true;
+          const off2 = Math.abs(wrap(want - this.yaw));
+          if (d < 3.9 && off2 < 1.6) { player.hurt(2, this.pos, true); this.fx.sparks(player.pos.clone().add(V(0, 1, 0)), 0xffffff, 10, 5); this.sfx('clank', { rate: 0.6 }); }
+        }
+        if (this.t > 0.7) this.go('stalk');
+        break;
+      }
+      case 'lift': {   // the cases lift, the wings open, and up it goes
+        this.fly = Math.min(1, this.t / 0.5);
+        const u = Math.min(1, this.t / 1.2); this.alt = 3.4 * u * u * (3 - 2 * u);
+        turn(4);
+        if (Math.random() < dt * 30) this.fx.dust(this.pos.clone(), 2, 0x8a8aa0);
+        if (this.t > 1.2) { this.go('hover'); this.ha = Math.atan2(this.pos.x - this.room.c.x, this.pos.z - this.room.c.z); this.zapT = 1.2; }
+        break;
+      }
+      case 'hover': {   // round the hall up high, bolts off the horn; a fire arrow shorts it, the Chainshot drags it down
+        this.fly = 1;
+        this.ha += dt * 0.55;
+        const hc = this.room.c, r0 = Math.min(4.6, (this.room.h || 8) - 2.4), gx = hc.x + Math.sin(this.ha) * r0, gz = hc.z + Math.cos(this.ha) * r0;
+        this.pos.x += (gx - this.pos.x) * (1 - Math.exp(-dt * 1.5)); this.pos.z += (gz - this.pos.z) * (1 - Math.exp(-dt * 1.5));
+        this.alt = 3.4 + Math.sin(this.t * 2.2) * 0.25;
+        turn(5);
+        if (Math.random() < dt * 4) this.sfx('wingbeat', { rate: 2.4, vol: 0.25 });
+        this.zapT -= dt;
+        if (this.zapT <= 0 && !this.shortT) {
+          this.zapT = phase2 ? 1.9 : 2.6;
+          const from = this.tipAt(this.tips[0]).lerp(this.tipAt(this.tips[1]), 0.5), to = player.pos.clone().add(V(0, 0.6, 0)), dv = to.clone().sub(from);
+          this.bolt(from, from.clone().add(dv.clone().setLength(Math.min(dv.length(), 14))));
+          this.proj.fire(from.clone(), dv.normalize().multiplyScalar(24), { color: 0xbff8ff, grav: 0, dmg: 2, owner: this.e, r: 0.5, life: 0.8 });
+          this.sfx('thunder', { rate: 1.8, vol: 0.6 });
+          this.hooks.zap?.();
+        }
+        if (this.t > 11) this.go('land');
+        break;
+      }
+      case 'land':   // back down, the wings away
+        this.alt = Math.max(0, this.alt - dt * 4);
+        this.fly = Math.max(0, this.fly - dt * 2.5);
+        if (this.alt <= 0 && this.fly <= 0) { this.fx.dust(this.pos.clone(), 12, 0x8a8aa0); this.sfx('land', { rate: 0.5 }); this.go('stalk'); }
+        break;
+      case 'fall': {   // dragged down by the horn: it drops, wings flailing, and lands on its back
+        this.vy = (this.vy || 0) - 26 * dt;
+        this.alt = Math.max(0, this.alt + this.vy * dt);
+        this.fly = Math.max(0, this.fly - dt * 1.5);
+        this.flipT = Math.min(1, this.t / 0.5);
+        if (this.alt <= 0) {
+          this.alt = 0; this.fly = 0; this.flipT = 1;
+          this.fx.dust(this.pos.clone(), 22, 0x8a8aa0); this.fx.shake = Math.max(this.fx.shake, 1.2); this.sfx('slam', { rate: 0.6 });
+          this.windows++; this.go('flipped'); this.hooks.flipped?.();
+        }
+        break;
+      }
       case 'zap': {   // the horns crackle a second (it squares up to you), then lightning off their tips
         turn(this.t < 0.8 ? 5 : 0.5);
         if (!this.done && this.t > 1.0) {
@@ -987,6 +1108,9 @@ export class IronShell {
         }
         break;
     }
+    this.shortT = Math.max(0, this.shortT - dt); this.sweepCD -= dt;
+    if (this.shortT > 0 && Math.random() < dt * 12) this.fx.sparks(this.tipAt(this.tips[Math.random() < 0.5 ? 0 : 1]), 0xffd040, 2, 2);   // (shorted: the coils spit gold)
+    if (!['lift', 'hover', 'land', 'fall'].includes(this.state)) { this.alt = Math.max(0, this.alt - dt * 4); this.fly = Math.max(0, this.fly - dt * 3); }
     this.pos.y = this.y;
     this.sync(dt, t);
     // the crackle between the tips: charging, and a flicker as it stalks in its anger

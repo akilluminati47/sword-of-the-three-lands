@@ -275,6 +275,26 @@ export class Race {
       b.sAlong = 3 * (this.len / this.P.length); b.lane = lanes[botLanes[k]]; b.v = 0; b.leapT = -1; b.done = false; b.time = 0; b.breath = 6 + k * 3;
     });
     this.makeCrowd();
+    // stinkers: every horse leaves one on the course, somewhere from 15% to 95% of the way (yours too). Step in one and
+    // the horse throws its rider: the riders here are back up in a moment; you have to scramble
+    const fin = this.along(this.finishI), s0 = 3 * (this.len / this.P.length), drop = () => s0 + (fin - s0) * (0.15 + Math.random() * 0.8);
+    this.stinks = []; this.clock = 0;
+    for (const b of this.bots) { b.dropS = drop(); b.stunk = false; b.downT = 0; }
+    this.heroDropS = drop(); this.heroStunk = false;
+  }
+
+  // a stinker on the course: where, whose (a rider, 'hero', 'peer'); the hooks put the model down and take it up
+  addStink(p, by) {
+    const q = p.clone(); q.y = this.world.ground(q.x, q.z, q.y + 2);
+    const k = { p: q, by, t: this.clock || 0, live: true, pp: this.hooks.stink?.(q, by) };
+    this.stinks.push(k);
+    return k;
+  }
+  squish(k) { k.live = false; this.hooks.squish?.(k); this.fx.dust(k.p.clone(), 6, 0x6a4a20); }
+  // a horse's hooves on a stinker? (not its own, just dropped)
+  stinkUnder(pos, who) {
+    for (const k of this.stinks || []) if (k.live && (k.by !== who || this.clock - k.t > 1.5) && Math.hypot(k.p.x - pos.x, k.p.z - pos.z) < 1.0) return k;
+    return null;
   }
 
   rider(r, k) {
@@ -337,6 +357,13 @@ export class Race {
     this.heroI = hero.i;
     const heroS = this.along(hero.i), finS = this.along(this.finishI);
     if (this.mount.flying && go && !this.dq) { this.dq = true; return 'dq'; }
+    if (go) {
+      this.clock += dt;
+      // yours: dropped behind you on the way; one under your hooves throws you
+      if (!this.heroStunk && heroS >= this.heroDropS) { this.heroStunk = true; const F = V(Math.sin(this.mount.yaw), 0, Math.cos(this.mount.yaw)); this.hooks.heroDrop?.(this.addStink(this.mount.pos.clone().addScaledVector(F, -1.6), 'hero')); }
+      const k = this.mount.riding ? this.stinkUnder(this.mount.pos, 'hero') : null;
+      if (k) { this.squish(k); this.hooks.heroStink?.(k); }
+    }
     for (const b of this.bots) {
       if (!go) { b.s.m.animate(dt, 0, t, {}); this.seat(b); continue; }
       b.time += dt;
@@ -348,6 +375,7 @@ export class Race {
       if (gap > 25) want *= 1 + Math.min(0.1, (gap - 25) / 300);
       else if (gap < -60) want *= 0.95;
       if (b.done) want = Math.max(0, b.v - 6 * dt);
+      if (b.downT > 0) { b.downT -= dt; want = 0; b.v = Math.max(0, b.v - 14 * dt); if (b.downT <= 0) { this.play(b.n, 'Ride', 0.15); b.downT = 0; } }   // (thrown: the horse stands, the rider's back on in a moment)
       b.v += (want - b.v) * (1 - Math.exp(-dt * (b.v < 6 ? 0.8 : 1.6)));
       b.sAlong = Math.min(this.len - 2, b.sAlong + b.v * dt);
       const fi = b.sAlong / (this.len / (this.P.length - 1)), i = Math.min(this.P.length - 2, Math.floor(fi)), u = fi - i;
@@ -358,6 +386,11 @@ export class Race {
       const a = this.side(i, b.off), c = this.side(i + 1, b.off), p = a.clone().lerp(c, u);
       const tg = this.T[i].clone().lerp(this.T[i + 1], u), yaw = Math.atan2(tg.x, tg.z);
       b.s.pos.copy(p); b.s.yaw = yaw; b.s.sync();
+      if (!b.stunk && b.sAlong >= b.dropS) { b.stunk = true; this.addStink(p.clone().addScaledVector(tg, -1.6), b); }
+      if (!b.downT && !b.done) {
+        const k = this.stinkUnder(p, b);
+        if (k) { this.squish(k); b.downT = 1.2 + Math.random() * 0.5; b.downT0 = b.downT; b.v *= 0.3; this.play(b.n, 'Knockdown', 0.06); this.sfx('snort', { rate: 0.8, vol: 0.9 }); this.hooks.botThrown?.(b); }
+      }
       b.s.m.animate(dt, b.v, t, {});
       if (Math.random() < dt * 10 && b.v > 9) this.fx.dust(p.clone().addScaledVector(tg, -0.8), 1);
       this.seat(b);
@@ -372,12 +405,20 @@ export class Race {
     return null;
   }
 
-  // a rider in the saddle
+  // a rider in the saddle (thrown: down in the snow beside the horse, then a spring back up into the saddle)
   seat(b) {
     const n = b.n;
     if (!n) return;
     const F = V(Math.sin(b.s.yaw), 0, Math.cos(b.s.yaw));
     n.pos.copy(b.s.pos).add(V(0, b.s.seatY - n.hips + 0.08, 0)).addScaledVector(F, 0.05);
+    if (b.downT > 0) {
+      const R = V(F.z, 0, -F.x), side = b.s.pos.clone().addScaledVector(R, 1.3);
+      side.y = this.world.ground(side.x, side.z, b.s.pos.y + 2);
+      const u = b.downT / (b.downT0 || 1.4), up = Math.min(1, Math.max(0, (0.35 - u) / 0.35));   // (the last third: up and in)
+      if (u < 0.35 && !b.vaulting) { b.vaulting = true; this.play(b.n, 'Jump', 0.08); }
+      if (u >= 0.35) b.vaulting = false;
+      n.pos.copy(side).lerp(n.pos, up * up * (3 - 2 * up)); n.pos.y += Math.sin(up * Math.PI) * 0.6;
+    }
     n.yaw = b.s.yaw; n.root.position.copy(n.pos); n.root.rotation.y = n.yaw;
     const hb = n.grunt ? null : n.bones;   // (the reins in the rider's hands)
     if (hb?.handL && hb?.handR && b.s.m && !b.s.m.reinHands) b.s.m.reinHands = () => (b.n === n && Math.hypot(n.pos.x - b.s.pos.x, n.pos.z - b.s.pos.z) < 0.6 ? [hb.handL.getWorldPosition(V(0, 0, 0)), hb.handR.getWorldPosition(V(0, 0, 0))] : null);
@@ -428,6 +469,8 @@ export class Race {
 
   stop() {
     this.on = false; this.cheered = false; this.heroIn = false;
+    for (const k of this.stinks || []) if (k.live) { k.live = false; this.hooks.squish?.(k); }
+    this.stinks = [];
     for (const b of this.bots) { b.s.root.visible = false; b.s.blob.visible = false; this.hide(b.n); for (const h of b.hay || []) h.removeFromParent(); b.hay = []; }
     for (const x of this.finale || []) x.removeFromParent();
     this.finale = [];

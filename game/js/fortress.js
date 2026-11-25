@@ -31,7 +31,9 @@ function tBox(w, h, d, tile = 2.4, at = null) {
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const angDiff = (a, b) => { let d = a - b; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
-export const FORT = { B: 8, ROOF: 30, rise: 7.5 };   // the valley floor, the keep's roof above it, how long it takes to rise
+export const FORT = { B: 8, ROOF: 30, rise: 7.5 };
+const MOAT = { floor: FORT.B - 5, water: FORT.B - 0.3 };
+const ARMY = { cap: 20, every: [1.6, 2.8] };   // (his army out of the gate: twenty at most, one every couple of seconds)   // (the moat inside the walls: its floor, its surface)   // the valley floor, the keep's roof above it, how long it takes to rise
 
 export class Fortress {
   constructor({ world, scene, fx, sfx, grunts, glow }) {
@@ -77,9 +79,10 @@ export class Fortress {
       g = g * sm(rim + 34, rim + 14, dist) + -9 * (1 - sm(rim + 34, rim + 14, dist));
       h = Math.max(h, g);
     }
-    // the castle stands on a flat
+    // the castle stands on a flat; inside its walls the ground drops away into the moat (five metres down)
     const fu = Math.abs(u - 458), fv = Math.abs(v);
     if (fu < 46 && fv < 40) h = h + (B - h) * sm(46, 36, fu) * sm(40, 32, fv);
+    if (u > 428 && u < 488 && fv < 27) h = MOAT.floor;
     // the road: from the neck to the gate, eased flat
     if (u > 230 && u < 430 && Math.abs(v) < 6) h = h + ((3.4 + Math.min(1, (u - 225) / 125) * (B - 3.4)) - h) * sm(6, 2.5, Math.abs(v)) * 0.8;
     return h;
@@ -109,11 +112,12 @@ export class Fortress {
     // a wall: a box along u (or across), and its solid
     const wall = (u0, u1, v0, v1, y0, y1, mat = wallM) => {
       const u = (u0 + u1) / 2, v = (v0 + v1) / 2, hu = Math.abs(u1 - u0) / 2, hv = Math.abs(v1 - v0) / 2;
-      put(tBox(hv * 2, y1 - y0, hu * 2, 2.4, [u, v, (y0 + y1) / 2]), mat, u, v, (y0 + y1) / 2);
+      put(tBox(hv * 2, y1 - y0, hu * 2, 2.4, [u, v, (y0 + y1) / 2]), mat, u, v, (y0 + y1) / 2);   // (y0: down to the moat's floor for the walls round it)
       const p = this.L(u, v);
       return A.box(p.x, p.z, hv, hu, yaw, y0, y1);
     };
     const tower = (u, v, r, h, cap = true) => {
+      put(tiledCyl(r * 1.08, r * 1.08, 3.6, 10, 2.4), wallM, u, v, B - 3.7);   // (its foot, down in the moat)
       put(tiledCyl(r, r * 1.08, h, 10, 2.4), wallM, u, v, B - 2 + h / 2);
       if (cap) put(new THREE.ConeGeometry(r * 1.25, r * 1.6, 10), roofM, u, v, B - 2 + h + r * 0.8);
       const p = this.L(u, v);
@@ -121,9 +125,10 @@ export class Fortress {
     };
     // the curtain wall: front (with the gate), back, two sides; towers at the corners and either side of the gate
     const H = FORT_H;
-    wall(426.5, 429.5, -27, -4.5, B - 2, B + H); wall(426.5, 429.5, 4.5, 27, B - 2, B + H);
-    wall(486.5, 489.5, -27, 27, B - 2, B + H);
-    wall(426.5, 489.5, -28.5, -25.5, B - 2, B + H); wall(426.5, 489.5, 25.5, 28.5, B - 2, B + H);
+    const D = MOAT.floor - 1;
+    wall(426.5, 429.5, -27, -4.5, D, B + H); wall(426.5, 429.5, 4.5, 27, D, B + H);
+    wall(486.5, 489.5, -27, 27, D, B + H);
+    wall(426.5, 489.5, -28.5, -25.5, D, B + H); wall(426.5, 489.5, 25.5, 28.5, D, B + H);
     put(tBox(9, H - 10, 3, 2.4, [428, 0, B + 10 + (H - 10) / 2]), wallM, 428, 0, B + 10 + (H - 10) / 2);   // over the gate
     for (const [u, v] of [[428, -27], [428, 27], [488, -27], [488, 27]]) tower(u, v, 5, 26);
     for (const s of [-1, 1]) tower(428, s * 8, 3.6, 23);
@@ -144,7 +149,19 @@ export class Fortress {
     { const p = this.L(428, 0); this.gateSolid = { args: [p.x, p.z, 4.5, 1.6, yaw, B - 1, B + 11] }; }
     // the keep: a great block, its flat roof the plateau the archers hold; crenellated, a brazier at each corner
     const k0 = 447, k1 = 477, kv = 13, R = this.roofY;
-    wall(k0, k1, -kv, kv, B - 2, R);
+    wall(k0, k1, -kv, kv, D, R);
+    // the moat's water, all round the keep inside the walls
+    { const w = new THREE.Mesh(new THREE.PlaneGeometry(57, 51, 12, 10), ps1Mat({ map: W.T.water, transparent: true, opacity: 0.86, scroll: new THREE.Vector2(0.02, 0.01), affine: 0 }));
+      w.rotation.x = -Math.PI / 2; w.rotation.z = yaw; w.position.copy(this.L(458, 0, MOAT.water)); w.renderOrder = 1; g.add(w); this.moatWater = w; }
+    // the hallway from the gate to the keep: in under the front wall, across the moat half under water, into the keep's
+    // foot (where his hall really lies: through the roof door, down). Stone walls, a pitched roof, a dark door each end
+    { const hu0 = 429.5, hu1 = k0, hw = 3.8, top = B + 4.6;
+      wall(hu0, hu1, -hw - 0.8, -hw, D, top); wall(hu0, hu1, hw, hw + 0.8, D, top);
+      wall(426.5, hu1, -hw, hw, D, B + 0.1);   // (its floor, dry, level with the gate: the moat's held out)
+      wall(hu0, hu1, -hw - 0.8, hw + 0.8, top, top + 0.7);
+      put(tBox(hw * 2 - 1.2, 1.4, hu1 - hu0, 2.4, [(hu0 + hu1) / 2, 0, top + 1.4]), roofM, (hu0 + hu1) / 2, 0, top + 1.4);
+      for (let u = hu0 + 2; u < hu1 - 1; u += 4) for (const s of [-1, 1]) put(tBox(0.6, 1.2, 0.9, 2.4, [u, s * (hw + 0.85), top - 0.3]), wallM, u, s * (hw + 0.85), top - 0.3);   // (buttresses along it)
+      put(tBox(5.4, 4.4, 0.2), M.dark, k0 - 0.1, 0, B + 2.2); }
     for (let u = k0 + 1.5; u <= k1 - 1.5; u += 3) for (const s of [-1, 1]) { put(tBox(1.2, 1.4, 1.2, 2.4, [u, s * (kv - 0.6), R + 0.7]), wallM, u, s * (kv - 0.6), R + 0.7); const p = this.L(u, s * (kv - 0.6)); A.box(p.x, p.z, 0.6, 0.6, yaw, R, R + 1.4); }
     for (let v = -kv + 1.5; v <= kv - 1.5; v += 3) for (const u of [k0 + 0.6, k1 - 0.6]) { put(tBox(1.2, 1.4, 1.2, 2.4, [u, v, R + 0.7]), wallM, u, v, R + 0.7); const p = this.L(u, v); A.box(p.x, p.z, 0.6, 0.6, yaw, R, R + 1.4); }
     this.flames = [];
@@ -163,7 +180,10 @@ export class Fortress {
     const door = this.doorMesh = new THREE.Group();
     const planks = new THREE.Mesh(tBox(2.6, 3.6, 0.2), M.wood); door.add(planks);
     for (const y of [-1.2, 0, 1.2]) { const s = new THREE.Mesh(tBox(2.7, 0.18, 0.26), iron); s.position.y = y; door.add(s); }
-    const lock = new THREE.Mesh(tBox(0.9, 1.1, 0.3), M.gold); lock.position.set(0, -0.1, -0.15); door.add(lock);
+    // his own lock: the gold skull (keep.glb, main.js hands it over), else a plain gold plate
+    const lock = this.lockTpl ? this.lockTpl.clone() : new THREE.Mesh(tBox(0.9, 1.1, 0.3), M.gold);
+    if (this.lockTpl) { lock.scale.setScalar(1.15); lock.rotation.y = Math.PI; lock.position.set(0, -0.2, -0.2); } else lock.position.set(0, -0.1, -0.15);
+    door.add(lock);
     const hole = new THREE.Mesh(tBox(0.16, 0.42, 0.32), M.dark); hole.position.set(0, -0.2, -0.17); door.add(hole);
     door.position.copy(this.L(466.85, 0, R + 1.8)); door.rotation.y = yaw;
     g.add(door);
@@ -198,6 +218,20 @@ export class Fortress {
     return c;
   }
 
+  // in the moat? (too deep to stand in: main.js puts you back up on the wall)
+  inMoat(p) {
+    if (!this.on || this.annex.lift !== 0) return false;
+    const [u, v] = this.uv(p.x, p.z), av = Math.abs(v);
+    if (!(u > 429.5 && u < 486.5 && av < 25.5) || (u > 447 && u < 477 && av < 13) || (u < 447 && av < 4.6)) return false;
+    return p.y < MOAT.water - 0.5;
+  }
+  // the nearest spot on the wall walk (back out of the moat)
+  wallSpot(p) {
+    let best = null, bd = 1e9;
+    for (const [u, v] of [[431.5, -15], [431.5, 15], [458, -23.5], [458, 23.5], [484.5, -12], [484.5, 12]]) { const q = this.L(u, v, FORT.B + FORT_H + 0.2); const d = q.distanceTo(p); if (d < bd) { bd = d; best = q; } }
+    return best;
+  }
+
   remove(c) {
     this.scene.remove(c.root);
     this.grunts.list = this.grunts.list.filter((x) => x !== c);
@@ -216,11 +250,11 @@ export class Fortress {
       const R = this.roofY;
       for (const [u, v] of [[452.5, -9.2], [452.5, 9.2], [471.5, -9.2], [471.5, 9.2]]) { const c = this.spawn('archer', u, v, R); if (c) this.garrison.push(c); }   // (in plain sight, clear of the corner fires)
       for (const v of [-2.6, 0, 2.6]) { const c = this.spawn('skeleton', 463.5, v, R, { respawn: true }); if (c) this.garrison.push(c); }
-      for (const v of [-2.4, 2.4]) { const c = this.spawn('goblin', 433, v, B); if (c) { c.guard = true; this.guards.push(c); this.garrison.push(c); } }
+      for (const v of [-9, 9]) { const c = this.spawn('goblin', 431.5, v, B + FORT_H); if (c) { c.guard = true; this.guards.push(c); this.garrison.push(c); } }   // (on the wall walk over the gate: the grounds are a moat)
       // two skeletons walk the ramparts, round and round (land up there and they come for you; fly off and they go back)
       const ring = (this.walks || []).map(([u, v]) => { const p = this.L(u, v); p.y = B + FORT_H; return p; });
       if (ring.length) for (const k of [0, 2]) { const at = ring[k], c = this.spawn('skeleton', 0, 0, B + FORT_H, { respawn: true, patrol: [...ring.slice(k), ...ring.slice(0, k)] }); if (c) { c.e.pos.copy(at); c.home.copy(at); this.garrison.push(c); } }
-    } else if (dF > 330 && this.garrison.length) {
+    } else if (dF > 330 && (this.garrison.length || this.army.length)) {
       for (const c of [...this.garrison, ...this.army]) this.remove(c);
       this.garrison = []; this.guards = []; this.army = [];
     }
@@ -246,9 +280,14 @@ export class Fortress {
     this.army = this.army.filter((c) => c.state !== 'gone');
     const alive = this.army.filter((c) => !c.e.dead);
     this.spawnT -= dt;
-    if (this.gateOpen && this.gateY > 0.9 && dGate < 170 && alive.length < 5 && this.spawnT <= 0) {
-      this.spawnT = 5 + Math.random() * 3;
-      const c = this.spawn('goblin', 422, (Math.random() - 0.5) * 5, B);
+    if (this.gateOpen && this.gateY > 0.9 && dGate < 300 && alive.length < ARMY.cap && this.spawnT <= 0) {
+      this.spawnT = ARMY.every[0] + Math.random() * (ARMY.every[1] - ARMY.every[0]);
+      const r = (a, b) => a + Math.random() * (b - a), at = (u, v) => { const q = this.L(u, v); q.y = this.world.ground(q.x, q.z, 40); return q; };
+      // out down the road at a march, then round and round a spot of its own in the trees on the neck
+      const g0 = [r(236, 318), r(5, 15) * (Math.random() < 0.5 ? -1 : 1)];
+      const march = [at(400, r(-2, 2)), at(350, r(-3, 3)), at(g0[0] + 18, g0[1] * 0.5)];
+      const loop = [at(...g0), at(g0[0] + r(6, 12), g0[1] + r(-5, 5)), at(g0[0] + r(-8, 4), g0[1] + r(-6, 6))];
+      const c = this.spawn('goblin', 422, (Math.random() - 0.5) * 5, B, { patrol: [...march, ...loop], loopFrom: march.length, pace: 0.85 });
       if (c) { this.army.push(c); this.sfx('gob_grunt', { rate: 1.4, vol: 0.6 }); }
     }
     for (const c of alive) {   // the march: straight at you till it's close enough to see you, then its own way

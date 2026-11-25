@@ -27,7 +27,7 @@ export class Projectiles {
   fire(pos, vel, { color = 0xffffff, grav = 0, dmg = 1, owner = null, r = 0.3, heavy = false, life = 4, arrow = false, friendly = false, fire = false } = {}) {
     const p = this.list.find((x) => !x.alive);
     if (!p) return null;
-    Object.assign(p, { alive: true, grav, dmg, owner, r, heavy, life, reflected: false, friendly, color, fire, trail: 0, isArrow: arrow && !!this.arrowModel });
+    Object.assign(p, { ts: 1, _prev: null, alive: true, grav, dmg, owner, r, heavy, life, reflected: false, friendly, color, fire, trail: 0, isArrow: arrow && !!this.arrowModel });
     p.pos.copy(pos);
     p.vel.copy(vel);
     p.core.material.uniforms.uColor.value.set(color);
@@ -77,10 +77,11 @@ export class Projectiles {
     return n;
   }
 
-  update(dt, player, enemies) {
+  update(dt0, player, enemies) {
     const w = this.world;
     for (const p of this.list) {
       if (!p.alive) continue;
+      const dt = dt0 * (p.ts ?? 1);   // (one shot slowed on its own: the archery's arrow camera; the rest of the world runs on)
       p.life -= dt;
       p.vel.y -= p.grav * dt;
       p.pos.addScaledVector(p.vel, dt);
