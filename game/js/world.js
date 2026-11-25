@@ -865,7 +865,7 @@ export class World {
     const R = this.R, T = this.T;
     const cap = ps1Mat({ map: T.shroom }), stem = ps1Mat({ map: T.white, color: 0xeee6d6 });
     const sand = ps1Mat({ map: T.sandstone }), ice = ps1Mat({ map: T.ice, color: 0xcfefff });
-    this.rewards = [];
+    this.rewards = []; this.platforms = [];   // (each climb: its meshes and solids, so a tournament can put it away)
     for (let k = 0; k < 3; k++) {
       let made = 0;
       for (let t = 0; t < 200 && made < 7; t++) {
@@ -883,20 +883,22 @@ export class World {
           steps.push([sx, sz, g, 0.9 + i * 0.85]);
         }
         if (!ok) continue;
+        const pl = { k, x, z, meshes: [], solids: [] };
         for (const [sx, sz, g, h] of steps) {
           if (k === 0) {
-            this.mesh(cyl(0.3, 0.42, h, 6), stem, sx, g + h / 2, sz);
+            pl.meshes.push(this.mesh(cyl(0.3, 0.42, h, 6), stem, sx, g + h / 2, sz));
             const c = this.mesh(cyl(1.3, 1.5, 0.45, 8), cap, sx, g + h + 0.1, sz);
-            c.scale.y = 1;
-            this.addCyl(sx, sz, 1.35, g + h - 0.2, g + h + 0.32, { bounce: true });
-            this.addCyl(sx, sz, 0.38, g - 1, g + h - 0.2);
+            c.scale.y = 1; pl.meshes.push(c);
+            pl.solids.push(this.addCyl(sx, sz, 1.35, g + h - 0.2, g + h + 0.32, { bounce: true }));
+            pl.solids.push(this.addCyl(sx, sz, 0.38, g - 1, g + h - 0.2));
           } else {
             const hw = k === 1 ? 0.85 : 0.75;
             const b = this.mesh(box(hw * 2, h, hw * 2), k === 1 ? sand : ice, sx, g + h / 2, sz);
-            b.rotation.y = dir;
-            this.addBox(sx, sz, hw, hw, dir, g - 1, g + h);
+            b.rotation.y = dir; pl.meshes.push(b);
+            pl.solids.push(this.addBox(sx, sz, hw, hw, dir, g - 1, g + h));
           }
         }
+        this.platforms.push(pl);
         const [lx, lz, lg, lh] = steps.at(-1);
         this.rewards.push(new THREE.Vector3(lx, lg + lh + (k === 0 ? 0.9 : 0.6), lz));
         this.pads.push({ x: lx, z: lz, h: lg, r: 1 });   // keep props off it

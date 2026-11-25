@@ -68,6 +68,8 @@ const OPEN = { recover: [1.1, 1], recoil: [1.6, 1], tired: [2.6, 1], stagger: [2
 export class GharnKeep {
   constructor({ world, scene, fx, sfx, grunts, proj, enemies, glow, src, clips, heroRest, T, XT }) {
     Object.assign(this, { world, scene, fx, sfx, grunts, proj, enemies, glow, src, clips, heroRest, T, XT });
+    // (his sounds come from him, the hall's own from where they happen: `at`; flat: the whole hall's)
+    this.sfx = (n, o = {}) => sfx(n, o.at || o.flat ? o : { at: this.e?.pos, ref: 9, ...o });
     this.built = false; this.on = false; this.hooks = {}; this.rings = []; this.saidT = {};
   }
 
@@ -178,7 +180,7 @@ export class GharnKeep {
   hangChand() { this.ring.hang(this.at(0, 11, 0), GK.y + 21.5); this.chDown = false; }
 
   // the gate at the room's mouth: down (shut) or up
-  shut(on) { this.gateShut = on; this.gateSolid.off = !on; this.sfx(on ? 'gate' : 'door', { vol: 1, rate: on ? 0.7 : 0.9 }); }
+  shut(on) { this.gateShut = on; this.gateSolid.off = !on; this.sfx(on ? 'gate' : 'door', { flat: true, vol: 1, rate: on ? 0.7 : 0.9 }); }
 
   makeGharn() {
     const rig = this.src.getObjectByName('Rig_gharn');
@@ -324,7 +326,7 @@ export class GharnKeep {
   // Gharn, the king: one of his moves at a time, open between them
   updKing(dt, t, player, light) {
     const e = this.e, p = player.pos, d = Math.hypot(p.x - e.pos.x, p.z - e.pos.z), st = this.st, T = this.stT;
-    if (this.dark) { this.darkT -= dt; if (this.darkT <= 0) { this.dark = false; this.sfx('torch', { vol: 0.8 }); } }
+    if (this.dark) { this.darkT -= dt; if (this.darkT <= 0) { this.dark = false; this.sfx('torch', { flat: true, vol: 0.8 }); } }
     switch (st) {
       case 'idle':
         this.face(p, dt);
@@ -482,7 +484,7 @@ export class GharnKeep {
     for (const b of this.braziers) {
       if (b.lit || p.pos.distanceTo(b.p) > 1.4) continue;
       b.lit = true; b.f.visible = true;
-      this.fx.sparks(b.p.clone(), 0xc090ff, 14, 5); this.sfx('torch', { vol: 0.9 }); this.sfx('firehum', { vol: 0.6 });
+      this.fx.sparks(b.p.clone(), 0xc090ff, 14, 5); this.sfx('torch', { at: b.p, vol: 0.9 }); this.sfx('firehum', { at: b.p, vol: 0.6 });
       const n = this.braziers.filter((x) => x.lit).length;
       if (this.aura && n < 4) this.hooks.pip?.(`${n} lit! ${4 - n} to go!`);
       return true;
@@ -513,7 +515,7 @@ export class GharnKeep {
     this.chained = true;
     this.ring.chain(false);
     this.go('fall'); this.gh.play('Fall', 0.1); this.e.vy = 0;
-    this.sfx('chain_yank'); this.sfx('gob_hurt', { rate: 0.8 });
+    this.sfx('chain_yank', { at: this.chand.getWorldPosition(V(0, 0, 0)) }); this.sfx('gob_hurt', { rate: 0.8 });
   }
 
   // ---------------------------------------------------------------- the bones
@@ -523,7 +525,7 @@ export class GharnKeep {
     // the chandelier comes down with a crash beside him; the roof's light dies; its lanterns burn on, on the floor
     this.ring.chain(false);
     this.chand.position.copy(this.at(3.5, 0.3, -3)); this.chand.rotation.set(0.18, 0.4, 0.3); this.chDown = true;
-    this.fx.dust(this.chand.position.clone(), 30, 0x5a4a6a); this.fx.shake = Math.max(this.fx.shake, 1); this.sfx('slam', { rate: 0.5, vol: 1.2 }); this.sfx('chain_yank', { rate: 0.7 });
+    this.fx.dust(this.chand.position.clone(), 30, 0x5a4a6a); this.fx.shake = Math.max(this.fx.shake, 1); this.sfx('slam', { at: this.chand.getWorldPosition(V(0, 0, 0)), ref: 9, rate: 0.5, vol: 1.2 }); this.sfx('chain_yank', { at: this.chand.getWorldPosition(V(0, 0, 0)), rate: 0.7 });
     this.roofOut = 0; this.bonesDark = true;
     const e = this.e;
     e.hp = GK.bones; e.dead = false; this.aura = false; this.dark = false; this.crownOff = false; this.frenzy = false;
@@ -648,7 +650,7 @@ export class GharnKeep {
     c.g.rotation.x += c.spin.x * dt; c.g.rotation.y += c.spin.y * dt; c.g.rotation.z += c.spin.z * dt;
     if (c.g.position.y < GK.y + 0.16) {
       c.g.position.y = GK.y + 0.16;
-      if (Math.abs(c.v.y) > 1.5) { this.sfx('clank', { rate: 1.6, vol: 0.6 }); c.v.y = -c.v.y * 0.35; c.v.x *= 0.6; c.v.z *= 0.6; c.spin.multiplyScalar(0.55); }
+      if (Math.abs(c.v.y) > 1.5) { this.sfx('clank', { at: c.g.position, rate: 1.6, vol: 0.6 }); c.v.y = -c.v.y * 0.35; c.v.x *= 0.6; c.v.z *= 0.6; c.spin.multiplyScalar(0.55); }
       else { c.rest = true; c.g.rotation.set(Math.PI / 2 - 0.25, c.g.rotation.y, 0.1); }
     }
   }
@@ -780,12 +782,12 @@ export class GharnKeep {
     p.addScaledVector(S.v, dt);
     if (p.y < GK.y + r) {
       p.y = GK.y + r;
-      if (S.v.y < -2) { S.v.y = -S.v.y * 0.38; S.bounces++; this.sfx('rockhit', { rate: 1.3 - S.bounces * 0.1, vol: 0.9 }); this.fx.dust(p.clone().setY(GK.y), 6, 0x5a4a6a); }
+      if (S.v.y < -2) { S.v.y = -S.v.y * 0.38; S.bounces++; this.sfx('rockhit', { at: p, rate: 1.3 - S.bounces * 0.1, vol: 0.9 }); this.fx.dust(p.clone().setY(GK.y), 6, 0x5a4a6a); }
       else S.v.y = 0;
       S.v.x *= 1 - dt * 1.4; S.v.z *= 1 - dt * 1.4;
       const sp = Math.hypot(S.v.x, S.v.z);
       this.skull.rotateOnWorldAxis(S.roll, (sp / r) * dt);
-      if (sp < 0.12 && Math.abs(S.v.y) < 0.1) { S.rest = true; this.sfx('rockhit', { rate: 1.6, vol: 0.4 }); }
+      if (sp < 0.12 && Math.abs(S.v.y) < 0.1) { S.rest = true; this.sfx('rockhit', { at: p, rate: 1.6, vol: 0.4 }); }
     }
   }
 

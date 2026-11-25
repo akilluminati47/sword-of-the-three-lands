@@ -294,11 +294,36 @@ export class Archery {
   // places at the end: 1 for first
   place() { return 1 + this.cards.filter((c) => c > this.total).length; }
 
+  // where the finale stands (the line-up, the carpet, the crowd): below the last mesa, on the clearest level sand
+  // near it. Every spot the people and the carpet take is tried for a cactus, a rock, a target or a stepping stone in
+  // it, and for the ground there rising or falling away (no one stood in a dune or the mesa's side)
+  clearing(R = this.R) {
+    if (R.foot) return R.foot;
+    const W = this.world, box = [];
+    for (let a = -3.5; a <= 13; a += 1.5) for (let b = -6.5; b <= 6.5; b += 1.3) box.push([a, b]);
+    let best = null, bs = 1e9;
+    for (let da = 0; da <= 22; da += 2) for (let db = -14; db <= 14; db += 2) {
+      const foot = R.S.clone().addScaledVector(R.dir, 10 + da).addScaledVector(R.side, db);
+      foot.y = W.ground(foot.x, foot.z, 60);
+      if (W.terrain(foot.x, foot.z) < 1.2) continue;   // (not in the sea)
+      let bad = 0;
+      for (const [a, b] of box) {
+        const q = foot.clone().addScaledVector(R.dir, a).addScaledVector(R.side, b), gy = W.ground(q.x, q.z, foot.y + 6);
+        if (Math.abs(gy - foot.y) > 1.1) bad += 3;
+        if (W.pointSolid(V(q.x, gy + 0.9, q.z)) || W.pointSolid(V(q.x, gy + 0.3, q.z))) bad += 2;
+        if ((R.targets || []).some((t) => Math.hypot(t.p.x - q.x, t.p.z - q.z) < 2.2)) bad += 2;
+      }
+      const sc = bad * 10 + da * 0.5 + Math.abs(db) * 0.35;
+      if (sc < bs) { bs = sc; best = foot; }
+    }
+    return (R.foot = best || R.S.clone().addScaledVector(R.dir, 10));
+  }
+
   // the line-up for the crowd, at the foot of the last mesa: you in the middle of the archers, the crowd in front
   lineup() {
     this.finale = true;
     const R = this.R, W = this.world, m = R.m;
-    const foot = R.S.clone().addScaledVector(R.dir, 9);
+    const foot = this.clearing().clone().addScaledVector(R.dir, -1);
     foot.y = W.ground(foot.x, foot.z, 60);
     const fans = foot.clone().addScaledVector(R.dir, 9);
     const spot = (k) => { const p = foot.clone().addScaledVector(R.side, (k - 1.5) * 1.8); p.y = W.ground(p.x, p.z, foot.y + 3); return p; };
@@ -312,7 +337,7 @@ export class Archery {
   // in front to pay them, the crowd beyond him. order: [{ hero } | { k }] best first
   podium(order, carpet) {
     this.finale = true;
-    const R = this.R, W = this.world, foot = R.S.clone().addScaledVector(R.dir, 10);
+    const R = this.R, W = this.world, foot = this.clearing().clone();
     foot.y = W.ground(foot.x, foot.z, 60);
     const g = (p) => { p.y = W.ground(p.x, p.z, foot.y + 3); return p; };
     const face = Math.atan2(R.dir.x, R.dir.z);   // (facing out, toward Oska and the crowd)

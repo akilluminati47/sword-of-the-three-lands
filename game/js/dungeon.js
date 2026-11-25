@@ -349,7 +349,19 @@ export class Keep {
     const s = boss ? 1.15 : big ? 1.25 : 1.3, o = this.prop(boss ? 'BossChest' : big ? 'BigChest' : 'Chest', p, yaw, s);
     const [hx, hz, h] = boss ? [0.9, 0.6, 1.05] : big ? [1.08, 0.68, 1.15] : [0.75, 0.5, 0.8];
     const solid = this.world.addBox(p.x, p.z, hx, hz, yaw, p.y - 1, p.y + h);
-    r.chest = { p, o, s, solid, lid: o.getObjectByName(boss ? 'Extra_BossChestLid' : big ? 'Keep_BigChestLid' : 'Keep_ChestLid'), open: false, kind, big: big || boss };
+    r.chest = { p, o, s, solid, lid: o.getObjectByName(boss ? 'Extra_BossChestLid' : big ? 'Keep_BigChestLid' : 'Keep_ChestLid'), open: false, kind, big: big || boss, boss };
+    // its lock on the front, under the lid (the hero punches it off): a little gold padlock, or for the boss key the
+    // gold skull, small
+    const lt = boss && this.tpl.LockSkull ? 'LockSkull' : this.tpl.Lock ? 'Lock' : null;
+    if (lt) {
+      const f = V(Math.sin(yaw), 0, Math.cos(yaw)), lk = this.prop(lt, V(0, 0, 0), yaw, 1);
+      lk.rotation.x = 0; lk.updateMatrixWorld(true);
+      const bb = new THREE.Box3().setFromObject(lk), k = (boss ? 0.34 : big ? 0.3 : 0.24) / Math.max(0.01, bb.max.y - bb.min.y);
+      lk.scale.setScalar(k);
+      lk.position.copy(p).addScaledVector(f, hz + 0.04).add(V(0, h * 0.62 - ((bb.min.y + bb.max.y) / 2) * k, 0));
+      o.updateMatrixWorld(true); o.attach(lk);   // (on the chest: hidden with it, grows in with it)
+      r.chest.lock = lk;
+    }
     if (boss) { const g = this.world.glow(0xff5040, 2.4); g.position.copy(p).add(V(0, 0.8, 0)); g.material.opacity = 0.6; this.group.add(g); r.chest.glow = g; }
   }
 
@@ -1244,15 +1256,15 @@ export class Keep {
     if (!r) return false;
     if (p.fire) for (const b of this.braz || []) if (b.r === r && !b.lit && p.pos.distanceTo(b.fl.m.position) < 0.9) {
       b.lit = true; b.fl.m.visible = b.fl.g.visible = true;
-      this.sfx('torch'); this.fx.sparks(b.fl.m.position.clone(), 0xffa040, 14, 4);
+      this.sfx('torch', { at: b.fl.m.position }); this.fx.sparks(b.fl.m.position.clone(), 0xffa040, 14, 4);
       this.hooks.brazier?.(r, this.litLevel(r));
       if (r.brazChest && this.litLevel(r) >= 1) this.reveal(r);   // (a room's cold braziers, all lit: its hidden chest)
       return true;
     }
     if (r.eyes) for (const e of r.eyes) if (!e.hit && p.pos.distanceTo(e.p) < 0.85) {
-      if (e.fire && !p.fire) { this.sfx('clank', { rate: 1.5 }); this.fx.sparks(e.p.clone(), 0xffffff, 8, 4); this.hooks.needFire?.(); return true; }
+      if (e.fire && !p.fire) { this.sfx('clank', { at: e.p, rate: 1.5 }); this.fx.sparks(e.p.clone(), 0xffffff, 8, 4); this.hooks.needFire?.(); return true; }
       e.hit = true;
-      this.sfx('target');
+      this.sfx('target', { at: e.p });
       this.fx.sparks(e.p.clone(), 0xffd040, 14, 5);
       if (r.eyes.every((x) => x.hit)) this.solve(r);
       return true;
@@ -1261,9 +1273,9 @@ export class Keep {
     if (r.trialEye && !r.trialEye.hit && p.pos.distanceTo(r.trialEye.p) < 0.9) {   // only from a risen stone
       const pl = this.player, loc = pl ? pl.pos.clone().sub(r.c) : null, f = DIRS[r.din], w = loc ? loc.x * f[0] + loc.z * f[1] : -99;
       const onStone = pl && pl.grounded && w > r.trialNear + 0.3 && w < r.trialFar - 0.3 && Math.abs(pl.pos.y - this.Y) < 0.6;
-      if (!onStone) { this.sfx('clank', { rate: 1.5 }); this.fx.sparks(r.trialEye.p.clone(), 0xffffff, 8, 4); this.hooks.toast?.("IT WON'T WAKE FROM DOWN THERE. SHOOT FROM A RISEN STONE"); return true; }
+      if (!onStone) { this.sfx('clank', { at: r.trialEye.p, rate: 1.5 }); this.fx.sparks(r.trialEye.p.clone(), 0xffffff, 8, 4); this.hooks.toast?.("IT WON'T WAKE FROM DOWN THERE. SHOOT FROM A RISEN STONE"); return true; }
       r.trialEye.hit = true;
-      this.sfx('target');
+      this.sfx('target', { at: r.trialEye.p });
       this.fx.sparks(r.trialEye.p.clone(), 0xffd040, 14, 5);
       this.reveal(r);
       return true;
@@ -1273,12 +1285,12 @@ export class Keep {
       p.fire = true;
       p.color = 0xff8020;
       p.glow.material.color.set(p.color);
-      this.sfx('torch', { vol: 0.6 });
+      this.sfx('torch', { at: r.flame.p, vol: 0.6 });
     }
     if (r.secret && p.fire) for (const t of r.secret.torches) if (!t.lit && p.pos.distanceTo(t.p) < 0.8) {
       t.lit = true;
       t.fl.m.visible = t.fl.g.visible = true;
-      this.sfx('torch');
+      this.sfx('torch', { at: t.p });
       this.fx.sparks(t.p.clone(), 0xffa040, 12, 4);
       if (r.secret.torches.every((x) => x.lit)) this.reveal(r);
       return true;
@@ -1286,7 +1298,7 @@ export class Keep {
     if (r.torches && p.fire) for (const t of r.torches) if (!t.lit && p.pos.distanceTo(t.p) < 0.8) {
       t.lit = true;
       t.fl.m.visible = t.fl.g.visible = true;
-      this.sfx('torch');
+      this.sfx('torch', { at: t.p });
       this.fx.sparks(t.p.clone(), 0xffa040, 12, 4);
       if (r.torches.every((x) => x.lit)) { this.solve(r); if (r.torchChest) this.reveal(r); }   // (the Compass Hall's map)
       return true;
@@ -1294,10 +1306,66 @@ export class Keep {
     return false;
   }
 
+  // opening a chest: the hero squares up and punches the lock off with his bracelet hand (the left: a cross); the lid
+  // swings up and what's inside shows. The boss key's chest takes longer: a hook that only rattles the gold skull, an
+  // uppercut that bursts it, then the lid creaks up slow on a red light
+  beginChest(r, player) {
+    const c = r.chest, yaw = c.o.rotation.y, f = V(Math.sin(yaw), 0, Math.cos(yaw));
+    const stand = c.p.clone().addScaledVector(f, c.big ? 1.55 : 1.2); stand.y = player.pos.y;
+    this.opening = { r, t: 0, from: player.pos.clone(), stand, f, hit: 0 };
+    player.faceTo(c.p.x, c.p.z, 99, 0);
+    player.state = 'cine'; player.hv.set(0, 0, 0); player.vy = 0;
+    player.clearLayers(0.05);
+    player.layer(c.boss ? 'Hook' : 'Cross', { ts: c.boss ? 0.8 : 0.85, fadeIn: 0.05, auto: true });
+    this.hooks.chestStart?.(c);
+  }
+  stepChest(dt, player) {
+    for (const L of this.flyLocks || []) {   // (locks knocked off, tumbling to the floor and lying there)
+      if (L.rest) continue;
+      L.v.y -= 18 * dt; L.o.position.addScaledVector(L.v, dt);
+      L.o.rotation.x += L.spin.x * dt; L.o.rotation.z += L.spin.z * dt;
+      if (L.o.position.y < this.Y + 0.08) { L.o.position.y = this.Y + 0.08; if (Math.abs(L.v.y) > 2) { L.v.y *= -0.35; L.v.x *= 0.5; L.v.z *= 0.5; this.sfx('clank', { at: L.o.position, rate: 1.7, vol: 0.5 }); } else { L.rest = true; L.o.rotation.x = Math.PI / 2; } }
+    }
+    const O = this.opening;
+    if (!O) return;
+    const c = O.r.chest, boss = c.boss, lk = c.lock;
+    O.t += dt;
+    const t = O.t, ease = (u) => { u = Math.min(1, Math.max(0, u)); return u * u * (3 - 2 * u); };
+    player.pos.lerp(O.stand.clone().setY(player.pos.y), Math.min(1, dt * 10)); player.hv.set(0, 0, 0);
+    const knock = (burst) => {   // the lock off: flung out past him, tumbling
+      if (!lk) return;
+      c.lockFlew = true;
+      this.group.attach(lk);   // (off the chest: its own way to the floor)
+      const at = lk.getWorldPosition(V(0, 0, 0));
+      this.fx.sparks(at, burst ? 0xff5040 : 0xffd060, burst ? 26 : 14, burst ? 7 : 5);
+      if (burst) { this.fx.shatter?.(at, [0xffd060, 0xffe9a0, 0xff4030], 14, 6); this.fx.ring(at, 0xff5040, 2.2, 0.5); this.fx.shake = Math.max(this.fx.shake, 0.45); }
+      this.sfx('unlock', { at }); this.sfx(burst ? 'crumble' : 'clank', { at, rate: burst ? 1.2 : 1.4 });
+      (this.flyLocks ||= []).push({ o: lk, v: O.f.clone().multiplyScalar(2.2).add(V((Math.random() - 0.5) * 1.5, 4, 0)), spin: V(9 + Math.random() * 4, 0, (Math.random() - 0.5) * 8), rest: false });
+    };
+    const lidUp = (u) => { if (c.lid) c.lid.rotation.x = -1.6 * u; };
+    if (!boss) {
+      if (t > 0.21 && O.hit === 0) { O.hit = 1; knock(false); }
+      if (t > 0.3 && O.hit === 1) { O.hit = 2; this.sfx('chest', { at: c.p }); }
+      lidUp(ease((t - 0.3) / 0.35));
+      if (t > 0.72) { this.opening = null; this.openChest(O.r); player.state = 'attack'; player.toFree(0.2); }
+      return;
+    }
+    // the boss key's: a hook that rattles it, an uppercut that bursts it, the lid slow on a red light
+    if (lk && !c.lockFlew) lk.rotation.z = O.hit >= 1 ? Math.sin(t * 40) * 0.25 * Math.max(0, 1 - (t - 0.3) * 2.5) : 0;
+    if (t > 0.3 && O.hit === 0) { O.hit = 1; const at = lk ? lk.getWorldPosition(V(0, 0, 0)) : c.p; this.fx.sparks(at, 0xffd060, 12, 5); this.sfx('clank', { at, rate: 0.75 }); this.fx.shake = Math.max(this.fx.shake, 0.2); }
+    if (t > 0.8 && O.hit === 1) { O.hit = 2; player.clearLayers(0.05); player.layer('Uppercut', { ts: 0.9, fadeIn: 0.05, auto: true }); }
+    if (t > 1.08 && O.hit === 2) { O.hit = 3; knock(true); this.hooks.chestBurst?.(c); }
+    if (t > 1.35 && O.hit === 3) { O.hit = 4; this.sfx('door', { at: c.p, rate: 0.55, vol: 0.9 }); this.sfx('chest', { at: c.p, rate: 0.8 }); }
+    lidUp(ease((t - 1.35) / 1.25) * (0.92 + 0.08 * ease((t - 2.4) / 0.2)));
+    if (c.glow) { const u = ease((t - 1.35) / 1.2); c.glow.scale.setScalar(2.4 * (1 + u * 1.6)); c.glow.material.opacity = 0.6 + u * 0.4; }
+    if (t > 2.75) { this.opening = null; if (c.glow) c.glow.scale.setScalar(2.4); this.openChest(O.r); player.state = 'attack'; player.toFree(0.2); }
+  }
+
   openChest(r) {
     const c = r.chest;
     c.open = true;
     if (c.lid) c.lid.rotation.x = -1.6;
+    if (c.lock && !c.lockFlew) c.lock.visible = false;
     this.sfx('chest');
     const show = (name, du, dy, s) => {
       const o = this.prop(name, c.p.clone().add(V(Math.cos(c.o.rotation.y) * du, dy, -Math.sin(c.o.rotation.y) * du)), 0, s);
@@ -1349,7 +1417,7 @@ export class Keep {
       if (r.secret && r.secret.torches.every((t) => t.lit)) this.reveal(r, true);
       r.solved = !!solved;
       if (r.guards && solved) r.guardsUp = [];
-      if (r.chest && chest) { r.chest.open = true; if (r.chest.lid) r.chest.lid.rotation.x = -1.6; if (r.chest.kind === 'map') this.hasMap = this.hasCompass = true; if (r.chest.glow) r.chest.glow.visible = false; }
+      if (r.chest && chest) { r.chest.open = true; if (r.chest.lid) r.chest.lid.rotation.x = -1.6; if (r.chest.lock) r.chest.lock.visible = false; if (r.chest.kind === 'map') this.hasMap = this.hasCompass = true; if (r.chest.glow) r.chest.glow.visible = false; }
       (r.torches || []).forEach((t, k) => { if (torches[k]) { t.lit = true; t.fl.m.visible = t.fl.g.visible = true; } });
       (r.eyes || []).forEach((e, k) => { if (eyes[k]) { e.hit = true; if (e.ball) e.ball.scale.y = 0.05; } });
       if (r.bridge && solved) r.bridgeT = 1;
@@ -1427,11 +1495,11 @@ export class Keep {
       }
       if (rm.ladder && rm.solved && !rm.ladder.fell) {
         const L = rm.ladder;
-        if (L.y === L.up) { this.sfx('door', { rate: 1.5 }); this.sfx('lever', { rate: 0.8 }); this.hooks.ladder?.(); }
+        if (L.y === L.up) { this.sfx('door', { at: L.base, rate: 1.5 }); this.sfx('lever', { at: L.base, rate: 0.8 }); this.hooks.ladder?.(); }
         L.vy = (L.vy || 0) + 18 * dt;
         L.y = Math.max(0, L.y - L.vy * dt);
         L.o.position.y = L.y0 + L.y;
-        if (L.y <= 0) { L.fell = true; this.sfx('land', { rate: 0.6, vol: 1.4 }); this.sfx('clank', { rate: 0.7 }); this.fx.dust(L.base.clone(), 10, 0x6a5a6a); }
+        if (L.y <= 0) { L.fell = true; this.sfx('land', { at: L.base, rate: 0.6, vol: 1.4 }); this.sfx('clank', { at: L.base, rate: 0.7 }); this.fx.dust(L.base.clone(), 10, 0x6a5a6a); }
       }
       if (rm.guardsUp && !rm.solved && rm.guardsUp.every((e) => e.dead)) { this.solve(rm); this.hooks.cleared?.(rm); }
       if (rm.rings) rm.rings.forEach((g, k) => { g.rotation.z = t * 0.5 * (k % 2 ? 1 : -1) + k * 0.5; });
@@ -1470,8 +1538,9 @@ export class Keep {
     // chest
     if (r.chest && !r.chest.open && !r.chest.hidden && player.state === 'free' && player.grounded && player.pos.distanceTo(r.chest.p) < (r.chest.big ? 2.5 : 1.9)) {
       prompt = 'E / A  OPEN THE CHEST'; this.promptAt = r.chest.p.clone().add(V(0, 0.9, 0));
-      if (inp.use) this.openChest(r, player);
+      if (inp.use) this.beginChest(r, player);
     }
+    this.stepChest(dt, player);
     this.shows = (this.shows || []).filter((s) => {
       s.t -= dt;
       s.o.rotation.y += dt * 4;

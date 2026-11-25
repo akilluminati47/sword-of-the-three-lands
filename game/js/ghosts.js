@@ -95,8 +95,8 @@ export class Ghosts {
     this.enemies.list.push(e);
     this.list.push(s);
     this.cur = s;
-    this.sfx('ghost_laugh', { rate: D.voice });
-    this.sfx('ghost_swoosh');
+    this.sfx('ghost_laugh', { at: s.pos, rate: D.voice });
+    this.sfx('ghost_swoosh', { at: s.pos });
     this.hooks.appear?.(s);
   }
 
@@ -110,7 +110,7 @@ export class Ghosts {
     if (!showing) return;
     if (s.D.style === 'fire' && !move.reflected) {   // her lantern bats it away
       this.fx.sparks(at, s.D.flame, 10, 5);
-      this.sfx('clank', { rate: 1.4 });
+      this.sfx('clank', { at: s.pos, rate: 1.4 });
       this.hooks.block?.(s);
       return;
     }
@@ -122,7 +122,7 @@ export class Ghosts {
     this.go(s, 'reel');
     s.e.dead = false;
     this.clearDecoys(s);
-    this.sfx('ghost_swoosh', { rate: 0.8 });
+    this.sfx('ghost_swoosh', { at: s.pos, rate: 0.8 });
     this.hooks.reel?.(s);
   }
 
@@ -137,7 +137,7 @@ export class Ghosts {
       this.hooks.hit?.(s);
       this.go(s, 'drift');
       this.clearDecoys(s);
-      this.sfx('ghost_laugh', { rate: s.D.voice });
+      this.sfx('ghost_laugh', { at: s.pos, rate: s.D.voice });
       this.hooks.recover?.(s);
       return;
     }
@@ -151,7 +151,7 @@ export class Ghosts {
       this.go(s, 'die');
       s.e.dead = true;
       this.clearDecoys(s);
-      this.sfx('ghost_die', { rate: s.D.voice });
+      this.sfx('ghost_die', { at: s.pos, rate: s.D.voice });
       this.hooks.dying?.(s);
     }
   }
@@ -181,7 +181,7 @@ export class Ghosts {
     if (!this.active) return false;
     for (const s of this.list) for (const d of s.decoys) {
       if (p.pos.distanceTo(d.p.clone().add(V(0, 1.4, 0))) < 0.8) {
-        this.sfx('ghost_laugh', { rate: s.D.voice * 1.2 });
+        this.sfx('ghost_laugh', { at: s.pos, rate: s.D.voice * 1.2 });
         this.fx.sparks(d.p.clone().add(V(0, 1.4, 0)), 0xffffff, 10, 4);
         this.scene.remove(d.m.g);
         s.decoys = s.decoys.filter((x) => x !== d);
@@ -217,8 +217,8 @@ export class Ghosts {
         s.yaw += wrap(toP - s.yaw) * (1 - Math.exp(-dt * 6));
         e.dead = false;
         if (!s.done) { s.done = true; if (D.style === 'decoy') this.makeDecoys(s, player); }
-        if (s.t > 1.9 - hurt * 0.6 && s.sumT > 11 - hurt * 3 && (this.hooks.summonOK?.() ?? false)) { s.sumT = 0; this.go(s, 'summon'); this.sfx('ghost_laugh', { rate: D.voice * 0.8 }); break; }
-        if (s.t > 1.9 - hurt * 0.6) this.go(s, D.style === 'fire' ? 'throw' : 'swoop'), (s.target = player.pos.clone()), this.sfx('ghost_swoosh', { rate: D.voice });
+        if (s.t > 1.9 - hurt * 0.6 && s.sumT > 11 - hurt * 3 && (this.hooks.summonOK?.() ?? false)) { s.sumT = 0; this.go(s, 'summon'); this.sfx('ghost_laugh', { at: s.pos, rate: D.voice * 0.8 }); break; }
+        if (s.t > 1.9 - hurt * 0.6) this.go(s, D.style === 'fire' ? 'throw' : 'swoop'), (s.target = player.pos.clone()), this.sfx('ghost_swoosh', { at: s.pos, rate: D.voice });
         break;
       }
       case 'summon': {   // the lantern up, and one of the table's old guests claws up out of the floor by the hero
@@ -251,7 +251,7 @@ export class Ghosts {
             const v = V(dir.x * c - dir.z * sn, dir.y, dir.x * sn + dir.z * c).multiplyScalar(11);
             this.proj.fire(from, v, { color: D.flame, dmg: 1, owner: e, r: 0.42, life: 3.5 });
           }
-          this.sfx('fire', { rate: 0.8 });
+          this.sfx('fire', { at: s.pos, rate: 0.8 });
           this.hooks.fire?.(s);
         }
         if (s.t > 0.9) this.go(s, 'gloat');
@@ -268,14 +268,14 @@ export class Ghosts {
         if (!s.dest || s.t < dt * 1.5) { const a = Math.random() * Math.PI * 2; s.dest = player.pos.clone().add(V(Math.cos(a) * rnd(4.5, 7), 0, Math.sin(a) * rnd(4.5, 7))); this.clamp(s.dest); }
         const dx = s.dest.x - s.pos.x, dz = s.dest.z - s.pos.z, d = Math.hypot(dx, dz);
         if (d > 0.3) { s.pos.x += dx / d * 4 * dt; s.pos.z += dz / d * 4 * dt; s.yaw += wrap(Math.atan2(dx, dz) - s.yaw) * (1 - Math.exp(-dt * 4)); }
-        if (s.t > 2.6 - hurt) { this.go(s, 'show'); this.sfx('ghost_laugh', { rate: D.voice }); this.hooks.appear?.(s); }
+        if (s.t > 2.6 - hurt) { this.go(s, 'show'); this.sfx('ghost_laugh', { at: s.pos, rate: D.voice }); this.hooks.appear?.(s); }
         break;
       }
       case 'reel':   // knocked down, spinning low: hit her!
         yOff = 0.05;
         s.yaw += dt * 5;
         e.dead = false;
-        if (s.t > 3.4) { this.go(s, 'drift'); this.sfx('ghost_laugh', { rate: D.voice * 0.9 }); }
+        if (s.t > 3.4) { this.go(s, 'drift'); this.sfx('ghost_laugh', { at: s.pos, rate: D.voice * 0.9 }); }
         break;
       case 'die':
         yOff = 0.6 + s.t * 2;

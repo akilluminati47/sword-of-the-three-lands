@@ -20,6 +20,7 @@ const wrap = (a) => (Number.isFinite(a) ? a - Math.PI * 2 * Math.round(a / (Math
 export class Throne {
   constructor(scene, world, fx, enemies, proj, sfx, rider) {
     Object.assign(this, { scene, world, fx, enemies, proj, sfx, rider });
+    this.sfx = (n, o = {}) => sfx(n, o.at || o.flat ? o : { at: this.pos, ref: 8, ...o });   // (his sounds from him)
     this.hpMax = 40;
     this.ward = new THREE.Mesh(new THREE.IcosahedronGeometry(1.7, 1), ps1Mat({ color: 0x8a30ff, emissive: true, transparent: true, additive: true, opacity: 0.35, fog: false, side: THREE.DoubleSide }));
     this.ward.visible = false;
@@ -91,7 +92,7 @@ export class Throne {
         s.position.lerpVectors(F.from, F.to, k);
         s.position.y += Math.sin(k * Math.PI) * 1.6 + (1 - k) * 0.4;
         s.rotation.set(-Math.PI / 2 * k, this.yaw + F.t * 9 * (1 - k), 0);
-        if (k >= 1 && !F.landed) { F.landed = true; this.sfx('clank', { rate: 0.6 }); this.fx.dust(F.to.clone(), 8, 0x3a2a40); }
+        if (k >= 1 && !F.landed) { F.landed = true; this.sfx('clank', { at: F.to, rate: 0.6 }); this.fx.dust(F.to.clone(), 8, 0x3a2a40); }
         if (k >= 1) s.position.y = this.y + 0.12;
       }
       return;
@@ -168,7 +169,7 @@ export class Throne {
   // an arrow into the crown gem while he casts breaks the ward
   onArrow(p) {
     if (!this.warded || !this.casting) return false;
-    if (p.pos.distanceTo(this.gemP) < 0.7) { this.breakWard(this.gemP); this.sfx('target'); return true; }
+    if (p.pos.distanceTo(this.gemP) < 0.7) { this.breakWard(this.gemP); this.sfx('target', { at: this.gemP }); return true; }
     return false;
   }
 

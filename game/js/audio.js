@@ -14,7 +14,7 @@ const NAMES = ['arrow', 'arrowhit', 'blip', 'block', 'bonk', 'bounce', 'bowdraw'
   'music_thief', 'music_boar', 'music_maw', 'music_yak', 'music_rider', 'music_ghosts', 'music_throne', 'music_wisp', 'music_shell',
   'music_shade', 'music_summit', 'music_storm_forest', 'music_storm_dunes', 'music_storm_snow', 'music_ollo', 'music_jail',
   'clayhit', 'claybreak', 'crowd', 'horn', 'fanfare', 'music_race_snow', 'music_race_grove', 'cork',
-  'stinkfind1', 'stinkfind2', 'horsepoop'];   // (not rendered: the user's own, converted in with ffmpeg; see WORKLOG)
+  'stinkfind1', 'stinkfind2', 'horsepoop', 'shutter', 'torchloop', 'brook', 'crowdloop', 'birds', 'crickets'];   // (not rendered: the user's own, converted in with ffmpeg; see WORKLOG)
 // game event -> sample (and default volume)
 const MAP = {
   swing: ['swing', 0.55], whoosh: ['whoosh', 0.55], hit: ['hit', 0.8], kill: ['kill', 0.85], pop: ['splat', 0.5],
@@ -39,6 +39,39 @@ function makeIR(c, secs = 1.4) {
     for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
   }
   return b;
+}
+
+// ---- sound with a place in the world. The listener is the camera (listen(), each frame). An sfx given `at` comes
+// from there: panned, quieter with distance, and not played at all past `far`. Emitters are loops with a place (a
+// torch, the river, a crowd): the nearest few in reach play, faded in and out as you come and go.
+let ear = null;   // (where the camera was last frame)
+const EMIT = new Set(), MAX_EMIT = 10;
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+function panner(at, ref, far, roll = 1) {
+  const p = ctx.createPanner();
+  p.panningModel = 'equalpower'; p.distanceModel = 'inverse';
+  p.refDistance = ref; p.maxDistance = far; p.rolloffFactor = roll;
+  place(p, at);
+  return p;
+}
+function place(p, at) {
+  if (p.positionX) { p.positionX.value = at.x; p.positionY.value = at.y; p.positionZ.value = at.z; } else p.setPosition(at.x, at.y, at.z);
+}
+function startEmit(e) {
+  if (e.src || !ctx || !buffers[e.name]) return;
+  const b = buffers[e.name], t = ctx.currentTime;
+  e.src = ctx.createBufferSource(); e.src.buffer = b; e.src.loop = true;
+  e.g = ctx.createGain(); e.g.gain.setValueAtTime(0, t); e.g.gain.linearRampToValueAtTime(e.vol, t + 0.6); e.cur = e.vol;
+  e.pn = panner(e.pos, e.ref, e.far, e.roll);
+  e.src.connect(e.g).connect(e.pn).connect(ambBus);
+  e.src.start(t, Math.random() * b.duration);   // (each from its own point: two torches never crackle in step)
+}
+function stopEmit(e) {
+  if (!e.src) return;
+  const t = ctx.currentTime, src = e.src;
+  e.g.gain.cancelScheduledValues(t); e.g.gain.setValueAtTime(e.g.gain.value, t); e.g.gain.linearRampToValueAtTime(0, t + 0.4);
+  src.stop(t + 0.45);
+  e.src = e.g = e.pn = null;
 }
 
 export const audio = {
@@ -73,9 +106,13 @@ export const audio = {
     ambBus.gain.setTargetAtTime(0.5 * vols.sfx, t, 0.05);
   },
 
-  sfx(name, { vol = 1, rate = 1, vary = 0.07 } = {}) {
-    this.onSfx?.(name, vol);   // (the pad's rumble listens here, sound or no sound)
+  // at: where it comes from (none: right here, the hero's own sounds and the game's); ref: full loudness inside this;
+  // far: not heard past this
+  sfx(name, { vol = 1, rate = 1, vary = 0.07, at = null, ref = 6, far = 90 } = {}) {
+    const d = at && ear ? dist(at, ear) : 0;
+    this.onSfx?.(name, vol, d);   // (the pad's rumble listens here, sound or no sound, and how far off it was)
     if (!ctx) return;
+    if (d > far) return;
     const [base, v0] = MAP[name] || [name, 0.6];
     let b = buffers[base];
     if (!b) { const vs = [1, 2, 3].map((i) => buffers[base + i]).filter(Boolean); b = vs[Math.floor(Math.random() * vs.length)]; }
@@ -84,8 +121,50 @@ export const audio = {
     src.buffer = b;
     src.playbackRate.value = rate * (1 + (Math.random() * 2 - 1) * vary);
     g.gain.value = v0 * vol;
-    src.connect(g).connect(sfxBus);
+    src.connect(g);
+    (at ? g.connect(panner(at, ref, far)) : g).connect(sfxBus);
     src.start();
+  },
+
+  // the camera's ear, each frame: where it is and which way it faces (from its quaternion)
+  listen(cam) {
+    const p = cam.position, q = cam.quaternion;
+    (ear ||= { x: 0, y: 0, z: 0 }).x = p.x; ear.y = p.y; ear.z = p.z;
+    if (!ctx) return;
+    const L = ctx.listener, { x, y, z, w } = q;
+    const fx = -2 * (x * z + w * y), fy = -2 * (y * z - w * x), fz = -(1 - 2 * (x * x + y * y));
+    const ux = 2 * (x * y - w * z), uy = 1 - 2 * (x * x + z * z), uz = 2 * (y * z + w * x);
+    if (L.positionX) {
+      L.positionX.value = p.x; L.positionY.value = p.y; L.positionZ.value = p.z;
+      L.forwardX.value = fx; L.forwardY.value = fy; L.forwardZ.value = fz; L.upX.value = ux; L.upY.value = uy; L.upZ.value = uz;
+    } else { L.setPosition(p.x, p.y, p.z); L.setOrientation(fx, fy, fz, ux, uy, uz); }
+  },
+
+  // a loop with a place: e.pos (move it or swap it any time), e.on (false: quiet), e.vol
+  emitter(name, pos, { vol = 1, ref = 2.5, far = 26, roll = 1 } = {}) {
+    const e = { name, pos, vol, ref, far, roll, on: true, src: null, g: null, pn: null, d: 1e9 };
+    EMIT.add(e);
+    return e;
+  },
+  drop(e) { if (!e) return; if (ctx) stopEmit(e); EMIT.delete(e); },
+  // (tests: what's playing from where, and the beds' levels)
+  debug() { return { ctx: ctx?.state || null, emitters: EMIT.size, playing: [...EMIT].filter((e) => e.src).map((e) => `${e.name}@${e.d.toFixed(1)}`), beds: Object.fromEntries(Object.entries(ambs).map(([k, a]) => [k, +a.want.toFixed(2)])) }; },
+  // each frame, after listen(): the nearest few in reach play, the rest fall quiet
+  emitters() {
+    if (!ctx || !ear) return;
+    const near = [];
+    for (const e of EMIT) {
+      e.d = e.on ? dist(e.pos, ear) : 1e9;
+      if (e.d < e.far) near.push(e); else if (e.src && e.d > e.far * 1.1) stopEmit(e);
+    }
+    near.sort((a, b) => a.d - b.d);
+    near.forEach((e, i) => {
+      if (i >= MAX_EMIT) { stopEmit(e); return; }
+      startEmit(e);
+      if (!e.pn) return;
+      place(e.pn, e.pos);
+      if (Math.abs(e.cur - e.vol) > 0.01) { const t = ctx.currentTime; e.cur = e.vol; e.g.gain.cancelScheduledValues(t); e.g.gain.setTargetAtTime(e.vol, t, 0.3); }
+    });
   },
 
   music(name, fade = 1.6) {

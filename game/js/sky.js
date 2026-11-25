@@ -585,6 +585,7 @@ export class SkyBase extends Keep {
 export class Wisp {
   constructor(scene, fx, enemies, proj, sfx, ghosts) {
     Object.assign(this, { scene, fx, enemies, proj, sfx });
+    this.sfx = (n, o = {}) => sfx(n, o.at || o.flat ? o : { at: this.pos, ref: 9, ...o });   // (its sounds from it)
     this.m = ghosts.model({ color: 0x5a8cff, flame: 0xd8f4ff });
     this.g = this.m.g;
     this.g.scale.setScalar(2.3);
@@ -761,6 +762,7 @@ export class Wisp {
 export class IronShell {
   constructor(scene, fx, enemies, proj, sfx, tpl, world) {
     Object.assign(this, { scene, fx, enemies, proj, sfx, world });
+    this.sfx = (n, o = {}) => sfx(n, o.at || o.flat ? o : { at: this.pos, ref: 9, ...o });   // (its sounds from it)
     this.g = tpl.clone(true);   // (the template is already on PS1 materials)
     this.g.scale.setScalar(1.15);
     this.g.visible = false;
@@ -1139,6 +1141,7 @@ export class Shade {
   // rig: a skeleton clone of hero.glb taken before the hero's props came off it, on PS1 materials
   constructor(scene, fx, enemies, proj, sfx, rig, clips) {
     Object.assign(this, { scene, fx, enemies, proj, sfx });
+    this.sfx = (n, o = {}) => sfx(n, o.at || o.flat ? o : { at: this.pos, ref: 9, ...o });   // (its sounds from it)
     this.root = rig;
     this.root.visible = false;
     scene.add(this.root);

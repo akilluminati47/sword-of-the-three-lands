@@ -174,7 +174,7 @@ export class Grunts {
   taunt(c) {
     const set = c.buckler ? ['Backhand'] : c.kind === 'skeleton' ? ['Taunt', 'Point', 'Wave', 'Raise'] : ['Taunt', 'Point', 'Cheer', 'Wave', 'Raise'];
     c.g.play(set[Math.floor(Math.random() * set.length)], 0.15);
-    this.sfx(c.kind === 'skeleton' ? 'ghost_laugh' : 'gob_grunt', { rate: c.kind === 'skeleton' ? 1.6 : 1.5, vol: 0.55 });
+    this.sfx(c.kind === 'skeleton' ? 'ghost_laugh' : 'gob_grunt', { at: c.e.pos, rate: c.kind === 'skeleton' ? 1.6 : 1.5, vol: 0.55 });
   }
 
   // one called up out of the ground (an archer's call, the Supper Sisters'): dust and a dark churned ring on the floor,
@@ -193,7 +193,7 @@ export class Grunts {
     c.summoned = true; c.respawn = false;
     this.go(c, 'rise'); c.sink = 1.7; c.g.play('WakeUp', 0.05);
     this.fx.dust(p.clone(), 14, 0x6a5a40); this.fx.ring(p.clone().add(V(0, 0.05, 0)), 0x5a4a30, 2.2, 0.8);
-    this.sfx('crumble', { rate: 0.9, vol: 0.8 });
+    this.sfx('crumble', { at: c.e.pos, at: p, rate: 0.9, vol: 0.8 });
     this.scar(p);
     return c;
   }
@@ -235,7 +235,7 @@ export class Grunts {
     c.stun = secs; c.shiver = Math.random() < 0.75;
     c.e.vel.set(0, 0, 0);
     c.g.play('Hurt', 0.05);
-    this.sfx(c.kind === 'skeleton' ? 'clank' : 'gob_hurt', { rate: c.kind === 'skeleton' ? 0.6 : 1.7, vol: 0.6 });
+    this.sfx(c.kind === 'skeleton' ? 'clank' : 'gob_hurt', { at: c.e.pos, rate: c.kind === 'skeleton' ? 0.6 : 1.7, vol: 0.6 });
     return null;
   }
 
@@ -249,7 +249,7 @@ export class Grunts {
     c.K = { ...c.K, speed: 2.9, reach: 1.9, hand: 'handL' };
     this.go(c, 'emote');
     c.g.play('Taunt', 0.1);
-    this.sfx('gob_grunt', { rate: 1.3, vol: 0.7 });
+    this.sfx('gob_grunt', { at: c.e.pos, rate: 1.3, vol: 0.7 });
     return bow;
   }
 
@@ -273,7 +273,7 @@ export class Grunts {
     if (c.kind === 'skeleton' && G?.shadeDark && !G?.nightLight) { this.hooks.noLight?.(c); return; }
     // a skeleton sometimes turns a light blow with its blade
     if ((c.kind === 'skeleton' || c.sword) && front && !breaker && c.state !== 'hurt' && c.state !== 'stunned' && Math.random() < (c.buckler ? 0.6 : 0.3)) {
-      this.fx.sparks(at, 0xffffff, 8, 4); this.sfx(c.buckler ? 'block' : 'clank', { rate: c.buckler ? 1.1 : 1.3 }); e.vel.set(nx, 0, nz).multiplyScalar(1.5);
+      this.fx.sparks(at, 0xffffff, 8, 4); this.sfx(c.buckler ? 'block' : 'clank', { at: c.e.pos, rate: c.buckler ? 1.1 : 1.3 }); e.vel.set(nx, 0, nz).multiplyScalar(1.5);
       if (c.buckler) { this.go(c, 'guard'); c.g.play('ShieldHold', 0.05); } else c.g.play('Backhand', 0.06);
       c.cool = Math.min(c.cool, 0.25);
       return;
@@ -281,11 +281,11 @@ export class Grunts {
     e.hp -= move.dmg;
     e.flash = 0.13;
     this.fx.sparks(at, c.kind === 'skeleton' ? 0xe8e0c8 : 0x8ad050, 10, 5);
-    this.sfx(c.kind === 'skeleton' ? 'clank' : 'gob_hurt', { rate: c.kind === 'skeleton' ? 0.7 : 1.5, vol: 0.6 });
+    this.sfx(c.kind === 'skeleton' ? 'clank' : 'gob_hurt', { at: c.e.pos, rate: c.kind === 'skeleton' ? 0.7 : 1.5, vol: 0.6 });
     e.vel.set(nx, 0, nz).multiplyScalar((move.kb || 4) * 0.7);
     if (move.up) e.vy = Math.min(6, move.up * 0.6);
     if (c.mate) this.endSquabble(c);
-    if (e.hp <= 0) { this.go(c, 'dying'); c.g.play('Faint', 0.06); this.sfx(c.kind === 'skeleton' ? 'crumble' : 'gob_hurt', { rate: c.kind === 'skeleton' ? 1.3 : 1.2 }); return; }
+    if (e.hp <= 0) { this.go(c, 'dying'); c.g.play('Faint', 0.06); this.sfx(c.kind === 'skeleton' ? 'crumble' : 'gob_hurt', { at: c.e.pos, rate: c.kind === 'skeleton' ? 1.3 : 1.2 }); return; }
     if (c.state === 'stunned') { e.vel.multiplyScalar(0.15); e.vy = 0; return; }   // (frozen: it takes the blow where it stands)
     this.go(c, 'hurt');
     c.stun = move.bash ? 1.4 : 0.45;
@@ -327,7 +327,7 @@ export class Grunts {
           if (sees) {
             this.go(c, 'emote');
             this.taunt(c);
-            if (c.buckler) for (const ms of [250, 600, 950]) setTimeout(() => this.sfx('clank', { rate: 1.1 + Math.random() * 0.2, vol: 0.6 }), ms);   // sword on buckler
+            if (c.buckler) for (const ms of [250, 600, 950]) setTimeout(() => this.sfx('clank', { at: c.e.pos, rate: 1.1 + Math.random() * 0.2, vol: 0.6 }), ms);   // sword on buckler
           }
           else if (c.gang && Math.random() < dt * 2) { const b = this.preyNear(c); if (b) { c.prey = b; this.go(c, 'hunt'); } }
           else if (c.kind === 'goblin' && !c.mate && !c.gang && Math.random() < dt * 0.06) {   // a squabble with a neighbour (never in a search party)
@@ -341,14 +341,14 @@ export class Grunts {
           // now and then, instead of a shot: the call (one of its own up at a time, three in all)
           c.sumCD = (c.sumCD ?? rnd(6, 12)) - dt;
           if (c.sumCD <= 0 && !c.done && d < 24 && player.grounded !== false && !(c.mine && c.mine.state !== 'gone' && !c.mine.e.dead) && this.raised().length < 3) {
-            c.sumCD = rnd(14, 20); this.go(c, 'summon'); c.g.play('Point', 0.12); this.sfx('gob_grunt', { rate: 1.25, vol: 0.95 }); break;
+            c.sumCD = rnd(14, 20); this.go(c, 'summon'); c.g.play('Point', 0.12); this.sfx('gob_grunt', { at: c.e.pos, rate: 1.25, vol: 0.95 }); break;
           }
           if (c.t > 1.3 && !c.done) {
             c.done = true;
             const from = c.nock?.visible ? c.nock.getWorldPosition(V(0, 0, 0)) : e.pos.clone().add(V(0, K.h * 0.75, 0)), tgt = player.pos.clone().add(V(0, 1.0, 0)).addScaledVector(player.hv, 0.35);
             const v = tgt.sub(from).normalize().multiplyScalar(22);
             this.proj?.fire(from, v, { color: 0xc8b090, grav: 1.2, dmg: 1, owner: e, r: 0.3, life: 3, arrow: true });
-            this.sfx('arrow', { rate: 1.1, vol: 0.7 });
+            this.sfx('arrow', { at: c.e.pos, rate: 1.1, vol: 0.7 });
           }
           if (c.t > 2.9) { if (Math.random() < 0.3 && this.pocketStep(c, player)) break; this.nextDraw(c, player); }
           break;
@@ -371,7 +371,7 @@ export class Grunts {
         }
         case 'caged':   // behind bars (the jail): it watches you go by, and rattles and jeers when you come close
           face = toP;
-          if (d < 5 && c.cool <= 0) { c.cool = rnd(2.4, 4.2); this.taunt(c); this.sfx('clank', { rate: rnd(1.0, 1.3), vol: 0.5 }); }
+          if (d < 5 && c.cool <= 0) { c.cool = rnd(2.4, 4.2); this.taunt(c); this.sfx('clank', { at: c.e.pos, rate: rnd(1.0, 1.3), vol: 0.5 }); }
           if (c.cage?.open) { this.go(c, 'emote'); this.taunt(c); }
           break;
         case 'hunt': {   // a search party's trooper after the wildlife: up to a bug and a swing at it
@@ -382,7 +382,7 @@ export class Grunts {
           if (bd > K.reach - 0.4) { want = K.speed * 0.9; if (c.g.cur !== c.g.acts.Run) c.g.play('Run', 0.2); }
           else if (c.cool <= 0) {
             c.cool = rnd(0.8, 1.3); c.g.play(Math.random() < 0.6 ? 'Slash' : 'Overhead', 0.08, 0.9);
-            this.sfx('swing', { rate: 1.1, vol: 0.4 });
+            this.sfx('swing', { at: c.e.pos, rate: 1.1, vol: 0.4 });
             this.hooks.hunt?.(c, b);
           }
           if (c.t > 12) { c.prey = null; this.go(c, 'idle'); }
@@ -415,7 +415,7 @@ export class Grunts {
           face = Math.atan2(m.e.pos.x - e.pos.x, m.e.pos.z - e.pos.z);
           const md = m.e.pos.distanceTo(e.pos);
           if (md > 1.6) want = K.speed * 0.5;
-          if (c.cool <= 0) { c.cool = rnd(0.6, 1.0); c.g.play(Math.random() < 0.5 ? 'Slash' : 'Backhand', 0.08); if (Math.random() < 0.5) this.sfx('gob_grunt', { rate: rnd(1.4, 1.8), vol: 0.4 }); m.e.vel.add(V(Math.sin(face), 0, Math.cos(face)).multiplyScalar(2.2)); }
+          if (c.cool <= 0) { c.cool = rnd(0.6, 1.0); c.g.play(Math.random() < 0.5 ? 'Slash' : 'Backhand', 0.08); if (Math.random() < 0.5) this.sfx('gob_grunt', { at: c.e.pos, rate: rnd(1.4, 1.8), vol: 0.4 }); m.e.vel.add(V(Math.sin(face), 0, Math.cos(face)).multiplyScalar(2.2)); }
           if (c.t > 3.2) this.endSquabble(c);
           break;
         }
@@ -437,7 +437,7 @@ export class Grunts {
                 this.go(c, 'flip'); c.g.play('Backflip', 0.05);
                 e.vel.set(-Math.sin(c.yaw) * 5.5, 0, -Math.cos(c.yaw) * 5.5); e.vy = 6;
               }
-              this.sfx('dodge', { rate: 1.1 });
+              this.sfx('dodge', { at: c.e.pos, rate: 1.1 });
               break;
             }
           }
@@ -450,7 +450,7 @@ export class Grunts {
           if (c.t < 0.3) face = toP;
           if (!c.done && c.t > 0.42) {
             c.done = true;
-            this.sfx('swing', { rate: c.kind === 'goblin' ? 1.2 : 0.8, vol: 0.7 });
+            this.sfx('swing', { at: c.e.pos, rate: c.kind === 'goblin' ? 1.2 : 0.8, vol: 0.7 });
             const ang = Math.abs(wrap(toP - c.yaw));
             if (clear && d < K.reach + 0.2 && ang < 1.1 && player.pos.y - e.pos.y > -0.6 && player.pos.y - e.pos.y < 1.0) player.hurt(1, e.pos.clone(), false);   // (half a heart: only on its own level, with nothing between: never through a floor)
           }

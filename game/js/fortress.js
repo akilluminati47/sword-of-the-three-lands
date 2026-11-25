@@ -281,7 +281,7 @@ export class Fortress {
     const low = p.y < B + 8;
     if (this.gateOpen && low && dGate < 30) {
       this.setGate(false);
-      this.sfx('gob_grunt', { rate: 1.2, vol: 1 }); setTimeout(() => this.sfx('gate', { vol: 1.1, rate: 0.8 }), 250);
+      this.sfx('gob_grunt', { at: this.gate, ref: 12, far: 160, rate: 1.2, vol: 1 }); setTimeout(() => this.sfx('gate', { at: this.gate, ref: 14, far: 180, vol: 1.1, rate: 0.8 }), 250);
       for (const c of this.guards) { c.g.play('Point', 0.1); setTimeout(() => c.g.play('IdleRelaxed', 0.3), 1500); }
       this.hooks.shut?.();
     } else if (!this.gateOpen && dGate > 90) { this.shutT += dt; if (this.shutT > 4) { this.shutT = 0; this.setGate(true); } }
@@ -290,7 +290,7 @@ export class Fortress {
     if (this.gateY !== want) {
       this.gateY += Math.sign(want - this.gateY) * dt * (want ? 0.4 : 3.5);
       this.gateY = Math.min(1, Math.max(0, this.gateY));
-      if (!want && this.gateY === 0) { this.fx.dust(this.gate.clone(), 14); this.fx.shake = Math.max(this.fx.shake, 0.35); this.sfx('slam', { rate: 0.7 }); }
+      if (!want && this.gateY === 0) { this.fx.dust(this.gate.clone(), 14); this.fx.shake = Math.max(this.fx.shake, 0.35); this.sfx('slam', { at: this.gate, ref: 14, far: 180, rate: 0.7 }); }
     }
     this.portcullis.position.y = B + 5 + 9 * this.gateY + this.annex.lift;
     // Gharn's army: out of the open gate, a goblin every few seconds, marching on you from afar
@@ -306,7 +306,7 @@ export class Fortress {
       const march = [at(400, r(-2, 2)), at(350, r(-3, 3)), at(g0[0] + 18, g0[1] * 0.5)];
       const loop = [at(...g0), at(g0[0] + r(6, 12), g0[1] + r(-5, 5)), at(g0[0] + r(-8, 4), g0[1] + r(-6, 6))];
       const c = this.spawn('goblin', 422, (Math.random() - 0.5) * 5, B, { patrol: [...march, ...loop], loopFrom: march.length, pace: 0.85 });
-      if (c) { this.army.push(c); this.sfx('gob_grunt', { rate: 1.4, vol: 0.6 }); }
+      if (c) { this.army.push(c); this.sfx('gob_grunt', { at: c.e.pos, rate: 1.4, vol: 0.6 }); }
     }
     for (const c of alive) {   // the march: straight at you till it's close enough to see you, then its own way
       const e = c.e, dx = p.x - e.pos.x, dz = p.z - e.pos.z, d = Math.hypot(dx, dz);
@@ -332,19 +332,19 @@ export class Fortress {
     this.setGate(true, true);
     if (quiet) return;
     this.props = [];
-    const prop = (kind, u, v, y) => { const c = this.spawn(kind, u, v, y); if (!c) return null; this.grunts.list = this.grunts.list.filter((x) => x !== c); this.grunts.enemies.list = this.grunts.enemies.list.filter((e) => e !== c.e); c.e.dead = true; this.props.push(c); return c; };
+    const prop = (kind, u, v, y) => { const c = this.spawn(kind, u, v, y); if (!c) return null; c.root.position.copy(c.e.pos); c.root.rotation.y = c.yaw ?? 0; this.grunts.list = this.grunts.list.filter((x) => x !== c); this.grunts.enemies.list = this.grunts.enemies.list.filter((e) => e !== c.e); c.e.dead = true; this.props.push(c); return c; };
     const B = FORT.B;
     for (const [u, v] of [[402, -6], [398, 5], [410, 2], [394, -2], [405, 9], [415, -8]]) {
       const c = prop('skeleton', u, v);
-      if (c) { c.g.play('IdleRelaxed', 0.01); setTimeout(() => { c.g.play(Math.random() < 0.5 ? 'Faint' : 'Knockdown', 0.1); c.sinkT = 0; this.sfx('crumble', { rate: 1.3, vol: 0.5 }); }, 400 + Math.random() * 2200); }
+      if (c) { c.g.play('IdleRelaxed', 0.01); setTimeout(() => { c.g.play(Math.random() < 0.5 ? 'Faint' : 'Knockdown', 0.1); c.sinkT = 0; this.sfx('crumble', { at: c.root.position, rate: 1.3, vol: 0.5 }); }, 400 + Math.random() * 2200); }
     }
-    const gobs = [[388, -3], [389, -1.2], [384, 6], [385.5, 7.2], [392, 12], [393.2, 10.8]].map(([u, v]) => prop('goblin', u, v, B));
+    const gobs = [[388, -3], [389, -1.2], [384, 6], [385.5, 7.2], [392, 12], [393.2, 10.8]].map(([u, v]) => prop('goblin', u, v));
     for (let i = 0; i < gobs.length; i += 2) {
       const a = gobs[i], b = gobs[i + 1];
       if (!a || !b) continue;
       a.root.rotation.y = Math.atan2(b.root.position.x - a.root.position.x, b.root.position.z - a.root.position.z); b.root.rotation.y = a.root.rotation.y + Math.PI;
       let n = 0;
-      const brawl = () => { if (!this.props.includes(a)) return; (n++ % 2 ? a : b).g.play(['Slash', 'Backhand', 'Taunt', 'Overhead'][n % 4], 0.08); if (n % 3 === 0) this.sfx('gob_grunt', { rate: 1.2 + Math.random() * 0.4, vol: 0.5 }); setTimeout(brawl, 500 + Math.random() * 500); };
+      const brawl = () => { if (!this.props.includes(a)) return; (n++ % 2 ? a : b).g.play(['Slash', 'Backhand', 'Taunt', 'Overhead'][n % 4], 0.08); if (n % 3 === 0) this.sfx('gob_grunt', { rate: 1.2 + Math.random() * 0.4, vol: 0.6, at: a.root.position }); setTimeout(brawl, 500 + Math.random() * 500); };
       setTimeout(brawl, Math.random() * 600);
     }
   }
@@ -362,6 +362,6 @@ export class Fortress {
     this.doorOpen = true;
     this.doorMesh.visible = false;
     if (quiet) return;
-    this.sfx('unlock'); setTimeout(() => this.sfx('door', { rate: 0.8 }), 300);
+    this.sfx('unlock', { at: this.door }); setTimeout(() => this.sfx('door', { at: this.door, rate: 0.8 }), 300);
   }
 }
