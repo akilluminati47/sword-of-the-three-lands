@@ -196,9 +196,9 @@ export class Fortress {
     let s = 9001; const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
     A.plant('pine', 2600, (x, z, h) => { const [u, v] = this.uv(x, z); return !(u > 222 && u < 432 && Math.abs(v) < 7) && !(Math.abs(u - 458) < 40 && Math.abs(v) < 36) && h < 26; }, rnd);
     A.plant('tree', 500, (x, z, h) => { const [u, v] = this.uv(x, z); return u < 330 && Math.abs(v) > 7 && h < 12; }, rnd);
-    // the gold rings: a post on the front wall walk (from the keep's roof, the Chainshot carries you over the moat to
-    // it), and a post out on the road by the gate (from the wall walk, down to it). From outside they're out of reach:
-    // the way in is still the winged horse (or the gate, once it's open)
+    // the gold ring: a post on the front wall walk (from the keep's roof, the Chainshot carries you over the moat to it).
+    // From there the way down is off the outer wall (a roll at the bottom). From outside it's out of reach: the way in
+    // is still the winged horse (or the gate, once it's open)
     this.grapples = [];
     if (this.postTpl) {
       const post = (u, v, y, lu, lv, ly, on) => {
@@ -208,7 +208,7 @@ export class Fortress {
       };
       const R = this.roofY;
       post(431.6, -14, B + H, 433.0, -12.6, B + H + 0.05, (q) => q.y > R - 2 && this.inside(q));
-      post(413.0, -9, B, 411.0, -8.2, B + 0.1, (q) => q.y > B + H - 3 && this.inside(q));
+      // (no ring down on the grass outside: the way down off the outer wall is a jump, and the roll at the bottom)
       for (const gp of this.grapples) gp.land.y = Math.max(gp.land.y, this.world.ground(gp.land.x, gp.land.z, gp.land.y + 2));
     }
     if (!rising) A.settle();
