@@ -113,7 +113,7 @@
   #lb.on::before, #lb.on::after { height: 11vh; }
   /* the black bars up: a scene. None of the HUD peeks over or behind them (hearts, gems, compass, maps, the item, toasts,
      the prompt box, the wheel); the dialogue box, title cards and the scene's own banners stay */
-  body.cinema #hud > :not(#banner), body.cinema #banner:not(.scene), body.cinema #pbox, body.cinema #wheel, body.cinema #cross {
+  body.cinema #hud > :not(#banner), body.cinema #banner:not(.scene), body.cinema #pbox, body.cinema #wheel, body.cinema #cross, body.cinema #drop {
     visibility: hidden !important; opacity: 0 !important; transition: none !important; }
   body.cinema #touchlayer { display: none !important; }
   #card { position: fixed; left: 0; right: 0; top: 38%; text-align: center; font-size: clamp(20px, 5vw, 46px); color: #ff5a4a;
@@ -197,7 +197,7 @@
   #ctlback, #bmback { position: fixed; z-index: 32; left: 50%; transform: translateX(-50%); bottom: calc(2.4vh + 34px + env(safe-area-inset-bottom)); min-width: 160px; text-align: center; cursor: pointer; }
   /* touch: the menus explain themselves (no key hints, no SWIPE FOR MORE) */
   body.touchmode .mhint, body.touchmode #ctlmore { display: none !important; }
-  body.mapon #hud > :not(#bigmap), body.mapon #pbox, body.mapon #dlg.auto, body.mapon #wheel, body.mapon #cross { visibility: hidden !important; }
+  body.mapon #hud > :not(#bigmap), body.mapon #pbox, body.mapon #dlg.auto, body.mapon #wheel, body.mapon #cross, body.mapon #drop { visibility: hidden !important; }
   body.menus #dlg.auto { visibility: hidden !important; }   /* (Pip's passing remark waits under a menu or the shop) */
   /* (the keys a little smaller than in prompts and their columns a little wider, so a long row of them fits) */
   #ctl table col:first-child { width: 34%; } #ctl table col { width: 33%; } #ctl table td img.ki { height: 2em; margin: -0.5em 0.06em; } #ctl table td { padding: 3px 4px; }
@@ -209,7 +209,7 @@
   #seed.copy:hover, #mseed:hover { opacity: 1; color: var(--gold); }
   #mseed { display: table; margin: 0 auto !important; }
   /* any pause page: the whole HUD steps out, as under the black bars (compass, hearts, magic, wallet, the item) */
-  body.menus #hud, body.menus #pbox, body.menus #wheel, body.menus #cross { visibility: hidden !important; opacity: 0 !important; transition: none !important; }
+  body.menus #hud, body.menus #pbox, body.menus #wheel, body.menus #cross, body.menus #drop { visibility: hidden !important; opacity: 0 !important; transition: none !important; }
   /* controls: grouped, keyboard and pad side by side */
   #ctl { z-index: 30; background: rgba(6, 8, 24, .94); justify-content: flex-start; padding-top: 4vh; overflow-y: auto; }
   #ctlgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 18px; width: min(1240px, 90vw); margin: 18px 0; }
@@ -305,6 +305,9 @@
   .slot.off { opacity: .4; filter: grayscale(1) brightness(.7); }
   #cross { position: fixed; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; pointer-events: none; display: none; }
   #cross.on { display: block; }
+  /* the bow's drop marker: a small gold bar where the arrow comes down, under the sight (rises to it as you draw) */
+  #drop { position: fixed; left: 50%; top: 50%; width: 12px; height: 4px; margin: -2px 0 0 -6px; background: #ffd060; box-shadow: 0 0 0 2px #000; pointer-events: none; display: none; }
+  #drop.on { display: block; }
   #cross::before, #cross::after { content: ''; position: absolute; background: #fff; box-shadow: 0 0 0 2px #000; }
   #cross::before { left: 10px; top: 0; width: 2px; height: 22px; } #cross::after { top: 10px; left: 0; height: 2px; width: 22px; }
   #cross.hot::before, #cross.hot::after { background: #ff5a4a; }
@@ -590,7 +593,7 @@
 <div id="pbox"><div id="pname">PIP</div><div id="ptext"></div><div id="phint"></div></div>
 <div id="dlg"><div id="dlgname"></div><div id="dlgtext"></div><div id="dlghint" data-dev="SHIFT / B next &middot; E / A skip" data-touch="TAP TO CONTINUE">SHIFT next &middot; E skip</div><div id="dlgnext">&#9660;</div></div>
 <div id="wheel"></div>
-<div id="cross"></div>
+<div id="cross"></div><div id="drop"></div>
 <div id="card"></div>
 <div id="flash"></div>
 <div id="fade"></div>

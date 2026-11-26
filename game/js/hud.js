@@ -357,6 +357,14 @@ export class Hud {
     c.classList.toggle('fire', !!fire && !hot);
   }
 
+  // the bow's drop marker: where an arrow at this draw comes down, px under the sight's middle
+  drop(on, px = 0) {
+    const d = $('drop');
+    if (!d) return;
+    d.classList.toggle('on', on);
+    if (on) d.style.transform = `translateY(${Math.round(px)}px)`;
+  }
+
   // the hit counter: 3D digits (build_labels.py) over a 3D HITS
   combo(n) {
     const c = $('combo');

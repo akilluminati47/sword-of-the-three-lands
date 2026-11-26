@@ -3598,6 +3598,14 @@ rider.hooks.dying = () => { G.slow = 1.6; sfx('gob_hurt', { at: rider.e.pos, ref
 rider.hooks.defeated = () => { hud.bossBar(false); startStory(fleeBeats(ctx, rider), () => { G.gateOpen = true; hud.banner('THE HIVE KEEP', ''); pipSay('The gate\'s open! Into the keep!', 'keepgate'); pipSay('Hold TAB / LB / RB to switch to the bow any time.', 'swbow'); }); };
 
 // the hero's arrows
+// the bow: one faux gravity, and the bow's tension in the arrow's speed (16 m/s slack, 52 at a full draw). The sight is
+// zeroed for a full draw: a full draw lands on it out past the tournament's farthest target (48 m); a part draw comes
+// down short of it, the more the farther you aim (16 m: a hand under; 30 m at 60%: well under). The drop marker under
+// the sight shows where, rising to it as the bow bends
+const ARROW = { g: 9, slow: 16, full: 52 };
+const arrowSpeed = (draw) => ARROW.slow + (ARROW.full - ARROW.slow) * Math.min(1, Math.max(0, draw));
+const arrowLift = (dist, sp = ARROW.full) => 0.5 * ARROW.g * (dist / sp) ** 2;   // (an arrow's drop over that distance at that speed)
+const arrowDrop = (dist, draw) => Math.max(0, arrowLift(dist, arrowSpeed(draw)) - arrowLift(dist));   // (how far under the sight it comes down)
 // a drawn arrow: the fuller the draw, the faster, flatter and harder; fire costs magic
 player.hooks.shoot = (draw, fire) => {
   if (archery.on && !archery.finale) {
@@ -3609,11 +3617,10 @@ player.hooks.shoot = (draw, fire) => {
     setMP(G.mp - MP_COST);
   }
   const hand = player.bone('handR').getWorldPosition(V(0, 0, 0));
-  const sp = 18 + 30 * draw, grav = 7 * (1.15 - draw);
-  // fly at the point under the sight, lifted for the drop over that distance
+  const sp = arrowSpeed(draw), grav = ARROW.g;
+  // fly at the point under the sight, lifted for a full draw's drop over that distance (a part draw comes in under it)
   const tgt = (G.aimPoint || hand.clone().addScaledVector(player.aimDir, 30)).clone();
-  const t = tgt.distanceTo(hand) / sp;
-  tgt.y += 0.5 * grav * t * t;
+  tgt.y += arrowLift(tgt.distanceTo(hand));
   const dir = tgt.sub(hand).normalize();
   const dmg = (draw >= 1 ? 3 : draw >= 0.6 ? 2 : 1) + (fire ? 1 : 0);
   const shotP = proj.fire(hand, dir.multiplyScalar(sp), { color: fire ? 0xff7020 : 0xffe8b0, grav, dmg, friendly: true, arrow: true, r: 0.25, life: 3, fire });
@@ -3713,6 +3720,12 @@ function updateAim() {
   G.aimPoint = point.clone();
   player.aimDir.copy(point.sub(hand).normalize());
   hud.cross(player.aiming, !!best, snap, fire);
+  { // the drop marker: where an arrow at this draw comes down, under the sight (gone at a full draw)
+    const d = arrowDrop(G.aimPoint.distanceTo(hand), player.draw);
+    let px = 0;
+    if (player.aiming && d > 0.02) { const v = G.aimPoint.clone().add(V(0, -d, 0)).project(camera); px = -v.y * 0.5 * innerHeight; }
+    hud.drop(player.aiming && px > 3, px);
+  }
   if (player.aiming && player.drawFire && player.nock?.visible && Math.random() < 0.5) fx.sprite(player.nock.position.clone().addScaledVector(player.aimDir, 0.45), Math.random() < 0.5 ? 0xff7020 : 0xffc040, { v: V(0, 1, 0), life: 0.25, size: 0.18 });
 }
 
@@ -3834,8 +3847,10 @@ function rideAttack(inp, dt) {
     const cf = V(0, 0, -1).applyQuaternion(camera.quaternion).setY(0).normalize();
     let best = null, ba = 0.6;
     for (const e of enemies.alive()) { const to = e.center.sub(hand), d = to.length(); if (d > 34) continue; const a = to.normalize().angleTo(cf); if (a < ba) { ba = a; best = e; } }
-    const dir = best ? best.center.sub(hand).normalize() : cf.clone().add(V(0, 0.03, 0)).normalize();
-    proj.fire(hand, dir.multiplyScalar(36), { color: fire ? 0xff7020 : 0xffe8b0, grav: 2, dmg: fire ? 3 : 2, friendly: true, arrow: true, r: 0.3, life: 2.5, fire });
+    const aim = best ? best.center : hand.clone().addScaledVector(cf, 30);
+    aim.y += arrowLift(aim.distanceTo(hand), 36);   // (a snap shot from the saddle: lifted for its own speed's drop)
+    const dir = aim.sub(hand).normalize();
+    proj.fire(hand, dir.multiplyScalar(36), { color: fire ? 0xff7020 : 0xffe8b0, grav: ARROW.g, dmg: fire ? 3 : 2, friendly: true, arrow: true, r: 0.3, life: 2.5, fire });
     sfx(fire ? 'firearrow' : 'arrow');
     return;
   }
