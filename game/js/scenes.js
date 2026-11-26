@@ -150,7 +150,7 @@ export function stealBeats(c, at) {
     { enter: () => { frame(); boss.leapTo(P().clone().addScaledVector(toB, 2.9), 0.6); sfx('whoosh', { rate: 0.6 }); }, until: (t) => t > 0.8, tick: wide },
     { enter: () => { sfx('steal'); player.layer('Hurt', { ts: 1.2, fadeIn: 0.05, auto: true }); c.stealShield(); }, until: (t) => t > 1.3, tick: wide },
     { say: 'PIP', text: 'Hey! It took your shield!', ...PIP, tick: onBoss },
-    { enter: () => { sfx('roar', { rate: 0.9 }); hud.card('CARAPACE THIEF', 'It stole your shield'); audio.music('thief'); }, until: (t) => t > 1.8, tick: behind },
+    { enter: () => { sfx('roar', { rate: 0.9 }); hud.card('CARAPACE THIEF', ''); audio.music('thief'); }, until: (t) => t > 1.8, tick: behind },
     { say: 'PIP', text: 'Your own shield blocks your sword! Hit it from behind, or hold attack and smash its guard with a charged attack!', ...PIP, tick: behind },
     { say: 'PIP', text: 'Pause and SAVE first. It\'s your quick resume, so use it wisely!', ...PIP, tick: behind },
   ];
@@ -182,7 +182,7 @@ export function victoryBeats(c) {
     { enter: () => { castle.start(); sfx('castle'); sfx('quake'); }, until: (t) => t > 7.5, tick: keep },
     { say: 'PIP', text: 'A castle... tearing up out of the ground!', ...PIP, tick: keep },
     { say: 'PIP', text: 'The bugs are all flying into it. Something in there is calling them.', ...PIP, tick: keep },
-    { enter: () => hud.card('THE HIVE KEEP', 'It rose from the old goblin pits'), until: (t) => t > 2.6, tick: keep },
+    { enter: () => hud.card('THE HIVE KEEP', ''), until: (t) => t > 2.6, tick: keep },
     { say: 'PIP', text: 'The seal on the sword is gone. Grab it, quick!', ...PIP, tick: keep },
   ];
 }
@@ -229,7 +229,7 @@ export function beastDreadBeats(c, beasts) {
     ...look(boar, 'Mossgrove... something huge, with bark for skin.'),
     ...look(maw, 'The dunes are moving. Something swims under the sand!'),
     ...look(yak, 'And up in the snow... horns of ice.'),
-    { enter: () => hud.card('THE THREE BEASTS', 'Gharn has let them loose'), until: (t) => t > 2.4, tick: shotOn(yak, 0.2) },
+    { enter: () => hud.card('THE THREE BEASTS', ''), until: (t) => t > 2.4, tick: shotOn(yak, 0.2) },
     { say: 'PIP', text: 'No plain blade can even scratch them. Only the sword in the stone.', ...PIP, tick: shotOn(yak, 0.2) },
     { say: 'PIP', text: 'See the light on the stone? Draw the sword, hero!', ...PIP, tick: (dt) => c.shot(V(0, c.world.terrain(0, 0) + 9, 16), V(0, c.world.terrain(0, 0) + 4, 0), dt, 3) },
   ];

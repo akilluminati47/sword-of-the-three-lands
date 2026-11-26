@@ -688,7 +688,7 @@ function sceneryHit(h) {
     for (let k = 0; k < (h.fell ? 18 : 9); k++) fx.sprite(up(h.fell ? 3 : 2.2).add(V(0, 1.2, 0)), Math.random() < 0.7 ? leaf : 0x6a4a2a, { v: V(rnd(-0.6, 0.6), -rnd(0.4, 1.0), rnd(-0.6, 0.6)), life: 1.2, size: 0.16 });
     fx.sparks(h.p, 0x6a4a2a, 6, 3);
     sfx('thunk', { rate: 0.85 + Math.random() * 0.15 }); sfx('leaves', { rate: 0.9, vol: 0.6 });
-    if (h.fell) { fx.shake = Math.max(fx.shake, 0.6); hud.toast('TIMBER!'); }
+    if (h.fell) { fx.shake = Math.max(fx.shake, 0.6); pipSay('Timber!', 'timber', 6); }
     else { G.hitstop = Math.max(G.hitstop, 0.04); player.hv.addScaledVector(player.F, -1.5); }
   } else if (h.kind === 'pot') {   // a clay pot in the treehouse: smash, a gem or two, sometimes a heart
     fx.shatter(h.p, [0xc0784a, 0x8a5030, 0xe0a070], 12, 3);
@@ -761,7 +761,7 @@ function poundHit(h) {
   if (h.res === 'fell') {
     for (let k = 0; k < 14; k++) fx.sprite(h.p.clone().add(V(rnd(-1, 1), rnd(1.5, 3.5), rnd(-1, 1))), Math.random() < 0.7 ? (h.kind === 'pine' ? 0x2a5a3a : 0x4a8a2a) : 0x6a4a2a, { v: V(rnd(-0.6, 0.6), -rnd(0.4, 1.0), rnd(-0.6, 0.6)), life: 1.3, size: 0.18 });
     sfx('thunk', { rate: 0.6, vol: 1.2 }); sfx('leaves', { rate: 0.7 });
-    hud.toast('TIMBER!');
+    pipSay('Timber!', 'timber', 6);
   } else if (h.kind === 'ice') {
     fx.shatter(h.p, [0xbfefff, 0xffffff, 0x8ad8ff], 22, 6);
     fx.sparks(h.p, 0xffffff, 10, 5);
@@ -2035,8 +2035,8 @@ function bramLoreBeats(bram) {
 // ---------------------------------------------------------------- the horse race (race.js)
 function enterRace(mount, fee, rush = false) {
   // (co-op: the horse another hero just entered on is the one we all ride, if it's ours)
-  if (G.coopRace && G.time - G.coopRace.at < 120) { const want = { horse: steed, pegasus, black: blackHorse }[G.coopRace.kind]; if (want?.owned && want !== mount) { mount = want; hud.toast(`RACING ON THE ${RACE_KIND[G.coopRace.kind]}, LIKE THE OTHERS`); } }
-  if (G.coins < fee) { sfx('deny'); hud.toast('NOT ENOUGH GEMS'); return; }
+  if (G.coopRace && G.time - G.coopRace.at < 120) { const want = { horse: steed, pegasus, black: blackHorse }[G.coopRace.kind]; if (want?.owned && want !== mount) { mount = want; pipToast(`RACING ON THE ${RACE_KIND[G.coopRace.kind]}, LIKE THE OTHERS`, 0); } }
+  if (G.coins < fee) { sfx('deny'); pipSay('We haven\'t got enough gems for that.', 'nogems', 4); return; }
   setCoins(G.coins - fee); sfx('gem');
   const on = riding(); if (on && on !== mount) on.dismount(player);
   G.raceFrom = { p: player.pos.clone(), f: player.facing };
@@ -2584,7 +2584,7 @@ function fishEnd(winner) {
         player.hearts = player.maxHearts; hud.hearts(player.hearts, player.maxHearts);
         if (G.hasMagic) setMP(MP_MAX);
         sfx('heal'); fx.sparks(player.pos.clone().add(V(0, 1.2, 0)), 0xff9ae0, 18, 3);
-        hud.toast('HEARTS AND MAGIC FULL!');
+        pipSay('Hearts and magic, all full!', 'fullup', 4);
       }, 1700);
     } }),
     T_(won ? 'Come back any time, champ.' : 'Practise that swing, love. The fish will be here.', { enter: () => { unsip(); player.clearLayers(0.2); } }),
@@ -2688,7 +2688,7 @@ function startArchery() {
   if (G.hasBow) { player.setItem('bow'); hud.item('bow'); player.itemLock = 'bow'; }
   $('archhud').classList.remove('hidden'); archHud();
   audio.music('ollo', 1);
-  hud.banner('THE SUNSCAR TOURNAMENT', replay ? 'Griska the goblin archer joins!' : `Round 1 \u00b7 ${ARROWS} arrows`);
+  hud.banner('THE SUNSCAR TOURNAMENT', `Round 1 \u00b7 ${ARROWS} arrows`); if (replay) pipSay('Griska the goblin archer is shooting with us this time!', 'griska');
 }
 function archeryRound() {
   const c = archery.card(), i = archery.i, last = i === 2;
@@ -2698,7 +2698,7 @@ function archeryRound() {
   const lines = [say(`Round ${i + 1}! ${c.hits} of 5 broken, ${c.shots} arrow${c.shots === 1 ? '' : 's'}: ${c.you} points${c.spare ? ` (${c.spare} spare, +${c.spare * 3})` : ''}.`), say(`${them}.`)];
   if (!last) lines.push(say(`After ${i + 1}: you ${archery.total}, ${archery.defs.map((r, k) => `${r.name.split(' ').pop().toLowerCase().replace(/^\w/, (x) => x.toUpperCase())} ${archery.cards[k]}`).join(', ')}. On to the next mesa!`));
   startStory(lines, () => {
-    if (!last) { archery.round(i + 1); archeryPlace(i + 1); archHud(); hud.banner(`ROUND ${i + 2}`, i + 1 === 2 ? 'Two of them move!' : `${ARROWS} arrows`); return; }
+    if (!last) { archery.round(i + 1); archeryPlace(i + 1); archHud(); hud.banner(`ROUND ${i + 2}`, `${ARROWS} arrows`); if (i + 1 === 2) pipSay('Two of them move this round!', 'arch2'); return; }
     archeryFinale();
   });
 }
@@ -2762,7 +2762,7 @@ function archeryFinale() {
         player.hearts = player.maxHearts; hud.hearts(player.hearts, player.maxHearts);
         if (G.hasMagic) setMP(MP_MAX);
         sfx('heal'); fx.sparks(player.pos.clone().add(V(0, 1.2, 0)), 0xff9ae0, 18, 3);
-        hud.toast('HEARTS AND MAGIC FULL!');
+        pipSay('Hearts and magic, all full!', 'fullup', 4);
       }, 1700);
     } }),
     oska(first ? 'Ha! Champion of the Sunscar! I\'ll have a word with Ollo about that key. One gem off, eh?' : place === 1 ? 'Champion again! Come back any time.' : 'Practise, hero. Saffron\'s lot will be here.', { enter: () => { unsip(); archery.potions(false); player.clearLayers(0.2); } }),
@@ -2871,7 +2871,7 @@ function enterJail() {
   sfx('door');
   audio.music('jail', 2);
   placePrisoner();
-  hud.banner("GHARN'S JAIL", G.prisonerFree ? '' : 'Something stirs in the last cell');
+  hud.banner("GHARN'S JAIL", ''); if (!G.prisonerFree) pipSay('Something\'s stirring in that last cell...', 'jailstir');
   if (!G.jailSeen) { G.jailSeen = true; G.jailPipT = 1.5; }
 }
 function leaveJail() {
@@ -3066,7 +3066,7 @@ function freePrisoner() {
   fortress.free();
   for (const c of jail.guards()) grunts.remove(c);
   gangsOut?.();
-  hud.banner('THE GATE IS OPEN', 'Gharn\'s hall lies through it');
+  hud.banner('THE GATE IS OPEN', ''); pipSay('Gharn\'s hall lies through it!', 'gkgate');
 }
 
 // ---------------------------------------------------------------- Gharn's true hall (gharnkeep.js)
@@ -3113,7 +3113,7 @@ function gharnShut() {
     { say: 'PIP', text: 'The gate! It slammed shut behind us!', ...PIP, tick: (dt) => { shot(gateCam, gk.at(0, 2.5, GK.R + 1.2), dt, 4); gk.update(dt, G.time, player); grunts.update(dt, player, G.time, () => false); } },
     { say: 'PIP', text: 'His whole army... waiting for us.', ...PIP, tick: (dt) => { shot(gk.at(0, 3.4, 15), look, dt, 2.5); gk.update(dt, G.time, player); grunts.update(dt, player, G.time, () => false); } },
     { say: 'PIP', text: 'But where is Gharn? He\'s hiding in here somewhere. I can feel it.', ...PIP, tick: (dt) => { shot(gk.at(0, 3.4, 15), look, dt, 2.5); gk.update(dt, G.time, player); grunts.update(dt, player, G.time, () => false); } },
-  ], () => { rig.yaw = Math.atan2(player.pos.x - look.x, player.pos.z - look.z); rig.snap = true; hud.banner("GHARN'S HALL", 'No way out but through'); });
+  ], () => { rig.yaw = Math.atan2(player.pos.x - look.x, player.pos.z - look.z); rig.snap = true; hud.banner("GHARN'S HALL", ''); });
 }
 
 function leaveGharn() {
@@ -4634,7 +4634,7 @@ function drinkPotion(i = G.jars.indexOf('potion')) {
   fx.sparks(player.pos.clone().add(V(0, 1.1, 0)), 0xd080ff, 20, 4);
   player.hearts = player.maxHearts; hud.hearts(player.hearts, player.maxHearts);
   if (G.hasMagic) { setMP(MP_MAX); setTimeout(() => sfx('magicfill', { vol: 0.9 }), 250); }
-  hud.toast(G.hasMagic ? 'PURPLE POTION. HEARTS AND MAGIC FULL' : 'PURPLE POTION. HEARTS FULL');
+  pipSay(G.hasMagic ? 'Purple potion! Hearts and magic, all full.' : 'Purple potion! Hearts all full.', 'potionfull', 4);
   return true;
 }
 // a fairy in a jar: let it out for full hearts; faint with it and it brings you back
@@ -4728,7 +4728,7 @@ function fairyScene(revive) {
     {   // the world comes back; he stands; she flies off
       enter: () => {
         $('focus').classList.remove('on');
-        hud.banner('FAIRY', revive ? 'It brought you back' : 'Hearts full');
+        hud.banner('FAIRY', ''); pipSay(revive ? 'Our fairy brought us back!' : 'Hearts full!', 'fairyjar' + (revive ? 'r' : 'h'), 4);
         player.clearLayers(0.3);
       },
       until: (t) => t > 1.0,
@@ -4949,7 +4949,7 @@ function enterGharnFight() {
   G.gkFoes = []; gk.shut(true);
   player.spawn(gk.at(0, 0, 9), Math.PI); rig.yaw = 0; rig.snap = true; G.checkpoint = gk.entry.clone();
   gk.descend(1); gk.fight(); G.gkStage = 'fight';
-  hud.bossBar(true, 'LORD GHARN', 1); audio.music('boss', 1); hud.banner("GHARN'S HALL", 'He\'s waiting');
+  hud.bossBar(true, 'LORD GHARN', 1); audio.music('boss', 1); hud.banner("GHARN'S HALL", '');
 }
 function gangsOut() { gangs?.spread?.(); }
 function updateOlloKey() {
@@ -5060,7 +5060,7 @@ function buyPegasus() {
   pegasus.place(at.clone().setY(HUB_H + 4), yaw - Math.PI / 2);
   const look = (dt) => shot(pegasus.pos.clone().add(V(Math.sin(pegasus.yaw + 1.1) * 6.2, 2.6, Math.cos(pegasus.yaw + 1.1) * 6.2)), pegasus.pos.clone().add(V(0, 1.5, 0)), dt, 3);
   startStory([
-    { enter: () => { sfx('wingbeat'); sfx('sigil', { vol: 0.7 }); hud.banner('A WINGED HORSE', 'White as the clouds, and fast'); fx.ring(pegasus.pos.clone().add(V(0, 0.1, 0)), 0xffffff, 3.6, 0.6); },
+    { enter: () => { sfx('wingbeat'); sfx('sigil', { vol: 0.7 }); hud.banner('A WINGED HORSE', ''); fx.ring(pegasus.pos.clone().add(V(0, 0.1, 0)), 0xffffff, 3.6, 0.6); },
       until: (t) => t > 2.2, tick: (dt, t) => { look(dt); pegasus.m.animate(dt, 0, G.time, { fly: t < 1.6 ? 1 : Math.max(0, 1 - (t - 1.6) / 0.6) }); pegasus.sync(); } },
     { say: 'OLLO', text: 'My best. Saved for the one who freed the three lands.', color: '#ffb0e0', pitch: 0.8, tick: look },
     { say: 'PIP', text: 'SPACE / Y in the saddle and it flies! Hold it to climb.', ...PIP, tick: look },
@@ -5083,7 +5083,7 @@ function buyHorse() {
   steed.place(at.clone().setY(HUB_H + 4), yaw + Math.PI / 2);
   const look = (dt) => shot(steed.pos.clone().add(V(Math.sin(steed.yaw + 1.1) * 5.5, 2.4, Math.cos(steed.yaw + 1.1) * 5.5)), steed.pos.clone().add(V(0, 1.4, 0)), dt, 3);
   startStory([
-    { enter: () => { sfx('snort'); sfx('sigil', { vol: 0.7 }); hud.banner('YOUR HORSE', 'Brown and white, and fast'); }, until: (t) => t > 2.0, tick: look },
+    { enter: () => { sfx('snort'); sfx('sigil', { vol: 0.7 }); hud.banner('YOUR HORSE', ''); }, until: (t) => t > 2.0, tick: look },
     { say: 'OLLO', text: 'Best horse in the three lands. Mostly.', color: '#ffb0e0', pitch: 0.8, tick: look },
     { say: 'PIP', text: 'A horse! E / A to get on. SHIFT / B kicks it into a gallop!', ...PIP, tick: look },
     { say: 'PIP', text: 'Swing, shoot and pound from the saddle.', ...PIP, tick: look },
@@ -5382,7 +5382,7 @@ function grottoUpdate(r, inp, dt) {
       if (S.t <= 0 && S.list.length) {
         S.t = 0.4;
         const f = S.list.shift();
-        if (f.state === 'idle') fairies.fly(f, () => { healAll(); if (!S.list.length && !fairies.list.some((x) => x.fountain && x.state === 'fly')) { G.swarm = null; hud.toast('HEARTS FULL'); } });
+        if (f.state === 'idle') fairies.fly(f, () => { healAll(); if (!S.list.length && !fairies.list.some((x) => x.fountain && x.state === 'fly')) { G.swarm = null; pipSay('Hearts full! Thank you, fairies!', 'fountainfull', 8); } });
       }
       if (!S.list.length && !fairies.list.some((x) => x.fountain && x.state === 'fly')) G.swarm = null;
     }
@@ -6286,7 +6286,7 @@ ghosts.hooks.allDone = () => {
   // the last lantern's flame leaps into the hero's quiver: magic, and fire arrows
   const near = (dt) => shot(player.pos.clone().add(V(Math.sin(player.facing + 2.4) * 3.4, 2.0, Math.cos(player.facing + 2.4) * 3.4)), player.pos.clone().add(V(0, 1.1, 0)), dt, 3);
   startStory([
-    { enter: () => { hud.banner('THE SISTERS ARE GONE', 'The bars rise'); }, until: (t) => t > 1.4, tick: near },
+    { enter: () => { hud.banner('THE SISTERS ARE GONE', ''); }, until: (t) => t > 1.4, tick: near },
     { enter: () => { G.hasMagic = true; setMP(MP_MAX); fx.ring(player.pos.clone().add(V(0, 1, 0)), 0xff7020, 3, 0.6); fx.sparks(player.pos.clone().add(V(0, 1.2, 0)), 0xff9030, 24, 5); sfx('sigil'); sfx('fire', { rate: 0.8 }); hud.banner('FIRE ARROWS', ''); pipSay('Fire arrows! Hold the draw (K / RT) past full and it catches fire.', 'firearrows'); },
       until: (t) => t > 2.2, tick: (dt, t) => { near(dt); if (Math.random() < 0.6) fx.sprite(player.pos.clone().add(V((Math.random() - 0.5) * 0.6, 0.6 + Math.random() * 1.2, (Math.random() - 0.5) * 0.6)), 0xff8030, { v: V(0, 1.4, 0), life: 0.4, size: 0.25 }); } },
     { say: 'PIP', text: 'Her lantern flame jumped into your arrows! Hold X or J with the bow to shoot a fire arrow.', ...PIP, tick: near },
@@ -6788,6 +6788,7 @@ keep.hooks.chain = (c) => {
     () => { player.setItem('chain'); hud.item('chain'); pipSay('Hold TAB / LB / RB to switch to the Chainshot any time.', 'swchain'); }, propOf(keep.tpl.Chainshot || chain.gun, 1.2));
 };
 keep.hooks.toast = (t) => pipToast(t, 25);
+skyBase.hooks.toast = (t) => pipToast(t, 25);   // (the sky base's own words were said to nobody)
 // a lit brazier underfoot: it throws you (half a heart), like a horse bucking you off
 keep.hooks.burn = (b) => {
   if (player.state !== 'free' || (G.burnT && G.time - G.burnT < 0.8)) return;
@@ -6798,13 +6799,13 @@ keep.hooks.brazier = (r, k) => { if (k >= 1 && !r.brazChest) pipSay('Every brazi
 keep.hooks.ladder = () => { pipToast('A ladder dropped!', 12); const lr = dun.cur?.ladder; if (lr) miniShot(lr.base.clone().add(V(0, 1.5, 0)), 1.3); };
 keep.hooks.needFire = () => gToast('THE RED EYE SHRUGS IT OFF');
 keep.hooks.secret = (r) => { pipSay('A chest! Over there!', 'secret', 10); if (r?.chest) miniShot(r.chest.p.clone().add(V(0, 0.8, 0)), 1.4, 2); };
-keep.hooks.magic = (c) => { spawnJar(c.p.clone().add(V(0, 1.4, 0)), true); hud.banner('MAGIC JAR', 'Magic refilled'); };
+keep.hooks.magic = (c) => { spawnJar(c.p.clone().add(V(0, 1.4, 0)), true); hud.banner('MAGIC JAR', ''); };
 keep.hooks.guards = () => pipSay('The bars slammed shut! Beat them all!', 'bars', 30);
 keep.hooks.crystal = () => pipSay('Quick, the bars are up!', 'crystal', 20);
 keep.hooks.key = (n) => { hud.keys(n); holdUp('key', 'SMALL KEY', [(G.smallKeys = (G.smallKeys || 0) + 1) === 1 ? 'A small key! It opens one locked door.' : 'A small key!'], null, propOf(keep.tpl.Key, 2)); };
 keep.hooks.keys = (n) => hud.keys(n);
 keep.hooks.lever = (r) => { pipToast('A bridge slid out!', 12); if (r?.bridge) setTimeout(() => miniShot(r.bridge.m.position.clone(), 1.6, 3), 450); };
-keep.hooks.gems = (c) => { spawnGem(c.p.clone().add(V(0, 1.2, 0)), 20); hud.banner('RED GEM', '+20'); };
+keep.hooks.gems = (c) => { spawnGem(c.p.clone().add(V(0, 1.2, 0)), 20); hud.banner('RED GEM', ''); };
 // the boss key: this one matters, so it gets the hold-up and a word from Pip
 keep.hooks.bossKey = () => {
   hud.keys(dun.keys, true);
@@ -7241,11 +7242,11 @@ function updatePlay(dt, gdt, inp) {
     if (!G.bag1) {
       G.bag1 = true; G.purse = Math.max(purseCap(), 1999); purseWide();
       startStory(talkBeats(ctx, folk, ['You\'re the one with ALL the gems! Your purse must be bursting.', 'Here! Kip and me sewed you a bigger bag.']),
-        () => holdUp('sack', 'BIG GEM BAG', ['A bigger gem bag! It holds 1999 gems now.', 'Kib sewed a gem on the front. Fancy!'], null, makeGemSack(), 'Holds 1999 gems'));
+        () => holdUp('sack', 'BIG GEM BAG', ['A bigger gem bag! It holds 1999 gems now.', 'Kib sewed a gem on the front. Fancy!'], null, makeGemSack()));
     } else {
       G.bag2 = true; G.purse = Math.max(purseCap(), 4999); purseWide();
       startStory(talkBeats(ctx, folk, ['You won the dune race on our black horse?!', 'Then you need the BIGGEST bag. Here!']),
-        () => holdUp('sack', 'GIANT GEM BAG', ['The giant gem bag! 4999 gems fit in this one.', 'We could live in it.'], null, makeGemSack(true), 'Holds 4999 gems'));
+        () => holdUp('sack', 'GIANT GEM BAG', ['The giant gem bag! 4999 gems fit in this one.', 'We could live in it.'], null, makeGemSack(true)));
     }
     return;
   }
@@ -7505,7 +7506,7 @@ function updatePlay(dt, gdt, inp) {
     if (fortress.inMoat(player.pos) && player.state !== 'ride' && !riding()) {
       const q = fortress.wallSpot(player.pos);
       sfx('splash', { rate: 0.8, vol: 1 }); fx.dust(player.pos.clone(), 10, 0xd8f0ff);
-      player.toFree(0.1); player.spawn(q, player.facing); rig.snap = true; hud.toast('TOO DEEP! BACK UP ON THE WALL');
+      player.toFree(0.1); player.spawn(q, player.facing); rig.snap = true; pipSay('Too deep! Back up on the wall.', 'moatdeep', 6);
     }
     G.fortSee = fortress.near ? 240 : 0;
     if (fp) { hud.prompt(fp, fortress.door.clone().add(V(0, 1.6, 0))); if (inp.use) { if (fortress.doorOpen) enterJail(); else fortDoor(); return; } }
@@ -7908,7 +7909,7 @@ function updateBits(dt) {
         player.maxHearts = Math.min(12, player.maxHearts + 1);
         player.hearts = player.maxHearts;
         coop.did('heart', player.maxHearts);
-        hud.banner('HEART CONTAINER', 'One more heart');
+        hud.banner('HEART CONTAINER', '');
         fx.sparks(m.position.clone(), 0xffd060, 20, 5);
         fx.ring(player.pos.clone(), 0xff6070, 3, 0.5);
         sfx('sigil');
