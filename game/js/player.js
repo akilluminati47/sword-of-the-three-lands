@@ -1455,11 +1455,11 @@ export class Player {
   canStep(x, z, world) {
     if (this.pos.y > 300) return world.ground(x, z, this.pos.y) - this.pos.y <= STEP;   // up in the keep: floors only
     const t = world.terrain(x, z);
+    const g = world.ground(x, z, this.pos.y);
+    if (g > t + 0.01) return g - this.pos.y <= STEP;               // stepping onto a solid (a deck over deep water too)
     if (t < -0.9) return false;
     const d = Math.hypot(x - this.pos.x, z - this.pos.z) || 1e-6;
     const t0 = world.terrain(this.pos.x, this.pos.z);
-    const g = world.ground(x, z, this.pos.y);
-    if (g > t + 0.01) return g - this.pos.y <= STEP;               // stepping onto a solid
     if ((t - t0) / d > 1.25 && t > this.pos.y - 0.1) return false;  // terrain cliff
     return g - this.pos.y <= STEP;
   }

@@ -593,6 +593,30 @@ Race.prototype.port = function () {
   return this._port;
 };
 // the gangway from the jetty's end up to the deck (shown while boarding)
+// at anchor (open play) something to stand on: the deck in 2 m sections down its taper, the raised poop deck at the stern
+// (a jump up), a rail each side you can hop, and the gangway from the jetty's end in steps. Built for the ship's steady
+// pose (shipAt with t 0), and taken away whenever it's out of sight or sailing
+const DECK = { y: 2.1, rail: 3.05, poop: { y: 3.03, x: 2.2, z0: -17.5, z1: -12 },
+  w: [[-12, 1.8], [-10.2, 2.1], [-8.4, 2.2], [-6.6, 2.4], [-4.8, 2.5], [-3, 2.6], [-1.2, 2.7], [6, 2.7], [7.8, 2.6], [9.6, 2.5], [11.4, 2.3], [13.2, 2.1], [15, 1.8], [16.8, 1.4]] };
+const deckHalf = (z) => { const w = DECK.w; for (let i = 1; i < w.length; i++) if (z <= w[i][0]) { const [z0, a] = w[i - 1], [z1, b] = w[i]; return a + (b - a) * (z - z0) / (z1 - z0); } return w[w.length - 1][1]; };
+Race.prototype.anchorSolids = function (on) {
+  if (!!this.anchorSo === !!on) return;
+  const W = this.world;
+  if (!on) { for (const so of this.anchorSo) W.removeSolid(so); this.anchorSo = null; return; }
+  const sh = this.ship; sh.updateMatrixWorld(true);
+  const yaw = sh.rotation.y, out = [];
+  const box = (x, z, hx, hz, y0, y1) => { const c = sh.localToWorld(V(x, 0, z)); out.push(W.addBox(c.x, c.z, hx, hz, yaw, c.y + y0, c.y + y1)); };
+  for (let z = DECK.poop.z1; z < 16.8; z += 2) {
+    const hz = Math.min(1, (16.8 - z) / 2), hx = Math.min(deckHalf(z), deckHalf(z + hz * 2)) - 0.05;
+    box(0, z + hz, hx, hz, DECK.y - 1.2, DECK.y);   // (the deck)
+    for (const sd of [-1, 1]) box(sd * (hx + 0.12), z + hz, 0.12, hz, DECK.y, DECK.rail);   // (the rail: a hop, not a step)
+  }
+  const P = DECK.poop; box(0, (P.z0 + P.z1) / 2, P.x, (P.z1 - P.z0) / 2, DECK.y - 1.2, P.y);
+  // the gangway, jetty end to the deck, in steps no taller than a stride
+  const a = this._port.E.clone(), b = this.gangAt(), n = Math.max(3, Math.ceil(a.distanceTo(b) / 0.7)), gy = Math.atan2(b.x - a.x, b.z - a.z), half = a.distanceTo(b) / n / 2 + 0.05;
+  for (let i = 0; i < n; i++) { const c = a.clone().lerp(b, (i + 0.5) / n), top = a.y + (b.y - a.y) * (i + 1) / n; out.push(W.addBox(c.x, c.z, 1.1, half, gy, top - 0.5, top)); }
+  this.anchorSo = out;
+};
 Race.prototype.plank = function (on) {
   if (!this.gangway) {
     this.gangway = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.18, 1), this.world.M.wood);

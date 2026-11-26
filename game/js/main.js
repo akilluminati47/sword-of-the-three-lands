@@ -112,7 +112,27 @@ const [gltf, moveData, folkGltf, beastGltf, gharnGltf, keepGltf, ghostGltf, titl
   new GLTFLoader().loadAsync('assets/sky.glb'),
   new GLTFLoader().loadAsync('assets/extras.glb'),
 ]);
-const shipGltf = await new GLTFLoader().loadAsync('assets/ship.glb');   // (the race's trireme, build_ship.py)
+const shipGltf = await new GLTFLoader().loadAsync('assets/ship.glb');
+// the trireme's deck: one texture ran 39 m along the ship but 5.4 m across (planks stretched seven times), in long thin
+// triangles the PS1 warp smeared further. Cut into pieces about a metre across, the UVs laid by position at one scale
+function deckPlanks(mesh, root, perM = 0.1855, maxE = 1.1) {
+  root.updateMatrixWorld(true);
+  const toShip = root.matrixWorld.clone().invert().multiply(mesh.matrixWorld), fromShip = toShip.clone().invert();
+  const src = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry, P = src.attributes.position, tris = [];
+  for (let i = 0; i < P.count; i += 3) tris.push([0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(P, i + k).applyMatrix4(toShip)));
+  const out = [];
+  while (tris.length) {
+    const t = tris.pop(), e = [[0, 1], [1, 2], [2, 0]].map(([a, b]) => t[a].distanceTo(t[b])), k = e.indexOf(Math.max(...e));
+    if (e[k] <= maxE || out.length > 6000) { out.push(t); continue; }
+    const a = k, b = (k + 1) % 3, c = (k + 2) % 3, mid = t[a].clone().lerp(t[b], 0.5);
+    tris.push([t[a], mid, t[c]], [mid, t[b], t[c]]);
+  }
+  const pos = [], uv = [];
+  for (const t of out) for (const p of t) { uv.push(p.x * perM + 0.5, p.z * perM + 0.54); const q = p.clone().applyMatrix4(fromShip); pos.push(q.x, q.y, q.z); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();
+  mesh.geometry = g;
+}   // (the race's trireme, build_ship.py)
 // grotto, fountain and Ollo props, the gem and the magic flask (build_extras.py)
 const XT = {};
 for (const c of [...extrasGltf.scene.children]) if (c.name.startsWith('Extra_')) { c.removeFromParent(); c.position.set(0, 0, 0); ps1ify(c); XT[c.name.slice(6)] = c; }
@@ -1007,6 +1027,7 @@ window.__game.icefish = icefish;
 const race = new Race({ world, scene, fx, sfx, npcs, srcs: gharnSrcRace, glow: glowSprite, grunts, hayMats: [ps1Mat({ map: T.hay }), ps1Mat({ map: T.hayFresh })] });
 { const sh = shipGltf.scene.getObjectByName('Ship_Trireme'); sh.removeFromParent(); sh.position.set(0, 0, 0); ps1ify(sh);
   sh.traverse((o) => { if (!o.isMesh) return; for (const m of [o.material].flat()) if (m.name === 'Ship Marks') m.uniforms.uAlphaTest.value = 0.5; });   // (the shield's red marks alone, on the hull)
+  { const deck = sh.getObjectByName('Ship_Hull_4'); if (deck) deckPlanks(deck, sh); }
   race.setShip(sh); }
 window.__game.race = race; window.__game.steed = steed; window.__game.pegasus = pegasus; window.__game.enterRace = (...a) => enterRace(...a);
 const past = new SquarePast({ scene, world, fx, sfx, npcs, gharnScene: gharnSrcPast, clips: gltf.animations, heroRest, xt: XT, colors: BIOMES.map((b) => b.color), ground: (x, z) => world.ground(x, z, HUB_H + 4) });
@@ -7470,10 +7491,12 @@ function updatePlay(dt, gdt, inp) {
   } else roam(dt);
   // the trireme at anchor off Mossgrove's river mouth (once Kip has told of the race), when it's in sight
   if (decorHorses.length && !G.inGharn && !G.inJail) decorTick(gdt);
-  if (G.raceAsk && !G.voyage && race.ship && !G.inGharn && !G.inJail) {
-    const P = race.port(), near = Math.hypot(player.pos.x - P.A.x, player.pos.z - P.A.z) < 320;
-    if (near) race.shipAt(P.A, P.yaw, G.time, 0); else race.ship.visible = false;
-  }
+  { const show = G.raceAsk && !G.voyage && !G.racing && race.ship && !G.inGharn && !G.inJail;
+    const P = show ? race.port() : null, d = P ? Math.hypot(player.pos.x - P.A.x, player.pos.z - P.A.z) : 1e9, close = d < 70;
+    if (show && d < 320) race.shipAt(P.A, P.yaw, close ? 0 : G.time, 0);   // (close by it rides steady: a deck to stand on, the plank out)
+    else if (race.ship && !G.voyage && !G.racing) race.ship.visible = false;
+    if (!G.voyage && !G.racing) race.plank(show && close);
+    race.anchorSolids?.(show && close); }
   // Gharn's search parties (gangs.js): real near you, put away far off and indoors
   if (gangs.list.length) {
     const outside = !G.inKeep && !under() && !G.summit && !G.inGharn && !G.inJail && !G.racing && !G.voyage && !archery.on;
