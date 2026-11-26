@@ -319,12 +319,13 @@ export class Enemies {
 
   alive() { return this.list.filter((e) => !e.dead && e.state !== 'dying'); }
 
-  // boss waves: summon a critter that rises out of the ground already angry
+  // boss waves and roamers: summon a critter. It claws up out of the ground (or hops down onto a floor), settles, rears
+  // up at you with a hiss (the taunt), and only then comes
   spawn(kind, x, z, o = {}) {
     const e = new Enemy(kind, x, z, this.world);
     e.hover = 1.4;
     e.summoned = true;
-    e.state = 'chase';
+    e.state = 'rise'; e.t = 0;
     e.cool = 1.2 + Math.random();
     if (o.y !== undefined) { e.pos.y = o.y; e.home.y = o.y; }
     const gy = e.pos.y;
@@ -507,6 +508,7 @@ export class Enemies {
     e.flash = Math.max(0, e.flash - dt);
     if (e.frozen > 0) e.frozen = Math.max(0, e.frozen - dt);
     const toYaw = Math.atan2(dx, dz);
+    const dy = player.pos.y - e.pos.y, level = dy > -1.2 && dy < 1.9;   // (its bite and its claws reach you on its own level only)
     let want = 0, dirYaw = e.yaw, turn = 8;
     const alive = !player.dead;
     switch (e.state) {
@@ -517,6 +519,14 @@ export class Enemies {
         if (alive && d < T.aggro) { e.state = 'chase'; e.t = 0; this.onAggro?.(e); }
         break;
       }
+      case 'rise':   // up out of the ground, then still a beat
+        dirYaw = toYaw; want = 0; turn = 6;
+        if (e.t > 0.45 && (e.grounded || T.fly)) { e.state = 'taunt'; e.t = 0; if (!T.fly) { e.vy = 2.6; e.grounded = false; } this.onTaunt?.(e); }
+        break;
+      case 'taunt':   // reared up at you (drawn like the wind-up), a hiss: now it comes
+        dirYaw = toYaw; want = 0; turn = 10;
+        if (e.t > 0.85) { e.state = 'chase'; e.t = 0; e.cool = Math.max(e.cool, 0.4); }
+        break;
       case 'chase': {
         if (!alive || Math.hypot(e.pos.x - e.home.x, e.pos.z - e.home.z) > (e.summoned ? 90 : 32)) { e.state = 'idle'; e.guarding = false; break; }
         if (T.ranged) {   // keep a distance, strafe, shoot
@@ -536,7 +546,7 @@ export class Enemies {
         }
         if (T.build === 'bug' && d < 4) dirYaw += Math.sin(t * 9 + e.gait) * 0.5;
         if (d < T.reach * T.scale + 0.25) want = 0;
-        if (d < T.reach * T.scale + 0.45 && e.cool <= 0 && this.tokens < 2) { e.state = 'windup'; e.t = 0; this.tokens++; }
+        if (d < T.reach * T.scale + 0.45 && level && e.cool <= 0 && this.tokens < 2) { e.state = 'windup'; e.t = 0; this.tokens++; }
         break;
       }
       case 'windup':
@@ -556,7 +566,7 @@ export class Enemies {
         if (!e.struck && e.t > 0.1) {
           e.struck = true;
           const fwd = (dx * Math.sin(e.yaw) + dz * Math.cos(e.yaw)) / (d || 1);
-          if (d < T.reach * T.scale + 0.35 && fwd > 0.3) {
+          if (d < T.reach * T.scale + 0.35 && fwd > 0.3 && level) {
             const r = player.hurt(T.dmg, e.pos, !!T.heavy);
             if (r === 'blocked') {   // bounced off the shield: staggered, open for a counter
               e.state = 'hit'; e.stun = 0.7; e.flash = 0.08;
@@ -594,6 +604,10 @@ export class Enemies {
       if (o === e || o.dead) continue;
       const ox = e.pos.x - o.pos.x, oz = e.pos.z - o.pos.z, od = Math.hypot(ox, oz), m = (e.T.r + o.T.r) * 0.9;
       if (od < m && od > 1e-3) { e.pos.x += ox / od * (m - od) * 0.5; e.pos.z += oz / od * (m - od) * 0.5; }
+    }
+    if (!T.fly && e.grounded && e.state !== 'hit' && e.state !== 'air' && e.state !== 'dying') {
+      const sp = Math.hypot(e.vel.x, e.vel.z);
+      if (sp > 0.05 && !(w.ground(e.pos.x + e.vel.x / sp * 0.8, e.pos.z + e.vel.z / sp * 0.8, e.pos.y + 0.55) > e.pos.y - 1.3)) { e.vel.x = 0; e.vel.z = 0; }
     }
     const nx = e.pos.x + e.vel.x * dt, nz = e.pos.z + e.vel.z * dt;
     if (e.pos.y > 300 || w.terrain(nx, nz) > 0.3) { e.pos.x = nx; e.pos.z = nz; } else { e.vel.multiplyScalar(-0.3); }
@@ -639,7 +653,7 @@ export class Enemies {
     if (T.fly) e.root.position.y += e.state === 'attack' ? 0.5 : 1.3 + Math.sin(t * 3 + e.gait * 0.1) * 0.15;
     e.root.rotation.y = e.yaw;
     const air = e.state === 'air';
-    e.body.rotation.x = air ? e.body.rotation.x + e.spin * dt : (e.state === 'windup' ? -0.35 : 0) + (e.state === 'attack' ? 0.25 : 0);
+    e.body.rotation.x = air ? e.body.rotation.x + e.spin * dt : ((e.state === 'windup' || e.state === 'taunt') ? -0.35 : 0) + (e.state === 'attack' ? 0.25 : 0);
     e.body.rotation.z = air ? e.body.rotation.z + e.spin * 0.6 * dt : Math.sin(e.gait) * 0.04;
     // squash/stretch on hit and swell before death
     const dying = e.state === 'dying', f = dying ? 0 : e.flash;   // (no squash while dying: it used to flatten them out of sight)
@@ -653,40 +667,40 @@ export class Enemies {
     }
     for (const mat of e.mats) mat.uniforms.uFlash.value = pulse;
     // telegraph: eyes blaze red during wind-up
-    if (e.eyeMat) e.eyeMat.uniforms.uColor.value.set(e.state === 'windup' ? 0xff2020 : T.eye);
+    if (e.eyeMat) e.eyeMat.uniforms.uColor.value.set((e.state === 'windup' || e.state === 'taunt') ? 0xff2020 : T.eye);
     e.legs.forEach((l, i) => {
       const ph = e.gait * 1.6 + (i % 2 ? Math.PI : 0) + i * 0.4;
       l.rotation.y = Math.sin(ph) * 0.45 * Math.min(1, sp);
       l.rotation.x = Math.max(0, Math.cos(ph)) * 0.35 * Math.min(1, sp) + (T.fly ? 0.6 : 0);
     });
     for (const c of e.claws) {
-      const open = e.state === 'windup' ? 0.9 : e.state === 'attack' ? 0.0 : e.guarding ? 0.15 : 0.25 + Math.sin(t * 5 + c.s) * 0.15;
+      const open = (e.state === 'windup' || e.state === 'taunt') ? 0.9 : e.state === 'attack' ? 0.0 : e.guarding ? 0.15 : 0.25 + Math.sin(t * 5 + c.s) * 0.15;
       c.jaw.rotation.x = open;
-      c.arm.rotation.x = e.guarding ? -0.6 : e.state === 'windup' ? -0.9 : e.state === 'attack' ? 0.3 : 0;
+      c.arm.rotation.x = e.guarding ? -0.6 : (e.state === 'windup' || e.state === 'taunt') ? -0.9 : e.state === 'attack' ? 0.3 : 0;
       c.arm.rotation.y = e.guarding ? -c.s * 0.5 : 0;
     }
     for (const w of e.wings) w.w.rotation.z = w.s * Math.sin(t * 60) * 0.6;
-    if (e.orbit) e.orbit.rotation.y += dt * (e.state === 'windup' ? 10 : 2.5);
+    if (e.orbit) e.orbit.rotation.y += dt * ((e.state === 'windup' || e.state === 'taunt') ? 10 : 2.5);
     if (e.tail) {   // the sting: coiled back over the wind-up (a shiver at the end), whipped forward, the shot away at the
       // peak (T.fireAt), then eased back to rest; the barb's point glows hotter as it coils, venom dripping
       const sm = (u) => { u = Math.min(1, Math.max(0, u)); return u * u * (3 - 2 * u); }, fa = T.fireAt || 0.1;
       // (the swing is mostly at the base, like a lever: the barb reaches out over the head instead of curling onto
       // the back. -0.13 cocks it up and back; +0.17 is its furthest reach forward, just past the eyes)
       let pose = 0;
-      if (e.state === 'windup') pose = -0.13 * sm(e.t / 0.55);
+      if ((e.state === 'windup' || e.state === 'taunt')) pose = -0.13 * sm(e.t / 0.55);
       else if (e.state === 'attack') pose = e.t < fa ? -0.13 + 0.3 * (1 - (1 - e.t / fa) ** 2) : 0.17 * (1 - sm((e.t - fa) / 0.3));
-      const busy = e.state === 'windup' || e.state === 'attack', shiver = e.state === 'windup' && e.t > 0.35 ? Math.sin(t * 70) * 0.05 : 0;
+      const busy = (e.state === 'windup' || e.state === 'taunt') || e.state === 'attack', shiver = (e.state === 'windup' || e.state === 'taunt') && e.t > 0.35 ? Math.sin(t * 70) * 0.05 : 0;
       e.tail.forEach((g, i) => { g.rotation.x = pose * TAIL_W[i] + shiver + Math.sin(t * 3 + i) * (busy ? 0.02 : 0.08); });
       if (e.venom) {
-        const heat = e.state === 'windup' ? sm(e.t / 0.55) : e.state === 'attack' ? 1 - sm(e.t / (fa + 0.25)) : 0;
+        const heat = (e.state === 'windup' || e.state === 'taunt') ? sm(e.t / 0.55) : e.state === 'attack' ? 1 - sm(e.t / (fa + 0.25)) : 0;
         e.venom.uniforms.uColor.value.setHex(T.proj.color).lerp(VENOM_HOT, heat);
-        if (e.state === 'windup' && e.root.visible && Math.random() < dt * 10) {
+        if ((e.state === 'windup' || e.state === 'taunt') && e.root.visible && Math.random() < dt * 10) {
           const p = e.muzzle.getWorldPosition(new THREE.Vector3());
           this.fx?.sprite?.(p, T.proj.color, { v: new THREE.Vector3(0, -1.6, 0), life: 0.45, size: 0.07 });
         }
       }
     }
-    if (T.build === 'spitter' && e.state === 'windup') e.shell.scale.set(1 + e.t * 0.5, 1.15 - e.t * 0.3, 1 + e.t * 0.5);
+    if (T.build === 'spitter' && (e.state === 'windup' || e.state === 'taunt')) e.shell.scale.set(1 + e.t * 0.5, 1.15 - e.t * 0.3, 1 + e.t * 0.5);
     else if (T.build === 'spitter') e.shell.scale.set(1, 1.15, 1);
   }
 }

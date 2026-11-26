@@ -150,8 +150,9 @@ export class Fortress {
     // the keep: a great block, its flat roof the plateau the archers hold; crenellated, a brazier at each corner
     const k0 = 447, k1 = 477, kv = 13, R = this.roofY;
     wall(k0, k1, -kv, kv, D, R);
-    // the moat's water, all round the keep inside the walls
-    { const w = new THREE.Mesh(new THREE.PlaneGeometry(57, 51, 12, 10), ps1Mat({ map: W.T.water, transparent: true, opacity: 0.86, scroll: new THREE.Vector2(0.02, 0.01), affine: 0 }));
+    // the moat's water, all round the keep inside the walls: 54 across (v) and 60 along (u), so it meets every wall and
+    // its edges end inside them (it lay turned a quarter, short of the gate wall and the back by 3 m: a dry strip)
+    { const w = new THREE.Mesh(new THREE.PlaneGeometry(54, 60, 12, 12), ps1Mat({ map: W.T.water, transparent: true, opacity: 0.86, scroll: new THREE.Vector2(0.02, 0.01), affine: 0 }));
       w.rotation.x = -Math.PI / 2; w.rotation.z = yaw; w.position.copy(this.L(458, 0, MOAT.water)); w.renderOrder = 1; g.add(w); this.moatWater = w; }
     // the hallway from the gate to the keep: in under the front wall, across the moat half under water, into the keep's
     // foot (where his hall really lies: through the roof door, down). Stone walls, a pitched roof, a dark door each end
@@ -171,8 +172,8 @@ export class Fortress {
       { const p = this.L(u, v); A.box(p.x, p.z, 0.3, 0.3, yaw, R, R + 1.5); }   // (solid: no one stands in the fire)
       if (this.glow) { const f = this.glow(0xff8a30, 2.2); f.position.copy(this.L(u, v, R + 1.8)); g.add(f); this.flames.push(f); }
     }
-    // a high window on the keep's side (over the moat): the prisoner's way out
-    put(tBox(0.25, 2.4, 1.6, 2.4, [458, 13.05, B + 21.5]), M.dark, 458, 13.05, B + 21.5);
+    // a high window on the keep's side (over the moat), facing the gate: the prisoner's way out
+    put(tBox(0.25, 2.4, 1.6, 2.4, [458, -13.05, B + 21.5]), M.dark, 458, -13.05, B + 21.5);   // (on the gate side: he goes for the gold ring over the gate)
     put(tBox(0.5, 0.3, 2.2, 2.4, [458, 13.2, B + 20.2]), wallM, 458, 13.2, B + 20.2);
     // his banners down the keep's front
     for (const v of [-8, 0, 8]) { const b = put(new THREE.PlaneGeometry(3, 12), purple, k0 - 0.05, v, R - 8, Math.PI); b.material.side = THREE.DoubleSide; put(tBox(3.4, 0.3, 0.3), M.gold, k0 - 0.2, v, R - 1.9); }

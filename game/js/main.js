@@ -858,6 +858,7 @@ enemies.onClank = () => {
   pipToast('GUARDED. KICK IT (K / RT)', 30);
 };
 enemies.onFire = () => sfx('fire', { vol: 0.8 });
+enemies.onTaunt = (e) => sfx('roar', { at: e.pos, rate: 1.9 + Math.random() * 0.4, vol: 0.35 });   // (a summoned critter rears up at you)
 proj.onDeflect = () => { sfx('deflect'); G.hitstop = Math.max(G.hitstop, 0.04); };
 proj.onReflectHit = (e) => { e.boss?.reflectedHit?.(); onPlayerHit(e, { dmg: 2 }); };
 
@@ -6650,6 +6651,7 @@ function roam(dt) {
   G.roamT = (G.roamT ?? 8) - dt;
   if (G.roamT > 0) return;
   G.roamT = 14;
+  if ((fortress.on && fortress.inside(player.pos)) || player.pos.y - world.terrain(player.pos.x, player.pos.z) > 3) return;
   const reg = world.region(player.pos.x, player.pos.z).idx;
   if (reg < 0) return;
   const near = enemies.list.filter((e) => !e.dead && !e.isBoss && Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z) < 40).length;
@@ -6663,7 +6665,9 @@ function roam(dt) {
   for (let i = 0; i < 2; i++) {
     const a = Math.random() * Math.PI * 2, d = 16 + Math.random() * 8;
     const x = player.pos.x + Math.cos(a) * d, z = player.pos.z + Math.sin(a) * d;
-    if (world.terrain(x, z) < 1) continue;
+    const ty = world.terrain(x, z);
+    if (ty < 1 || Math.abs(world.ground(x, z, ty + 30) - ty) > 0.5 || Math.abs(ty - player.pos.y) > 6) continue;   // (a wall, a floor or a roof over that spot, or another level)
+    if (fortress.on && (fortress.inside(V(x, ty, z)) || fortress.inside(V(x, FORT.B, z)))) continue;
     const kinds = BIOME_MIX[reg];
     enemies.spawn(kinds[Math.floor(Math.random() * kinds.length)], x, z, { dark: true });
   }
