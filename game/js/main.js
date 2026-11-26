@@ -933,7 +933,7 @@ jail.hooks.guardsGone = () => !!G.prisonerFree;
 const gangs = new Gangs({ world, grunts });
 grunts.hooks.hunt = (c, b) => { if (!b.dead && b.pos.distanceTo(c.e.pos) < c.K.reach + 0.6) enemies.hit(b, { pos: c.e.pos.clone(), facing: c.yaw }, { dmg: 2, kb: 4, arc: 360, range: 1.2 }, 0); };
 window.__game.gangs = gangs;
-window.__game.enterJail = () => enterJail(); window.__game.prisoner = () => prisoner; window.__game.freePrisoner = () => freePrisoner();   // (debug)
+window.__game.enterJail = () => enterJail(); window.__game.prisoner = () => prisoner; window.__game.freePrisoner = () => freePrisoner(); window.__game.escape = () => prisonerEscape(prisoner);   // (debug)
 window.__game.jail = jail;
 // the Sunscar archery tournament (archery.js)
 const archery = new Archery({ world, scene, fx, sfx, npcs, XT, glow: glowSprite, bow: rider.bow, grunts });
@@ -2940,10 +2940,20 @@ function prisonerEscape(n) {
   const ease = (u) => u * u * (3 - 2 * u);
   let ch = null, dummies = [], chasers = [], held = null;
   const ring = jail.rings[0].position.clone(), hatch = jail.hatch;
-  const W0 = L(458, 13.6, B + 21.5), RA = L(458, 25.0, B + 20.6), WALK = L(458, 23.6, B + 18.05), EDGE = L(458, 27.6, B + 18.05), LAND = L(458, 34.5, B);
-  LAND.y = world.ground(LAND.x, LAND.z, B + 6);
-  const PACK = L(424, 30), ROAD0 = L(418, 14), ROAD1 = L(300, 0);
-  PACK.y = world.ground(PACK.x, PACK.z, B + 6); ROAD0.y = world.ground(ROAD0.x, ROAD0.z, B + 6);
+  // the way out, a hero's way: through the keep's wall on the gate side (W0), the Chainshot to the gold ring on the wall
+  // over the gate (fortress.grapples[0]: its ring, and where it sets you down on the wall walk), along the walk to its
+  // outer lip, off it with a roll at the bottom, into the skeletons at the gate, and away down the road. All at a hero's
+  // sprint (RUN): no gliding about
+  const flat = (a, b) => { const d = b.clone().sub(a); d.y = 0; return d.normalize(); }, yawOf = (d) => Math.atan2(d.x, d.z);
+  const G1 = fortress.grapples?.[0], RUN = 8.5;
+  const W0 = L(458, -13.6, B + 21.5), RING = G1 ? G1.p.clone() : L(431.6, -14, B + 21.15), TOP = G1 ? G1.land.clone() : L(433.0, -12.6, B + 18.05);
+  const EDGE = L(426.9, -12.2, B + 18.05), LAND = L(420.5, -11.2, B), PACK = L(415, -1.5), AWAY = flat(L(415, -1.5), L(300, 0));
+  LAND.y = world.ground(LAND.x, LAND.z, B + 6); PACK.y = world.ground(PACK.x, PACK.z, B + 6);
+  const ROLLTO = LAND.clone().addScaledVector(flat(LAND, PACK), 3.2); ROLLTO.y = world.ground(ROLLTO.x, ROLLTO.z, B + 6);
+  const toRing = flat(W0, RING), shoulder = (p) => p.clone().addScaledVector(toRing, -2.6).addScaledVector(V(-toRing.z, 0, toRing.x), 0.9).add(V(0, 1.9, 0));
+  const CAMJ = L(414.5, -5.5, B); CAMJ.y = world.ground(CAMJ.x, CAMJ.z, B + 6) + 2.4;   // (on the road before the gate: up at him on the wall, down with him, and he rolls toward us)
+  const POST2 = fortress.grapples?.[1]?.p || L(413, -9, B + 3);   // (the ground ring's post: the run's camera keeps off it)
+  const T_EDGE = TOP.distanceTo(EDGE) / RUN, T_AIR = 1.15, T_ROLL = 0.7, T_PACK = ROLLTO.distanceTo(PACK) / RUN;
   const outdoors = (on) => { showOutdoors(on); if (jail.g) jail.g.visible = !on; };
   const beats = [
     // in the jail: the Chainshot handed through the bars
@@ -2963,44 +2973,54 @@ function prisonerEscape(n) {
         shot(jail.at(0, 1.4, -JAIL.L + 13), ring.clone().add(V(0, -1.2, 0)), dt, 3);
       },
       enter: () => { npcs.play(n, 'Point', 0.1); sfx('chain_fire'); jail.freeCell(); ch = npcChain(hand()); setTimeout(() => { sfx('chain_bite'); sfx('chain_pull'); npcs.play(n, 'Hang', 0.1); }, 300); } },
-    // outside: out of a window on the keep's side, OI!, across the moat on the Chainshot
-    { say: 'MYSTERIOUS PRISONER', text: 'OI! You lot! Over HERE!', ...PRISONER, auto: 1.8, tick: (dt) => { mix(dt); if (held) held.position.copy(hand()); shot(L(449, 18.5, B + 23.0), W0.clone().add(V(0, 0.4, 0)), dt, 6); },
-      enter: () => { ch.done(); ch = null; outdoors(true); put(W0, Math.atan2(fortress.t.x, fortress.t.z)); npcs.play(n, 'Point', 0.1); sfx('oi'); fx.dust(W0.clone(), 16, 0x8a7a6a); sfx('crumble'); camera.position.copy(L(449, 18.5, B + 23.0)); G.camLook = W0.clone(); camera.lookAt(W0); } },
-    { until: (t) => t > 1.5, tick: (dt, t) => {
+    // outside: out through the keep's wall on the gate side, OI!, then the Chainshot to the gold ring on the wall over
+    // the gate (the way a hero goes), over his shoulder
+    { say: 'MYSTERIOUS PRISONER', text: 'OI! You lot! Over HERE!', ...PRISONER, auto: 1.8, tick: (dt) => { mix(dt); if (held) held.position.copy(hand()); shot(L(449, -18.5, B + 23.0), W0.clone().add(V(0, 0.4, 0)), dt, 6); },
+      enter: () => { ch.done(); ch = null; outdoors(true); put(W0, yawOf(toRing)); npcs.play(n, 'Point', 0.1); sfx('oi'); fx.dust(W0.clone(), 16, 0x8a7a6a); sfx('crumble'); camera.position.copy(L(449, -18.5, B + 23.0)); G.camLook = W0.clone(); camera.lookAt(W0); } },
+    { until: (t) => t > 1.6, tick: (dt, t) => {
         mix(dt); if (held) held.position.copy(hand());
-        if (t < 0.3) ch.set(hand(), hand().lerp(RA, t / 0.3));
-        else { const u = ease(Math.min(1, (t - 0.3) / 0.85)); const p = W0.clone().lerp(WALK, u); p.y += Math.sin(u * Math.PI) * 1.5; put(p); ch.set(hand(), RA); }
-        shot(L(448, 17, B + 24.5), n.pos.clone().add(V(0, 1, 0)), dt, 4);
+        if (t < 0.35) { ch?.set(hand(), hand().lerp(RING, t / 0.35)); shot(shoulder(W0), RING, dt, 8); }
+        else {
+          const u = ease(Math.min(1, (t - 0.35) / 1.2)), p = W0.clone().lerp(TOP, u); p.y += Math.sin(u * Math.PI) * 1.2; put(p);
+          ch?.set(hand(), RING);
+          shot(shoulder(n.pos), RING, dt, 7);
+          if (u >= 1 && !held.topped) { held.topped = true; ch.done(); ch = null; npcs.play(n, 'Land', 0.05); fx.dust(TOP.clone(), 10, 0x8a7a6a); sfx('land', { vol: 0.8 }); }
+        }
       },
-      enter: () => { sfx('chain_fire'); ch = npcChain(hand()); npcs.play(n, 'Hang', 0.1); setTimeout(() => sfx('chain_pull'), 300); camera.position.copy(L(448, 17, B + 24.5)); G.camLook = n.pos.clone().add(V(0, 1, 0)); } },
-    // along the wall and off it: a big cloud of dust where he lands
-    { until: (t) => t > 1.7, tick: (dt, t) => {
+      enter: () => { sfx('chain_fire'); ch = npcChain(hand()); npcs.play(n, 'Point', 0.05); setTimeout(() => { sfx('chain_bite'); sfx('chain_pull'); npcs.play(n, 'Hang', 0.1); }, 350); camera.position.copy(shoulder(W0)); G.camLook = RING.clone(); camera.lookAt(RING); } },
+    // along the wall walk to its outer lip and off it: a big cloud of dust where he lands, and he comes up out of a roll
+    { until: (t) => t > T_EDGE + T_AIR + T_ROLL, tick: (dt, t) => {
         mix(dt);
-        if (t < 0.4) put(WALK.clone().lerp(EDGE, t / 0.4));
-        else { const u = Math.min(1, (t - 0.4) / 0.95); const p = EDGE.clone().lerp(LAND, u); p.y = EDGE.y + (LAND.y - EDGE.y) * u * u + Math.sin(u * Math.PI) * 2.2; put(p);
-          if (u >= 1 && !held.landed) { held.landed = true; fx.dust(LAND.clone(), 44, 0xb8a888); fx.ring(LAND.clone().add(V(0, 0.1, 0)), 0xd8c8a8, 5, 0.6); fx.shake = Math.max(fx.shake, 1.0); sfx('slam', { rate: 0.7 }); npcs.play(n, 'Land', 0.05); } }
-        shot(L(448, 35.5, B + 3.0), n.pos.clone().add(V(0, 0.9, 0)), dt, 7);
+        if (t < T_EDGE) put(TOP.clone().lerp(EDGE, t / T_EDGE), yawOf(flat(TOP, EDGE)));
+        else if (t < T_EDGE + T_AIR) {
+          if (!held.jumped) { held.jumped = true; npcs.play(n, 'Jump', 0.05); sfx('jump'); }
+          const u = (t - T_EDGE) / T_AIR, p = EDGE.clone().lerp(LAND, u); p.y = EDGE.y + (LAND.y - EDGE.y) * u * u + Math.sin(u * Math.PI) * 1.6; put(p, yawOf(flat(EDGE, LAND)));
+        } else {
+          if (!held.landed) { held.landed = true; fx.dust(LAND.clone(), 44, 0xb8a888); fx.ring(LAND.clone().add(V(0, 0.1, 0)), 0xd8c8a8, 5, 0.6); fx.shake = Math.max(fx.shake, 1.0); sfx('slam', { rate: 0.7 }); sfx('dodge'); npcs.play(n, 'Roll', 0.04); }
+          const u = Math.min(1, (t - T_EDGE - T_AIR) / T_ROLL), p = LAND.clone().lerp(ROLLTO, 1 - (1 - u) * (1 - u)); p.y = world.ground(p.x, p.z, p.y + 3); put(p, yawOf(flat(LAND, PACK)));
+        }
+        shot(CAMJ, n.pos.clone().add(V(0, 1.0, 0)), dt, 6);
       },
-      enter: () => { ch?.done(); ch = null; camera.position.copy(L(448, 35.5, B + 3.0)); G.camLook = n.pos.clone().add(V(0, 0.9, 0)); npcs.play(n, 'Run', 0.1); held.visible = false; setTimeout(() => { npcs.play(n, 'Jump', 0.05); sfx('jump'); }, 380); } },
-    // round the wall to the gate: a pack of skeletons in his way, and his spin through them
-    { until: (t) => t > 2.6, tick: (dt, t) => {
+      enter: () => { camera.position.copy(CAMJ); G.camLook = n.pos.clone().add(V(0, 1.0, 0)); npcs.play(n, 'Sprint', 0.1); held.visible = false; } },
+    // to the gate at a run: a pack of skeletons in his way, and his spin through them
+    { until: (t) => t > T_PACK + 1.3, tick: (dt, t) => {
         mix(dt); for (const d of dummies) d.g.mixer.update(dt);
-        const u = Math.min(1, t / 1.3);
-        if (t < 1.3) { const p = LAND.clone().lerp(PACK, ease(u)); p.y = world.ground(p.x, p.z, p.y + 3); put(p, Math.atan2(PACK.x - LAND.x, PACK.z - LAND.z)); }
+        if (t < T_PACK) { const p = ROLLTO.clone().lerp(PACK, t / T_PACK); p.y = world.ground(p.x, p.z, p.y + 3); put(p, yawOf(flat(ROLLTO, PACK))); }
         else if (!held.spun) { held.spun = true; npcs.play(n, 'Whirlwind', 0.05); n.grip(); sfx('swing', { rate: 0.7, vol: 1.1 }); fx.ring(PACK.clone().add(V(0, 0.4, 0)), 0xffd060, 4, 0.4);
           setTimeout(() => { for (const d of dummies) { fx.shatter?.(d.e.pos.clone().add(V(0, 1, 0)), [0xe8e0c8, 0xc8c0a8], 14, 6); sfx('kill', { rate: 1.1 }); grunts.remove(d); } dummies = []; }, 380); }
-        shot(L(430, 22.5, B + 5.5), n.pos.clone().add(V(0, 1.1, 0)), dt, 4);
+        { const f = flat(ROLLTO, PACK), s = V(-f.z, 0, f.x), cam = (k) => n.pos.clone().addScaledVector(s, 5.0 * k).addScaledVector(f, -2.0).add(V(0, 2.2, 0)), a = cam(1), b = cam(-1);
+          shot(a.distanceTo(POST2) > b.distanceTo(POST2) ? a : b, n.pos.clone().add(V(0, 1.1, 0)), dt, 5); }
       },
       enter: () => {
-        npcs.play(n, 'Sprint', 0.1); camera.position.copy(L(430, 22.5, B + 5.5)); G.camLook = n.pos.clone().add(V(0, 1.1, 0));
+        npcs.play(n, 'Sprint', 0.1);
         for (let i = 0; i < 5; i++) { const a = i * 1.26, p = PACK.clone().add(V(Math.cos(a) * 2.4, 0, Math.sin(a) * 2.4)); p.y = world.ground(p.x, p.z, p.y + 3); const d = grunts.spawn('skeleton', p, { yaw: Math.atan2(PACK.x - p.x, PACK.z - p.z) }); if (d) { grunts.go(d, 'emote'); d.g.play('Taunt', 0.1); d.root.position.copy(p); dummies.push(d); } }
       } },
-    // and away down the road for Hollowmere, the army pouring out of the gate after him
-    { say: 'PIP', text: 'He\'s dragging Gharn\'s whole army after him!', ...PIP, auto: 3.2, tick: (dt, t) => {
+    // and away down the road for Hollowmere at a run, the army pouring out of the gate after him
+    { say: 'PIP', text: 'He\'s dragging Gharn\'s whole army after him!', ...PIP, auto: 3.6, tick: (dt, t) => {
         mix(dt);
-        const u = Math.min(1, t / 3.0), p = PACK.clone().lerp(ROAD0, Math.min(1, u * 3)).lerp(ROAD1, Math.max(0, u * 1.5 - 0.5)); p.y = world.ground(p.x, p.z, p.y + 4); put(p, Math.atan2(ROAD1.x - ROAD0.x, ROAD1.z - ROAD0.z));
+        const p = PACK.clone().addScaledVector(AWAY, RUN * t); p.y = world.ground(p.x, p.z, p.y + 4); put(p, yawOf(AWAY));
         if (Math.random() < dt * 30) fx.dust(n.pos.clone(), 2, 0xb8a888);
-        for (const c of chasers) { c.g.mixer.update(dt); const q = c.from.clone().lerp(ROAD1, Math.min(1, Math.max(0, (t - c.d) / 4.2))); q.y = world.ground(q.x, q.z, q.y + 4); c.root.position.copy(q); c.root.rotation.y = Math.atan2(ROAD1.x - ROAD0.x, ROAD1.z - ROAD0.z); }
+        for (const c of chasers) { c.g.mixer.update(dt); const q = c.from.clone().addScaledVector(AWAY, Math.max(0, t - c.d) * 7.6); q.y = world.ground(q.x, q.z, q.y + 4); c.root.position.copy(q); c.root.rotation.y = yawOf(AWAY); }
         { const back = fortress.d.clone(), side = fortress.t.clone(); shot(n.pos.clone().addScaledVector(back, 5.5).addScaledVector(side, 2.6).add(V(0, 2.6, 0)), n.pos.clone().addScaledVector(back, -5).add(V(0, 1.2, 0)), dt, 6); }
       },
       enter: () => {
