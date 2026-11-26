@@ -5831,43 +5831,123 @@ function clearDark(at) {
 function oldSwordScene(kid) {
   const osk = npcs.list.find((n) => n.f.key === 'oska');
   const dir = () => kid.pos.clone().sub(player.pos).setY(0).normalize();
-  const two = () => { const a = dir(), sd = V(a.z, 0, -a.x), mid = kid.pos.clone().add(player.pos).multiplyScalar(0.5); return [mid.addScaledVector(sd, 3.0).add(V(0, 1.5, 0)), kid.pos.clone().add(V(0, 0.8, 0))]; };
+  const two = () => { const a = dir(), sd = V(a.z, 0, -a.x), mid = kid.pos.clone().add(player.pos).multiplyScalar(0.5); return [mid.addScaledVector(sd, 3.0).add(V(0, 1.5, 0)), kid.pos.clone().lerp(player.pos, 0.35).add(V(0, 0.9, 0))]; };
+  const close = () => { const a = dir(), sd = V(a.z, 0, -a.x), mid = kid.pos.clone().add(player.pos).multiplyScalar(0.5); return [mid.clone().addScaledVector(sd, 2.3).add(V(0, 1.45, 0)), mid.add(V(0, 1.15, 0))]; };   // (side on, near: the flip)
   const onOska = () => { if (!osk) return two(); const a = player.pos.clone().sub(osk.pos).setY(0).normalize(), sd = V(a.z, 0, -a.x); return [osk.pos.clone().addScaledVector(a, 3.0).addScaledVector(sd, 1.3).add(V(0, 1.7, 0)), osk.pos.clone().add(V(0, 1.4, 0))]; };
   const cam = (f) => ({ tick: (dt) => { const [p, l] = f(); shot(p, l, dt, 4); }, cut: () => { const [p, l] = f(); camera.position.copy(p); G.camLook = l.clone(); camera.lookAt(l); } });
   const VOICE = { KIP: { color: kid.f.color, pitch: kid.f.voice }, OSKA: { color: '#ffb84a', pitch: 0.86 }, PIP };
+  const ease = (u) => { u = Math.min(1, Math.max(0, u)); return u * u * (3 - 2 * u); };
+  const boneAt = (root, b, up = 0) => { root.updateMatrixWorld(true); return b ? b.getWorldPosition(V(0, 0, 0)).add(V(0, up, 0)) : null; };
+  const kidHand = () => boneAt(kid.root, kid.bones.handL || kid.bones.handR, 0.1) || kid.pos.clone().add(V(0, 1, 0));
+  const kidPocket = () => (boneAt(kid.root, kid.bones.hips) || kid.pos.clone().add(V(0, 0.6, 0))).addScaledVector(V(dir().z, 0, -dir().x), 0.18);
+  const heroHand = () => boneAt(player.model, player.bone('handR'), 0.05) || player.pos.clone().add(V(0, 1.2, 0));
+  const heroPocket = () => (boneAt(player.model, player.bone('hips')) || player.pos.clone().add(V(0, 0.9, 0))).addScaledVector(V(-dir().z, 0, dir().x), 0.2);
+
+  // the red gem: held up big in Kip's hand; then it flies (hand to hand, or into a pocket, shrinking away)
   const gem = makeGemBundle(20); gem.userData.fan(1); gem.scale.setScalar(1.7); gem.visible = false; scene.add(gem);
-  const placeGem = () => {
+  let gemFly = null;   // { from, to, dur, arc, shrink, t, done }
+  const placeGem = (dt = 0) => {
     if (!gem.visible) return;
-    const h = kid.bones.handL || kid.bones.handR;
-    if (h) { kid.root.updateMatrixWorld(true); h.getWorldPosition(gem.position); gem.position.y += 0.1; }
+    if (gemFly) {
+      gemFly.t += dt;
+      const u = Math.min(1, gemFly.t / gemFly.dur), e = ease(u);
+      gem.position.copy(gemFly.from()).lerp(gemFly.to(), e); gem.position.y += Math.sin(u * Math.PI) * (gemFly.arc || 0);
+      gem.scale.setScalar(gemFly.shrink ? 1.7 * (1 - 0.92 * e) : 1.7);
+      if (u >= 1) { const d = gemFly.done; gemFly = null; d?.(); }
+    } else gem.position.copy(kidHand());
     gem.rotation.y = Math.atan2(camera.position.x - gem.position.x, camera.position.z - gem.position.z);
   };
-  const line = (who, text, f = two, extra = {}) => { const c = cam(f), en = extra.enter; return { say: who, text, ...VOICE[who], ...extra, tick: (dt) => { c.tick(dt); placeGem(); }, enter: () => { c.cut(); en?.(); placeGem(); } }; };
-  // the old blade back in the hero's hand for the handing over (the stone's sword away a moment), then gone for good
+  const fly = (o) => { gem.visible = true; gemFly = { t: 0, arc: 0, ...o }; };
+
+  // the old sword: the hero's own blade back in his hand for this (the stone's sword away a moment), then gone for good
   const showOld = (on) => {
     if (!player.sword || !player.legend) return;
-    if (on) { player.legend.visible = false; player.sword.visible = true; player.attach('Sword', 'swordHand'); player.clearLayers(0.1); player.layer('Raise', { ts: 1, fadeIn: 0.15, keep: true }); }
+    if (on) { player.legend.visible = false; player.sword.visible = true; player.attach('Sword', 'swordHand'); }
     else { player.sword.visible = false; player.legend.visible = true; player.clearLayers(0.15); player.setArmed(player.armed); }
   };
+  // ...tossed up out of his hand, a flip in the air, caught by the blade, held out hilt first, and Kip takes it by the hilt.
+  // A loose copy flies it: its geometry set in the grip's frame (the grip at the origin, the handle along Y), so it leaves
+  // the hand exactly where the blade sat and lands exactly in Kip's grip
+  const S = { w: null, sign: 1, len: 1 };
+  const grip = (obj) => { obj.updateMatrixWorld(true); const p = V(), q = new THREE.Quaternion(), s = V(); obj.matrixWorld.clone().multiply(player.gripM).decompose(p, q, s); return { p, q, s }; };
+  const makeFlier = () => {
+    const w = new THREE.Group(), inner = new THREE.Group(), box = new THREE.Box3();
+    inner.matrixAutoUpdate = false; inner.matrix.copy(player.gripM).invert();
+    for (const m of player.sword.children) { const c = new THREE.Mesh(m.geometry, m.material); c.frustumCulled = false; inner.add(c); m.geometry.computeBoundingBox(); box.union(m.geometry.boundingBox.clone().applyMatrix4(inner.matrix)); }
+    S.sign = Math.abs(box.max.y) > Math.abs(box.min.y) ? 1 : -1; S.len = Math.max(Math.abs(box.max.y), Math.abs(box.min.y));
+    w.add(inner); scene.add(w); w.visible = false; S.w = w;
+  };
+  const HOLD = (a) => new THREE.Quaternion().setFromUnitVectors(V(0, S.sign, 0), a.clone().negate().add(V(0, -0.12, 0)).normalize());   // (the blade back toward the hero, the hilt toward Kip)
+  const T = { up: 0.22, air: 0.8, hold: 0.7, take: 0.45, end: 0.35 };
+  let q0 = null, s0 = null;
+  const handover = {
+    until: (t) => t > T.up + T.air + T.hold + T.take + T.end,
+    enter: () => {
+      cam(close).cut(); showOld(true); if (!S.w) makeFlier();
+      kipBlade(kid, 'hand'); kid.oldBlade.visible = false;   // (where Kip's grip will be: the copy lands there)
+      player.clearLayers(0.1); player.layer('Raise', { ts: 1.5, fadeIn: 0.12, keep: true }); sfx('swing', { rate: 0.8, vol: 0.5 });
+    },
+    tick: (dt, t) => {
+      cam(close).tick(dt); placeGem(dt);
+      const a = dir(), side = V(0, 1, 0).cross(a).normalize(), hand = () => boneAt(player.model, player.bone('handL')), catchHand = () => boneAt(player.model, player.bone('handR'));   // (Raise lifts the left, Point holds out the right)
+      if (t < T.up) return;
+      if (!S.w.visible) { const g0 = grip(player.sword); q0 = g0.q; s0 = g0.s; S.w.scale.copy(g0.s); S.w.position.copy(g0.p); S.w.quaternion.copy(g0.q); S.w.visible = true; player.sword.visible = false; sfx('whoosh', { rate: 1.3, vol: 0.5 }); }
+      const t1 = t - T.up, holdAt = () => catchHand().addScaledVector(a, S.len * 0.8).add(V(0, 0.05, 0));
+      if (t1 < T.air) {   // up and over: one flip end over end, down into his hand by the blade
+        const u = t1 / T.air, e = ease(u);
+        S.w.position.copy(hand()).lerp(holdAt(), e).add(V(0, 4 * 0.7 * u * (1 - u), 0));
+        S.w.quaternion.copy(q0).slerp(HOLD(a), e).premultiply(new THREE.Quaternion().setFromAxisAngle(side, Math.PI * 2 * e));
+        if (u > 0.85 && !S.caught) { S.caught = true; player.clearLayers(0.15); player.layer(player.actions.Point ? 'Point' : 'Raise', { ts: 0.9, fadeIn: 0.15, keep: true }); sfx('clank', { rate: 1.4, vol: 0.4 }); }
+        return;
+      }
+      const t2 = t1 - T.air;
+      if (t2 < T.hold) {   // held out by the blade, hilt first; Kip reaches for it
+        S.w.position.copy(holdAt()); S.w.quaternion.copy(HOLD(a));
+        if (t2 > T.hold * 0.3 && !S.reach) { S.reach = true; npcs.play(kid, 'Raise', 0.15); kid.onceT = 0; }   // (his sword hand up for the hilt)
+        return;
+      }
+      const t3 = t2 - T.hold;
+      if (t3 < T.take) {   // by the hilt, into his hand
+        const e = ease(t3 / T.take), k = grip(kid.oldBlade);
+        S.w.position.copy(holdAt()).lerp(k.p, e); S.w.quaternion.copy(HOLD(a)).slerp(k.q, e); S.w.scale.copy(s0).lerp(k.s, e);
+        return;
+      }
+      if (S.w.visible) { S.w.visible = false; kid.oldBlade.visible = true; player.clearLayers(0.2); npcs.play(kid, 'Cheer', 0.1); sfx('sigil', { vol: 0.5 }); }
+    },
+  };
+  const line = (who, text, f = two, extra = {}) => { const c = cam(f), en = extra.enter; return { say: who, text, ...VOICE[who], ...extra, tick: (dt) => { c.tick(dt); placeGem(dt); }, enter: () => { c.cut(); en?.(); placeGem(); } }; };
   kid.faceTo = player.pos.clone(); player.facing = Math.atan2(kid.pos.x - player.pos.x, kid.pos.z - player.pos.z);
-  const toKip = () => { if (player.sword) player.sword.visible = false; kipBlade(kid, 'hand'); };   // (out of the hero's hand, into Kip's)
-  const done = (how) => { showOld(false); kid.faceTo = null; G.oldSword = how; G.heard.kip = newsOf(kid); kipBlade(kid, 'back'); kid.swT = rnd(6, 10); scene.remove(gem); };
+  const done = (how) => { showOld(false); kid.faceTo = null; G.oldSword = how; G.heard.kip = newsOf(kid); kipBlade(kid, 'back'); kid.swT = rnd(6, 10); scene.remove(gem); if (S.w) scene.remove(S.w); };
+  const onBack = line('KIP', 'On my back, just like yours. Now I\'ll keep the bugs out of the village with it!', two, { enter: () => { kipBlade(kid, 'back'); npcs.play(kid, 'ArmsCrossed', 0.25); } });
   startStory([
     line('KIP', 'Now you\'ve got that fancy sword the old guy mumbles about every day... can I have the one that killed the big bug?'),
     line('KIP', 'I\'ll give you a red gem for it! That\'s twenty gems!', two, { enter: () => { npcs.play(kid, 'Raise', 0.15); kid.onceT = 0; gem.visible = true; sfx('gembig', { vol: 0.7 }); } }),   // (kid.onceT = 0: the arm stays up with the gem)
   ], () => askChoice('GIVE KIP YOUR OLD SWORD?', [
     { t: 'YES', a: () => startStory([
-      line('PIP', 'You push the red gem back into his hand. The old sword is his, for free.', two, { enter: () => { showOld(true); npcs.play(kid, 'Surprised', 0.1); } }),
-      line('KIP', 'For FREE?! I\'m going to look after it forever. I\'ll be a hero too!', two, { enter: () => { toKip(); gem.visible = false; sfx('gem', { rate: 0.85, vol: 0.7 }); npcs.play(kid, 'Cheer', 0.1); sfx('sigil', { vol: 0.5 }); } }),
-      line('KIP', 'On my back, just like yours. Now I\'ll keep the bugs out of the village with it!', two, { enter: () => { kipBlade(kid, 'back'); npcs.play(kid, 'ArmsCrossed', 0.25); } }),
+      // the gem pushed back: Kip tucks it in his pocket, then the sword
+      line('PIP', 'You push the red gem back. Kip tucks it away, grinning.', two, { enter: () => {
+        npcs.play(kid, kid.f.idle || 'IdleRelaxed', 0.3);
+        fly({ from: kidHand, to: kidPocket, dur: 0.75, shrink: true, done: () => { gem.visible = false; sfx('gem', { rate: 0.85, vol: 0.7 }); } });
+      } }),
+      handover,
+      line('KIP', 'For FREE?! I\'m going to look after it forever. I\'ll be a hero too!', two),
+      onBack,
     ], () => done('given')) },
     { t: 'NO', a: () => startStory([
       line('OSKA', 'OI!', onOska, { auto: 1.4, enter: () => { if (osk) npcs.play(osk, 'Point', 0.1); sfx('oi'); fx.shake = Math.max(fx.shake, 0.3); } }),
       line('OSKA', 'Two swords and one pair of hands? Sell the boy the old one. Go on!', onOska),
-      line('PIP', 'You hand Kip the old sword, and he hands you the red gem.', two, { enter: () => { showOld(true); npcs.play(kid, 'Cheer', 0.1); } }),
-      line('KIP', 'It\'s MINE! Look at it shine!', two, { enter: () => { toKip(); gem.visible = false; npcs.play(kid, 'Cheer', 0.1); } }),
-      line('KIP', 'On my back, just like yours. Now I\'ll keep the bugs out of the village with it!', two, { enter: () => { kipBlade(kid, 'back'); npcs.play(kid, 'ArmsCrossed', 0.25); } }),
-    ], () => { done('sold'); payBundle(20, 'RED GEM', 'Twenty gems from Kip.'); }) },
+      // the gem first: from Kip's hand to yours, and into your purse
+      line('PIP', 'Kip hands you the red gem. Twenty gems!', two, { enter: () => {
+        npcs.play(kid, 'Point', 0.12); kid.onceT = 0;
+        fly({ from: kidHand, to: heroHand, dur: 0.7, arc: 0.25, done: () => {
+          sfx('gem', { rate: 1.2, vol: 0.7 }); npcs.play(kid, kid.f.idle || 'IdleRelaxed', 0.3);
+          fly({ from: heroHand, to: heroPocket, dur: 0.5, shrink: true, done: () => { gem.visible = false; setCoins(G.coins + 20); sfx('gembig', { rate: 1.2, vol: 0.6 }); } });
+        } });
+      } }),
+      handover,
+      line('KIP', 'It\'s MINE! Look at it shine!', two),
+      onBack,
+    ], () => done('sold')) },
   ]));
 }
 // the old blade on Kip: the hero's own sword, hung on Kip's bones just as it hung on the hero's (their rigs share the bone
