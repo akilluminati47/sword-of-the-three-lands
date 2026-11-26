@@ -134,9 +134,9 @@ export class IceFish {
     for (let k = 0; k < 16; k++) {
       const f = this.XT.Fish.clone(); let tail = null;
       f.traverse((o) => { if (o.isMesh) { o.material = M.shadowFish; o.renderOrder = 1.5; } if (o.name === 'Extra_FishTail') tail = o; });   // (drawn over the ice, under its sheen: dark through it)
-      f.scale.setScalar(2.2 + (k % 3) * 0.5); g.add(f);
+      { const s = 2.2 + (k % 3) * 0.5; f.scale.set(s, s * 0.35, s); } g.add(f);   // (flat shapes, seen from above)
       const a = k * 2.39, r = Math.sqrt((k + 0.5) / 16) * (POND - 2);
-      this.under.push({ m: f, tail, x: Math.cos(a) * r, z: Math.sin(a) * r, h: rnd(0, 6.3), sp: rnd(0.7, 1.2), base: rnd(0.7, 1.2), to: null, t: rnd(0, 9), d: rnd(0.22, 0.42) });
+      this.under.push({ m: f, tail, x: Math.cos(a) * r, z: Math.sin(a) * r, h: rnd(0, 6.3), sp: rnd(0.7, 1.2), base: rnd(0.7, 1.2), to: null, t: rnd(0, 9), d: rnd(0.4, 0.52) });
     }
     // the walls: snowy boulders all round (they stop you and the camera), an icy dome over all of it, icicles
     const per = [];
@@ -572,7 +572,7 @@ export class IceFish {
       u.sp += (u.base - u.sp) * (1 - Math.exp(-dt * 0.8));
       u.x += Math.sin(u.h) * u.sp * dt; u.z += Math.cos(u.h) * u.sp * dt;
       const r = Math.hypot(u.x, u.z); if (r > R) { u.x *= R / r; u.z *= R / r; u.to = null; }
-      u.m.position.set(this.C.x + u.x, ICE_Y - u.d - Math.sin(u.t * 0.7) * 0.04, this.C.z + u.z);
+      u.m.position.set(this.C.x + u.x, ICE_Y - u.d - Math.sin(u.t * 0.7) * 0.03, this.C.z + u.z);
       u.m.rotation.y = u.h + Math.sin(u.t * 5) * 0.08;
       if (u.tail) u.tail.rotation.y = Math.sin(u.t * (5 + u.sp * 6)) * 0.5;
     }
