@@ -4870,7 +4870,7 @@ const OLLO_CHAIN = (() => {
   piv.visible = false; scene.add(piv);
   return { k: piv, par };
 })();
-window.__game.ui = { setPause: (on) => setPause(on), openControls: () => openControls(), openMap: () => openMap(), gameOver: () => gameOver(), menu: () => MENU, openMenu: (pg, from) => openMenu(pg, from) };   // (debug: the screens, for layout tests)
+window.__game.ui = { items: () => menuItems(), setPause: (on) => setPause(on), openControls: () => openControls(), openMap: () => openMap(), gameOver: () => gameOver(), menu: () => MENU, openMenu: (pg, from) => openMenu(pg, from) };   // (debug: the screens, for layout tests)
 window.__game.audio = audio; window.__game.olloChain = () => OLLO_CHAIN; window.__game.snap = () => snapshot();   // (debug)
 function updateOlloChain() {
   const on = G.chainAt === 'ollo';
@@ -4879,6 +4879,7 @@ function updateOlloChain() {
 }
 function chainBack() {
   G.hasChain = true; G.chainAt = null;
+  OLLO_CHAIN.k.visible = false;   // (off his carpet as you lift it: never two on screen)
   const m = keep.tpl.Chainshot ? keep.tpl.Chainshot.clone() : null;
   holdUp('chain', 'THE CHAINSHOT', ['The Chainshot! Back where it belongs.', 'Now Gharn can\'t hide up on that chandelier.'], null, m);
 }
@@ -5003,6 +5004,7 @@ function shopItems() {
       if (price > purseCap()) { sfx('deny'); say('"1000. YOUR PURSE ONLY HOLDS 999, HERO. FIND A DEAL."'); return; }
       if (!pay(price)) return;
       G.fortKey = true; purseWide(); closeShop();
+      OLLO_KEY.k.visible = false;   // (the one leaning on his pole goes as you lift yours: never two on screen)
       const key = XT.BossKey.clone(); key.traverse((m) => { if (m.isMesh) { m.material = [].concat(m.material).map((x) => { const y = x.clone(); y.uniforms?.uColor?.value.multiply(new THREE.Color(0.55, 0.5, 0.62)); return y; }); if (m.material.length === 1) m.material = m.material[0]; } });
       holdUp('key', "GHARN'S KEY", ['Gharn\'s own key! It\'s heavy... and cold.', 'The door on his fortress roof. Fly up there and open it!'], null, key);
     } });
