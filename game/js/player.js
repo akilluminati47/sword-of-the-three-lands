@@ -623,6 +623,14 @@ export class Player {
 
   spawn(p, facing) {
     this.pos.copy(p);
+    // never put down inside something: a step or a ledge under a metre over the feet, stand on it; then out of any wall
+    // (a door's spot that sat in a stair left the hero stuck in it, the camera with him, till a jump)
+    const w = this.world;
+    if (w) {
+      const g = w.ground(this.pos.x, this.pos.z, this.pos.y + 1.0);
+      if (g > this.pos.y + 0.02 && g - this.pos.y < 1.0) this.pos.y = g;
+      w.resolve(this.pos, RADIUS, this.pos.y, 1.5);
+    }
     this.facing = facing;
     this.hv.set(0, 0, 0);
     this.vy = 0;

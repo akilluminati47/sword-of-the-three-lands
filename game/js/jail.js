@@ -41,7 +41,7 @@ export class Jail {
   }
 
   at(x, y, z) { return V(JAIL.x + x, JAIL.y + y, JAIL.z + z); }
-  get entry() { return this.at(0, 0, JAIL.L - 3); }
+  get entry() { return this.at(0, 0, JAIL.L - 5.6); }   // (on the floor at the stair's foot: the stair runs from L - 4.2 to the wall)
   get stairs() { return this.at(0, 0, JAIL.L - 0.6); }
   get prisonerAt() { return this.at(0, 0, -JAIL.L + 2.2); }
   get prisonerBars() { return this.at(0, 0, -JAIL.L + 4.4); }
