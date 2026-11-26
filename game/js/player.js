@@ -1513,9 +1513,30 @@ export class Player {
     }
     if (this.state === 'free') {
       if (this.airL) { this.endLayer(this.airL, 0.1); this.airL = null; }
+      if (v < -13 && !this.floating && this.landRoll()) { this.hooks.land?.(v); return; }   // (a big drop, ~4 m and more: down into a roll)
       if (v < -9) this.layer('Land', { ts: 1.8, fadeIn: 0.04, auto: true });
     }
     this.hooks.land?.(v);
+  }
+
+  // there's no fall damage: from a big drop you come down into a roll, carrying on the way you were going (or the way you
+  // face). Not when the roll would take you off another edge: then just the hard landing
+  landRoll() {
+    const hs = Math.hypot(this.hv.x, this.hv.z);
+    const dir = hs > 1.2 ? V(this.hv.x / hs, 0, this.hv.z / hs) : this.F;
+    const ahead = this.world?.ground(this.pos.x + dir.x * 2.2, this.pos.z + dir.z * 2.2, this.pos.y + 0.6);
+    if (!(ahead > this.pos.y - 0.8)) return false;
+    this.state = 'roll';
+    this.stateT = 0;
+    this.mv = null;
+    this.clearLayers(0.05);
+    this.facing = Math.atan2(dir.x, dir.z);
+    this.layer('Roll', { ts: 1.55, fadeIn: 0.04 });
+    this.hv.copy(dir.multiplyScalar(7.4));
+    this.iframes = Math.max(this.iframes, 0.32);
+    this.sfx('dodge');
+    this.hooks.roll?.();
+    return true;
   }
 
   sync(world) {
