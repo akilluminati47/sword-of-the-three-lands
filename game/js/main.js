@@ -4478,7 +4478,7 @@ function newsOf(n) {
     return '';
   }
   if (k === 'kip' && G.swordDrawn && !G.oldSword) return 'oldsword';   // (the old blade: he wants it)
-  if (k === 'kip') return G.hasHorse && G.hasPegasus && !G.kipHay ? 'hay' : G.keyQuest >= 2 && G.kipHay && !G.raceAsk ? 'race' : '';   // (just tips; then his ask to mind the brown horse)
+  if (k === 'kip') return !G.oldSword ? '' : G.hasHorse && G.hasPegasus && !G.kipHay ? 'hay' : G.keyQuest >= 2 && G.kipHay && !G.raceAsk ? 'race' : '';   // (all after the old sword's his)   // (just tips; then his ask to mind the brown horse)
   if (k === 'bram' && !G.bossDone) return !G.metBram ? 'sigils' : G.sigilHeld ? 'handin' : '';   // (the sword's tale; sigils to hand in)
   if (k === 'bram') { if (G.toBram) return 'gharn'; if (G.throneDone && !G.skyOpen && !G.won) return 'sky'; if (G.won && !G.fortRevealed) return 'fortress'; if (G.fortDoorSeen && !G.keyQuest) return 'door'; if (G.swordDrawn && G.huntOn && !G.beastsDone && !G.bramHunt) return 'hunt'; }
   if (n.f.lines || k === 'ollo' || G.won) return '';
@@ -4486,7 +4486,7 @@ function newsOf(n) {
 }
 const bangs = new Map();
 function updateBangs(dt) {
-  if (!CREW.built && postGame()) buildCrew();
+  if (!CREW.built && postGame() && G.oldSword) buildCrew();   // (Kip's crew: once the old sword is his)
   updateOlloKey();
   for (const n of [...npcs.list]) {
     let b = bangs.get(n);
@@ -5705,7 +5705,7 @@ function crewTint(n, fn) {   // their own clothes: the reds of Kip's build, chan
   n.rig.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) if (/^Folk Face/.test(m.name)) { n.face = m; if (n.mouth) m.uniforms.tMap.value = n.mouth[0]; } });
 }
 function buildCrew() {
-  if (CREW.built || !postGame()) return;
+  if (CREW.built || !postGame() || !G.oldSword) return;
   CREW.built = true;
   if (!HAY.g) buildHay();
   const g = HAY.g, hay = ps1Mat({ map: T.hay }), fresh = ps1Mat({ map: T.hayFresh });
@@ -5817,7 +5817,14 @@ function oldSwordScene(kid) {
   const onOska = () => { if (!osk) return two(); const a = player.pos.clone().sub(osk.pos).setY(0).normalize(), sd = V(a.z, 0, -a.x); return [osk.pos.clone().addScaledVector(a, 3.0).addScaledVector(sd, 1.3).add(V(0, 1.7, 0)), osk.pos.clone().add(V(0, 1.4, 0))]; };
   const cam = (f) => ({ tick: (dt) => { const [p, l] = f(); shot(p, l, dt, 4); }, cut: () => { const [p, l] = f(); camera.position.copy(p); G.camLook = l.clone(); camera.lookAt(l); } });
   const VOICE = { KIP: { color: kid.f.color, pitch: kid.f.voice }, OSKA: { color: '#ffb84a', pitch: 0.86 }, PIP };
-  const line = (who, text, f = two, extra = {}) => { const c = cam(f), en = extra.enter; return { say: who, text, ...VOICE[who], ...extra, tick: c.tick, enter: () => { c.cut(); en?.(); } }; };
+  const gem = makeGemBundle(20); gem.userData.fan(1); gem.scale.setScalar(1.7); gem.visible = false; scene.add(gem);
+  const placeGem = () => {
+    if (!gem.visible) return;
+    const h = kid.bones.handL || kid.bones.handR;
+    if (h) { kid.root.updateMatrixWorld(true); h.getWorldPosition(gem.position); gem.position.y += 0.1; }
+    gem.rotation.y = Math.atan2(camera.position.x - gem.position.x, camera.position.z - gem.position.z);
+  };
+  const line = (who, text, f = two, extra = {}) => { const c = cam(f), en = extra.enter; return { say: who, text, ...VOICE[who], ...extra, tick: (dt) => { c.tick(dt); placeGem(); }, enter: () => { c.cut(); en?.(); placeGem(); } }; };
   // the old blade back in the hero's hand for the handing over (the stone's sword away a moment), then gone for good
   const showOld = (on) => {
     if (!player.sword || !player.legend) return;
@@ -5826,20 +5833,22 @@ function oldSwordScene(kid) {
   };
   kid.faceTo = player.pos.clone(); player.facing = Math.atan2(kid.pos.x - player.pos.x, kid.pos.z - player.pos.z);
   const toKip = () => { if (player.sword) player.sword.visible = false; kipBlade(kid, 'hand'); };   // (out of the hero's hand, into Kip's)
-  const done = (how) => { showOld(false); kid.faceTo = null; G.oldSword = how; G.heard.kip = newsOf(kid); kipBlade(kid, 'back'); kid.swT = rnd(6, 10); };
+  const done = (how) => { showOld(false); kid.faceTo = null; G.oldSword = how; G.heard.kip = newsOf(kid); kipBlade(kid, 'back'); kid.swT = rnd(6, 10); scene.remove(gem); };
   startStory([
-    line('KIP', 'Is that your OLD sword? You don\'t need it now, you\'ve got the glowing one from the stone!'),
-    line('KIP', 'I\'ll give you a red gem for it! That\'s twenty gems!', two, { enter: () => npcs.play(kid, 'Raise', 0.15) }),
+    line('KIP', 'Now you\'ve got that fancy sword the old guy mumbles about every day... can I have the one that killed the big bug?'),
+    line('KIP', 'I\'ll give you a red gem for it! That\'s twenty gems!', two, { enter: () => { npcs.play(kid, 'Raise', 0.15); gem.visible = true; sfx('gembig', { vol: 0.7 }); } }),
   ], () => askChoice('GIVE KIP YOUR OLD SWORD?', [
-    { t: 'YES &middot; FOR FREE', a: () => startStory([
+    { t: 'YES', a: () => startStory([
       line('PIP', 'You push the red gem back into his hand. The old sword is his, for free.', two, { enter: () => { showOld(true); npcs.play(kid, 'Surprised', 0.1); } }),
-      line('KIP', 'For FREE?! I\'m going to look after it forever. I\'ll be a hero too!', two, { enter: () => { toKip(); npcs.play(kid, 'Cheer', 0.1); sfx('sigil', { vol: 0.5 }); } }),
+      line('KIP', 'For FREE?! I\'m going to look after it forever. I\'ll be a hero too!', two, { enter: () => { toKip(); gem.visible = false; sfx('gem', { rate: 0.85, vol: 0.7 }); npcs.play(kid, 'Cheer', 0.1); sfx('sigil', { vol: 0.5 }); } }),
+      line('KIP', 'On my back, just like yours. Now I\'ll keep the bugs out of the village with it!', two, { enter: () => { kipBlade(kid, 'back'); npcs.play(kid, 'ArmsCrossed', 0.25); } }),
     ], () => done('given')) },
-    { t: 'NO &middot; KEEP IT', a: () => startStory([
+    { t: 'NO', a: () => startStory([
       line('OSKA', 'OI!', onOska, { auto: 1.4, enter: () => { if (osk) npcs.play(osk, 'Point', 0.1); sfx('oi'); fx.shake = Math.max(fx.shake, 0.3); } }),
       line('OSKA', 'Two swords and one pair of hands? Sell the boy the old one. Go on!', onOska),
       line('PIP', 'You hand Kip the old sword, and he hands you the red gem.', two, { enter: () => { showOld(true); npcs.play(kid, 'Cheer', 0.1); } }),
-      line('KIP', 'It\'s MINE! Look at it shine!', two, { enter: () => { toKip(); npcs.play(kid, 'Cheer', 0.1); } }),
+      line('KIP', 'It\'s MINE! Look at it shine!', two, { enter: () => { toKip(); gem.visible = false; npcs.play(kid, 'Cheer', 0.1); } }),
+      line('KIP', 'On my back, just like yours. Now I\'ll keep the bugs out of the village with it!', two, { enter: () => { kipBlade(kid, 'back'); npcs.play(kid, 'ArmsCrossed', 0.25); } }),
     ], () => { done('sold'); payBundle(20, 'RED GEM', 'Twenty gems from Kip.'); }) },
   ]));
 }
@@ -7157,7 +7166,7 @@ function updatePlay(dt, gdt, inp) {
     return;
   }
   if (folk && (inp.roll || inp.use) && folk.f.key === 'kip' && G.swordDrawn && !G.oldSword && !riding()) { oldSwordScene(folk); return; }
-  if (folk && (inp.roll || inp.use) && folk.f.key === 'kip' && G.hasHorse && G.hasPegasus && !G.kipHay && !riding()) {
+  if (folk && (inp.roll || inp.use) && folk.f.key === 'kip' && G.oldSword && G.hasHorse && G.hasPegasus && !G.kipHay && !riding()) {
     startStory(kipHayBeats(folk), () => { G.kipHay = true; buildHay(); steedToHay(); hud.banner("KIP'S HAY", ''); pipSay('Your brown horse can graze here now. Ride the white one!', 'kiphay'); });
     return;
   }
@@ -7172,7 +7181,7 @@ function updatePlay(dt, gdt, inp) {
     startStory(talkBeats(ctx, folk, ['Gharn\'s key? Ha! My lot dug that out of his old camp in the Sunscar. Sold it to Ollo.', 'Tell you what. There\'s an archery tournament in the dunes. Win it, and I\'ll have a word with Ollo.', 'Saffron runs it, in the Sunscar village. And no fire arrows. Oi.']));
     return;
   }
-  if (folk && (inp.roll || inp.use) && folk.f.key === 'kip' && G.keyQuest >= 2 && G.kipHay && !G.raceAsk) {
+  if (folk && (inp.roll || inp.use) && folk.f.key === 'kip' && G.oldSword && G.keyQuest >= 2 && G.kipHay && !G.raceAsk) {
     G.raceAsk = true; G.heard.kip = newsOf(folk);
     startStory(talkBeats(ctx, folk, ['A horse race! On the island past the snow! The winner gets 500 gems!', 'Bramble in Mossgrove takes you there. He\'s got a boat!', 'But no flying. They\'re SUPER strict about that.']));
     return;
@@ -7947,7 +7956,7 @@ const DEBUG = [
   { key: 'icefish', name: 'Tilda\'s Fish Grotto', has: (d) => { d.coins = Math.max(d.coins || 0, 300); d.tildaFish = 2; }, at: npcAt('tilda') },
   { act: 'After the end: Gharn\'s fortress', key: 'horse', name: 'Ollo\'s horse', has: (d) => { d.events = { ...(d.events || {}), fAsk: true }; d.won = true; d.coins = 450; }, at: npcAt('ollo') },
   { key: 'pegasus', name: 'The winged horse', has: (d) => { d.hasHorse = d.hasOcarina = true; d.horse = [olloAt.x + 5, HUB_H, olloAt.z + 2, 0]; d.coins = 999; }, at: npcAt('ollo') },
-  { key: 'hay', name: 'Kip\'s hay', has: (d) => { d.hasPegasus = true; d.pegasus = [olloAt.x - 5, HUB_H, olloAt.z + 2, 0]; d.coins = 300; }, at: npcAt('kip') },
+  { key: 'hay', name: 'Kip\'s hay', has: (d) => { d.oldSword = d.oldSword || 'given'; d.hasPegasus = true; d.pegasus = [olloAt.x - 5, HUB_H, olloAt.z + 2, 0]; d.coins = 300; }, at: npcAt('kip') },
   { key: 'reveal', name: 'Bram\'s last word: the fortress', has: (d) => { d.kipHay = true; }, at: npcAt('bram') },
   { key: 'door', name: 'The locked door on his roof', has: (d) => { d.fort = { ...(d.fort || {}), revealed: true }; d.pegasus = null; }, at: roofAt, go: () => { const p = fortress.L(450, 3); p.y = fortress.roofY; pegasus.place(p, Math.atan2(fortress.d.x, fortress.d.z)); } },
   { key: 'bramkey', name: 'Bram on the lock', has: (d) => { d.fort = { ...d.fort, door: true }; }, at: npcAt('bram') },
