@@ -3022,9 +3022,13 @@ function prisonerEscape(n) {
           if (!held.landed) { held.landed = true; fx.dust(LAND.clone(), 44, 0xb8a888); fx.ring(LAND.clone().add(V(0, 0.1, 0)), 0xd8c8a8, 5, 0.6); fx.shake = Math.max(fx.shake, 1.0); sfx('slam', { rate: 0.7 }); sfx('dodge'); npcs.play(n, 'Roll', 0.04); }
           const u = Math.min(1, (t - T_EDGE - T_AIR) / T_ROLL), p = LAND.clone().lerp(ROLLTO, 1 - (1 - u) * (1 - u)); p.y = world.ground(p.x, p.z, p.y + 3); put(p, yawOf(flat(LAND, PACK)));
         }
-        shot(CAMJ, n.pos.clone().add(V(0, 1.0, 0)), dt, 6);
+        if (t < T_EDGE) { const f = flat(TOP, EDGE); shot(n.pos.clone().addScaledVector(f, -3.4).add(V(0, 2.1, 0)), n.pos.clone().addScaledVector(f, 4).add(V(0, 0.5, 0)), dt, 6); }   // (behind him along the walk)
+        else {   // (the road's camera from the leap: the gate tower hid him till his edge)
+          if (!held.camj) { held.camj = true; camera.position.copy(CAMJ); G.camLook = n.pos.clone().add(V(0, 1.0, 0)); camera.lookAt(G.camLook); }
+          shot(CAMJ, n.pos.clone().add(V(0, 1.0, 0)), dt, 6);
+        }
       },
-      enter: () => { camera.position.copy(CAMJ); G.camLook = n.pos.clone().add(V(0, 1.0, 0)); npcs.play(n, 'Sprint', 0.1); held.visible = false; } },
+      enter: () => { const f = flat(TOP, EDGE); camera.position.copy(TOP.clone().addScaledVector(f, -3.4).add(V(0, 2.1, 0))); G.camLook = TOP.clone().addScaledVector(f, 4).add(V(0, 0.5, 0)); camera.lookAt(G.camLook); npcs.play(n, 'Sprint', 0.1); held.visible = false; } },
     // to the gate at a run: a pack of skeletons in his way, and his spin through them
     { until: (t) => t > T_PACK + 1.3, tick: (dt, t) => {
         mix(dt); for (const d of dummies) d.g.mixer.update(dt);
@@ -5994,7 +5998,11 @@ function buildKitLamp() {
 // Kit's glass is in: the crew sets up the lamp, it glows, and the black horse is yours to ride
 function kitLampScene(kit) {
   const cam = () => { const m0 = kit.pos.clone().lerp(player.pos, 0.5), a = Math.atan2(player.pos.x - kit.pos.x, player.pos.z - kit.pos.z) + Math.PI / 2; return [m0.clone().add(V(Math.sin(a) * 3.4, 1.6, Math.cos(a) * 3.4)), m0.clone().add(V(0, 0.9, 0))]; };
-  const onLamp = () => { const L = CREW.lampAt.clone(), d = player.pos.clone().sub(L).setY(0).normalize(); return [L.clone().addScaledVector(d, 2.4).add(V(0, 1.3, 0)), L.clone().add(V(0, 0.5, 0))]; };
+  const onLamp = () => {   // (side on to the lamp, away from Kit, the hero beside it: not from where the hero stands)
+    const L = CREW.lampAt.clone(), d = player.pos.clone().sub(L).setY(0).normalize(), s = V(d.z, 0, -d.x);
+    if (s.dot(kit.pos.clone().sub(L)) > 0) s.negate();
+    return [L.clone().addScaledVector(s, 2.7).addScaledVector(d, 0.9).add(V(0, 1.35, 0)), L.clone().addScaledVector(d, 0.5).add(V(0, 0.6, 0))];
+  };
   const K = (text, f = cam, extra = {}) => ({ say: 'KIT', text, color: kit.f.color, pitch: kit.f.voice, ...extra, tick: (dt) => { const [p, l] = f(); shot(p, l, dt, 4); } });
   startStory([
     K('That\'s all the glass! Kib! Kip! Bring the stand!', cam, { enter: () => npcs.play(kit, 'Cheer', 0.1) }),

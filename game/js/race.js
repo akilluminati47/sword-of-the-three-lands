@@ -609,9 +609,13 @@ Race.prototype.anchorSolids = function (on) {
   for (let z = DECK.poop.z1; z < 16.8; z += 2) {
     const hz = Math.min(1, (16.8 - z) / 2), hx = Math.min(deckHalf(z), deckHalf(z + hz * 2)) - 0.05;
     box(0, z + hz, hx, hz, DECK.y - 1.2, DECK.y);   // (the deck)
-    for (const sd of [-1, 1]) box(sd * (hx + 0.12), z + hz, 0.12, hz, DECK.y, DECK.rail);   // (the rail: a hop, not a step)
+    for (const sd of [-1, 1]) {   // (the rail: a hop, not a step; open where the gangway comes aboard)
+      if (sd === Math.sign(this.gang.x) && Math.abs(z + hz - this.gang.z) < hz + 0.6) continue;
+      box(sd * (hx + 0.12), z + hz, 0.12, hz, DECK.y, DECK.rail);
+    }
   }
   const P = DECK.poop; box(0, (P.z0 + P.z1) / 2, P.x, (P.z1 - P.z0) / 2, DECK.y - 1.2, P.y);
+  { const gx = this.gang.x, s = Math.sign(gx) || 1; box(gx - s * 0.7, this.gang.z, 0.75, 1.1, DECK.y - 1.2, DECK.y); }   // (the landing: gangway to deck, no sea between)
   // the gangway, jetty end to the deck, in steps no taller than a stride
   const a = this._port.E.clone(), b = this.gangAt(), n = Math.max(3, Math.ceil(a.distanceTo(b) / 0.7)), gy = Math.atan2(b.x - a.x, b.z - a.z), half = a.distanceTo(b) / n / 2 + 0.05;
   for (let i = 0; i < n; i++) { const c = a.clone().lerp(b, (i + 0.5) / n), top = a.y + (b.y - a.y) * (i + 1) / n; out.push(W.addBox(c.x, c.z, 1.1, half, gy, top - 0.5, top)); }
