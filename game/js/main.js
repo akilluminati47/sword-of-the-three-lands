@@ -6957,8 +6957,34 @@ function fallNet() {
   if (!G.inKeep && !under() && p.y < -40) { player.spawn((G.checkpoint || world.start).clone(), 0); rig.snap = true; return true; }
   return false;
 }
+// the sea, the lake, any deep water: never stuck in it. The hero can't wade deeper than ~1 m, so one thrown in (a buck
+// off a flying horse, a fall, a landing out at sea) had nowhere to step: put back on the last dry ground stood on (or the
+// nearest shore), and any horse of yours that ended up in it with him
+const DEEP = -0.9;
+function shoreNear(p) {
+  for (let r = 4; r < 260; r += 4) for (let k = 0; k < 24; k++) {
+    const a = (k / 24) * Math.PI * 2, x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r, t = world.terrain(x, z);
+    if (t > 0.3 && !world.pointSolid(V(x, t + 0.9, z))) return V(x, world.ground(x, z, t + 2), z);
+  }
+  return (G.checkpoint || world.start).clone();
+}
+function deepAt(p) { const t = world.terrain(p.x, p.z); return t < DEEP && !(world.ground(p.x, p.z, p.y + 0.5) > t + 0.05) && p.y < 0.4; }
+function seaNet(dt) {
+  if (G.inKeep || under() || G.inGrotto || G.inIce || G.racing || G.inJail || G.inGharn || G.summit) return false;
+  const p = player.pos;
+  if (player.state === 'free' && player.grounded && !deepAt(p) && world.terrain(p.x, p.z) > -0.5) { (G.dryAt ||= V()).copy(p); G.dryF = player.facing; }
+  G.deepT = !riding() && player.state !== 'cine' && deepAt(p) ? (G.deepT || 0) + dt : 0;
+  for (const m of MOUNTS) if (m.owned && !m.riding && !m.flying && deepAt(m.pos)) { const q = (G.dryAt && !deepAt(G.dryAt) ? G.dryAt : shoreNear(m.pos)).clone(); q.x += 2.5; q.y = world.ground(q.x, q.z, q.y + 2); m.place(q, G.dryF || 0); }
+  if (G.deepT < 0.6) return false;
+  G.deepT = 0;
+  const q = G.dryAt && !deepAt(G.dryAt) ? G.dryAt.clone() : shoreNear(p);
+  sfx('splash', { rate: 0.8, vol: 1 }); fx.dust(p.clone(), 10, 0xd8f0ff);
+  player.toFree(0.1); player.spawn(q, G.dryF ?? player.facing); rig.snap = true;
+  pipSay('Too deep for us! Back to dry land.', 'deepwater', 20);
+  return true;
+}
 function updatePlay(dt, gdt, inp) {
-  if (fallNet()) return;
+  if (fallNet() || seaNet(dt)) return;
   if (G.mapOpen) { updateBigMap(inp, dt); return; }
   if (inp.map && ['free', 'ride'].includes(player.state)) { openMap(); return; }
   if (inp.wheelHeld && !['cine', 'zip', 'climb'].includes(player.state) && !chain.busy && !(archery.on && archery.finale) && !G.racing) { updateWheel(inp); return; }
