@@ -3843,6 +3843,25 @@ function holdJar(i) {
   hud.item('jar:' + G.jars[i]);
   sfx('wheel', { rate: 1.25 });
 }
+// whatever you just got that goes in the hand (the bow, the Chainshot, back again too, the hammer, a jar with a fairy,
+// a fish, a stinker or a potion in it) is what you hold once you're free to move: after its hold-up, the shop, a talk.
+// Not in a minigame or a race, on horseback (jars), or while something holds your item
+const NEW_GEAR = ['bow', 'chain', 'hammer'], NEW_JAR = ['empty', 'potion', 'poop', 'fish', 'pixie'];
+function takeNew(kind) { if (NEW_GEAR.includes(kind) || NEW_JAR.includes(kind)) G.newItem = kind; }
+function applyNewItem() {
+  const k = G.newItem;
+  if (!k || G.state !== 'play' || G.cine || G.talking || G.wheel || player.state !== 'free') return;
+  G.newItem = null;
+  if (G.mgOnly || G.racing || player.itemLock || player.dead) return;
+  if (NEW_GEAR.includes(k)) {
+    const have = k === 'bow' ? G.hasBow : k === 'chain' ? G.hasChain : G.hasHammer;
+    if (have && player.item !== k) { player.setItem(k); hud.item(k); sfx('wheel', { rate: 1.25 }); }
+    return;
+  }
+  if (riding()) return;
+  const i = player.item === 'jar' && G.jars[G.jarIdx] === k ? G.jarIdx : G.jars.indexOf(k);
+  if (i >= 0 && !(player.item === 'jar' && G.jarIdx === i)) holdJar(i);
+}
 player.hooks.jarUse = () => {
   const i = G.jarIdx, k = G.jars[i];
   const fullH = player.hearts >= player.maxHearts, fullM = !G.hasMagic || G.mp >= MP_MAX;
@@ -4519,7 +4538,7 @@ function holdUp(kind, title, lines, after, model = null, sub = '') {
   startStory([
     { enter: () => { player.clearLayers(0.05); player.layer('Raise', { ts: 1, fadeIn: 0.12, keep: true }); hud.banner(title, sub); sfx(kind === 'poop' ? 'scoop' : kind === 'fish' ? 'fish' : kind === 'pixie' ? 'fairy' : kind === 'gems' ? 'gembig' : 'sigil', { vol: 0.8 }); if (kind === 'ocarina') setTimeout(() => sfx('horsecall', { vol: 0.5 }), 300); }, until: (t) => t > 1.5, tick: near },
     ...lines.map((text) => ({ say: 'PIP', text, ...PIP, tick: near })),
-  ], () => { scene.remove(jar); player.toFree(0.2); after?.(); });
+  ], () => { scene.remove(jar); player.toFree(0.2); takeNew(kind); after?.(); });
 }
 const STINK_LINES = [
   ['A stinker! Ollo pays gems for these. Somehow.'],
@@ -7125,6 +7144,7 @@ function updatePlay(dt, gdt, inp) {
     G.refillT = (G.refillT || 0) - dt;
     if (G.refillT <= 0) { G.refillT = 0.6; sfx('boothum', { vol: 0.32, rate: 0.8 + (G.mp / MP_MAX) * 0.45 }); if (!riding()) goldStep(player.pos); }
   } else if (G.hasMagic && G.mp < MP_COST && !G.bootsLock) setMP(Math.min(MP_COST, G.mp + dt / 3));   // (not while Oska holds your boots and magic)
+  applyNewItem();
   updateHandJar();
   updateBootsLook();
   if (player.floating) {   // the boots drink magic and hold you level; standing still, a tile keeps glowing underfoot
