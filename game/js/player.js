@@ -25,6 +25,10 @@ export const RIDE_IDLE = new Set(['neck', 'head', 'upperarmR', 'forearmR', 'hand
 // the head alone (the standing idle's look about, blended over the saddle); the whole upper body and the spine (holding on, urging)
 export const HEAD_ONLY = new Set(['neck', 'head', 'cap1', 'cap2', 'cap3']);
 export const RIDE_UPPER = new Set([...UPPER, 'spine']);
+// poses a scene holds on him (a raise, a point, talking...): while a scene carries him along at a walk or more they keep
+// to his upper body and his legs walk underneath (applyWeights), so he never slides in a held pose
+const SPLIT = new Set(['Raise', 'Point', 'Talk', 'Talk2', 'TalkOpen', 'Wave', 'Cheer', 'Nod', 'ArmsCrossed', 'ArmsFolded', 'Drink', 'Toast', 'ToastLow',
+  'Draw', 'Sheathe', 'LeverPull', 'CheckSword', 'LookAround', 'Surprised', 'Taunt', 'Resolve', 'Stretch', 'AdjustCap', 'ShiftWeight', 'Idle', 'IdleRelaxed', 'TiredIdle']);
 const FIDGETS = ['LookAround', 'AdjustCap', 'Stretch', 'ShiftWeight', 'CheckSword'];
 
 export const STRINGS = {
@@ -703,8 +707,9 @@ export class Player {
     const e = this.endPos;
     let v = 0, dx = 0, dz = 0;
     if (!inp && e && dt > 0 && (this.state === 'free' || this.state === 'cine')) { dx = this.pos.x - e.x; dz = this.pos.z - e.z; v = Math.hypot(dx, dz) / dt; }
-    if (v * dt > 0.6) { this.scriptSp = 0; return; }   // (in game time: slowed down, the stride still matches the ground)
+    if (v * dt > 0.6) { this.scriptSp = 0; this.carryW = 0; return; }   // (in game time: slowed down, the stride still matches the ground)
     this.scriptSp = (this.scriptSp || 0) + (v - (this.scriptSp || 0)) * (1 - Math.exp(-dt * 12));
+    this.carryW = (this.carryW || 0) + ((this.scriptSp > 0.6 ? 1 : 0) - (this.carryW || 0)) * (1 - Math.exp(-dt * 10));   // (how far held poses give his legs over)
     if (v > 0.05) (this.scriptDir ||= V(0, 0, 1)).set(dx, 0, dz).normalize();
   }
 
@@ -747,7 +752,8 @@ export class Player {
 
   applyWeights() {
     let ow = 0;
-    for (const L of this.layers) if (L.kind === 'full') ow += Math.max(0, L.w);
+    const cw = this.carryW || 0, part = (L) => (cw > 0.001 && SPLIT.has(L.name) ? 1 - cw : 1);   // (carried: a held pose's legs give way)
+    for (const L of this.layers) if (L.kind === 'full') ow += Math.max(0, L.w) * part(L);
     const scale = ow > 1 ? 1 / ow : 1, lw = Math.max(0, 1 - ow);
     for (const n of LOCO) {
       const a = this.actions[n];
@@ -756,7 +762,7 @@ export class Player {
       a.time = CYC.includes(n) ? this.phase * dur : this.idleT % dur;
       a.setEffectiveWeight(this.w[n] * lw);
     }
-    for (const L of this.layers) if (L.kind === 'full') { L.a.time = Math.min(L.t, L.dur - 1e-4); L.a.setEffectiveWeight(Math.max(0, L.w) * scale); }
+    for (const L of this.layers) if (L.kind === 'full') { L.a.time = Math.min(L.t, L.dur - 1e-4); L.a.setEffectiveWeight(Math.max(0, L.w) * part(L) * scale); }
     // three's mixer only writes a bone when its mixed value changes. On frames where a clip holds still it
     // leaves last frame's bone as is, head turn and overlays included, and the head look then went on twice
     // (the head twitch every second or so). Put back what the mixer last wrote first, so nothing piles up.
@@ -764,11 +770,12 @@ export class Player {
     this.mixer.update(0);
     if (!this.mixSnap) this.mixSnap = this.skel.bones.map((b) => [b, b.quaternion.clone(), b.position.clone()]);
     else for (const [b, q, p] of this.mixSnap) { q.copy(b.quaternion); p.copy(b.position); }
-    // upper-body overlays on top of whatever the legs are doing
+    // upper-body overlays on top of whatever the legs are doing (and a held pose, carried: its upper body only)
     for (const L of this.layers) {
-      if (L.kind !== 'ov' || L.w <= 0) continue;
-      const t = Math.min(L.t, L.dur - 1e-4), w = Math.min(1, L.w);
-      for (const it of L.ov) {
+      const split = L.kind === 'full' && cw > 0.001 && SPLIT.has(L.name);
+      if ((L.kind !== 'ov' && !split) || L.w <= 0) continue;
+      const t = Math.min(L.t, L.dur - 1e-4), w = Math.min(1, L.w) * (split ? cw : 1);
+      for (const it of split ? this.overlay(L.name, UPPER) : L.ov) {
         const v = it.interp.evaluate(t);
         if (it.prop === 'quaternion') it.obj.quaternion.slerp(_q.fromArray(v), w);
         else it.obj.position.lerp(_v.fromArray(v), w);

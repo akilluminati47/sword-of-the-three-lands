@@ -980,16 +980,11 @@ const oska = npcs.list.find((n) => n.f.key === 'oska'), bram = npcs.list.find((n
   oska.sword = sw;
   const strap = () => {
     const ch = oska.bones.chest; if (!ch) return;
-    ch.add(sw);
+    sw.matrixAutoUpdate = true; ch.add(sw);
     const ws = ch.getWorldScale(V(0, 0, 0)).x || 1;
     sw.scale.setScalar(0.78 / ws); sw.position.set(0.0, 0.3 / ws, -0.2 / ws); sw.rotation.set(Math.PI, 0, 0.62);   // (bone +Z is his front: -Z is the back)
   };
-  const grip = () => {
-    const h = oska.bones.handL; if (!h) return;
-    h.add(sw);
-    const ws = h.getWorldScale(V(0, 0, 0)).x || 1;
-    sw.scale.setScalar(1.05 / ws); sw.position.set(0, 0.06 / ws, 0); sw.rotation.set(Math.PI / 2, 0, 0);
-  };
+  const grip = () => npcGrip(oska.bones.handL, sw);
   oska.strap = strap; oska.grip = grip;
   strap();
 }
@@ -2901,6 +2896,15 @@ function fortDoor() {
 // army after him. The gate's left open. (The Chainshot turns up on Ollo's carpet: Oska sorts that out.)
 const PRISONER = { color: '#b6e870', pitch: 0.82 };
 let prisoner = null;
+// a blade in someone's sword hand (handL: the hero's, the clips' sword hand) held the way the hero holds his: on his
+// grip frame (grunts.grip, as every goblin and skeleton holds theirs), the blade along the arm's swing, not a guess
+function npcGrip(hand, sw, size = 1.05) {
+  if (!hand) return;
+  hand.add(sw); hand.updateMatrixWorld(true);
+  const ws = hand.getWorldScale(V(0, 0, 0)).x || 1;
+  sw.matrixAutoUpdate = true; sw.position.set(0, 0, 0); sw.rotation.set(0, 0, 0); sw.scale.setScalar(size / ws);
+  grunts.grip(sw, ws);
+}
 function makePrisoner() {
   if (prisoner || !npcs.pristine.prisoner) return prisoner;
   prisoner = npcs.build({ key: 'prisoner', name: 'MYSTERIOUS PRISONER', h: 1.5, voice: 0.82, color: PRISONER.color, idle: 'Kneel', talk: ['Kneel'], noHail: true }, jail.prisonerAt.clone(), SkeletonUtils.clone(npcs.pristine.prisoner));
@@ -2909,8 +2913,8 @@ function makePrisoner() {
   // his sword, Oska's kind, strapped on his back; in his hand for the spin
   const sw = own(XT.Longsword.clone());
   prisoner.sword = sw;
-  prisoner.strap = () => { const ch = prisoner.bones.chest; if (!ch) return; ch.add(sw); const ws = ch.getWorldScale(V(0, 0, 0)).x || 1; sw.scale.setScalar(0.78 / ws); sw.position.set(0.0, 0.3 / ws, -0.2 / ws); sw.rotation.set(Math.PI, 0, 0.62); };
-  prisoner.grip = () => { const h = prisoner.bones.handL; if (!h) return; h.add(sw); const ws = h.getWorldScale(V(0, 0, 0)).x || 1; sw.scale.setScalar(1.05 / ws); sw.position.set(0, 0.06 / ws, 0); sw.rotation.set(Math.PI / 2, 0, 0); };
+  prisoner.strap = () => { const ch = prisoner.bones.chest; if (!ch) return; sw.matrixAutoUpdate = true; ch.add(sw); const ws = ch.getWorldScale(V(0, 0, 0)).x || 1; sw.scale.setScalar(0.78 / ws); sw.position.set(0.0, 0.3 / ws, -0.2 / ws); sw.rotation.set(Math.PI, 0, 0.62); };
+  prisoner.grip = () => npcGrip(prisoner.bones.handL, sw);
   prisoner.strap();
   return prisoner;
 }
@@ -3043,7 +3047,7 @@ function prisonerEscape(n) {
   const flat = (a, b) => { const d = b.clone().sub(a); d.y = 0; return d.normalize(); }, yawOf = (d) => Math.atan2(d.x, d.z);
   const G1 = fortress.grapples?.[0], RUN = 8.5, CHASE = 6.4;   // (the army after him: a little slower than he is)
   const W0 = L(458, -13.6, B + 21.5), RING = G1 ? G1.p.clone() : L(431.6, -14, B + 21.15), TOP = G1 ? G1.land.clone() : L(433.0, -12.6, B + 18.05);
-  const EDGE = L(426.9, -12.2, B + 18.05), LAND = L(420.5, -11.2, B), PACK = L(415, -1.5), AWAY = flat(L(415, -1.5), L(300, 0));
+  const EDGE = L(426.9, -13.5, B + 18.05), LAND = L(420.5, -12.6, B), PACK = L(415, -1.5), AWAY = flat(L(415, -1.5), L(300, 0));   // (EDGE: the crenel between the merlons at -15 and -12)
   LAND.y = world.ground(LAND.x, LAND.z, B + 6); PACK.y = world.ground(PACK.x, PACK.z, B + 6);
   const ROLLTO = LAND.clone().addScaledVector(flat(LAND, PACK), 3.2); ROLLTO.y = world.ground(ROLLTO.x, ROLLTO.z, B + 6);
   const toRing = flat(W0, RING), shoulder = (p) => p.clone().addScaledVector(toRing, -2.6).addScaledVector(V(-toRing.z, 0, toRing.x), 0.9).add(V(0, 1.9, 0));
