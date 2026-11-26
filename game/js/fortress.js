@@ -187,8 +187,8 @@ export class Fortress {
     // his own lock: the gold skull (keep.glb, main.js hands it over), else a plain gold plate
     const lock = this.lockTpl ? this.lockTpl.clone() : new THREE.Mesh(tBox(0.9, 1.1, 0.3), M.gold);
     if (this.lockTpl) { lock.scale.setScalar(1.15); lock.rotation.y = Math.PI; lock.position.set(0, -0.2, -0.2); } else lock.position.set(0, -0.1, -0.15);
-    door.add(lock);
-    const hole = new THREE.Mesh(tBox(0.16, 0.42, 0.32), M.dark); hole.position.set(0, -0.2, -0.17); door.add(hole);
+    door.add(lock); this.lockMesh = lock;
+    const hole = new THREE.Mesh(tBox(0.16, 0.42, 0.32), M.dark); hole.position.set(0, -0.2, -0.17); door.add(hole); this.holeMesh = hole;
     door.position.copy(this.L(466.85, 0, R + 1.8)); door.rotation.y = yaw;
     g.add(door);
     this.doorDark = put(tBox(2.4, 3.4, 0.1), M.dark, 466.97, 0, R + 1.8);   // (its face 7 cm proud of the tower's: never level with the stone)
@@ -207,7 +207,7 @@ export class Fortress {
         this.grapples.push({ p: p.clone().add(V(0, 3.15, 0)), r: 0.8, land: this.L(lu, lv, ly), on });
       };
       const R = this.roofY;
-      post(431.6, -14, B + H, 433.0, -12.6, B + H + 0.05, (q) => q.y > R - 2 && this.inside(q));
+      post(431.6, -14, B + H, 433.0, -12.6, B + H + 0.05, (q = this.who?.()) => !!q && q.y > R - 2 && this.inside(q));   // (the Chainshot asks with no one in mind: the hero, then)
       // (no ring down on the grass outside: the way down off the outer wall is a jump, and the roll at the bottom)
       for (const gp of this.grapples) gp.land.y = Math.max(gp.land.y, this.world.ground(gp.land.x, gp.land.z, gp.land.y + 2));
     }
@@ -358,11 +358,24 @@ export class Fortress {
   // inside the walls, or up on them or the keep's roof
   inside(p) { const [u, v] = this.uv(p.x, p.z); return u > 427 && u < 489 && Math.abs(v) < 28.5 && p.y > FORT.B - 1; }
 
-  // the key turns: the door swings in on the dark
+  // the key turns: the door swings in on the dark (u 0 shut .. 1 open, on its hinge, inward: away from the roof)
+  swingTo(u) {
+    const d = this.doorMesh;
+    if (!this.hinge) {
+      d.updateMatrixWorld(true);
+      this.yaw0 = d.rotation.y; this.c0 = d.position.clone(); this.hinge = d.localToWorld(V(1.3, 0, 0));
+      const at = (a) => this.hinge.clone().add(V(-1.3, 0, 0).applyAxisAngle(V(0, 1, 0), a));
+      this.swingDir = at(this.yaw0 + 0.6).sub(this.c0).dot(this.d) > 0 ? 1 : -1;
+      this.swingAt = at;
+    }
+    const a = this.yaw0 + Math.min(1, Math.max(0, u)) * 1.75 * this.swingDir;
+    d.rotation.y = a; d.position.copy(this.swingAt(a));
+    if (this.lockMesh) this.lockMesh.visible = false;
+  }
   open(quiet = false) {
     this.doorOpen = true;
-    this.doorMesh.visible = false;
+    this.swingTo(1);   // (swung right back against the inside wall: the dark doorway open)
     if (quiet) return;
-    this.sfx('unlock', { at: this.door }); setTimeout(() => this.sfx('door', { at: this.door, rate: 0.8 }), 300);
+    this.sfx('door', { at: this.door, rate: 0.8 });
   }
 }

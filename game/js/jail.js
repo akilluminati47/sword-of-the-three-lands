@@ -9,7 +9,7 @@ import { ps1Mat } from './ps1.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const rnd = (a, b) => a + Math.random() * (b - a);
-export const JAIL = { x: 7000, y: 2800, z: 7000, W: 7.5, L: 18, H: 6.5 };   // half width, half length, height
+export const JAIL = { x: 7000, y: 2800, z: 7000, W: 7.5, L: 18, H: 6.5, DEEP: 3.2 };   // half width, half length, height; DEEP: the prisoner's cell runs on back past the far wall
 // the cells: down each side (x: the side), z along the vault; the prisoner's at the far end, in the middle
 const CELLS = [-11, -4, 3, 10].flatMap((z) => [[-1, z], [1, z]]);
 
@@ -43,7 +43,8 @@ export class Jail {
   at(x, y, z) { return V(JAIL.x + x, JAIL.y + y, JAIL.z + z); }
   get entry() { return this.at(0, 0, JAIL.L - 5.6); }   // (on the floor at the stair's foot: the stair runs from L - 4.2 to the wall)
   get stairs() { return this.at(0, 0, JAIL.L - 0.6); }
-  get prisonerAt() { return this.at(0, 0, -JAIL.L + 2.2); }
+  get prisonerAt() { return this.at(0, 0, -JAIL.L - JAIL.DEEP + 1.3); }   // (kneeling at the back: out of reach from the bars, Pip goes over)
+  get prisonerUp() { return this.at(0, 0, -JAIL.L + 3.3); }   // (on his feet: up at the bars, near enough to talk to)
   get prisonerBars() { return this.at(0, 0, -JAIL.L + 4.4); }
   get hatch() { return this.at(0, JAIL.H, -JAIL.L + 6.4); }
 
@@ -59,7 +60,7 @@ export class Jail {
     // the floor, the walls, a low vault overhead
     put(tbox(HW * 2 + 2, 1, HL * 2 + 2), floorM, 0, -0.5, 0); solid(0, 0, HW + 1, HL + 1, -2, 0);
     for (const s of [-1, 1]) { put(tbox(1, H, HL * 2 + 2), wallM, s * (HW + 0.5), H / 2, 0); solid(s * (HW + 0.5), 0, 0.5, HL + 1, -1, H + 1); }
-    put(tbox(HW * 2 + 2, H, 1), wallM, 0, H / 2, -(HL + 0.5)); solid(0, -(HL + 0.5), HW + 1, 0.5, -1, H + 1);
+    for (const s of [-1, 1]) { const w = HW + 1 - 2.9; put(tbox(w, H, 1), wallM, s * (2.9 + w / 2), H / 2, -(HL + 0.5)); solid(s * (2.9 + w / 2), -(HL + 0.5), w / 2, 0.5, -1, H + 1); }   // (open in the middle: the prisoner's cell goes on back)
     put(tbox(HW * 2 + 2, H, 1), wallM, 0, H / 2, HL + 0.5); solid(0, HL + 0.5, HW + 1, 0.5, -1, H + 1);
     put(tbox(HW * 2 + 2, 1, HL * 2 + 2), rockM, 0, H + 0.5, 0);
     for (let z = -HL + 3; z < HL - 1; z += 6) put(tbox(HW * 2, 0.6, 0.8), rockM, 0, H - 0.3, z);   // (ribs across the vault)
@@ -92,10 +93,15 @@ export class Jail {
       g.add(peg);
       this.cells.push({ side, z, front: fx_, gate, gs, peg, pegY: 0, open: false, drop: 0, foe: null, at: this.at(side * (HW - CD / 2), 0, z) });
     }
-    // the prisoner's cell at the far end: deeper, its own bars, no peg (only he can open it)
-    { const z0 = -HL + 4.4;
-      for (const s of [-1, 1]) { put(tbox(0.6, H, 4.4), wallM, s * 2.6, H / 2, -HL + 2.2); solid(s * 2.6, -HL + 2.2, 0.3, 2.2, -1, H); }
-      put(new THREE.PlaneGeometry(4.6, 3.8).rotateX(-Math.PI / 2), straw, 0, 0.03, -HL + 2.2);
+    // the prisoner's cell at the far end: deep (on back past the vault's far wall, so he kneels out of reach of the bars),
+    // its own bars, no peg (only he can open it)
+    { const z0 = -HL + 4.4, D = JAIL.DEEP, back = -HL - D, len = z0 - back;
+      for (const s of [-1, 1]) { put(tbox(0.6, H, len), wallM, s * 2.6, H / 2, back + len / 2); solid(s * 2.6, back + len / 2, 0.3, len / 2, -1, H); }
+      put(tbox(6.4, 1, D + 1), floorM, 0, -0.5, back + (D + 1) / 2); solid(0, back + D / 2, 2.9, D / 2 + 0.5, -2, 0);   // (its floor, its low roof and its back wall)
+      put(tbox(6.4, 1, D + 1), rockM, 0, H + 0.5, back + (D + 1) / 2);
+      put(tbox(6.4, H, 1), wallM, 0, H / 2, back - 0.5); solid(0, back - 0.5, 3.2, 0.5, -1, H + 1);
+      put(new THREE.PlaneGeometry(4.6, len - 0.6).rotateX(-Math.PI / 2), straw, 0, 0.03, back + len / 2);
+      for (const x of [-0.9, 0.9]) put(new THREE.TorusGeometry(0.16, 0.035, 4, 8), iron, x, 1.5, back + 0.12);   // (his chains on the back wall)
       const gate = new THREE.Group();
       if (bars) { const b = bars.clone(); b.scale.set(1.6, 1.45, 1.0); gate.add(b); }
       gate.position.copy(this.at(0, 0, z0)); g.add(gate);
@@ -118,6 +124,7 @@ export class Jail {
       if (this.glow) { const f = this.glow(0xff8a30, 1.4); f.position.copy(this.at(s * (HW - 0.3), 3.3, z + 3.5)); g.add(f); this.flames.push(f); }
     }
     { const f = this.glow?.(0xffa040, 1.6); if (f) { f.position.copy(this.at(0, 3.6, -HL + 5.2)); g.add(f); this.flames.push(f); } }
+    { const f = this.glow?.(0xff9a50, 1.0); if (f) { f.position.copy(this.at(2.0, 2.6, -HL - JAIL.DEEP + 0.6)); g.add(f); this.flames.push(f); } }   // (a stub of candle at the back: he can be seen)
     g.visible = false;
     this.scene.add(g);
   }
@@ -192,5 +199,5 @@ export class Jail {
   // the prisoner's bars open (he walks out)
   freeCell() { this.pGate.open = true; this.sfx('gate', { rate: 0.7, vol: 1 }); }
   // inside the vault? (y and the box): for falls and the camera
-  inside(p) { return Math.abs(p.y - JAIL.y) < 8 && Math.abs(p.x - JAIL.x) < JAIL.W + 1 && Math.abs(p.z - JAIL.z) < JAIL.L + 1; }
+  inside(p) { return Math.abs(p.y - JAIL.y) < 8 && Math.abs(p.x - JAIL.x) < JAIL.W + 1 && Math.abs(p.z - JAIL.z) < JAIL.L + 1 + JAIL.DEEP; }
 }

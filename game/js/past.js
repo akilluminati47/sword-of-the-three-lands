@@ -11,7 +11,8 @@ import { HorseModel } from './horse.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const ss = (a, b, t) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
-const GH_CLIPS = ['IdleRelaxed', 'Ride', 'Walk', 'Run', 'Hurt', 'Taunt', 'Point', 'Raise'];
+const GH_CLIPS = ['IdleRelaxed', 'Ride', 'Walk', 'Run', 'Sprint', 'Hurt', 'Taunt', 'Point', 'Raise'];
+const GH_SIZE = 1.3;   // (his stride against the hero's)
 // the timeline (seconds)
 export const PAST = { land: 5.5, off: 6.6, atStone: 10.0, grab: 11.0, recoil: 12.4, cast: 15.5, sigils: 16.8, shrine: 20.0, seal: 23.0, mount: 24.0, gone: 28.5 };
 
@@ -149,7 +150,7 @@ export class SquarePast {
       this.rig.position.copy(p);
       const to = T < P.seal ? this.stone.clone().sub(p) : this.landAt.clone().sub(p);
       this.rig.rotation.y = Math.atan2(to.x, to.z);
-      if (T >= P.seal && !this.ev.run) { this.ev.run = true; this.gh.play('Run', 0.15); }
+      if ((!this.ev.atStone || T >= P.seal) && !this.ev.mount) this.gh.pace(p, dt, GH_SIZE);   // (keyed to the event: a hair under its time, the walk would win the frame back from the raise)   // (to the stone and back at the pace he covers it)
     }
     this.gh.mixer.update(dt);
     for (const n of [...this.crowd, this.bram]) if (n) { n.mixer.update(dt); n.root.position.copy(n.pos); }

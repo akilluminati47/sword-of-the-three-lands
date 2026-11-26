@@ -27,7 +27,11 @@ const SETTLERS = [
     { key: 'tor', base: 'oska', body: 'ollo', name: 'TOR', voice: 0.85, color: '#9fd0ff', lines: ['I carved a horn into a bench. Sit anytime.', 'Up there in the sky... is that a castle?'] }],
 ];
 const CLIPS = ['IdleRelaxed', 'Ride', 'OldIdle', 'Talk', 'Talk2', 'Wave', 'Cheer', 'Nod', 'Surprised', 'ArmsCrossed', 'Cower', 'Kneel', 'Whirlwind',
-  'Sprint', 'Run', 'Point', 'Hurt', 'Raise', 'ArmsFolded', 'TalkOpen', 'Toast', 'ToastLow', 'Drink', 'Overhead', 'Jump', 'Hang', 'Land', 'Stretch', 'Resolve', 'Fall', 'Roll', 'CheckSword', 'LookAround'];   // (the last two: Kip's idle with the old sword)
+  'Walk', 'Sprint', 'Run', 'Point', 'Hurt', 'Raise', 'ArmsFolded', 'TalkOpen', 'Toast', 'ToastLow', 'Drink', 'Overhead', 'Jump', 'Hang', 'Land', 'Stretch', 'Resolve', 'Fall', 'Roll', 'CheckSword', 'LookAround'];   // (the last two: Kip's idle with the old sword)
+// legs: anyone moved (by a scene or the game) walks, runs or sprints at the pace they're moved, the hero's stride
+// (player.js STRIDE: metres a loop) scaled to their height; the stances a pace may take over, and gives back
+const PACE = { Walk: 0.62, Run: 1.15, Sprint: 1.65 }, HERO_H = 1.6;
+const STANCES = new Set(['IdleRelaxed', 'OldIdle', 'Talk', 'Talk2', 'TalkOpen', 'ArmsCrossed', 'ArmsFolded', 'LookAround', 'CheckSword', 'Walk', 'Run', 'Sprint']);
 // gestures (played once in a scene, then back to the stance), and the clips that are always once
 const GESTURES = new Set(['Point', 'Raise', 'Cheer', 'Wave', 'Nod', 'Surprised', 'Cower', 'Overhead', 'Whirlwind', 'Hurt', 'Toast', 'ToastLow', 'Stretch']);
 const ALWAYS_ONCE = new Set(['Wave', 'Cheer', 'Nod', 'Surprised', 'Toast', 'ToastLow', 'Drink', 'Jump', 'Land', 'Fall', 'Stretch', 'Resolve', 'Kneel', 'Roll']);
@@ -265,6 +269,30 @@ export class NPCs {
     n.onceT = a.getClip().duration - 0.2;
   }
 
+  // their legs at the pace they were moved since last frame (where they stand drawn: root.position). Moving, a stance
+  // gives way to a walk, run or sprint, timed to the ground covered; a pace a scene chose itself is only retimed.
+  // Stopped, a pace we started gives the stance back. More than 0.6 m in a frame is a cut
+  legs(n, dt) {
+    const at = n.root.position, last = n.legAt || (n.legAt = at.clone());
+    const dx = at.x - last.x, dz = at.z - last.z, v = dt > 0 ? Math.hypot(dx, dz) / dt : 0;
+    last.copy(at);
+    if (v * dt > 0.6) { n.legSp = 0; return; }
+    const sp = (n.legSp = (n.legSp || 0) + (v - (n.legSp || 0)) * (1 - Math.exp(-dt * 10)));
+    if (v > 0.05) n.legDir = Math.atan2(dx, dz);
+    const cur = n.cur?.getClip().name, pace = cur in PACE, s = (n.f.h || HERO_H) / HERO_H;
+    n.moving = sp > 0.3;
+    if (n.moving && (pace || STANCES.has(cur) || n.cur === n.idle)) {
+      const k = pace ? { Walk: 1.08, Run: 0.92, Sprint: 0.92 }[cur] : 1;   // (a little stickiness: no flicker at the edges)
+      const want = sp < 3.0 * s * k ? 'Walk' : sp < 5.5 * s * (cur === 'Sprint' ? 0.92 : cur === 'Run' ? 1.08 : 1) ? 'Run' : 'Sprint';
+      if (want !== cur && n.acts[want]) { if (!pace) { n.legBack = cur; n.legOwn = true; } this.play(n, want, 0.2); }
+      const a = n.cur;
+      if (a && a.getClip().name in PACE) { const dur = a.getClip().duration; a.timeScale = Math.min(5.5 * dur, sp * dur / (PACE[a.getClip().name] * s)); }   // (at most 5.5 loops a second)
+    } else if (!n.moving && pace) {
+      if (n.legOwn && sp < 0.2) { const back = n.legBack; n.legOwn = false; n.legBack = null; this.play(n, back && n.acts[back] ? back : n.f.idle, 0.25); }
+      for (const k in PACE) if (n.acts[k]) n.acts[k].timeScale = 1;
+    }
+  }
+
   update(dt, t, player, G, talking, typing) {
     this.inCine = !!G.cine;
     for (const n of this.list) {
@@ -276,14 +304,16 @@ export class NPCs {
       if (n.puppet) {
         n.root.position.copy(n.pos); n.root.rotation.y = n.yaw;
         if (n.blob) n.blob.position.set(n.pos.x, n.pos.y + 0.03, n.pos.z);
+        this.legs(n, dt);
         if (n.headMix) n.head.quaternion.copy(n.headMix);
         n.mixer.update(dt);
         if (n.head) (n.headMix ||= n.head.quaternion.clone()).copy(n.head.quaternion);
         continue;
       }
+      this.legs(n, dt);
       const engaged = n === talking || d < 3.2;
-      const want = n.faceTo ? Math.atan2(n.faceTo.x - n.pos.x, n.faceTo.z - n.pos.z) : engaged ? Math.atan2(dx, dz) : n.homeYaw;
-      n.yaw += wrap(want - n.yaw) * (1 - Math.exp(-dt * (engaged || n.faceTo ? 5 : 1.2)));
+      const want = n.moving && n.legSp > 0.6 ? n.legDir : n.faceTo ? Math.atan2(n.faceTo.x - n.pos.x, n.faceTo.z - n.pos.z) : engaged ? Math.atan2(dx, dz) : n.homeYaw;   // (on the move: the way they go)
+      n.yaw += wrap(want - n.yaw) * (1 - Math.exp(-dt * (n.moving || engaged || n.faceTo ? 5 : 1.2)));
       n.root.rotation.y = n.yaw;
       if (G.swordDrawn && !n.hailed && !n.f.noHail && d < 8) { n.hailed = true; this.once(n, n.f.kid ? 'Cheer' : 'Wave'); this.onHail?.(n); }
       // talking loop while the line types; back to idle after
@@ -291,7 +321,7 @@ export class NPCs {
       // (some talk their own way: Oska folds his arms in tight while he speaks)
       const talks = (n.f.talk || ['Talk', 'Talk2']).map((k) => n.acts[k]).filter(Boolean), inTalk = talks.includes(n.cur);
       if (n.onceT > 0) { n.onceT -= dt; if (n.onceT <= 0) this.play(n, tk ? talks[0]?.getClip().name || 'Talk' : (talks.includes(n.backTo) ? n.f.idle : n.backTo?.getClip().name) || n.f.idle, 0.3); }
-      else if (tk && !inTalk && talks.length) this.play(n, talks[Math.floor(Math.random() * talks.length)].getClip().name, 0.25);
+      else if (tk && !inTalk && talks.length && !n.moving) this.play(n, talks[Math.floor(Math.random() * talks.length)].getClip().name, 0.25);   // (walking and talking: the legs win)
       else if (!tk && inTalk) this.play(n, n.f.idle, 0.4);
       if (n.headMix) n.head.quaternion.copy(n.headMix);   // (see Player.applyWeights: the mixer skips unchanged bones)
       n.mixer.update(dt);

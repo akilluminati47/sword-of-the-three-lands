@@ -496,6 +496,72 @@ function updateFlights(dt) {
     if (k >= 1) { flights.splice(i, 1); f.onDone?.(); }
   }
 }
+// locks sprung by their keys: off the door with a little toss, a bounce on the floor, a while lying there, then gone
+const looseLocks = [];
+function updateLooseLocks(dt) {
+  for (let i = looseLocks.length - 1; i >= 0; i--) {
+    const L = looseLocks[i]; L.t += dt;
+    if (!L.rest) {
+      L.v.y -= 14 * dt; L.o.position.addScaledVector(L.v, dt);
+      L.o.rotation.x += L.spin.x * dt; L.o.rotation.z += L.spin.z * dt;
+      const gy = world.ground(L.o.position.x, L.o.position.z, L.o.position.y + 0.6) + 0.1;
+      if (L.o.position.y <= gy && L.v.y < 0) {
+        L.o.position.y = gy;
+        if (Math.abs(L.v.y) > 2.5) { L.v.y *= -0.3; L.v.x *= 0.45; L.v.z *= 0.45; sfx('clank', { at: L.o.position.clone(), rate: 1.6, vol: 0.45 }); } else L.rest = true;
+      }
+    }
+    if (L.t > 7) { L.o.removeFromParent(); looseLocks.splice(i, 1); }
+  }
+}
+// a lock opened with its key, the same for every one (the dungeons' doors and boss doors, Gharn's roof door): up to it,
+// the key out and into the lock, a turn and a click, the lock springs off and drops to the floor (the key still in it),
+// and what it held opens. pop: at the spring (the bars lift, the door swings: swing(u) runs on for `hold` s); done: after
+// Gharn's own key: the boss key's shape in his dark iron
+function gharnKey() {
+  const key = XT.BossKey.clone();
+  key.traverse((m) => { if (m.isMesh) { m.material = [].concat(m.material).map((x) => { const y = x.clone(); y.uniforms?.uColor?.value.multiply(new THREE.Color(0.55, 0.5, 0.62)); return y; }); if (m.material.length === 1) m.material = m.material[0]; } });
+  return key;
+}
+function unlockScene({ lock, key, keyScale = 1, pop, done, swing, hold = 0.5 }) {
+  lock.updateMatrixWorld(true);
+  const at = lock.getWorldPosition(V(0, 0, 0)), n = player.pos.clone().sub(at).setY(0);
+  if (n.lengthSq() < 1e-4) n.set(-Math.sin(player.facing), 0, -Math.cos(player.facing));
+  n.normalize();
+  const side = V(n.z, 0, -n.x), stand = at.clone().addScaledVector(n, 0.85);
+  stand.y = world.ground(stand.x, stand.z, player.pos.y + 1.2);
+  const k = key.clone(); k.scale.multiplyScalar(keyScale); k.visible = false; scene.add(k);
+  const len = new THREE.Box3().setFromObject(k).getSize(V(0, 0, 0)).y;   // (the keys stand along their own Y: the bow up, the bit down)
+  const hit = new THREE.Raycaster(at.clone().addScaledVector(n, 3).add(V(0, 0.05, 0)), n.clone().negate(), 0, 4).intersectObject(lock, true)[0];
+  const front = hit ? hit.point.setY(at.y) : at.clone().addScaledVector(n, 0.12);   // (the lock's face, however big the lock)
+  const hole = front.addScaledVector(n, len * 0.3);   // (the bit in, the bow out)
+  const hand = () => player.bone?.('handR')?.getWorldPosition(V(0, 0, 0)) || player.pos.clone().add(V(0, 1.2, 0));
+  const cam = (dt) => shot(stand.clone().addScaledVector(n, 1.9).addScaledVector(side, 1.4).add(V(0, 1.1 + Math.max(0, at.y - stand.y - 1.5), 0)), hole.clone().lerp(stand.clone().add(V(0, 1.1, 0)), 0.3), dt, 5);
+  const face = () => { player.facing = Math.atan2(at.x - player.pos.x, at.z - player.pos.z); };
+  const aim = (twist) => { k.lookAt(at); k.rotateX(-Math.PI / 2); k.rotateY(twist); };   // (its bit into the lock, then turned on its shaft)
+  let L = null, clicked = false, flew = false;
+  const spring = () => {   // the lock off its door: a copy flies, the key still in it
+    flew = true;
+    const fl = lock.clone(); fl.position.copy(at); fl.quaternion.copy(lock.getWorldQuaternion(new THREE.Quaternion())); fl.scale.copy(lock.getWorldScale(V(0, 0, 0)));
+    scene.add(fl); fl.attach(k);
+    lock.visible = false;
+    looseLocks.push({ o: fl, v: n.clone().multiplyScalar(1.6).addScaledVector(side, (Math.random() - 0.5) * 1.2).add(V(0, 3.0, 0)), spin: V(7 + Math.random() * 4, 0, (Math.random() - 0.5) * 6), t: 0 });
+    sfx('clank', { at, rate: 1.2 }); fx.sparks(at.clone(), 0xffd060, 14, 4);
+    pop?.();
+  };
+  startStory([
+    { until: (t) => t > 0.6 || Math.hypot(stand.x - player.pos.x, stand.z - player.pos.z) < 0.05,   // (a step or two up to it: legs at the pace)
+      tick: (dt) => { const d = stand.clone().sub(player.pos).setY(0), l = d.length(); if (l > 0.02) player.pos.addScaledVector(d.normalize(), Math.min(l, 2.4 * dt)); face(); cam(dt); } },
+    { until: (t) => t > 1.1,
+      enter: () => { face(); player.clearLayers(0.1); if (player.armed) player.setArmed(false); L = player.layer('Point', { mask: player.UPPER, fadeIn: 0.15, keep: true }); k.visible = true; },
+      tick: (dt, t) => {
+        face(); cam(dt);
+        if (t < 0.3) { k.position.copy(hand()); aim(0); }
+        else if (t < 0.62) { const u = (t - 0.3) / 0.32, e = u * u * (3 - 2 * u); k.position.copy(hand().lerp(hole, e)); aim(0); }
+        else { const u = Math.min(1, Math.max(0, (t - 0.7) / 0.22)); k.position.copy(hole); aim(u * Math.PI / 2); if (t > 0.9 && !clicked) { clicked = true; sfx('unlock', { at }); fx.sparks(hole.clone(), 0xffe9a0, 8, 2.5); } }
+      } },
+    { until: (t) => t > hold, enter: () => { spring(); if (L) { player.endLayer(L, 0.25); L = null; } }, tick: (dt, t) => { cam(dt); swing?.(Math.min(1, t / Math.max(0.01, hold))); } },
+  ], () => { if (L) player.endLayer(L, 0.2); if (!flew) { scene.remove(k); lock.visible = false; pop?.(); } swing?.(1); done?.(); });
+}
 const shieldOnBoss = () => boss.shieldSocket.matrixWorld.clone().multiply(new THREE.Matrix4().makeScale(2.2, 2.2, 2.2)).multiply(player.shieldRestInv);
 const shieldOnHero = () => { const s = player.sockets.shieldBack; return s.bone.matrixWorld.clone().multiply(player.boneInv(s.bone)).multiply(s.M); };
 
@@ -1031,6 +1097,7 @@ const race = new Race({ world, scene, fx, sfx, npcs, srcs: gharnSrcRace, glow: g
   race.setShip(sh); }
 window.__game.race = race; window.__game.steed = steed; window.__game.pegasus = pegasus; window.__game.enterRace = (...a) => enterRace(...a);
 const past = new SquarePast({ scene, world, fx, sfx, npcs, gharnScene: gharnSrcPast, clips: gltf.animations, heroRest, xt: XT, colors: BIOMES.map((b) => b.color), ground: (x, z) => world.ground(x, z, HUB_H + 4) });
+fortress.who = () => player.pos;   // (whose reach its gold ring is judged by)
 window.__game.grunts = grunts; window.__game.hall = hall; window.__game.past = past; window.__game.chain = chain; window.__game.shadows = foeShadows; window.__game.XT = XT;
 grunts.hooks.dead = (c) => {
   const p = c.e.pos.clone().add(V(0, 0.4, 0));
@@ -2819,9 +2886,8 @@ function fortDoor() {
     startStory([pip('Locked! That lock is as big as a shield.'), pip('Only Gharn\'s own key could open this. Elder Bram might know where it went.')], () => { G.fortDoorSeen = true; });
     return;
   }
-  fortress.open();
-  G.fortOpen = true;
-  startStory([pip('It turned! The door\'s open...'), pip('Stairs, going down into the dark. And something is breathing.'), pip('Cells, by the smell of it. Careful, hero.')], () => enterJail());
+  unlockScene({ lock: fortress.lockMesh, key: gharnKey(), keyScale: 1.25, hold: 0.9, pop: () => sfx('door', { at: fortress.door, rate: 0.8 }), swing: (u) => fortress.swingTo(u * u * (3 - 2 * u)),
+    done: () => { fortress.open(true); G.fortOpen = true; startStory([pip('It turned! The door\'s open...'), pip('Stairs, going down into the dark. And something is breathing.'), pip('Cells, by the smell of it. Careful, hero.')], () => enterJail()); } });
 }
 
 
@@ -2851,8 +2917,8 @@ function makePrisoner() {
 function placePrisoner() {
   if (G.prisonerFree) { if (prisoner) { prisoner.pos.set(0, -200, 0); prisoner.root.position.copy(prisoner.pos); prisoner.root.visible = false; } return; }
   const n = makePrisoner(); if (!n) return;
-  n.puppet = false; n.pos.copy(jail.prisonerAt); n.yaw = 0; n.homeYaw = 0; n.root.position.copy(n.pos); n.root.rotation.y = 0; n.root.visible = true;
   const up = (G.prisonerPotions || 0) >= 3;
+  n.puppet = false; n.pos.copy(up ? jail.prisonerUp : jail.prisonerAt); n.yaw = 0; n.homeYaw = 0; n.root.position.copy(n.pos); n.root.rotation.y = 0; n.root.visible = true;
   n.f.idle = up ? 'IdleRelaxed' : 'Kneel'; n.f.talk = up ? ['Talk', 'Talk2'] : ['Kneel'];
   npcs.play(n, n.f.idle, 0.01);
 }
@@ -2891,14 +2957,16 @@ function jailTick(dt, gdt, inp) {
   if (player.pos.y < JAIL.y - 6) { player.spawn(jail.entry.clone(), Math.PI); rig.snap = true; }
   if (G.jailPipT > 0 && (G.jailPipT -= dt) <= 0) pipSay('Cells... full of skeletons. And someone in the last one? Careful, hero.', 'jailin');
   if (prisoner && !G.prisonerFree && G.state === 'play' && prisoner.pos.distanceTo(player.pos) < 9 && G.heard.prisoner !== newsOf(prisoner))
-    pipSay((G.prisonerPotions || 0) >= 3 ? 'He\'s waiting on you. Lock on and send me over!' : 'He\'s too weak to come to the bars. Lock on to him and send me over!', 'jailtip', 30);
+    pipSay((G.prisonerPotions || 0) >= 3 ? 'He\'s up at the bars, itching to go. Go and talk to him!' : 'He\'s too weak to come to the bars. Lock on to him and send me over!', 'jailtip', 30);
   if (kp && G.state === 'play') { hud.prompt(kp, jail.stairs.clone().add(V(0, 2.6, 0))); if (inp.use) { leaveJail(); return true; } }
   return false;
 }
-function jailTip() { return G.prisonerFree ? 'He\'s gone, with the Chainshot. The gate\'s open now: Gharn\'s hall is through it.' : (G.prisonerPotions || 0) >= 3 ? 'He wants the Chainshot. Lock on to him, then T to call him over.' : 'He needs purple potions. Lock on to him, then T to call him over.'; }
-// talking to him (Pip calls him: lock on, then the tip)
+function jailTip() { return G.prisonerFree ? 'He\'s gone, with the Chainshot. The gate\'s open now: Gharn\'s hall is through it.' : (G.prisonerPotions || 0) >= 3 ? 'He\'s at the bars, wanting the Chainshot. Talk to him!' : 'He needs purple potions. Lock on to him, then T to call him over.'; }
+// Pip at his shoulder, over in the cell (sent over from the bars: lock on, then the tip)
+function pipBy(n, dt) { const want = n.pos.clone().add(V(0.55, 1.45 + Math.sin(G.time * 3) * 0.06, 0.5)); G.fairy = (G.fairy || want.clone()).clone().lerp(want, 1 - Math.exp(-dt * 5)); }
+// talking to him: kneeling at the back, Pip goes over (lock on, then the tip); up at the bars, as anyone
 function prisonerTalk(n) {
-  const near = (dt) => { const a = n.pos.clone().add(V(1.6, 1.4, 4.2)); shot(a, n.pos.clone().add(V(0, 0.9, 0)), dt, 4); };
+  const near = (dt) => { const a = n.pos.clone().add(V(1.6, 1.4, 4.2)); shot(a, n.pos.clone().add(V(0, 0.9, 0)), dt, 4); pipBy(n, dt); };
   const he = (text, extra = {}) => ({ say: 'MYSTERIOUS PRISONER', text, ...PRISONER, tick: near, ...extra });
   const pip = (text, extra = {}) => ({ say: 'PIP', text, ...PIP, tick: near, ...extra });
   G.heard.prisoner = newsOf(n);
@@ -2923,7 +2991,8 @@ function givePotions(n, k) {
   hud.jars(G.jars);
   G.prisonerPotions = Math.min(3, (G.prisonerPotions || 0) + k);
   const up = G.prisonerPotions >= 3;
-  const near = (dt) => { const a = n.pos.clone().add(V(1.4, 1.3, 3.6)); shot(a, n.pos.clone().add(V(0, 0.9, 0)), dt, 4); };
+  const near = (dt) => { const a = n.pos.clone().add(V(1.4, 1.3, 3.6)); shot(a, n.pos.clone().add(V(0, 0.9, 0)), dt, 4); pipBy(n, dt); };
+  const UP = jail.prisonerUp;
   let left = k, cur = null, rest = 0;
   const sipNext = () => { cur?.done(); cur = left-- > 0 ? sipper(n) : null; if (cur) cur.drink(() => { rest = 0.3; }); else rest = -1; };
   const beats = [
@@ -2932,13 +3001,17 @@ function givePotions(n, k) {
   ];
   if (!up) beats.push({ say: 'MYSTERIOUS PRISONER', text: '... more ...', ...PRISONER, tick: near }, { say: 'PIP', text: `He needs more. ${3 - G.prisonerPotions} more, I think.`, ...PIP, tick: near });
   else beats.push(
-    { until: (t) => t > 1.6, tick: near, enter: () => { cur?.done(); fx.sparks(n.pos.clone().add(V(0, 1.2, 0)), 0xd080ff, 30, 4); sfx('heal'); n.f.idle = 'IdleRelaxed'; n.f.talk = ['Talk', 'Talk2']; npcs.play(n, 'Stretch', 0.3); } },
-    { say: 'MYSTERIOUS PRISONER', text: 'Hahh... The fog\'s gone. I couldn\'t lift my head for weeks.', ...PRISONER, tick: near, enter: () => npcs.play(n, 'IdleRelaxed', 0.3) },
+    { until: (t) => t > 1.6, tick: near, enter: () => { cur?.done(); cur = null; fx.sparks(n.pos.clone().add(V(0, 1.2, 0)), 0xd080ff, 30, 4); sfx('heal'); n.f.idle = 'IdleRelaxed'; n.f.talk = ['Talk', 'Talk2']; npcs.play(n, 'Stretch', 0.3); } },
+    // up, and straight to the bars (a walk: npcs.js legs)
+    { until: (t) => t > 4.5 || Math.hypot(UP.x - n.pos.x, UP.z - n.pos.z) < 0.05, enter: () => npcs.play(n, 'IdleRelaxed', 0.3),
+      tick: (dt) => { const d = UP.clone().sub(n.pos).setY(0), L = d.length(); if (L > 0.02) n.pos.addScaledVector(d.normalize(), Math.min(L, 1.7 * dt)); n.root.position.copy(n.pos); near(dt); } },
+    { say: 'MYSTERIOUS PRISONER', text: 'Hahh... The fog\'s gone. I couldn\'t lift my head for weeks.', ...PRISONER, tick: near, enter: () => { n.pos.copy(UP); n.root.position.copy(UP); n.homeYaw = 0; } },
     { say: 'MYSTERIOUS PRISONER', text: 'You healed me, friend. Thank you.', ...PRISONER, tick: near },
     { say: 'MYSTERIOUS PRISONER', text: 'Now... lend me your Chainshot? There\'s no peg on my door, but I can see gold rings up there.', ...PRISONER, tick: near },
   );
   startStory(beats, () => {
-    cur?.done();
+    cur?.done(); cur = null;
+    if (up) npcs.play(n, n.f.idle, 0.3);   // (up at his bars as himself: not held in the last sip)
     audio.music('jail', 1);
     if (up) askChoice('LEND HIM THE CHAINSHOT?', [{ t: 'YES', dim: !G.hasChain, why: 'NO CHAINSHOT', a: () => prisonerEscape(n) }, { t: 'NO', a: () => audio.music('jail', 1) }]);
   });
@@ -2959,16 +3032,16 @@ function prisonerEscape(n) {
   const B = FORT.B, L = (u, v, y) => fortress.L(u, v, y);
   const hand = () => (n.bones.handR ? n.bones.handR.getWorldPosition(V(0, 0, 0)) : n.pos.clone().add(V(0, 1.3, 0)));
   const put = (p, yaw) => { n.pos.copy(p); if (yaw != null) n.yaw = yaw; n.root.position.copy(n.pos); n.root.rotation.y = n.yaw; };
-  const mix = (dt) => { n.mixer.update(dt); };
+  const mix = (dt) => { npcs.legs(n, dt); n.mixer.update(dt); };   // (his legs at the pace he's moved: npcs.js legs)
   const ease = (u) => u * u * (3 - 2 * u);
   let ch = null, dummies = [], chasers = [], held = null;
-  const ring = jail.rings[0].position.clone(), hatch = jail.hatch;
+  const ring = jail.rings[0].position.clone(), hatch = jail.hatch, FROM = n.pos.clone();   // (from where he stands: up at his bars)
   // the way out, a hero's way: through the keep's wall on the gate side (W0), the Chainshot to the gold ring on the wall
   // over the gate (fortress.grapples[0]: its ring, and where it sets you down on the wall walk), along the walk to its
   // outer lip, off it with a roll at the bottom, into the skeletons at the gate, and away down the road. All at a hero's
   // sprint (RUN): no gliding about
   const flat = (a, b) => { const d = b.clone().sub(a); d.y = 0; return d.normalize(); }, yawOf = (d) => Math.atan2(d.x, d.z);
-  const G1 = fortress.grapples?.[0], RUN = 8.5;
+  const G1 = fortress.grapples?.[0], RUN = 8.5, CHASE = 6.4;   // (the army after him: a little slower than he is)
   const W0 = L(458, -13.6, B + 21.5), RING = G1 ? G1.p.clone() : L(431.6, -14, B + 21.15), TOP = G1 ? G1.land.clone() : L(433.0, -12.6, B + 18.05);
   const EDGE = L(426.9, -12.2, B + 18.05), LAND = L(420.5, -11.2, B), PACK = L(415, -1.5), AWAY = flat(L(415, -1.5), L(300, 0));
   LAND.y = world.ground(LAND.x, LAND.z, B + 6); PACK.y = world.ground(PACK.x, PACK.z, B + 6);
@@ -2992,7 +3065,7 @@ function prisonerEscape(n) {
         mix(dt); if (held) held.position.copy(hand());
         const a = hand();
         if (t < 0.3) ch.set(a, a.clone().lerp(ring, t / 0.3));
-        else { const u = ease(Math.min(1, (t - 0.3) / 0.9)); put(jail.prisonerAt.clone().lerp(ring.clone().add(V(0, -1.4, 0)), u)); ch.set(hand(), ring); if (t > 1.25) { put(n.pos.clone().lerp(hatch.clone().add(V(0, 1.2, 0)), Math.min(1, (t - 1.25) / 0.5))); } }
+        else { const u = ease(Math.min(1, (t - 0.3) / 0.9)); put(FROM.clone().lerp(ring.clone().add(V(0, -1.4, 0)), u)); ch.set(hand(), ring); if (t > 1.25) { put(n.pos.clone().lerp(hatch.clone().add(V(0, 1.2, 0)), Math.min(1, (t - 1.25) / 0.5))); } }
         shot(jail.at(0, 1.4, -JAIL.L + 13), ring.clone().add(V(0, -1.2, 0)), dt, 3);
       },
       enter: () => { npcs.play(n, 'Point', 0.1); sfx('chain_fire'); jail.freeCell(); ch = npcChain(hand()); setTimeout(() => { sfx('chain_bite'); sfx('chain_pull'); npcs.play(n, 'Hang', 0.1); }, 300); } },
@@ -3047,13 +3120,15 @@ function prisonerEscape(n) {
         mix(dt);
         const p = PACK.clone().addScaledVector(AWAY, RUN * t); p.y = world.ground(p.x, p.z, p.y + 4); put(p, yawOf(AWAY));
         if (Math.random() < dt * 30) fx.dust(n.pos.clone(), 2, 0xb8a888);
-        for (const c of chasers) { c.g.mixer.update(dt); const q = c.from.clone().addScaledVector(AWAY, Math.max(0, t - c.d) * 7.6); q.y = world.ground(q.x, q.z, q.y + 4); c.root.position.copy(q); c.root.rotation.y = yawOf(AWAY); }
+        for (const c of chasers) {   // (each off on its turn, its run timed to the ground it covers: no skating)
+          if (t > c.d && !c.going) { c.going = true; c.g.play('Run', 0.12); if (c.g.acts.Run) c.g.acts.Run.timeScale = CHASE / (c.K.speed || 3); }
+          c.g.mixer.update(dt); const q = c.from.clone().addScaledVector(AWAY, Math.max(0, t - c.d) * CHASE); q.y = world.ground(q.x, q.z, q.y + 4); c.root.position.copy(q); c.root.rotation.y = yawOf(AWAY); }
         { const back = fortress.d.clone(), side = fortress.t.clone(); shot(n.pos.clone().addScaledVector(back, 5.5).addScaledVector(side, 2.6).add(V(0, 2.6, 0)), n.pos.clone().addScaledVector(back, -5).add(V(0, 1.2, 0)), dt, 6); }
       },
       enter: () => {
         n.strap(); npcs.play(n, 'Sprint', 0.1); sfx('roar', { rate: 1.4, vol: 0.5 });
         fortress.setGate(true, true);
-        for (let i = 0; i < 9; i++) { const from = L(424 + (i % 3), (i % 3 - 1) * 2.2); from.y = world.ground(from.x, from.z, B + 6); const c = grunts.spawn(i % 4 === 3 ? 'skeleton' : 'goblin', from, {}); if (c) { c.d = 0.4 + i * 0.22; c.from = from; c.g.play('Run', 0.1); grunts.go(c, 'emote'); chasers.push(c); } }
+        for (let i = 0; i < 9; i++) { const from = L(424 + (i % 3), (i % 3 - 1) * 2.2); from.y = world.ground(from.x, from.z, B + 6); const c = grunts.spawn(i % 4 === 3 ? 'skeleton' : 'goblin', from, {}); if (c) { c.d = 0.4 + i * 0.22; c.from = from; grunts.go(c, 'emote'); chasers.push(c); } }
         setTimeout(() => sfx('gob_grunt', { rate: 1.3, vol: 0.9 }), 500);
       } },
     // back in the jail
@@ -3235,7 +3310,7 @@ function gharnEnd() {
       tick: (dt, t) => { gk.cine(dt, G.time + t); const p = gk.skull.position; G.camLook = p.clone(); camera.lookAt(p); } },
     { say: 'PIP', text: 'The curse is still in that skull. End it, hero!', ...PIP, auto: 3.4, tick: (dt, t) => {
       gk.stepFlakes(dt, G.time + t); gk.stepSkull(dt);
-      const to = stand(), u = Math.min(1, t / 1.6); player.pos.lerp(to, u * 0.15); const s = skullAt(); player.facing = Math.atan2(s.x - player.pos.x, s.z - player.pos.z);
+      const to = stand(), d = to.clone().sub(player.pos).setY(0), L = d.length(); if (L > 0.05) player.pos.addScaledVector(d.normalize(), Math.min(L, Math.min(4.2, 0.8 + t * 5) * dt)); player.pos.y += (to.y - player.pos.y) * Math.min(1, dt * 8); const s = skullAt();   // (up to the skull at a jog, his legs keeping the pace) player.facing = Math.atan2(s.x - player.pos.x, s.z - player.pos.z);
       heroAngle(dt);
       if (Math.random() < dt * 20) fx.sprite(s.clone().add(V((Math.random() - 0.5) * 0.8, Math.random() * 0.8, (Math.random() - 0.5) * 0.8)), 0x7030b0, { v: V(0, 0.6, 0), life: 0.8, size: 0.35 });
     }, enter: () => { gk.root.visible = false; if (player.item !== 'sword') { player.setItem('sword'); hud.item('sword'); } if (!player.armed) player.setArmed(true); player.clearLayers(0.1); player.layer('Raise', { ts: 0.8, fadeIn: 0.2, keep: true }); sfx('lting', { vol: 0.8 }); } },
@@ -3454,10 +3529,12 @@ function startCine(kind) {
 function endCine() {
   const tm = G.talkMount; G.talkMount = null;
   G.state = 'play';
+  const keepArmed = !!G.cine?.keepArmed;
   G.cine = null;
   hud.letterbox(false);
   player.state = 'attack';   // so toFree doesn't think a combo is pending
   player.toFree(0.25);
+  player.afterScene(!!G.keepArmed || keepArmed); G.keepArmed = false;   // (unarmed after, the shield on his back: unless the scene handed him the sword)
   player.combo.t = 0;
   rig.yaw = Math.atan2(camera.position.x - player.pos.x, camera.position.z - player.pos.z);
   rig.snap = true;
@@ -3523,7 +3600,7 @@ function drawSword() {
   if (player.hasShield) player.attach('Shield', 'shieldBack');
   world.takeSword();
   player.equipLegend();
-  player.setArmed(true);
+  player.setArmed(true); G.keepArmed = true;   // (the sword from the stone: it stays in his hand after the scene)
   player.layer('Raise', { ts: 1, fadeIn: 0.2 });
   hud.flash();
   sfx('sword');
@@ -3968,8 +4045,17 @@ function updateHandJar() {
 // the ocarina: its tune calls the horse. Outside, it comes at a gallop into view, rears up beside you, and you're in
 // the saddle; in a dungeon or a grotto nothing can hear it
 window.__game.ocarina = (w) => playOcarina(w);   // (debug)
+// where the ocarina can't be played (the dungeons, the games, a race: the horse you raced on is the one you have till
+// you're home): Pip's line for it, or null
+function ocarinaBlocked() {
+  if (G.racing || G.voyage) return ['No swapping horses mid-race! This one\'s ours till we\'re home.', 'ocarace', 6];
+  if (archery.on) return ['Not in the middle of the tournament!', 'ocaarch', 6];
+  if (G.inIce) return ['Not in Tilda\'s grotto! The fish would scatter.', 'ocaice', 6];
+  if (G.inKeep || G.inGrotto || G.summit || G.inSky || G.inJail || G.inGharn) return ['No horse can hear it in here.', 'nohear', 6];
+  return null;
+}
 function playOcarina(which = 'horse') {
-  if (G.state !== 'play' || riding() || player.state !== 'free') return;
+  if (G.state !== 'play' || riding() || player.state !== 'free' || ocarinaBlocked()) return;
   if (player.armed) player.setArmed(false);   // (hands free for the ocarina, and for the reins after)
   if (['bow', 'chain', 'hammer', 'jar'].includes(player.item)) { player.stowed = player.item === 'jar' ? null : player.item; player.item = 'sword'; player.aiming = false; hud.item('sword'); }
   const wing = which === 'pegasus', steed = wing ? pegasus : MOUNTS[0], owned = wing ? G.hasPegasus : G.hasHorse, tuneT = wing ? 4.6 : 3.45;
@@ -4050,6 +4136,7 @@ function closeWheel() {
   const it = ITEMS()[G.wheel.sel];
   if (it?.off) { /* (greyed out here) */ }
   else if (it?.jar) holdJar(it.idx);
+  else if (it?.call && ocarinaBlocked()) { sfx('deny', { vol: 0.5 }); pipSay(...ocarinaBlocked()); }
   else if (it?.call) setTimeout(() => playOcarina(it.call), 0);
   else if (it && !it.locked && it.key !== player.item) { player.setItem(it.key); hud.item(it.key); sfx('wheel', { rate: 1.25 }); }
   G.wheel = null;
@@ -5032,7 +5119,7 @@ function shopItems() {
       if (!pay(price)) return;
       G.fortKey = true; purseWide(); closeShop();
       OLLO_KEY.k.visible = false;   // (the one leaning on his pole goes as you lift yours: never two on screen)
-      const key = XT.BossKey.clone(); key.traverse((m) => { if (m.isMesh) { m.material = [].concat(m.material).map((x) => { const y = x.clone(); y.uniforms?.uColor?.value.multiply(new THREE.Color(0.55, 0.5, 0.62)); return y; }); if (m.material.length === 1) m.material = m.material[0]; } });
+      const key = gharnKey();
       holdUp('key', "GHARN'S KEY", ['Gharn\'s own key! It\'s heavy... and cold.', 'The door on his fortress roof. Fly up there and open it!'], null, key);
     } });
   }
@@ -6812,6 +6899,8 @@ keep.hooks.guards = () => pipSay('The bars slammed shut! Beat them all!', 'bars'
 keep.hooks.crystal = () => pipSay('Quick, the bars are up!', 'crystal', 20);
 keep.hooks.key = (n) => { hud.keys(n); holdUp('key', 'SMALL KEY', [(G.smallKeys = (G.smallKeys || 0) + 1) === 1 ? 'A small key! It opens one locked door.' : 'A small key!'], null, propOf(keep.tpl.Key, 2)); };
 keep.hooks.keys = (n) => hud.keys(n);
+// every dungeon lock opens with its key in it (keep and sky base alike)
+keep.hooks.unlock = skyBase.hooks.unlock = (lock, kind, pop, done) => unlockScene({ lock, key: kind === 'BossKey' ? XT.BossKey : keep.tpl.Key, keyScale: kind === 'BossKey' ? 0.9 : 1.4, pop, done });
 keep.hooks.lever = (r) => { pipToast('A bridge slid out!', 12); if (r?.bridge) setTimeout(() => miniShot(r.bridge.m.position.clone(), 1.6, 3), 450); };
 keep.hooks.gems = (c) => { spawnGem(c.p.clone().add(V(0, 1.2, 0)), 20); hud.banner('RED GEM', ''); };
 // the boss key: this one matters, so it gets the hold-up and a word from Pip
@@ -7056,7 +7145,7 @@ function updatePlay(dt, gdt, inp) {
   const folk = tipTalk || lockTalk || (calm ? npcs.near(player.pos) : null);
   if (tipTalk) { inp = { ...inp, use: true, tip: false }; sfx('fairy', { vol: 0.5, rate: 1.2 }); }   // (Pip calls them over)
   const callN = !folk && lockN && (player.state === 'free' || saddle) ? lockN : null;   // (locked on, out of reach: the tip button calls them)
-  hud.prompt(nearSword ? 'E / A  DRAW THE SWORD' : folk ? `SHIFT / B  TALK TO ${folk.f.name}` : callN ? `T / \u25B6  CALL ${callN.f.name}` : G.horsePrompt || '',
+  hud.prompt(nearSword ? 'E / A  DRAW THE SWORD' : folk ? `SHIFT / B  TALK TO ${folk.f.name}` : callN ? (callN.f.key === 'prisoner' ? 'T / \u25B6  SEND PIP OVER' : `T / \u25B6  CALL ${callN.f.name}`) : G.horsePrompt || '',
     nearSword ? V(0, world.ground(0, 0, HUB_H + 4) + 1.4, 0) : (folk || callN) ? (folk || callN).pos.clone().add(V(0, ((folk || callN).f.h || 1.5) + 0.2, 0)) : G.horseAt || null);
   if (folk && saddle && (inp.roll || inp.use)) G.talkMount = riding();   // (talking from the saddle: back in it after)
   if (nearSword && inp.use) {
@@ -7121,7 +7210,7 @@ function updatePlay(dt, gdt, inp) {
   if (inp.tip && ['free', 'attack', 'guard'].includes(player.state) && !G.swarm) {
     const text = player.target && !player.target.isNpc ? (player.target.kind === 'gharnking' ? gharnTip() : tipFor(player.target)) : roomTip() || hintFor(G, world.unlocked);
     startStory([{ say: 'PIP', text, ...PIP, tick: () => { G.fairy = player.pos.clone().add(V(Math.sin(player.facing + 0.6) * 0.7, 1.55, Math.cos(player.facing + 0.6) * 0.7)); } }]);
-    G.cine.freeze = true;
+    G.cine.freeze = true; G.cine.keepArmed = true;   // (a tip mid-fight: the sword stays out)
     sfx('fairy', { vol: 0.5, rate: 1.2 });
     return;
   }
@@ -7142,9 +7231,9 @@ function updatePlay(dt, gdt, inp) {
       else { G.bootsOn = G.bootsOn === false; sfx(G.bootsOn ? 'bootson' : 'bootsoff'); hud.toast(G.bootsOn ? 'FLOAT BOOTS' : 'PLAIN BOOTS'); if (!G.bootsOn) player.hover = null; }
     }
     if (inp.light) { G.nightLight = !G.nightLight; sfx(G.nightLight ? 'lighton' : 'lightoff'); pipSay(G.nightLight ? 'Bright as I can!' : 'Dimming down.', 'light'); }
-    if (inp.ocarina && player.state === 'free') {
+    if (inp.ocarina && (player.state === 'free' || G.racing || G.voyage)) {
       if (!G.hasHorse && !G.hasPegasus) pipSay(G.hasOcarina ? 'We don\'t have a horse to call yet.' : 'We\'d need an ocarina for that.', 'nohorse', 6);
-      else if (G.inKeep || G.inGrotto || G.summit || G.inSky) pipSay('No horse can hear it in here.', 'nohear', 6);
+      else if (ocarinaBlocked()) { sfx('deny', { vol: 0.5 }); pipSay(...ocarinaBlocked()); }
       else {
         const both = G.hasHorse && G.hasPegasus, near = both ? MOUNTS.find((m) => m.owned && m.root.visible && !m.riding && m.pos.distanceTo(player.pos) < 14) : null;
         const which = near ? (near === pegasus ? 'horse' : 'pegasus') : G.hasPegasus && (!G.hasHorse || G.lastMount !== 'horse') ? 'pegasus' : 'horse';
@@ -7777,9 +7866,11 @@ function updateAtmosphere(dt, at) {
   U.uSunCol.value.copy(atm.sun).lerp(new THREE.Color(1.3, 1.3, 1.5), flash * 0.7);
   U.uAmb.value.copy(atm.amb).lerp(new THREE.Color(0.9, 0.92, 1.1), flash * 0.7);
   // (a long view: Gharn's fortress rising, or standing over you)
-  const see = Math.max(G.farSee || 0, G.fortSee || 0, G.racing ? 230 : 0);
-  U.uFogNear.value = see ? Math.max(atm.near, see * 0.35) : atm.near;
-  U.uFogFar.value = see ? Math.max(atm.far, see) : atm.far;
+  // (eased in and out over a couple of seconds: coming up on the fortress, the far hills thin into view, never a pop)
+  const seeWant = Math.max(G.farSee || 0, G.fortSee || 0, G.racing ? 230 : 0);
+  const see = (G.seeNow = (G.seeNow ?? seeWant) + (seeWant - (G.seeNow ?? seeWant)) * (1 - Math.exp(-dt * (G.cine || G.state !== 'play' ? 6 : 0.9))));
+  U.uFogNear.value = Math.max(atm.near, see * 0.35);
+  U.uFogFar.value = Math.max(atm.far, see);
   sky.material.uniforms.uZen.value.copy(atm.zen).lerp(new THREE.Color(0.6, 0.6, 0.85), flash * 0.8);
   renderer.setClearColor(atm.fog);
 }
@@ -7961,9 +8052,19 @@ window.__game.touch = touch;
 
 // ---------------------------------------------------------------- loop
 let last = performance.now();
+// a fault anywhere in a frame is caught where it happens, logged once (with where), and the game runs on: the next
+// frame is asked for first, so nothing can stop the loop. window.__game.faults lists them (the smoke test reads it)
+const FAULTS = new Map();
+function fault(where, e) {
+  const k = `${where}: ${e?.message || e}`;
+  const n = (FAULTS.get(k) || 0) + 1;
+  FAULTS.set(k, n);
+  if (n === 1) console.error(`[fault] ${where}`, e);
+}
+window.__game.faults = () => [...FAULTS.entries()].map(([k, n]) => `${k} (x${n})`);
 function frame(now) {
-  tick(now);
   requestAnimationFrame(frame);
+  try { tick(now); } catch (e) { fault('frame', e); }
 }
 window.__game.step = (n = 1, ms = 1000 / 60) => { for (let i = 0; i < n; i++) tick(last + ms); };
 window.__game.view = (ang = 0, dist = 2.6, h = 1.0) => {
@@ -7986,6 +8087,7 @@ function tick(now) {
   if (inp.any && G.state !== 'title') audio.init();   // (resumes a context the browser held back)
   updatePipSay(dt);   // (Pip's mid-play box: gives way to cutscenes and menus)
   if (G.state !== 'title' || G.tStage !== 'menu') titlePip.stop();
+  try {   // (the state's own update, fenced: a fault here, and the world still moves and the frame still draws)
   if (G.state === 'title') {
     titleInput(dt, inp);
     if (G.state === 'title' && G.tStage === 'menu') titlePip.update(dt, inp);
@@ -8024,6 +8126,8 @@ function tick(now) {
   } else {
     updateEnding(dt, inp);
   }
+  } catch (e) { fault(`state ${G.state}`, e); }
+  try {   // (the world's updates, fenced)
   world.update(gdt, t);
   if (G.state !== 'play' || G.mapOpen) mmapC.classList.add('hidden');
   updateBeam(dt);
@@ -8036,6 +8140,7 @@ function tick(now) {
   npcs.update(dt, t, player, G, G.talking, box.typing);
   kipFidget(dt);
   updateFlights(dt);
+  updateLooseLocks(dt);
   coop.update(dt, camera);   // the other heroes, and what this one sends them
   touch.update();
   $('pbox').classList.toggle('on', G.state === 'play' && !!hud.promptRaw && !box.open);
@@ -8056,6 +8161,7 @@ function tick(now) {
   if (!G.endFrozen) updateSips(dt);   // (potions in hand, at the lips; corks in the air)
   platformsAway(!!archery.on);
   audio.listen(camera); updateFires(dt); updateCrowd(); audio.emitters();   // (the ear where the eye is; the world's loops)
+  } catch (e) { fault('world', e); }
   pipe.render(scene, camera);
   if (G.endShoot) { G.endShoot = false; G.endFrozen = true; endPhoto(); }   // (right after the frame's drawn: the canvas still holds it)
 }

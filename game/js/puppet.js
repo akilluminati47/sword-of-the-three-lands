@@ -95,6 +95,19 @@ export function puppet(rig, clips, heroRest, names, once = []) {
       P.cur = a;
     },
     talk(on, t) { if (mouth) face.uniforms.tMap.value = on && Math.sin(t * 22) > 0 ? mouth[1] : mouth[0]; },
+    // legs at the pace a scene moves the body along its own path (no gliding): `at` is where it stands (world), and
+    // since the last call the ground it covered picks Walk / Run / Sprint, timed like the hero's stride (player.js
+    // STRIDE, metres a loop) scaled by s, its size against his; stopped, the stance. Over 0.6 m in a frame is a cut
+    pace(at, dt, s = 1, stance = 'IdleRelaxed') {
+      const L = P.legAt || (P.legAt = at.clone()), v = dt > 0 ? Math.hypot(at.x - L.x, at.z - L.z) / dt : 0;
+      L.copy(at);
+      if (v * dt > 0.6) { P.legSp = 0; return 0; }
+      const sp = (P.legSp = (P.legSp || 0) + (v - (P.legSp || 0)) * (1 - Math.exp(-dt * 10)));
+      const want = sp < 0.25 ? stance : sp < 3.0 * s ? 'Walk' : sp < 5.5 * s || !acts.Sprint ? 'Run' : 'Sprint';
+      if (acts[want]) { const dur = acts[want].getClip().duration; P.play(want, 0.2, want in STRIDE ? Math.min(5.5 * dur, Math.max(0.3, sp * dur / (STRIDE[want] * s))) : 1); }   // (at most 5.5 loops a second)
+      return sp;
+    },
   };
   return P;
 }
+const STRIDE = { Walk: 0.62, Run: 1.15, Sprint: 1.65 };   // (player.js STRIDE)

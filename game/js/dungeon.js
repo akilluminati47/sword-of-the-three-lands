@@ -1449,12 +1449,20 @@ export class Keep {
       if (dr.lock) dr.lock.visible = !dr.opened;
       if (dr.req === 'locked' && !dr.opened && !dr.lockedIn && player.state === 'free' && player.pos.distanceTo(dr.bars.position) < 2.6) {
         if (this.keys > 0) { prompt = 'E / A  UNLOCK THE DOOR'; this.promptAt = V(dr.bars.position.x, this.Y + 1.6, dr.bars.position.z); } else this.hooks.toast?.('Locked. We need a small key.');
-        if (inp.use && this.keys > 0) { this.keys--; this.sfx('unlock'); this.openDoor(dr); this.hooks.keys?.(this.keys); }
+        if (inp.use && this.keys > 0) {   // (the key in, a turn, the lock springs: main.js unlockScene)
+          this.keys--; this.hooks.keys?.(this.keys);
+          const open = () => this.openDoor(dr);
+          if (this.hooks.unlock && dr.lock) this.hooks.unlock(dr.lock, 'Key', open); else { this.sfx('unlock'); open(); }
+        }
       }
       if (dr.req === 'boss' && !dr.opened && !dr.lockedIn && player.state === 'free' && player.pos.distanceTo(dr.bars.position) < 2.8) {   // (shut behind you in a boss fight: no prompt)
         const busy = dr.ra.type === 'shell' && !dr.ra.solved;
         if (busy) this.hooks.toast?.('Not while it\'s still alive!'); else if (this.bossKey) { prompt = 'E / A  OPEN THE BOSS DOOR'; this.promptAt = V(dr.bars.position.x, this.Y + 1.8, dr.bars.position.z); } else this.hooks.toast?.('The boss key opens this one.');
-        if (inp.use && this.bossKey && !busy) { this.bossKey = false; this.sfx('unlock'); this.sfx('gate', { vol: 0.7 }); this.openDoor(dr, true); this.hooks.bossDoor?.(dr); }
+        if (inp.use && this.bossKey && !busy) {
+          this.bossKey = false;
+          const open = () => { this.sfx('gate', { vol: 0.7 }); this.openDoor(dr, true); }, after = () => this.hooks.bossDoor?.(dr);
+          if (this.hooks.unlock && dr.lock) this.hooks.unlock(dr.lock, 'BossKey', open, after); else { this.sfx('unlock'); open(); after(); }
+        }
       }
       if (dr.glow) dr.glow.visible = !dr.opened;
     }

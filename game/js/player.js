@@ -597,9 +597,20 @@ export class Player {
   attach(prop, socket) {
     const g = this.props[prop], s = this.sockets[socket];
     if (!g || !s?.bone) return;
+    (this.hung ||= {})[prop] = socket;
     s.bone.add(g);
     g.matrix.copy(this.boneInv(s.bone)).multiply(s.M);
     g.matrixWorldNeedsUpdate = true;
+  }
+
+  // after any scene or talk: no guard or bash left hanging, the shield on his back, the sword away. A scene that hands
+  // him something to hold says so (keepArmed: the sword from the stone; G.newItem: the pick-up rule), and that wins
+  afterScene(keepArmed = false) {
+    if (this.blockL) { this.endLayer(this.blockL, 0.1); this.blockL = null; }
+    this.blocking = false; this.blockKind = null; this.shieldMode = null; this.shieldHeld = false; this.shieldOut = false;
+    if (this.mv?.name === 'ShieldBash') this.mv = null;
+    if (this.hasShield) this.attach('Shield', 'shieldBack');
+    if (this.armed && !keepArmed) this.setArmed(false);
   }
 
   setArmed(a) {
@@ -686,9 +697,22 @@ export class Player {
     return this.armed ? 'Idle' : 'IdleRelaxed';
   }
 
+  // a scene that moves the hero itself (its tick sets pos; no input): how fast and which way he was carried since his
+  // last update, so his legs keep that pace instead of gliding. More than 0.6 m in a frame is a cut, not a walk
+  carried(dt, inp) {
+    const e = this.endPos;
+    let v = 0, dx = 0, dz = 0;
+    if (!inp && e && dt > 0 && (this.state === 'free' || this.state === 'cine')) { dx = this.pos.x - e.x; dz = this.pos.z - e.z; v = Math.hypot(dx, dz) / dt; }
+    if (v * dt > 0.6) { this.scriptSp = 0; return; }   // (in game time: slowed down, the stride still matches the ground)
+    this.scriptSp = (this.scriptSp || 0) + (v - (this.scriptSp || 0)) * (1 - Math.exp(-dt * 12));
+    if (v > 0.05) (this.scriptDir ||= V(0, 0, 1)).set(dx, 0, dz).normalize();
+  }
+
   updateLoco(dt) {
-    const sp = this.speed, T = Object.fromEntries(LOCO.map((n) => [n, 0]));
-    const lockLike = this.target || this.lockMode || (this.blocking && this.shieldMode !== 'run') ? 1 : 0;   // (running behind the shield: plain running)
+    const scr = (this.scriptSp || 0) > 0.08 && this.speed < 0.3, sp = scr ? this.scriptSp : this.speed, T = Object.fromEntries(LOCO.map((n) => [n, 0]));
+    const hv = scr ? this.scriptDir.clone().multiplyScalar(sp) : this.hv, sideways = scr && this.scriptDir.dot(this.F) < 0.6;   // (carried sideways or back: the strafes and the backstep)
+    (this.endPos ||= this.pos.clone()).copy(this.pos);
+    const lockLike = this.target || this.lockMode || sideways || (this.blocking && this.shieldMode !== 'run') ? 1 : 0;   // (running behind the shield: plain running)
     this.lockW += (lockLike - this.lockW) * (1 - Math.exp(-dt * 10));
     const fw = 1 - this.lockW, lw = this.lockW, idle = this.idleKind();
     if (fw > 0) {
@@ -704,7 +728,7 @@ export class Player {
       }
     }
     if (lw > 0) {
-      const F = this.F, R = this.R, f = this.hv.dot(F), s = this.hv.dot(R), mv = sm(0.05, 1.0, sp);
+      const F = this.F, R = this.R, f = hv.dot(F), s = hv.dot(R), mv = sm(0.05, 1.0, sp);
       T.LockIdle += (1 - mv) * lw;
       const a = Math.abs(f) + Math.abs(s);
       if (a > 1e-3) {
@@ -858,6 +882,7 @@ export class Player {
   // ---------------------------------------------------------------- per frame
   update(dt, inp, camYaw, world, enemies) {
     this.t += dt;
+    this.carried(dt, inp);
     this.stateT += dt;
     this.iframes = Math.max(0, this.iframes - dt);
     this.launchT = this.grounded ? 0 : Math.max(0, (this.launchT || 0) - dt);
@@ -966,6 +991,7 @@ export class Player {
       } else { this.blockKind = null; if (this.hasShield) this.attach('Shield', 'shieldBack'); }
     }
     if (!this.blocking && this.shieldOut && this.mv?.name !== 'ShieldBash') { this.shieldOut = false; if (this.hasShield) this.attach('Shield', 'shieldBack'); }
+    else if (!this.blocking && !this.shieldOut && this.hasShield && this.hung?.Shield === 'shieldFront' && !(this.state === 'attack' && this.mv?.name === 'ShieldBash')) this.attach('Shield', 'shieldBack');   // (never left out in front)
 
     switch (this.state) {
       case 'free': this.updFree(dt); break;

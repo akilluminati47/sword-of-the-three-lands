@@ -297,6 +297,14 @@ export class Grunts {
     c.g.play('Hurt', 0.05);
   }
 
+  alive(c) { return !!c && this.list.includes(c) && !c.e.dead && !['dying', 'gone'].includes(c.state); }
+  // the nearest of the jail's guards still standing (for a prisoner let out of its cell)
+  jailer(c) {
+    let best = null, bd = 30;
+    for (const x of this.list) if (x.jailGuard && this.alive(x)) { const d = x.e.pos.distanceTo(c.e.pos); if (d < bd) { bd = d; best = x; } }
+    return best;
+  }
+
   endSquabble(c) { const m = c.mate; c.mate = null; if (m) { m.mate = null; if (m.state === 'squabble') this.go(m, 'idle'); } if (c.state === 'squabble') this.go(c, 'idle'); }
 
   update(dt, hero, t, canSee = () => true) {
@@ -377,8 +385,28 @@ export class Grunts {
         case 'caged':   // behind bars (the jail): it watches you go by, and rattles and jeers when you come close
           face = toP;
           if (d < 5 && c.cool <= 0) { c.cool = rnd(2.4, 4.2); this.taunt(c); this.sfx('clank', { at: c.e.pos, rate: rnd(1.0, 1.3), vol: 0.5 }); }
-          if (c.cage?.open) { this.go(c, 'emote'); this.taunt(c); }
+          if (c.cage?.open) { const j = this.jailer(c); if (j) { c.foe = j; this.go(c, 'feud'); this.taunt(c); } else { this.go(c, 'emote'); this.taunt(c); } }
           break;
+        case 'feud': {   // a prisoner out of its cell goes for its jailers first, blow for blow (the guard gives as good back);
+          // none left standing, then you
+          const b = this.alive(c.foe) ? c.foe : (c.foe = c.cage ? this.jailer(c) : null);
+          if (!b) { this.go(c, 'emote'); this.taunt(c); break; }
+          const bx = b.e.pos.x - e.pos.x, bz = b.e.pos.z - e.pos.z, bd = Math.hypot(bx, bz);
+          face = Math.atan2(bx, bz);
+          if (bd > K.reach - 0.3) { want = K.speed; if (c.g.cur !== c.g.acts.Run) c.g.play('Run', 0.2); }
+          else if (c.cool <= 0) {
+            c.cool = rnd(0.9, 1.5); c.hitT = 0.32;
+            c.g.play(Math.random() < 0.5 ? 'Slash' : 'Overhead', 0.08, 0.9);
+            this.sfx('swing', { at: c.e.pos, rate: 1.05, vol: 0.5 });
+          }
+          if (c.hitT > 0 && (c.hitT -= dt) <= 0 && bd < K.reach + 0.5) {
+            const nx = bx / (bd || 1), nz = bz / (bd || 1);
+            this.onHit(b, { dmg: 1, kb: 3 }, true, false, b.e.pos.clone().add(V(0, 1.1, 0)), nx, nz);
+            if (this.alive(b) && !['feud', 'hurt', 'stunned'].includes(b.state)) { b.foe = c; this.go(b, 'feud'); }
+            else if (this.alive(b)) b.foe = c;   // (back at it once the hurt wears off)
+          }
+          break;
+        }
         case 'hunt': {   // a search party's trooper after the wildlife: up to a bug and a swing at it
           const b = c.prey;
           if (!b || b.dead || b.state === 'dying' || sees) { c.prey = null; this.go(c, sees ? 'emote' : 'idle'); if (sees) this.taunt(c); break; }
@@ -462,7 +490,7 @@ export class Grunts {
           if (c.t > 0.95) { this.go(c, 'chase'); c.cool = rnd(0.9, 1.6); c.g.play('Run', 0.2); }
           break;
         case 'hurt':
-          if (c.t > c.stun) { this.go(c, 'chase'); c.cool = Math.max(c.cool, 0.4); c.g.play('Run', 0.2); }
+          if (c.t > c.stun) { this.go(c, this.alive(c.foe) ? 'feud' : 'chase'); c.cool = Math.max(c.cool, 0.4); c.g.play('Run', 0.2); }
           break;
         case 'stunned':   // the Chainshot's freeze: the hurt flash pulses until it shakes it off
           if (c.t % 0.55 < 0.12) e.flash = Math.max(e.flash, 0.02);
