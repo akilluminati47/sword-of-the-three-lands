@@ -1366,7 +1366,7 @@ function snapshot() {
     coins: G.coins, jars: G.jars.slice(), jarsBought: G.jarsBought, oskaIntro: !!G.oskaIntro, freeJar: !!G.freeJar, freeJarGot: !!G.freeJarGot, hasMap: !!G.hasMap, mapPaid: !!G.mapPaid, heard: G.heard, toBram: !!G.toBram, bramHunt: !!G.bramHunt, post: { jb: G.jarsBroken || 0, jl: G.jarsLost || 0, jr: G.jarsReplaced || 0, kit: G.kitAsk || 0, kitDone: !!G.kitDone, bag1: !!G.bag1, bag2: !!G.bag2, purse: G.purse || 999, brw: !!G.blackRaceWon, brr: G.blackRaceRuns || 0 }, tildaFish: G.tildaFish || 0, tildaFishN: G.tildaFishN || 0, stinkersSold: G.stinkersSold || 0, potionJar: !!G.potionJar, mapSeen: wmap.save(), holesFound: grottos.holes.map((h, i) => (h.found ? i : -1)).filter((i) => i >= 0), tildaAsk: !!G.tildaAsk, tildaGiven: G.tildaGiven || 0, stinkers: G.stinkers || 0, metOllo: !!G.metOllo, bootsOn: G.bootsOn !== false,
     olloSpent: G.olloSpent || 0, fish: G.fishCaught || 0, fairies: G.fairiesJarred || 0, at: Date.now(), layout: binds.current(),
     hasHorse: !!G.hasHorse, hasOcarina: !!G.hasOcarina, horse: G.hasHorse ? [steed.pos.x, steed.pos.y, steed.pos.z, steed.yaw] : null,
-    kipHay: !!G.kipHay, oldSword: G.oldSword || null, darkCleared: !!G.darkCleared, gharnDone: !!G.gharnDone, fort: { revealed: !!G.fortRevealed, door: !!G.fortDoorSeen, quest: G.keyQuest || 0, key: !!G.fortKey, open: !!G.fortOpen, deal: !!G.keyDealHeard, pris: G.prisonerPotions || 0, free: !!G.prisonerFree, chainAt: G.chainAt || null, jail: !!G.jailSeen, horde: !!G.gkHordeDone, gangs: gangs?.save?.() || null }, events: { tAsk: !!G.tourneyAsk, aWon: !!G.archeryWon, aRuns: G.archeryRuns || 0, rAsk: !!G.raceAsk, rWon: !!G.raceWon, rRuns: G.raceRuns || 0, rWins: G.raceWins || 0, fAsk: !!G.fishAsk, fRuns: G.fishRuns || 0, fWins: G.fishWins || 0, fWon: !!G.fishWon }, hasPegasus: !!G.hasPegasus, pegasus: G.hasPegasus ? [pegasus.pos.x, pegasus.pos.y, pegasus.pos.z, pegasus.yaw] : null,
+    kipHay: !!G.kipHay, oldSword: G.oldSword || null, darkCleared: !!G.darkCleared, gharnDone: !!G.gharnDone, fort: { revealed: !!G.fortRevealed, door: !!G.fortDoorSeen, quest: G.keyQuest || 0, key: !!G.fortKey, open: !!G.fortOpen, deal: !!G.keyDealHeard, pris: G.prisonerPotions || 0, free: !!G.prisonerFree, chainAt: G.chainAt || null, chainPrice: !!G.chainPrice, jail: !!G.jailSeen, horde: !!G.gkHordeDone, gangs: gangs?.save?.() || null }, events: { tAsk: !!G.tourneyAsk, aWon: !!G.archeryWon, aRuns: G.archeryRuns || 0, rAsk: !!G.raceAsk, rWon: !!G.raceWon, rRuns: G.raceRuns || 0, rWins: G.raceWins || 0, fAsk: !!G.fishAsk, fRuns: G.fishRuns || 0, fWins: G.fishWins || 0, fWon: !!G.fishWon }, hasPegasus: !!G.hasPegasus, pegasus: G.hasPegasus ? [pegasus.pos.x, pegasus.pos.y, pegasus.pos.z, pegasus.yaw] : null,
     // (saved inside a grotto: you'll be standing beside its hole)
     ...(G.inGrotto ? { pos: grottos.exitOf(G.grottoHole).toArray() } : {}),
     ...(G.summit ? { checkpoint: null } : {}),   // (saved on the summit: back at the sky landing)
@@ -1851,7 +1851,7 @@ function bootFromSave(d) {
   G.metOllo = !!d.metOllo;
   const fo = d.fort || {}, ev = d.events || {};
   Object.assign(G, { fortRevealed: !!fo.revealed, fortDoorSeen: !!fo.door, keyQuest: fo.quest || 0, fortKey: !!fo.key, fortOpen: !!fo.open, keyDealHeard: !!fo.deal,
-    prisonerPotions: fo.pris || 0, prisonerFree: !!fo.free, chainAt: fo.chainAt || null, jailSeen: !!fo.jail, gkHordeDone: !!fo.horde,
+    prisonerPotions: fo.pris || 0, prisonerFree: !!fo.free, chainAt: fo.chainAt || null, chainPrice: !!fo.chainPrice, jailSeen: !!fo.jail, gkHordeDone: !!fo.horde,
     tourneyAsk: !!ev.tAsk, archeryWon: !!ev.aWon, archeryRuns: ev.aRuns || 0, raceAsk: !!ev.rAsk, raceWon: !!ev.rWon, raceRuns: ev.rRuns || 0, raceWins: ev.rWins || 0, fishAsk: !!ev.fAsk, fishRuns: ev.fRuns || 0, fishWins: ev.fWins || 0, fishWon: !!ev.fWon });
   if (G.fortRevealed) { fortress.build(false); if (G.fortOpen) fortress.open(true); if (G.prisonerFree && !d.gharnDone) fortress.free(); }
   if (G.prisonerFree && !d.gharnDone) { if (fo.gangs) gangs?.load?.(fo.gangs); else gangs?.spread?.(); }   // (an older save: the search parties sent out now)
@@ -4453,11 +4453,12 @@ function newsOf(n) {
   const k = n.f.key, st = npcs.stage(G);
   // Ollo: the free first jar Oska sends you for, the champion's deal, and after the end the horses the story needs from
   // him (the brown one first, then the winged one in stock): each "!" stays till it's bought
+  if (k === 'ollo' && G.chainAt === 'ollo' && !G.chainPrice) return 'chainprice';   // (the square's little drama: Ollo's price first)
   if (k === 'ollo') return G.freeJar && !G.freeJarGot && !olloParasol() ? 'freejar' : G.archeryWon && !G.fortKey && !G.keyDealHeard ? 'deal'
     : G.won && !G.hasHorse ? 'horse' : pegasusForSale() ? 'pegasus' : '';
   // Oska: only his "oi" at Ollo, and only if you haven't met Ollo yet (meet Ollo first and he's named his prices: no free jar)
   if (k === 'prisoner') return G.prisonerFree ? '' : (G.prisonerPotions || 0) >= 3 ? 'chain' : 'weak';
-  if (k === 'oska' && G.chainAt === 'ollo') return 'chain';
+  if (k === 'oska' && G.chainAt === 'ollo' && G.chainPrice) return 'chain';   // (then Oska: OI!)
   if (k === 'oska') return !G.oskaIntro && !G.metOllo ? 'owes' : G.keyQuest >= 2 && !G.tourneyAsk ? 'tourney' : '';
   if (k === 'saffron') return G.tourneyAsk && !G.archeryWon ? 'tourney' : '';
   if (k === 'bramble') return G.raceAsk && !G.raceWon ? 'race' : '';
@@ -4882,7 +4883,7 @@ function oskaChain(osk) {
   G.heard.oska = newsOf(osk);
   if (ollo) { osk.faceTo = ollo.pos; ollo.faceTo = osk.pos; }
   startStory([
-    beat('OSKA', 'That\'s your Chainshot on Ollo\'s carpet, isn\'t it? A goblin sold it to him this morning.', onChain),
+    beat('OSKA', 'Three thousand gems for your own Chainshot? A goblin sold it to him this morning!', onChain),
     beat('OSKA', 'OI! OLLO!', onOska, { auto: 1.6, enter: () => { npcs.play(osk, 'Point', 0.1); sfx('oi'); fx.shake = Math.max(fx.shake, 0.3); } }),
     beat('OLLO', 'What?! I paid good gems for that! Three thousand, it\'s worth!', onOllo, { enter: () => { if (ollo) npcs.play(ollo, 'Cower', 0.15); } }),
     beat('OSKA', 'I TOLD you that was not for sale!', onOska, { enter: () => { osk.grip?.(); npcs.play(osk, 'Raise', 0.15); sfx('sword', { rate: 0.9 }); fx.sparks(osk.pos.clone().add(V(0, 2.3, 0)), 0xffffff, 10, 3); } }),
@@ -7013,7 +7014,13 @@ function updatePlay(dt, gdt, inp) {
     if (h) { fallInto(h); return; }
   }
   if (folk && (inp.roll || inp.use) && folk.f.key === 'prisoner') { prisonerTalk(folk); return; }
-  if (folk && (inp.roll || inp.use) && folk.f.key === 'oska' && G.chainAt === 'ollo') { oskaChain(folk); return; }
+  if (folk && (inp.roll || inp.use) && folk.f.key === 'oska' && G.chainAt === 'ollo' && G.chainPrice) { oskaChain(folk); return; }
+  if (folk && (inp.roll || inp.use) && folk.f.shop && G.chainAt === 'ollo' && !G.chainPrice) {
+    G.metOllo = true; G.chainPrice = true; G.heard.ollo = newsOf(folk);
+    audio.music('ollo', 1.2);
+    startStory(talkBeats(ctx, folk, ['The Chainshot? Fine piece! A goblin sold it to me this morning, in a terrible hurry.', 'Yours, you say? Then you know what it\'s worth. Three thousand gems!']), openShop);
+    return;
+  }
   if (folk && (inp.roll || inp.use) && folk.f.shop && (G.keyQuest === 1 || (G.archeryWon && !G.fortKey && !G.keyDealHeard))) {
     G.metOllo = true;
     audio.music('ollo', 1.2);

@@ -80,21 +80,36 @@
   ]
  },
  "boar": {
-  "bangs": [],
+  "bangs": [
+   [
+    "KIP",
+    "oldsword"
+   ]
+  ],
   "shop": [
    "EMPTY JAR · 30 GEMS",
    "HORSE · 300 GEMS"
   ]
  },
  "maw": {
-  "bangs": [],
+  "bangs": [
+   [
+    "KIP",
+    "oldsword"
+   ]
+  ],
   "shop": [
    "EMPTY JAR · 30 GEMS",
    "HORSE · 300 GEMS"
   ]
  },
  "yak": {
-  "bangs": [],
+  "bangs": [
+   [
+    "KIP",
+    "oldsword"
+   ]
+  ],
   "shop": [
    "EMPTY JAR · 30 GEMS",
    "HORSE · 300 GEMS"
@@ -105,6 +120,10 @@
    [
     "ELDER BRAM",
     "gharn"
+   ],
+   [
+    "KIP",
+    "oldsword"
    ]
   ],
   "shop": [
@@ -113,7 +132,12 @@
   ]
  },
  "keep": {
-  "bangs": [],
+  "bangs": [
+   [
+    "KIP",
+    "oldsword"
+   ]
+  ],
   "shop": [
    "EMPTY JAR · 30 GEMS",
    "PURPLE POTION · 69 GEMS",
@@ -121,7 +145,12 @@
   ]
  },
  "sisters": {
-  "bangs": [],
+  "bangs": [
+   [
+    "KIP",
+    "oldsword"
+   ]
+  ],
   "shop": [
    "EMPTY JAR · 30 GEMS",
    "PURPLE POTION · 69 GEMS",
@@ -129,7 +158,12 @@
   ]
  },
  "throne": {
-  "bangs": [],
+  "bangs": [
+   [
+    "KIP",
+    "oldsword"
+   ]
+  ],
   "shop": [
    "EMPTY JAR · 30 GEMS",
    "PURPLE POTION · 69 GEMS",
@@ -141,6 +175,10 @@
    [
     "ELDER BRAM",
     "sky"
+   ],
+   [
+    "KIP",
+    "oldsword"
    ]
   ],
   "shop": [
@@ -149,7 +187,12 @@
   ]
  },
  "wisp": {
-  "bangs": [],
+  "bangs": [
+   [
+    "KIP",
+    "oldsword"
+   ]
+  ],
   "shop": [
    "EMPTY JAR · 30 GEMS",
    "HORSE · 300 GEMS"
@@ -157,6 +200,10 @@
  },
  "shell": {
   "bangs": [
+   [
+    "KIP",
+    "oldsword"
+   ],
    [
     "TILDA",
     "icefish"
@@ -170,6 +217,10 @@
  "shade": {
   "bangs": [
    [
+    "KIP",
+    "oldsword"
+   ],
+   [
     "TILDA",
     "icefish"
    ]
@@ -181,6 +232,10 @@
  },
  "summit": {
   "bangs": [
+   [
+    "KIP",
+    "oldsword"
+   ],
    [
     "TILDA",
     "icefish"
@@ -194,6 +249,10 @@
  "freed": {
   "bangs": [
    [
+    "KIP",
+    "oldsword"
+   ],
+   [
     "TILDA",
     "icefish"
    ]
@@ -205,6 +264,10 @@
  },
  "icefish": {
   "bangs": [
+   [
+    "KIP",
+    "oldsword"
+   ],
    [
     "TILDA",
     "icefish"
@@ -222,6 +285,10 @@
     "fortress"
    ],
    [
+    "KIP",
+    "oldsword"
+   ],
+   [
     "OLLO",
     "horse"
    ]
@@ -236,6 +303,10 @@
    [
     "ELDER BRAM",
     "fortress"
+   ],
+   [
+    "KIP",
+    "oldsword"
    ],
    [
     "OLLO",
@@ -338,6 +409,26 @@
   "shop": [
    "EMPTY JAR · 30 GEMS",
    "GHARN'S KEY · 1000 GEMS"
+  ]
+ },
+ "jail": {
+  "bangs": [
+   [
+    "MYSTERIOUS PRISONER",
+    "weak"
+   ]
+  ],
+  "shop": []
+ },
+ "chainback": {
+  "bangs": [
+   [
+    "OLLO",
+    "chainprice"
+   ]
+  ],
+  "shop": [
+   "A CHAINSHOT · 3000 GEMS"
   ]
  },
  "hall": {
