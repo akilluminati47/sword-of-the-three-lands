@@ -5880,7 +5880,7 @@ function oldSwordScene(kid) {
     w.add(inner); scene.add(w); w.visible = false; S.w = w;
   };
   const HOLD = (a) => new THREE.Quaternion().setFromUnitVectors(V(0, S.sign, 0), a.clone().negate().add(V(0, -0.12, 0)).normalize());   // (the blade back toward the hero, the hilt toward Kip)
-  const T = { up: 0.22, air: 0.8, hold: 0.7, take: 0.45, end: 0.35 };
+  const T = { up: 0.22, air: 0.8, hold: 0.9, take: 0.25, end: 0.35 };
   let q0 = null, s0 = null;
   const handover = {
     until: (t) => t > T.up + T.air + T.hold + T.take + T.end,
@@ -5903,15 +5903,16 @@ function oldSwordScene(kid) {
         return;
       }
       const t2 = t1 - T.air;
-      if (t2 < T.hold) {   // held out by the blade, hilt first; Kip reaches for it
+      if (t2 < T.hold) {   // held out by the blade, hilt first; Kip reaches up for it, and the hero steps so the hilt meets his hand
+        if (t2 > T.hold * 0.15 && !S.reach) { S.reach = true; npcs.play(kid, 'Raise', 0.15); kid.onceT = 0; }
+        if (S.reach) { const d = grip(kid.oldBlade).p.sub(holdAt()), along = d.x * a.x + d.z * a.z; player.pos.addScaledVector(a, along * Math.min(1, dt * 7)); }
         S.w.position.copy(holdAt()); S.w.quaternion.copy(HOLD(a));
-        if (t2 > T.hold * 0.3 && !S.reach) { S.reach = true; npcs.play(kid, 'Raise', 0.15); kid.onceT = 0; }   // (his sword hand up for the hilt)
         return;
       }
       const t3 = t2 - T.hold;
       if (t3 < T.take) {   // by the hilt, into his hand
         const e = ease(t3 / T.take), k = grip(kid.oldBlade);
-        S.w.position.copy(holdAt()).lerp(k.p, e); S.w.quaternion.copy(HOLD(a)).slerp(k.q, e); S.w.scale.copy(s0).lerp(k.s, e);
+        S.w.position.copy(holdAt()).lerp(k.p, e); S.w.quaternion.copy(HOLD(a)).slerp(k.q, e);   // (its size never changes: Kip's is the hero's size)
         return;
       }
       if (S.w.visible) { S.w.visible = false; kid.oldBlade.visible = true; player.clearLayers(0.2); npcs.play(kid, 'Cheer', 0.1); sfx('sigil', { vol: 0.5 }); }
@@ -5964,7 +5965,9 @@ function kipBlade(kid, where) {
   const s = player.sockets[where === 'hand' ? 'swordHand' : 'swordBack'], b = kid.bones[s.bone.name];
   if (!b) return;
   b.add(kid.oldBlade);
-  kid.oldBlade.matrix.copy(player.boneInv(s.bone)).multiply(s.M);
+  player.model.updateMatrixWorld(true); kid.root.updateMatrixWorld(true);
+  const r = s.bone.getWorldScale(V(0, 0, 0)).x / (b.getWorldScale(V(0, 0, 0)).x || 1);   // (the hero's size, not shrunk to the boy's)
+  kid.oldBlade.matrix.makeScale(r, r, r).multiply(player.boneInv(s.bone)).multiply(s.M);
   kid.oldBlade.matrixWorldNeedsUpdate = true;
   kid.oldBlade.visible = true;
 }
