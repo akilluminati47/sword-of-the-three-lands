@@ -5,6 +5,7 @@
 // on ice: you keep sliding, and a swing carries you on. The cave floats far off the map at ICE_Y (see grotto.js).
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ps1Mat, tiledDisk } from './ps1.js';
 
 export const ICE_Y = 1700, GOAL = 15, CARRY = 3, FEE = 100, PRIZE = 200;
@@ -48,6 +49,43 @@ function cutBelow(src, y0) {
   const g = new THREE.BufferGeometry();
   names.forEach((n, k) => g.setAttribute(n, new THREE.Float32BufferAttribute(out[k], A[k].itemSize)));
   return g;
+}
+// the snow on the ice, painted once (the same every visit): smooth value noise, its octaves, a soft step
+const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+const vnoise = (x, y) => {
+  const xi = Math.floor(x), yi = Math.floor(y), u = x - xi, v = y - yi, a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1);
+  const su = u * u * (3 - 2 * u), sv = v * v * (3 - 2 * v);
+  return a + (b - a) * su + (c - a) * sv + (a - b - c + d) * su * sv;
+};
+const fbm = (x, y) => vnoise(x, y) * 0.55 + vnoise(x * 2.1 + 5.2, y * 2.1 + 1.3) * 0.3 + vnoise(x * 4.3 + 9.1, y * 4.3 + 7.7) * 0.15;
+const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+// how much snow lies at (x, z), the pond -1..1 across: built up along the bank, drifts, streaks brushed one way by
+// the draught, a dusting of frost over the rest
+function snowAt(x, z) {
+  const r = Math.hypot(x, z);
+  const bank = ss(0.84, 0.98, r + (fbm(x * 6, z * 6) - 0.5) * 0.14);
+  const drift = ss(0.62, 0.74, fbm(x * 2.4 + 3, z * 2.4 + 7));
+  const u = x * 0.85 + z * 0.52, v = -x * 0.52 + z * 0.85 + Math.sin(u * 3.2) * 0.08;
+  const brush = ss(0.58, 0.76, fbm(u * 1.4 + 11, v * 10 + 2)) * 0.8;
+  return Math.min(1, Math.max(bank, drift * 0.95, brush, 0.05 + fbm(x * 9, z * 9) * 0.12));
+}
+const snowCol = (h) => (h < 0.04 ? [0.8, 0.88, 0.98] : h > 0.985 ? [1, 1, 1] : [0.93 * (0.96 + h * 0.06), 0.96 * (0.96 + h * 0.06), 1]);
+// a small nearest-filtered texture, fn(x, z, i, j) -> rgba with x and z -1..1 across it
+function dataTex(w, h, fn) {
+  const d = new Uint8Array(w * h * 4);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const c = fn(((i + 0.5) / w) * 2 - 1, ((j + 0.5) / h) * 2 - 1, i, j), o = (j * w + i) * 4;
+    for (let k = 0; k < 4; k++) d[o + k] = Math.max(0, Math.min(255, Math.round(c[k] * 255)));
+  }
+  const t = new THREE.DataTexture(d, w, h, THREE.RGBAFormat);
+  t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true;
+  return t;
+}
+// a flat disc whose texture spans it once (uv from x and z): no stretching at the rim
+function flatDisc(R, segs, rings) {
+  const geo = new THREE.RingGeometry(0.01, R, segs, rings).rotateX(-Math.PI / 2), u = geo.attributes.uv, p = geo.attributes.position;
+  for (let k = 0; k < u.count; k++) u.setXY(k, p.getX(k) / (2 * R) + 0.5, p.getZ(k) / (2 * R) + 0.5);
+  return geo;
 }
 
 export class IceFish {
@@ -98,7 +136,7 @@ export class IceFish {
       crys: ps1Mat({ map: T.ice, emissive: true, transparent: true, opacity: 0.58, depthWrite: true }),
       icicle: ps1Mat({ color: 0xd8f6ff, emissive: true }),
       pole: ps1Mat({ map: T.wood, color: 0xa07850 }),
-      shadowFish: ps1Mat({ color: 0x03101a, emissive: true, transparent: true, opacity: 0.55 }),
+      shadowFish: ps1Mat({ color: 0x010509, emissive: true }),
       frozenFish: ps1Mat({ color: 0x06121c, emissive: true }),
     };
     this.M = M;
@@ -127,13 +165,31 @@ export class IceFish {
     { const u = iceG.attributes.uv, p = iceG.attributes.position; for (let k = 0; k < u.count; k++) u.setXY(k, p.getX(k) / 3, p.getZ(k) / 3); }
     add(iceG, M.ice, 0, 0.04, 0).renderOrder = 1;
     add(iceG.clone(), M.sheen, 0, 0.14, 0).renderOrder = 2;
+    // snow on the ice: built up along the bank, drifts, streaks brushed by the draught, frost over the rest (the water
+    // shows between), and glints on it that come and go
+    M.drift = ps1Mat({ map: dataTex(160, 160, (x, z, i, j) => [...snowCol(hash(i, j)), snowAt(x, z)]), color: 0xf2f8ff, transparent: true, affine: 0 });
+    add(flatDisc(POND - 0.05, 64, 12), M.drift, 0, 0.08, 0).renderOrder = 1.5;
+    this.glints = [0, 1, 2].map((k) => {
+      const pts = [];
+      for (let n = 0; n < 900 && pts.length < 70 * 3; n++) { const x = hash(n, k * 7 + 1) * 2 - 1, z = hash(k * 13 + 3, n + 0.5) * 2 - 1; if (Math.hypot(x, z) < 0.96 && snowAt(x, z) > 0.55) pts.push(C.x + x * POND, Y + 0.12, C.z + z * POND); }
+      const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+      const p = new THREE.Points(pg, new THREE.PointsMaterial({ color: 0xeaffff, size: 0.08, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+      p.renderOrder = 2.5; g.add(p); return p;
+    });
+    // each crystal's snow: a drift round its foot, a few small mounds against it (three of them, one per crystal)
+    M.skirt = ps1Mat({ map: dataTex(24, 24, (x, z, i, j) => [...snowCol(hash(i + 50, j)), 1 - ss(0.4, 0.95, Math.hypot(x, z) + (vnoise(x * 4 + 2, z * 4 + 5) - 0.5) * 0.4)]), color: 0xf2f8ff, transparent: true, affine: 0 });
+    this.skirtGeo = flatDisc(1, 16, 3);
+    this.moundGeo = [0, 1, 2].map((v) => cutBelow(mergeGeometries([0, 1, 2, 3, 4, 5].map((k) => {
+      const a = k * 1.05 + v * 0.7 + hash(k, v) * 0.6, r = (0.42 + hash(v, k) * 0.35) * CRYS, s = (0.2 + hash(k + 9, v) * 0.16) * CRYS;
+      return new THREE.DodecahedronGeometry(1, 0).scale(s * 1.3, s * 0.5, s).rotateY(-a).translate(Math.cos(a) * r, -s * 0.12, Math.sin(a) * r);
+    })), 0));
     // a lip of packed snow round the pond
     for (let k = 0; k < 60; k++) { const a = (k / 60) * Math.PI * 2, b = add(new THREE.DodecahedronGeometry(0.42 + (k % 3) * 0.1, 0), M.bank, Math.cos(a) * (POND + 0.25), 0, Math.sin(a) * (POND + 0.25)); b.scale.set(1.4, 0.35, 1); b.rotation.y = -a; }
     // fish under the ice: dark shapes (the fish model) wandering about, tails going; a hammer blow scatters them
     this.under = [];
     for (let k = 0; k < 16; k++) {
       const f = this.XT.Fish.clone(); let tail = null;
-      f.traverse((o) => { if (o.isMesh) { o.material = M.shadowFish; o.renderOrder = 1.5; } if (o.name === 'Extra_FishTail') tail = o; });   // (drawn over the ice, under its sheen: dark through it)
+      f.traverse((o) => { if (o.isMesh) o.material = M.shadowFish; if (o.name === 'Extra_FishTail') tail = o; });   // (solid, drawn first: the ice lies over them)
       { const s = 2.2 + (k % 3) * 0.5; f.scale.set(s, s * 0.35, s); } g.add(f);   // (flat shapes, seen from above)
       const a = k * 2.39, r = Math.sqrt((k + 0.5) / 16) * (POND - 2);
       this.under.push({ m: f, tail, x: Math.cos(a) * r, z: Math.sin(a) * r, h: rnd(0, 6.3), sp: rnd(0.7, 1.2), base: rnd(0.7, 1.2), to: null, t: rnd(0, 9), d: rnd(0.4, 0.52) });
@@ -338,12 +394,17 @@ export class IceFish {
     g.position.copy(at); g.position.y = ICE_Y + 0.05; g.scale.setScalar(0.01);
     g.rotation.y = rnd(0, 6.3);
     this.g.add(g);
+    const snow = new THREE.Group(), sp = new THREE.Mesh(this.skirtGeo, this.M.skirt);
+    sp.position.y = 0.04; sp.scale.setScalar(1.15 * CRYS); sp.renderOrder = 1.8; snow.add(sp);
+    snow.add(new THREE.Mesh(this.moundGeo[(this.nCrys = (this.nCrys || 0) + 1) % 3], this.M.bank));
+    snow.position.set(at.x, ICE_Y + 0.06, at.z); snow.rotation.y = g.rotation.y; snow.scale.setScalar(0.01);
+    this.g.add(snow);
     const so = this.world.addCyl(at.x, at.z, 0.5 * CRYS, ICE_Y, ICE_Y + 1.8 * CRYS, { noCam: true });
-    const c = { g, p: at, so, grow: 0, hp: 2, wob: 0 };   // (your hammer breaks one in a blow; theirs take two)
+    const c = { g, snow, p: at, so, grow: 0, hp: 2, wob: 0 };   // (your hammer breaks one in a blow; theirs take two)
     this.crystals.push(c);
     return c;
   }
-  removeCrystal(c) { this.g?.remove(c.g); if (c.so) { this.world.removeSolid(c.so); c.so = null; } }
+  removeCrystal(c) { this.g?.remove(c.g); this.g?.remove(c.snow); if (c.so) { this.world.removeSolid(c.so); c.so = null; } }
   breakCrystal(c, by) {
     this.removeCrystal(c);
     this.crystals = this.crystals.filter((x) => x !== c);
@@ -599,8 +660,9 @@ export class IceFish {
     fp.needsUpdate = true;
     this.swim(dt);
     for (const p of this.pens) p.flag.rotation.y = p.flag0 + Math.sin(t * 2.4 + p.i) * 0.12;
+    this.glints.forEach((p, k) => { p.material.opacity = 0.9 * Math.max(0, Math.sin(t * 1.7 + k * 2.1)) ** 3; });
     for (const c of this.crystals) {
-      if (c.grow < 1) { c.grow = Math.min(1, c.grow + dt * 1.6); c.g.scale.setScalar(Math.max(0.01, c.grow)); }
+      if (c.grow < 1) { c.grow = Math.min(1, c.grow + dt * 1.6); c.g.scale.setScalar(Math.max(0.01, c.grow)); c.snow.scale.setScalar(Math.max(0.01, c.grow)); }
       if (c.wob > 0) { c.wob = Math.max(0, c.wob - dt * 2.5); c.g.rotation.z = Math.sin(c.wob * 30) * 0.08 * c.wob; }   // (cracked: it shivers)
     }
     if (!this.go) { for (const r of this.rivals) { r.n.pos.y = ICE_Y; } for (const f of this.fish) this.updFish(f, dt, t); return null; }
