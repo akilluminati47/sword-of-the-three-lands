@@ -964,12 +964,36 @@ export class Coop {
     const G = this.G, n = G.got.filter(Boolean).length;
     if (this.live) return this.slot === 1 ? `${this.n} heroes now. I still do all the talking.` : 'Visiting? Wipe your boots. HERO 1 lives here.';
     if (this.on) return 'Lamp\'s lit. Nobody yet. Go on, they\'ll find you.';
-    if (G.won) return 'We saved everything. NOW you want friends?';
-    if (G.skyOpen) return 'A castle in the sky, and you\'re playing with a lamp. Fine. Call help.';
-    if (G.throneDone) return 'Gharn ran off up a mountain. Bring friends. More heroes to hide behind.';
-    if (G.swordDrawn) return 'Big shiny sword, still wants backup. Light it.';
-    if (G.bossDone) return 'You beat the thief and left the sword in a rock. Sure. Call friends.';
-    if (n) return `${n} sigil${n > 1 ? 's' : ''}. Not bad. Light it if you want company.`;
+    // one line for each stretch of the story, in its order (the TEST jumps' lineup), the latest first
+    const b = (G.beasts || []).filter(Boolean).length;
+    const LINES = [
+      [G.gharnDone, 'Gharn\'s gone for good. Friends for the races, the fish and the gems? Light it.'],
+      [G.prisonerFree && G.chainAt === 'ollo', 'Our Chainshot\'s on Ollo\'s carpet. Bring friends. And three thousand gems.'],
+      [G.gkHordeDone, 'His hall\'s quiet, but Gharn\'s in there somewhere. Backup. Now.'],
+      [G.prisonerFree, 'The gate\'s open and his army\'s off chasing that goblin. Good time for friends.'],
+      [G.jailSeen, 'A jail full of skeletons and one sad goblin. Light it. Bring someone with potions.'],
+      [G.fortKey, 'Gharn\'s own key! His roof, his door, whatever\'s under it. Bring everyone.'],
+      [G.raceWon, 'Race champion! Ollo owes us a deal. Friends can watch you haggle.'],
+      [G.archeryWon, 'Tournament champion. Now the island race. Friends ride too.'],
+      [G.tourneyAsk, 'An archery tournament? Bring friends. Somebody has to miss.'],
+      [G.keyQuest >= 1, 'A key Ollo wants a thousand gems for. Light the lamp, split the bill.'],
+      [G.fortDoorSeen, 'A door on his roof with a skull for a lock. Friends? Yes.'],
+      [G.fortRevealed, 'A whole fortress came up out of the sea. Call friends.'],
+      [G.hasPegasus, 'A horse that FLIES, and you still want help. Fine.'],
+      [G.won, 'We saved the lands. NOW you want friends?'],
+      [G.shellDone, 'The Shade, then Gharn on the summit. Call help. Lots.'],
+      [G.skyOpen, 'A castle in the sky, and you\'re playing with a lamp. Fine. Call help.'],
+      [G.throneDone, 'Gharn ran off up to his sky base. Bring friends. More heroes to hide behind.'],
+      [G.hasBow, 'The Hive Keep: goblins, ghosts, a throne. Light it. I\'m not going alone.'],
+      [G.beastsDone, 'Three beasts down and Gharn\'s riding out. Backup? Light it.'],
+      [b > 0, `${b} beast${b > 1 ? 's' : ''} down, ${3 - b} to go. Light it if you want company.`],
+      [G.swordDrawn, 'Big shiny sword, still wants backup. Light it.'],
+      [G.bossDone, 'You beat the thief and left the sword in a rock. Sure. Call friends.'],
+      [(G.placed || []).filter(Boolean).length === 3, 'The sigils are in, and a giant bug wants that sword. Light it. Quickly.'],
+      [n === 3, 'All three sigils! Bram\'s waiting. Light it if you like.'],
+      [n > 0, `${n} sigil${n > 1 ? 's' : ''}. Not bad. Light it if you want company.`],
+    ];
+    for (const [on, line] of LINES) if (on) return line;
     return 'Not one sigil, and you want help already? Fine. Light the lamp.';
   }
 
