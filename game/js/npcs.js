@@ -28,6 +28,9 @@ const SETTLERS = [
 ];
 const CLIPS = ['IdleRelaxed', 'Ride', 'OldIdle', 'Talk', 'Talk2', 'Wave', 'Cheer', 'Nod', 'Surprised', 'ArmsCrossed', 'Cower', 'Kneel', 'Whirlwind',
   'Sprint', 'Run', 'Point', 'Hurt', 'Raise', 'ArmsFolded', 'TalkOpen', 'Toast', 'ToastLow', 'Drink', 'Overhead', 'Jump', 'Hang', 'Land', 'Stretch', 'Resolve', 'Fall', 'Roll', 'CheckSword', 'LookAround'];   // (the last two: Kip's idle with the old sword)
+// gestures (played once in a scene, then back to the stance), and the clips that are always once
+const GESTURES = new Set(['Point', 'Raise', 'Cheer', 'Wave', 'Nod', 'Surprised', 'Cower', 'Overhead', 'Whirlwind', 'Hurt', 'Toast', 'ToastLow', 'Stretch']);
+const ALWAYS_ONCE = new Set(['Wave', 'Cheer', 'Nod', 'Surprised', 'Toast', 'ToastLow', 'Drink', 'Jump', 'Land', 'Fall', 'Stretch', 'Resolve', 'Kneel', 'Roll']);
 // Oska, asked again: his sword is not for sale
 const OSKA_SWORD = ['This blade? Not for sale. Not to you, not to Ollo, not to anyone.', 'Eyeing the sword again? It stays on my back.',
   'Forged in the dunes, carried twenty years. Not for sale.', 'Every trader in three lands has asked. Same answer: no.'];
@@ -240,9 +243,16 @@ export class NPCs {
   play(n, name, fade = 0.25) {
     const a = n.acts[name];
     if (!a || n.cur === a) return;
+    // in a scene a gesture (a point, a raise, a cheer, a cower...) plays once and settles back into the stance it came
+    // from, instead of looping on while you read the line (outside scenes they're as they always were)
+    const gesture = this.inCine && GESTURES.has(name);
+    if (gesture) { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; }
+    else if (GESTURES.has(name) && !ALWAYS_ONCE.has(name)) { a.setLoop(THREE.LoopRepeat, Infinity); a.clampWhenFinished = false; }
+    const from = n.cur;
     a.reset().setEffectiveWeight(1).fadeIn(fade).play();
     n.cur?.fadeOut(fade);
     n.cur = a;
+    if (gesture) { n.backTo = from && !GESTURES.has(from.getClip().name) ? from : n.acts[n.f.idle] || n.acts.IdleRelaxed; n.onceT = a.getClip().duration / (a.timeScale || 1) - 0.2; }
   }
 
   // one-shot gesture over whatever loop is playing
@@ -256,6 +266,7 @@ export class NPCs {
   }
 
   update(dt, t, player, G, talking, typing) {
+    this.inCine = !!G.cine;
     for (const n of this.list) {
       n.t += dt;
       const dx = player.pos.x - n.pos.x, dz = player.pos.z - n.pos.z, d = Math.hypot(dx, dz);

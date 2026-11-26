@@ -5837,7 +5837,7 @@ function oldSwordScene(kid) {
   const done = (how) => { showOld(false); kid.faceTo = null; G.oldSword = how; G.heard.kip = newsOf(kid); kipBlade(kid, 'back'); kid.swT = rnd(6, 10); scene.remove(gem); };
   startStory([
     line('KIP', 'Now you\'ve got that fancy sword the old guy mumbles about every day... can I have the one that killed the big bug?'),
-    line('KIP', 'I\'ll give you a red gem for it! That\'s twenty gems!', two, { enter: () => { npcs.play(kid, 'Raise', 0.15); gem.visible = true; sfx('gembig', { vol: 0.7 }); } }),
+    line('KIP', 'I\'ll give you a red gem for it! That\'s twenty gems!', two, { enter: () => { npcs.play(kid, 'Raise', 0.15); kid.onceT = 0; gem.visible = true; sfx('gembig', { vol: 0.7 }); } }),   // (kid.onceT = 0: the arm stays up with the gem)
   ], () => askChoice('GIVE KIP YOUR OLD SWORD?', [
     { t: 'YES', a: () => startStory([
       line('PIP', 'You push the red gem back into his hand. The old sword is his, for free.', two, { enter: () => { showOld(true); npcs.play(kid, 'Surprised', 0.1); } }),
