@@ -933,11 +933,15 @@ export class Coop {
   }
   // each frame of play: the lamp's prompt, or picking a fallen hero up. 'stop' when the lamp's scene has started
   play(dt, inp, calm) {
-    const P = this.player, L = this.lampPos;
-    if (calm && Math.hypot(P.pos.x - L.x, P.pos.z - L.z) < 1.9 && Math.abs(P.pos.y - (L.y - 0.62)) < 1.2) {
+    const P = this.player;
+    // the treehouse's lamp, and any other lit for it (the crew's, by Kit: main.js extraLamps)
+    [this.lampPos, ...(this.extraLamps || [])].some((L, i) => {
+      if (!(calm && Math.hypot(P.pos.x - L.x, P.pos.z - L.z) < 1.9 && Math.abs(P.pos.y - (L.y - 0.62)) < 1.2)) return false;
       this.hud.prompt(this.on ? 'E / A  USE THE LAMP (CO-OP)' : 'E / A  LIGHT THE LAMP (CO-OP)', L);
-      if (inp.use) { inp.use = false; this.lamp(); return 'stop'; }
-    }
+      if (inp.use) { inp.use = false; this.lamp(L, i === 0); this.lampStop = true; }
+      return true;
+    });
+    if (this.lampStop) { this.lampStop = false; return 'stop'; }
     // a fallen hero close by: hold E / A to pick them up
     if (this.live && !this.downed && P.state === 'free' && P.grounded) {
       let near = null, nd = 1.8;
@@ -997,15 +1001,14 @@ export class Coop {
     return 'Not one sigil, and you want help already? Fine. Light the lamp.';
   }
 
-  lamp() {
-    const th = this.world.treehouse, L = this.lampPos, P = this.player, G = this.G;
-    // the hero turns to the lamp; the camera looks across the two from the middle of the hut
+  lamp(L = this.lampPos, home = true) {
+    const th = this.world.treehouse, P = this.player, G = this.G, floor = home ? th.top : L.y - 0.62;
+    // the hero turns to the lamp; the camera looks across the two (in the hut: from its middle)
     P.facing = Math.atan2(L.x - P.pos.x, L.z - P.pos.z);
-    const mid = P.pos.clone().lerp(L, 0.5).setY(th.top);
+    const mid = P.pos.clone().lerp(L, 0.5).setY(floor);
     const d = V(L.x - P.pos.x, 0, L.z - P.pos.z).normalize(), side = V(-d.z, 0, d.x);
-    const [hx, hz] = th.W(-0.2, -0.3);
-    if (side.dot(V(hx - mid.x, 0, hz - mid.z)) < 0) side.negate();
-    const cam = mid.clone().addScaledVector(side, 1.9).addScaledVector(d, -0.5).setY(th.top + 1.45);
+    if (home) { const [hx, hz] = th.W(-0.2, -0.3); if (side.dot(V(hx - mid.x, 0, hz - mid.z)) < 0) side.negate(); }
+    const cam = mid.clone().addScaledVector(side, home ? 1.9 : 2.6).addScaledVector(d, -0.5).setY(floor + 1.45);
     this.sfx('fairy', { vol: 0.5, rate: 1.2 });
     this.startStory([{ say: 'PIP', text: this.remark(), ...this.PIP,
       tick: (dt) => {

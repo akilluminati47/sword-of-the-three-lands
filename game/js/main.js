@@ -1384,7 +1384,7 @@ function snapshot() {
     pos: safePos().toArray(), facing: Number.isFinite(player.facing) ? player.facing : 0, checkpoint: G.checkpoint && G.checkpoint.toArray().every(Number.isFinite) ? G.checkpoint.toArray() : null, keep: keep.snapshot(),
     throneDone: !!G.throneDone, huntOn: !!G.huntOn, skyOpen: !!G.skyOpen, inSky: !!G.inSky, hasBoots: !!G.hasBoots, hasHammer: !!G.hasHammer,
     wispDone: !!G.wispDone, shellDone: !!G.shellDone, sky: skyBase.snapshot(),
-    coins: G.coins, jars: G.jars.slice(), jarsBought: G.jarsBought, oskaIntro: !!G.oskaIntro, freeJar: !!G.freeJar, freeJarGot: !!G.freeJarGot, hasMap: !!G.hasMap, mapPaid: !!G.mapPaid, heard: G.heard, toBram: !!G.toBram, bramHunt: !!G.bramHunt, post: { jb: G.jarsBroken || 0, jl: G.jarsLost || 0, jr: G.jarsReplaced || 0, kit: G.kitAsk || 0, kitDone: !!G.kitDone, bag1: !!G.bag1, bag2: !!G.bag2, purse: G.purse || 999, brw: !!G.blackRaceWon, brr: G.blackRaceRuns || 0 }, tildaFish: G.tildaFish || 0, tildaFishN: G.tildaFishN || 0, stinkersSold: G.stinkersSold || 0, potionJar: !!G.potionJar, mapSeen: wmap.save(), holesFound: grottos.holes.map((h, i) => (h.found ? i : -1)).filter((i) => i >= 0), tildaAsk: !!G.tildaAsk, tildaGiven: G.tildaGiven || 0, stinkers: G.stinkers || 0, metOllo: !!G.metOllo, bootsOn: G.bootsOn !== false,
+    coins: G.coins, jars: G.jars.slice(), jarsBought: G.jarsBought, oskaIntro: !!G.oskaIntro, freeJar: !!G.freeJar, freeJarGot: !!G.freeJarGot, hasMap: !!G.hasMap, mapPaid: !!G.mapPaid, heard: G.heard, toBram: !!G.toBram, bramHunt: !!G.bramHunt, post: { jb: G.jarsBroken || 0, jl: G.jarsLost || 0, jr: G.jarsReplaced || 0, kit: G.kitAsk || 0, kitDone: !!G.kitDone, kb: G.kitBase || 0, kn: G.kitNeed || 0, bag1: !!G.bag1, bag2: !!G.bag2, purse: G.purse || 999, brw: !!G.blackRaceWon, brr: G.blackRaceRuns || 0 }, tildaFish: G.tildaFish || 0, tildaFishN: G.tildaFishN || 0, stinkersSold: G.stinkersSold || 0, potionJar: !!G.potionJar, mapSeen: wmap.save(), holesFound: grottos.holes.map((h, i) => (h.found ? i : -1)).filter((i) => i >= 0), tildaAsk: !!G.tildaAsk, tildaGiven: G.tildaGiven || 0, stinkers: G.stinkers || 0, metOllo: !!G.metOllo, bootsOn: G.bootsOn !== false,
     olloSpent: G.olloSpent || 0, fish: G.fishCaught || 0, fairies: G.fairiesJarred || 0, at: Date.now(), layout: binds.current(),
     hasHorse: !!G.hasHorse, hasOcarina: !!G.hasOcarina, horse: G.hasHorse ? [steed.pos.x, steed.pos.y, steed.pos.z, steed.yaw] : null,
     kipHay: !!G.kipHay, oldSword: G.oldSword || null, darkCleared: !!G.darkCleared, gharnDone: !!G.gharnDone, fort: { revealed: !!G.fortRevealed, door: !!G.fortDoorSeen, quest: G.keyQuest || 0, key: !!G.fortKey, open: !!G.fortOpen, deal: !!G.keyDealHeard, pris: G.prisonerPotions || 0, free: !!G.prisonerFree, chainAt: G.chainAt || null, chainPrice: !!G.chainPrice, jail: !!G.jailSeen, horde: !!G.gkHordeDone, gangs: gangs?.save?.() || null }, events: { tAsk: !!G.tourneyAsk, aWon: !!G.archeryWon, aRuns: G.archeryRuns || 0, rAsk: !!G.raceAsk, rWon: !!G.raceWon, rRuns: G.raceRuns || 0, rWins: G.raceWins || 0, fAsk: !!G.fishAsk, fRuns: G.fishRuns || 0, fWins: G.fishWins || 0, fWon: !!G.fishWon }, hasPegasus: !!G.hasPegasus, pegasus: G.hasPegasus ? [pegasus.pos.x, pegasus.pos.y, pegasus.pos.z, pegasus.yaw] : null,
@@ -1860,7 +1860,7 @@ function bootFromSave(d) {
   G.shellDone = !!d.shellDone;
   if (G.hasHammer && d.item === 'hammer') player.setItem('hammer');
   { const q = d.post || {};   // (the post-game: Kit's jars, Kib's bags, the dune race)
-    Object.assign(G, { jarsBroken: q.jb || 0, jarsLost: q.jl || 0, jarsReplaced: q.jr || 0, kitAsk: q.kit || 0, kitDone: !!q.kitDone, bag1: !!q.bag1, bag2: !!q.bag2, purse: q.purse || 999, blackRaceWon: !!q.brw, blackRaceRuns: q.brr || 0 }); }
+    Object.assign(G, { jarsBroken: q.jb || 0, jarsLost: q.jl || 0, jarsReplaced: q.jr || 0, kitAsk: q.kit || 0, kitDone: !!q.kitDone, kitBase: q.kb || 0, kitNeed: q.kn || 0, bag1: !!q.bag1, bag2: !!q.bag2, purse: q.purse || 999, blackRaceWon: !!q.brw, blackRaceRuns: q.brr || 0 }); }
   setCoins(d.coins || 0);
   G.jars = (d.jars || []).slice(0, 3);
   G.jarsBought = d.jarsBought || G.jars.length;
@@ -3938,7 +3938,9 @@ function breakJar() {
   sfx('jarbreak');
   player.setItem('sword'); hud.item('sword');
   G.jarsBroken = (G.jarsBroken || 0) + 1; G.jarsLost = (G.jarsLost || 0) + 1;
-  if (G.kitAsk === 1 && G.jarsBroken === 3) pipSay('Three jars smashed! Kit will want to hear about this.', 'kit3');
+  const kitGot = G.kitAsk && !G.kitDone ? G.jarsBroken - (G.kitBase || 0) : -1, kitNeed = G.kitNeed || 3;
+  if (kitGot === kitNeed) pipSay('That\'s all the glass for Kit\'s lamp! Let\'s tell Kit.', 'kitglass');
+  else if (kitGot > 0 && kitGot < kitNeed) pipSay(`Glass for Kit's lamp: ${kitGot} of ${kitNeed}!`, 'kitglass' + kitGot, 30);
   else pipSay('The jar shattered! Ollo sells another.', 'jarbroke', 20);
 }
 // the jar in the hand, kept on the sword hand's grip
@@ -4499,7 +4501,7 @@ function newsOf(n) {
   if (k === 'saffron') return G.tourneyAsk && !G.archeryWon ? 'tourney' : '';
   if (k === 'bramble') return G.raceAsk && !G.raceWon ? 'race' : '';
   // Tilda and Wren mark only their jobs: Tilda's fish and Wren's fairies once you own a jar, Wren's map
-  if (k === 'kit') return !G.kitAsk ? 'crew' : G.kitAsk === 1 && (G.jarsBroken || 0) >= 3 && !G.kitDone ? 'jars' : '';
+  if (k === 'kit') return !G.kitAsk ? 'crew' : !G.kitDone && (G.jarsBroken || 0) - (G.kitBase || 0) >= (G.kitNeed || 3) ? 'jars' : '';
   if (k === 'kib') return !G.bag1 ? 'bag' : G.blackRaceWon && !G.bag2 ? 'bag2' : '';
   if (k === 'tilda') {
     if (G.jars.length && !G.tildaFish) return 'fish?';
@@ -5771,6 +5773,8 @@ function buildCrew() {
   };
   const kitAt = c.clone().addScaledVector(R, -1.4).addScaledVector(F, 1.6); kitAt.y = world.ground(kitAt.x, kitAt.z, p.y + 2);
   CREW.kit = mk('kit', 'KIT', '#8ac8ff', kitAt, CREW.slots[0].at, (r, g, b) => [b * 0.6, g * 0.9, r * 1.05], ['Kip, Kib and me: the horse crew!', 'She loves the green bale best.']);
+  CREW.lampAt = kitAt.clone().addScaledVector(R, -1.3).addScaledVector(F, -0.4); CREW.lampAt.y = world.ground(CREW.lampAt.x, CREW.lampAt.z, p.y + 2);
+  if (G.kitDone) buildKitLamp();
   const kip = npcs.list.find((n) => n.f.key === 'kip'), kh = (kip?.home || V(4, 0, 12)).clone(), kibAt = kh.clone().add(V(Math.cos(kip?.homeYaw || 0) * 1.2, 0, -Math.sin(kip?.homeYaw || 0) * 1.2));
   kibAt.y = world.ground(kibAt.x, kibAt.z, kh.y + 2);
   CREW.kib = mk('kib', 'KIB', '#a8ff8a', kibAt, kibAt.clone().add(V(Math.sin(kip?.homeYaw || 0), 0, Math.cos(kip?.homeYaw || 0))), (r, g, b) => [g * 0.7, r * 0.85, b * 0.6], ['Kip says I count the carrots. I ate two.', 'Every horse in Hollowmere knows my name!']);
@@ -5784,41 +5788,6 @@ function blackHome(snap) {   // back to her bale (snap: straight there)
   if (snap) blackHorse.place(s.at.clone(), s.face);
   blackHorse.goToHay(s);
   if (snap) { blackHorse.homeLeg = 1; blackHorse.atHay = true; blackHorse.idleT = 0; }
-}
-// Kit's jar quest: break three jars, then sell him three to break himself (30 gems), and drink his last potion
-function kitTrade(kit) {
-  const smashed = [];
-  let pot = null, hand = 0, sip = null;
-  const cam = (dt) => { const m = kit.pos.clone().lerp(player.pos, 0.5), a = Math.atan2(player.pos.x - kit.pos.x, player.pos.z - kit.pos.z) + Math.PI / 2; shot(m.clone().add(V(Math.sin(a) * 3.4, 1.5, Math.cos(a) * 3.4)), m.clone().add(V(0, 0.75, 0)), dt, 4); };
-  const K = (text, extra = {}) => ({ say: 'KIT', text, color: kit.f.color, pitch: kit.f.voice, tick: cam, ...extra });
-  const heal = () => { player.hearts = player.maxHearts; hud.hearts(player.hearts, player.maxHearts); if (G.hasMagic) setMP(MP_MAX); sfx('heal'); fx.sparks(player.pos.clone().add(V(0, 1.2, 0)), 0xff9ae0, 18, 3); hud.toast('HEARTS AND MAGIC FULL!'); };
-  startStory([
-    K('Three empty jars! Thirty gems for all three. Deal!', { enter: () => {
-      for (let k = 0; k < 3; k++) G.jars.splice(G.jars.indexOf('empty'), 1);
-      G.jarsLost = (G.jarsLost || 0) + 3; hud.jars(G.jars);
-      if (player.item === 'jar') { player.setItem('sword'); hud.item('sword'); }
-    } }),
-    { until: (t) => t > 2.5, enter: () => { G.talking = null; }, tick: (dt, t) => {   // smash, smash, smash
-      cam(dt);
-      for (let k = 0; k < 3; k++) if (t > 0.4 + k * 0.7 && !smashed[k]) {
-        smashed[k] = 1; npcs.once(kit, k === 2 ? 'Cheer' : 'Nod');
-        const at = kit.pos.clone().add(V(0, 0.15, 0)).addScaledVector(V(Math.sin(kit.yaw), 0, Math.cos(kit.yaw)), 0.55);
-        fx.shatter(at, [0xcfe4ff, 0xffffff, 0x9fc8ff], 14, 3.5); sfx('jarbreak', { rate: 1 + k * 0.12 });
-      }
-    } },
-    K('WOW. Best. Day. Ever.', { enter: () => { G.talking = kit; npcs.once(kit, 'Cheer'); } }),
-    K('Here: my last potion. Go on, drink it!', { enter: () => { npcs.play(kit, 'Raise', 0.15); pot = makeJar('potion'); pot.scale.setScalar(JAR_SIZE); scene.add(pot); hand = 0; },
-      tick: (dt) => {
-        cam(dt);
-        if (!pot) return;
-        hand = Math.min(1, hand + dt * 0.8);
-        const from = kit.bones.handR.getWorldPosition(V()), to = player.bone('handR').getWorldPosition(V());
-        pot.position.copy(from).lerp(to, hand * hand * (3 - 2 * hand)).add(V(0, Math.sin(hand * Math.PI) * 0.3, 0));
-        if (hand >= 1) { pot.removeFromParent(); pot = null; sip = sipper(player); }
-      } }),
-    { until: (t) => t > 3.4, enter: () => { G.talking = null; npcs.play(kit, kit.f.idle, 0.3); if (pot) { pot.removeFromParent(); pot = null; } sip ||= sipper(player); sip?.drink(); setTimeout(heal, 1500); }, tick: cam },
-    K('Ha! Now you\'re a jar breaker AND a potion drinker.', { enter: () => { sip?.done(); sip = null; G.talking = kit; player.clearLayers(0.2); } }),
-  ], () => { sip?.done(); G.kitDone = true; G.heard.kit = newsOf(kit); payBundle(30, "KIT'S DEAL", '30 gems for three jars.'); });
 }
 // the brown horse at the bales, head down, grazing
 function steedToHay() {
@@ -6008,6 +5977,31 @@ function kipFidget(dt) {
   }
   if (kid.swPh === 1) { kid.swPh = 2; npcs.once(kid, 'LookAround'); kid.swT = dur('LookAround'); return; }
   kid.swPh = 0; kipBlade(kid, 'back'); kid.swT = rnd(10, 18);
+}
+// the crew's lamp: the treehouse's own, a stand with the glowing gem on it, by Kit at the green bale. Lit, it's a second
+// way into co-op (coop.extraLamps): the lamp at the start of it all, and this one at the end
+function buildKitLamp() {
+  if (CREW.lamp || !CREW.lampAt) return;
+  const at = CREW.lampAt, g = new THREE.Group();
+  const stand = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.45, 0.4), world.M.wood); stand.position.y = 0.22; g.add(stand);
+  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.12, 0), ps1Mat({ color: 0xffd080, emissive: true })); gem.position.y = 0.62; gem.scale.y = 1.4; g.add(gem);
+  const glow = glowSprite(0xffc060, 1.6); glow.position.y = 0.62; g.add(glow);
+  g.position.copy(at); scene.add(g);
+  world.addBox(at.x, at.z, 0.2, 0.2, 0, at.y - 0.5, at.y + 0.45);
+  CREW.lamp = g;
+  coop.extraLamps = [at.clone().add(V(0, 0.62, 0))];
+}
+// Kit's glass is in: the crew sets up the lamp, it glows, and the black horse is yours to ride
+function kitLampScene(kit) {
+  const cam = () => { const m0 = kit.pos.clone().lerp(player.pos, 0.5), a = Math.atan2(player.pos.x - kit.pos.x, player.pos.z - kit.pos.z) + Math.PI / 2; return [m0.clone().add(V(Math.sin(a) * 3.4, 1.6, Math.cos(a) * 3.4)), m0.clone().add(V(0, 0.9, 0))]; };
+  const onLamp = () => { const L = CREW.lampAt.clone(), d = player.pos.clone().sub(L).setY(0).normalize(); return [L.clone().addScaledVector(d, 2.4).add(V(0, 1.3, 0)), L.clone().add(V(0, 0.5, 0))]; };
+  const K = (text, f = cam, extra = {}) => ({ say: 'KIT', text, color: kit.f.color, pitch: kit.f.voice, ...extra, tick: (dt) => { const [p, l] = f(); shot(p, l, dt, 4); } });
+  startStory([
+    K('That\'s all the glass! Kib! Kip! Bring the stand!', cam, { enter: () => npcs.play(kit, 'Cheer', 0.1) }),
+    { until: (t) => t > 1.6, enter: () => { buildKitLamp(); sfx('sigil', { vol: 0.7 }); fx.sparks(CREW.lampAt.clone().add(V(0, 0.7, 0)), 0xffd080, 18, 3); }, tick: (dt) => { const [p, l] = onLamp(); shot(p, l, dt, 4); } },
+    K('Our very own lamp! Light it, and your friends can find you here. Just like at your treehouse.', onLamp),
+    K('And a deal\'s a deal: the black horse is yours to ride. Leave her anywhere, she trots home to her bale.', cam, { enter: () => npcs.play(kit, 'Nod', 0.1) }),
+  ], () => { G.kitDone = true; G.heard.kit = newsOf(kit); pipSay('Two lamps now: one at home where it all began, and Kit\'s.', 'kitlamp'); });
 }
 function kipHayBeats(kip) {
   const spot = haySpot(), sp = spot.p, F = V(Math.sin(spot.yaw), 0, Math.cos(spot.yaw)), R = V(F.z, 0, -F.x);
@@ -7101,9 +7095,10 @@ function updatePlay(dt, gdt, inp) {
         if (m.awayT <= 0) m.root.visible = false;
         continue;
       }
-      if (!on && !m.riding && m.near(player.pos) && player.state === 'free' && player.grounded && inp.use) { inp.use = false; m.mount(player); }
+      const kitsYet = m === blackHorse && !G.kitDone && !m.riding;   // (the crew's horse till their lamp is lit)
+      if (!on && !m.riding && m.near(player.pos) && player.state === 'free' && player.grounded && inp.use) { inp.use = false; if (kitsYet) pipSay('That\'s the crew\'s horse. Kit looks after her: ask Kit.', 'kitshorse', 8); else m.mount(player); }
       else if (m.riding && (inp.use || (G.racing && G.raceGetOff)) && !m.flying) { inp.use = false; G.raceGetOff = false; m.dismount(player); }
-      { const h = m.update(dt, G.time, player, m.riding ? inp : null, rig.yaw); if (h && m.riding && !box.open) m.tipSeen = true; if (h) { hp = h; G.horseAt = m.riding ? null : m.pos.clone().add(V(0, 1.7, 0)); G.horseKind = m === pegasus ? 'pegasus' : m === blackHorse ? 'black' : 'horse'; } }
+      { const h0 = m.update(dt, G.time, player, m.riding ? inp : null, rig.yaw), h = kitsYet ? '' : h0; if (h && m.riding && !box.open) m.tipSeen = true; if (h) { hp = h; G.horseAt = m.riding ? null : m.pos.clone().add(V(0, 1.7, 0)); G.horseKind = m === pegasus ? 'pegasus' : m === blackHorse ? 'black' : 'horse'; } }
       if (m.riding && m !== blackHorse) G.lastMount = m === pegasus ? 'pegasus' : 'horse';
     }
     { const rm = riding(); hud.carrots(rm ? rm.kicks : 0, rm ? rm.o.stamina : 0, !!rm, rm?.winded > 0 || !!rm?.exhausted); player.blob.visible = !rm; for (const m of MOUNTS) m.blob.visible = m.root.visible && !(m.awayT > 0); }
@@ -7225,19 +7220,19 @@ function updatePlay(dt, gdt, inp) {
   // Kit, by the green bale: the black horse is yours; break three jars; then sell him three
   if (folk && (inp.roll || inp.use) && folk.f.key === 'kit' && !riding()) {
     G.heard.kit = newsOf(folk);
-    const broke = G.jarsBroken || 0;
-    if (!G.kitAsk) {
-      G.kitAsk = 1;
-      startStory(talkBeats(ctx, folk, ['I\'m Kit! Kip\'s friend. Kib and me help with the horses now.', 'See the black horse at the green bale? She\'s yours. Free! Just hop on.', 'Leave her anywhere and she trots home to her bale.',
-        broke >= 3 ? 'Wait... you\'ve broken THREE jars already? Tell me everything!' : 'Hey, ever broken a jar? Swing an empty one at a rock! Break three and come tell me.']));
+    if (!G.kitAsk) {   // (the count starts now; a hero who's smashed three already owes him six)
+      G.kitAsk = 1; G.kitBase = G.jarsBroken || 0; G.kitNeed = G.kitBase >= 3 ? 6 : 3;
+      startStory(talkBeats(ctx, folk, ['I\'m Kit! Kip\'s friend. Kib and me look after the horses now. See the black one at the green bale?',
+        'Kip says there\'s a lamp in your treehouse that calls your friends from far away. We want one too. A crew needs a lamp!',
+        `I only need the glass for it. Jars make the best glass... if somebody smashed ${G.kitNeed} of them. Swing an empty one at a rock!`,
+        'Help us light our lamp and she\'s yours to ride. Deal?']));
       G.heard.kit = newsOf(folk);
       return;
     }
-    if (G.kitDone) { startStory(talkBeats(ctx, folk, ['Smash! Still the best day ever.'])); return; }
-    if (broke < 3) { startStory(talkBeats(ctx, folk, [`You've broken ${broke}. I want to hear about THREE! Swing an empty jar at a rock or a crystal.`])); return; }
-    const empties = G.jars.filter((j) => j === 'empty').length;
-    if (empties < 3) { startStory(talkBeats(ctx, folk, ['THREE broken jars! I want to break some too!', `Bring me three empty jars and I'll buy them. Thirty gems! You've got ${empties}.`])); return; }
-    confirm('SELL KIT 3 EMPTY JARS FOR 30 GEMS?', () => kitTrade(folk));
+    if (G.kitDone) { startStory(talkBeats(ctx, folk, ['Our lamp still glows! Light it any time. And she\'s yours to ride.'])); return; }
+    const got = (G.jarsBroken || 0) - (G.kitBase || 0), need = G.kitNeed || 3;
+    if (got < need) { startStory(talkBeats(ctx, folk, [`${got} smashed for the lamp so far. ${need - got} more! An empty jar on a rock or a crystal.`])); return; }
+    kitLampScene(folk);
     return;
   }
   // Kib, with Kip: a bigger gem bag; after the dune race on the black horse, the biggest
