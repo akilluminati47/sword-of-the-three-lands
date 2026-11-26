@@ -18,6 +18,7 @@ export const POND = 14.8; // the frozen pond in the middle
 const CORNER = 3.2;       // each player's pen
 const CK = HALF - 4.6;    // the pens' centres, out in the four corners
 const CRYSTALS = 10;      // crystals on the ice at once; a broken one grows back after a while
+const CRYS = 1.5;         // the crystals' size, against the snow crystals out in Frostreach
 const DOME_Y = 0.46;      // (the icy dome's height, of its width)
 const PATCH = new THREE.Vector3(-2780, ICE_Y, -2400);   // Tilda's faux snowfield, its hole: off the map, only seen in her scenes
 export const RIVALS = [
@@ -28,6 +29,26 @@ export const RIVALS = [
 const HERO_COLOR = 0x5ad04a;
 // the corners: yours by the way in (south-east), then round the cave
 const PENS = [[1, 1], [-1, 1], [-1, -1], [1, -1]];
+// a model cut flat at height y0 (each triangle clipped, its attributes carried along): nothing hangs below the ice
+function cutBelow(src, y0) {
+  const geo = src.index ? src.toNonIndexed() : src, names = Object.keys(geo.attributes);
+  const A = names.map((n) => geo.attributes[n]), out = names.map(() => []), py = names.indexOf('position');
+  const vert = (i) => A.map((a) => Array.from(a.array.subarray(i * a.itemSize, (i + 1) * a.itemSize)));
+  const mix = (u, v, t) => u.map((arr, k) => arr.map((x, c) => x + (v[k][c] - x) * t));
+  const put = (v) => v.forEach((arr, k) => out[k].push(...arr));
+  for (let i = 0; i < geo.attributes.position.count; i += 3) {
+    const vs = [vert(i), vert(i + 1), vert(i + 2)], poly = [];
+    for (let k = 0; k < 3; k++) {
+      const a = vs[k], b = vs[(k + 1) % 3], ya = a[py][1], yb = b[py][1];
+      if (ya >= y0) poly.push(a);
+      if ((ya >= y0) !== (yb >= y0)) poly.push(mix(a, b, (y0 - ya) / (yb - ya)));
+    }
+    for (let k = 1; k + 1 < poly.length; k++) { put(poly[0]); put(poly[k]); put(poly[k + 1]); }
+  }
+  const g = new THREE.BufferGeometry();
+  names.forEach((n, k) => g.setAttribute(n, new THREE.Float32BufferAttribute(out[k], A[k].itemSize)));
+  return g;
+}
 
 export class IceFish {
   constructor({ world, scene, fx, sfx, npcs, XT, T, hammer, gripRel }) {
@@ -66,15 +87,19 @@ export class IceFish {
     const M = {
       snow: ps1Mat({ map: T.snow, color: 0xf2f8ff }),
       bank: ps1Mat({ map: T.snowcap, color: 0xe8f2ff }),
-      ice: ps1Mat({ map: T.ice, color: 0xc8f0ff, transparent: true, opacity: 0.82 }),
-      sheen: ps1Mat({ map: T.water, color: 0x9fe8ff, transparent: true, additive: true, opacity: 0.16, scroll: new THREE.Vector2(0.02, 0.012), emissive: true }),
+      ice: ps1Mat({ map: T.ice, color: 0xd8f6ff, transparent: true, opacity: 0.45 }),
+      sheen: ps1Mat({ map: T.water, color: 0x9fe8ff, transparent: true, additive: true, opacity: 0.12, scroll: new THREE.Vector2(0.02, 0.012), emissive: true }),
       deep: ps1Mat({ color: 0x0e3048, emissive: true }),
+      // the world's sea (its texture, its drift), darker: the water under the ice
+      water: ps1Mat({ map: T.water, color: 0x6aa8d0, scroll: new THREE.Vector2(0.03, 0.015), affine: 0, emissive: true }),
       wall: ps1Mat({ map: T.ice, color: 0xdcecfa, side: THREE.BackSide, emissive: true, fog: false }),
       rock: ps1Mat({ map: T.rock, color: 0xd8e4f0 }),
-      crys: ps1Mat({ color: 0xbff4ff, emissive: true, transparent: true, opacity: 0.88 }),
+      // the snow crystals' look (world.js M.ice), clear enough to see the fish frozen inside
+      crys: ps1Mat({ map: T.ice, emissive: true, transparent: true, opacity: 0.58, depthWrite: true }),
       icicle: ps1Mat({ color: 0xd8f6ff, emissive: true }),
       pole: ps1Mat({ map: T.wood, color: 0xa07850 }),
-      shadowFish: ps1Mat({ color: 0x082030, transparent: true, opacity: 0.6 }),
+      shadowFish: ps1Mat({ color: 0x03101a, emissive: true, transparent: true, opacity: 0.55 }),
+      frozenFish: ps1Mat({ color: 0x06121c, emissive: true }),
     };
     this.M = M;
     // the floor: snow in small cells (no swimming), the pond's ice over dark water in the middle
@@ -92,9 +117,11 @@ export class IceFish {
     fg.computeVertexNormals();
     add(fg, M.snow, 0, 0, 0);
     W.addBox(C.x, C.z, HALF, HALF, 0, Y - 1, Y);
-    // the layers, well apart: dark water 0.6 down in a basin, the fish shadows circling between it and the ice, the ice,
-    // and the sheen over it (each drawn in turn: the ice, then the sheen)
-    add(new THREE.CircleGeometry(POND - 0.2, 64).rotateX(-Math.PI / 2), M.deep, 0, -0.6, 0);
+    // the layers, well apart: the water 0.6 down in a basin (the sea's own drifting texture), the fish swimming between
+    // it and the ice, the ice (half clear: the water shows through it), and the sheen over it (drawn in that order)
+    const wg = new THREE.CircleGeometry(POND - 0.2, 64).rotateX(-Math.PI / 2);
+    { const u = wg.attributes.uv, p = wg.attributes.position; for (let k = 0; k < u.count; k++) u.setXY(k, p.getX(k) / 4, p.getZ(k) / 4); }
+    add(wg, M.water, 0, -0.6, 0);
     add(new THREE.CylinderGeometry(POND - 0.22, POND - 0.22, 0.62, 64, 1, true), ps1Mat({ color: 0x0e3048, emissive: true, side: THREE.DoubleSide }), 0, -0.3, 0);
     const iceG = new THREE.RingGeometry(0.01, POND, 64, 12).rotateX(-Math.PI / 2);
     { const u = iceG.attributes.uv, p = iceG.attributes.position; for (let k = 0; k < u.count; k++) u.setXY(k, p.getX(k) / 3, p.getZ(k) / 3); }
@@ -102,12 +129,14 @@ export class IceFish {
     add(iceG.clone(), M.sheen, 0, 0.14, 0).renderOrder = 2;
     // a lip of packed snow round the pond
     for (let k = 0; k < 60; k++) { const a = (k / 60) * Math.PI * 2, b = add(new THREE.DodecahedronGeometry(0.42 + (k % 3) * 0.1, 0), M.bank, Math.cos(a) * (POND + 0.25), 0, Math.sin(a) * (POND + 0.25)); b.scale.set(1.4, 0.35, 1); b.rotation.y = -a; }
-    // fish shadows circling under the ice
+    // fish under the ice: dark shapes (the fish model) wandering about, tails going; a hammer blow scatters them
     this.under = [];
-    for (let k = 0; k < 14; k++) {
-      const f = this.XT.Fish.clone(); f.traverse((o) => { if (o.isMesh) o.material = M.shadowFish; });
-      f.scale.setScalar(1.4 + (k % 3) * 0.4); g.add(f);
-      this.under.push({ m: f, a: k * 1.1, r: 2.5 + (k % 5) * 2.4, sp: (0.18 + (k % 4) * 0.05) * (k % 2 ? 1 : -1) });
+    for (let k = 0; k < 16; k++) {
+      const f = this.XT.Fish.clone(); let tail = null;
+      f.traverse((o) => { if (o.isMesh) { o.material = M.shadowFish; o.renderOrder = 1.5; } if (o.name === 'Extra_FishTail') tail = o; });   // (drawn over the ice, under its sheen: dark through it)
+      f.scale.setScalar(2.2 + (k % 3) * 0.5); g.add(f);
+      const a = k * 2.39, r = Math.sqrt((k + 0.5) / 16) * (POND - 2);
+      this.under.push({ m: f, tail, x: Math.cos(a) * r, z: Math.sin(a) * r, h: rnd(0, 6.3), sp: rnd(0.7, 1.2), base: rnd(0.7, 1.2), to: null, t: rnd(0, 9), d: rnd(0.22, 0.42) });
     }
     // the walls: snowy boulders all round (they stop you and the camera), an icy dome over all of it, icicles
     const per = [];
@@ -296,19 +325,20 @@ export class IceFish {
     }
     if (!at) return null;
     const g = new THREE.Group();
-    this.crysGeo ||= [new THREE.OctahedronGeometry(0.38, 0), new THREE.OctahedronGeometry(0.26, 0)];   // (shared by every crystal)
-    for (let k = 0; k < 4; k++) {
-      const s = new THREE.Mesh(this.crysGeo[k === 0 ? 0 : 1], this.M.crys);
-      s.scale.y = k === 0 ? 3.2 : 1.9 + k * 0.3; s.position.set(k ? Math.cos(k * 2.1) * 0.32 : 0, s.scale.y * 0.24, k ? Math.sin(k * 2.1) * 0.32 : 0);
-      s.rotation.set(k ? Math.cos(k * 2.1) * 0.4 : 0, k, k ? -Math.sin(k * 2.1) * 0.4 : 0);
-      g.add(s);
+    // the snow crystals' model (world.js plantDefs.ice, the ones fairies hide in), bigger
+    this.crysGeo ||= cutBelow(this.world.plantDefs.ice.geo, 0.02);   // (out there their feet are in the ground; here the ice is clear)
+    const s = new THREE.Mesh(this.crysGeo, this.M.crys);
+    s.scale.setScalar(CRYS); s.renderOrder = 3;   // (after the ice and its sheen: they never wash over it)
+    g.add(s);
+    // the three fish frozen inside: dark shapes till the crystal breaks (then they flop out in their colours)
+    for (const [y, tilt, yaw] of [[0.5, 0.15, 0.4], [0.82, -0.6, 2.3], [1.14, -1.0, 4.1]]) {
+      const f = this.XT.Fish.clone(); f.traverse((o) => { if (o.isMesh) o.material = this.M.frozenFish; });
+      f.scale.setScalar(1.3); f.position.y = y * CRYS; f.rotation.set(tilt, yaw, 0.3); g.add(f);
     }
-    // a fish frozen inside, just showing
-    const f = this.XT.Fish.clone(); f.scale.setScalar(0.5); f.position.y = 0.55; f.rotation.z = Math.PI / 2; g.add(f);
     g.position.copy(at); g.position.y = ICE_Y + 0.05; g.scale.setScalar(0.01);
     g.rotation.y = rnd(0, 6.3);
     this.g.add(g);
-    const so = this.world.addCyl(at.x, at.z, 0.6, ICE_Y, ICE_Y + 1.5, { noCam: true });
+    const so = this.world.addCyl(at.x, at.z, 0.5 * CRYS, ICE_Y, ICE_Y + 1.8 * CRYS, { noCam: true });
     const c = { g, p: at, so, grow: 0, hp: 2, wob: 0 };   // (your hammer breaks one in a blow; theirs take two)
     this.crystals.push(c);
     return c;
@@ -353,6 +383,7 @@ export class IceFish {
       if (!scatter) { f.state = 'home'; f.owner = c.i; this.score[c.i]++; f.pos.copy(this.pen(c.i)).add(V(rnd(-0.9, 0.9), 0.9, rnd(-0.9, 0.9))); }
     }
     c.carry = [];
+    if (scatter && c.hero) c.noGrab = 1.4;   // (knocked loose: not caught again on the spot)
   }
   inPen(p, i) { const q = this.pen(i); return Math.hypot(p.x - q.x, p.z - q.z) < CORNER; }
   penOf(p) { for (let i = 0; i < 4; i++) if (this.inPen(p, i)) return i; return -1; }
@@ -402,8 +433,9 @@ export class IceFish {
   // ---------------------------------------------------------------- a hammer coming down at p (by: who swung it)
   pound(p, reach, by) {
     if (!this.on || this.over) return;
+    this.scare(p, reach + 4);
     for (const c of [...this.crystals]) {
-      if (c.grow < 1 || Math.hypot(c.p.x - p.x, c.p.z - p.z) >= reach + 0.7) continue;
+      if (c.grow < 1 || Math.hypot(c.p.x - p.x, c.p.z - p.z) >= reach + 0.5 * CRYS + 0.1) continue;
       c.hp -= by?.hero ? 2 : 1;
       if (c.hp <= 0) this.breakCrystal(c, by);
       else { c.wob = 1; this.sfx('crystal', { rate: 1.5, vol: 0.5 }); this.fx.sparks(c.p.clone().add(V(0, 0.9, 0)), 0xcff6ff, 8, 3); }
@@ -483,7 +515,7 @@ export class IceFish {
       let to = null, near = 0.6;
       if (G0.kind === 'fish') to = G0.f.pos;
       else if (G0.kind === 'home' || G0.kind === 'wander') to = G0.p;
-      else if (G0.kind === 'crystal') { to = G0.c.p; near = 1.55; }
+      else if (G0.kind === 'crystal') { to = G0.c.p; near = 0.5 * CRYS + 0.95; }
       else if (G0.kind === 'steal') { const own = this.fish.filter((f) => f.state === 'home' && f.owner === G0.pen); to = own.length ? own.reduce((a, b) => (Math.hypot(a.pos.x - p.x, a.pos.z - p.z) < Math.hypot(b.pos.x - p.x, b.pos.z - p.z) ? a : b)).pos : this.pen(G0.pen); if (!own.length) r.think = 0; }
       else if (G0.kind === 'bash') { to = this.posOf(G0.c); near = 1.5; if (!G0.c.carry.length) r.think = 0; }
       const d = Math.hypot(to.x - p.x, to.z - p.z);
@@ -506,7 +538,7 @@ export class IceFish {
     // walls, crystals, the pens' poles, each other and the hero
     const L = this.local(p);
     if (this.clampIn(L, 0.6)) { p.x = this.C.x + L.x; p.z = this.C.z + L.z; r.vel.multiplyScalar(-0.3); }
-    for (const c of this.crystals) { const dx = p.x - c.p.x, dz = p.z - c.p.z, d = Math.hypot(dx, dz); if (d < 0.95 && d > 1e-4) { p.x = c.p.x + dx / d * 0.95; p.z = c.p.z + dz / d * 0.95; } }
+    for (const c of this.crystals) { const dx = p.x - c.p.x, dz = p.z - c.p.z, d = Math.hypot(dx, dz), R = 0.5 * CRYS + 0.35; if (d < R && d > 1e-4) { p.x = c.p.x + dx / d * R; p.z = c.p.z + dz / d * R; } }
     for (const o of this.carriers()) {
       if (o === r) continue;
       const q = this.posOf(o), dx = p.x - q.x, dz = p.z - q.z, d = Math.hypot(dx, dz);
@@ -528,6 +560,32 @@ export class IceFish {
     if (r.carry.length && this.inPen(p, r.i)) { this.drop(r); this.sfx('fish', { rate: 0.9, vol: 0.5 }); r.think = 0; r.rest = 1.3; this.play(n, 'Cheer', 0.15); }
   }
 
+  // ---------------------------------------------------------------- the fish under the ice
+  // each wanders to a spot, picks another, turns slowly; a scare (a blow on the ice) sends it darting off
+  swim(dt) {
+    const R = POND - 1.6;
+    for (const u of this.under) {
+      u.t += dt;
+      if (!u.to || Math.hypot(u.to.x - u.x, u.to.z - u.z) < 1.2) { const a = rnd(0, 6.3), r = Math.sqrt(Math.random()) * R; u.to = { x: Math.cos(a) * r, z: Math.sin(a) * r }; }
+      const want = Math.atan2(u.to.x - u.x, u.to.z - u.z), turn = (u.sp > u.base * 1.5 ? 4 : 1.1) * dt;
+      u.h += Math.max(-turn, Math.min(turn, wrap(want - u.h)));
+      u.sp += (u.base - u.sp) * (1 - Math.exp(-dt * 0.8));
+      u.x += Math.sin(u.h) * u.sp * dt; u.z += Math.cos(u.h) * u.sp * dt;
+      const r = Math.hypot(u.x, u.z); if (r > R) { u.x *= R / r; u.z *= R / r; u.to = null; }
+      u.m.position.set(this.C.x + u.x, ICE_Y - u.d - Math.sin(u.t * 0.7) * 0.04, this.C.z + u.z);
+      u.m.rotation.y = u.h + Math.sin(u.t * 5) * 0.08;
+      if (u.tail) u.tail.rotation.y = Math.sin(u.t * (5 + u.sp * 6)) * 0.5;
+    }
+  }
+  scare(p, r) {
+    for (const u of this.under || []) {
+      const dx = this.C.x + u.x - p.x, dz = this.C.z + u.z - p.z, d = Math.hypot(dx, dz);
+      if (d > r) continue;
+      u.h = Math.atan2(dx, dz); u.sp = u.base * 4;
+      const a = u.h + rnd(-0.4, 0.4); u.to = { x: u.x + Math.sin(a) * 6, z: u.z + Math.cos(a) * 6 };
+    }
+  }
+
   // ---------------------------------------------------------------- each frame
   update(dt, t, player, heroFree) {
     if (!this.on) return null;
@@ -539,7 +597,7 @@ export class IceFish {
       fp.setXYZ(k, fp.getX(k) + Math.sin(t * 0.7 + k) * dt * 0.15, y, fp.getZ(k));
     }
     fp.needsUpdate = true;
-    for (const u of this.under) { u.a += u.sp * dt; u.m.position.set(this.C.x + Math.cos(u.a) * u.r, ICE_Y - 0.32, this.C.z + Math.sin(u.a) * u.r); u.m.rotation.y = -u.a + (u.sp > 0 ? Math.PI : 0); }
+    this.swim(dt);
     for (const p of this.pens) p.flag.rotation.y = p.flag0 + Math.sin(t * 2.4 + p.i) * 0.12;
     for (const c of this.crystals) {
       if (c.grow < 1) { c.grow = Math.min(1, c.grow + dt * 1.6); c.g.scale.setScalar(Math.max(0.01, c.grow)); }
@@ -550,8 +608,8 @@ export class IceFish {
     for (let k = this.respawn.length - 1; k >= 0; k--) { this.respawn[k] -= dt; if (this.respawn[k] <= 0) { this.respawn.splice(k, 1); if (this.crystals.length < CRYSTALS) this.addCrystal(); } }
     // the hero: picks up by running over fish, drops them in the pen
     const H = this.hero;
-    H.knockCool = Math.max(0, H.knockCool - dt);
-    if (heroFree && H.carry.length < CARRY) for (const f of this.fish) {
+    H.knockCool = Math.max(0, H.knockCool - dt); H.noGrab = Math.max(0, (H.noGrab || 0) - dt);
+    if (heroFree && !H.noGrab && H.carry.length < CARRY) for (const f of this.fish) {
       if (H.carry.length >= CARRY) break;
       if ((this.free(f) || (f.state === 'home' && f.owner !== 0)) && Math.hypot(f.pos.x - player.pos.x, f.pos.z - player.pos.z) < 1.0 && Math.abs(f.pos.y - player.pos.y) < 1.4 && !this.inPen(f.pos, 0)) this.take(H, f);
     }

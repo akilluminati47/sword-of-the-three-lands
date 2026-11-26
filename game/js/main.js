@@ -6707,9 +6707,10 @@ function horseZap(from) {
   fx.shake = Math.max(fx.shake, 0.4);
   if (player.hurt(1, from.clone().setY(player.pos.y), true)) sfx('land', { rate: 0.6, vol: 1.2 });
 }
+// Tilda's Fish Grotto is as cold, while the match is on, and the bite knocks loose the fish you carry
 function coldBite(dt) {
   const still = player.state === 'free' && player.grounded && player.speed < 0.4;
-  const cold = !G.inGharn && !G.inJail && !G.racing && !G.voyage && !riding() && world.region(player.pos.x, player.pos.z).idx === 2;
+  const cold = G.inIce ? !!icefish.go : !G.inGharn && !G.inJail && !G.racing && !G.voyage && !riding() && world.region(player.pos.x, player.pos.z).idx === 2;
   if (!cold || !still || (box.open && !box.el.classList.contains('auto'))) { G.coldT = 0; G.coldPuff = false; return; }
   G.coldT = (G.coldT || 0) + dt;
   if (G.coldT > 1.2 && !G.coldPuff) { G.coldPuff = true; fx.sparks(player.pos.clone().add(V(0, 1.5, 0)).addScaledVector(player.F, 0.25), 0xe8f6ff, 6, 0.8); }
@@ -6717,7 +6718,9 @@ function coldBite(dt) {
   G.coldT = 0; G.coldPuff = false;
   fx.sparks(player.pos.clone().add(V(0, 1, 0)), 0xd8f0ff, 14, 2.5);
   sfx('crystal', { rate: 1.6, vol: 0.4 });
-  if (player.hurt(1, player.pos.clone().addScaledVector(player.F, -1), false)) pipSay("It's cold! Better keep moving!", 'cold', 40);
+  const fish = G.inIce && icefish.hero?.carry.length;
+  if (fish) icefish.drop(icefish.hero, true);
+  if (player.hurt(1, player.pos.clone().addScaledVector(player.F, -1), false)) pipSay(fish ? 'Brr! We dropped our fish!' : "It's cold! Better keep moving!", fish ? 'coldFish' : 'cold', fish ? 20 : 40);
 }
 
 function fallNet() {
@@ -7276,7 +7279,7 @@ function updatePlay(dt, gdt, inp) {
   { const rm = riding(), sp = rm ? rm.speed || 0 : Math.hypot(player.hv.x, player.hv.z);
     rig.chase = DEV.mode === 'touch' && !!window.__game.touch?.chase && sp > 3 && !player.target && ['free', 'ride'].includes(player.state); }
   if (G.acam && archery.on) arrowCam(dt); else { G.acam = null; rig.update(dt, player, world); }
-  if (G.inKeep) twistView(dt); else if (!under()) { region(dt); coldBite(dt); horseTouch(); horseStinks(); }
+  if (G.inKeep) twistView(dt); else if (!under()) { region(dt); coldBite(dt); horseTouch(); horseStinks(); } else if (G.inIce) coldBite(dt);
 
   for (const s of world.shrines) {
     if (s.collected) continue;
