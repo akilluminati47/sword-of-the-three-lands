@@ -2887,13 +2887,13 @@ function prisonerTalk(n) {
     startStory([he('...'), he('... ...'), pip((G.prisonerPotions || 0) ? 'He\'s stirring! A little more and he might come round.' : 'He\'s barely breathing! A purple potion might help... maybe a few.')], () => {
       if (!have) { startStory([pip('We haven\'t got a purple potion. Ollo sells them, in jars.')], back); return; }
       askChoice('GIVE HIM POTIONS', [1, 2, 3].filter((k) => k <= need).map((k) => ({ t: `GIVE ${k}`, dim: k > have, why: 'NOT ENOUGH PURPLE POTIONS', a: () => givePotions(n, k) }))
-        .concat([{ t: 'NOT NOW', a: back }]));
+        .concat([{ t: 'NO', a: back }]));
     });
     return;
   }
   // on his feet: will you lend him the Chainshot?
   startStory([he('Back again! Lend me that Chainshot, friend?'), he('No peg on my door. But those gold rings up there... I can see them from here.')], () => {
-    askChoice('LEND THE CHAINSHOT?', [{ t: 'HAND IT OVER', dim: !G.hasChain, why: 'NO CHAINSHOT', a: () => prisonerEscape(n) }, { t: 'NOT YET', a: () => { startStory([he('I\'ll be here. Not going anywhere. Hah.')], back); } }]);
+    askChoice('LEND HIM THE CHAINSHOT?', [{ t: 'YES', dim: !G.hasChain, why: 'NO CHAINSHOT', a: () => prisonerEscape(n) }, { t: 'NO', a: () => { startStory([he('I\'ll be here. Not going anywhere. Hah.')], back); } }]);
   });
 }
 // potions through the bars: he drinks them down one after another; three in all and he's up
@@ -2919,7 +2919,7 @@ function givePotions(n, k) {
   startStory(beats, () => {
     cur?.done();
     audio.music('jail', 1);
-    if (up) askChoice('LEND THE CHAINSHOT?', [{ t: 'HAND IT OVER', dim: !G.hasChain, why: 'NO CHAINSHOT', a: () => prisonerEscape(n) }, { t: 'NOT YET', a: () => audio.music('jail', 1) }]);
+    if (up) askChoice('LEND HIM THE CHAINSHOT?', [{ t: 'YES', dim: !G.hasChain, why: 'NO CHAINSHOT', a: () => prisonerEscape(n) }, { t: 'NO', a: () => audio.music('jail', 1) }]);
   });
 }
 // a chain an NPC shoots: the line out to its claw on a ring
@@ -5055,6 +5055,8 @@ function buyHorse() {
   });
 }
 // a question with a few answers, in the menu (closes before the answer runs)
+// a hand-in or a sign-up asks first: what you give or pay (and what it's for) in the title, then YES or NO, nothing else
+function confirm(title, yes, no) { askChoice(title, [{ t: 'YES', a: yes }, { t: 'NO', a: no }]); }
 function askChoice(title, opts) {
   G.state = 'shop';
   $('pause').classList.remove('hidden');
@@ -7060,14 +7062,17 @@ function updatePlay(dt, gdt, inp) {
   }
   if (folk && (inp.roll || inp.use) && folk.f.key === 'tilda' && G.tildaFish === 1 && G.jars.includes('fish')) {
     const n = G.jars.filter((j) => j === 'fish').length;
-    G.jars = G.jars.map((j) => (j === 'fish' ? 'empty' : j)); hud.jars(G.jars);
-    G.tildaFishN = (G.tildaFishN || 0) + n;
-    if (G.tildaFishN >= 3) {
-      G.tildaFish = 2;
-      const i = G.jars.indexOf('empty'); if (i >= 0) G.jars[i] = 'potion'; hud.jars(G.jars);
-      startStory(talkBeats(ctx, folk, ['Three fish! Oh, you lovely thing. Smell that!', 'Here: a hundred gems. And I\'ve filled one of your jars with a potion.']),
-        () => holdUp('potion', 'TILDA\'S THANKS', ['A purple potion from Tilda!'], () => payBundle(100, "TILDA'S THANKS", 'And 100 gems! Tilda really, REALLY loves fish.')));
-    } else startStory(talkBeats(ctx, folk, [`${n > 1 ? `${n} fish` : 'A fish'}! Lovely. ${3 - G.tildaFishN} more, please.`]), () => sfx('fish'));
+    const left = 3 - (G.tildaFishN || 0);
+    confirm(`HAND TILDA ${n > 1 ? `YOUR ${n} FISH` : 'YOUR FISH'}? SHE NEEDS ${left} MORE`, () => {
+      G.jars = G.jars.map((j) => (j === 'fish' ? 'empty' : j)); hud.jars(G.jars);
+      G.tildaFishN = (G.tildaFishN || 0) + n;
+      if (G.tildaFishN >= 3) {
+        G.tildaFish = 2;
+        const i = G.jars.indexOf('empty'); if (i >= 0) G.jars[i] = 'potion'; hud.jars(G.jars);
+        startStory(talkBeats(ctx, folk, ['Three fish! Oh, you lovely thing. Smell that!', 'Here: a hundred gems. And I\'ve filled one of your jars with a potion.']),
+          () => holdUp('potion', 'TILDA\'S THANKS', ['A purple potion from Tilda!'], () => payBundle(100, "TILDA'S THANKS", 'And 100 gems! Tilda really, REALLY loves fish.')));
+      } else startStory(talkBeats(ctx, folk, [`${n > 1 ? `${n} fish` : 'A fish'}! Lovely. ${3 - G.tildaFishN} more, please.`]), () => sfx('fish'));
+    });
     return;
   }
   // Kit, by the green bale: the black horse is yours; break three jars; then sell him three
@@ -7085,7 +7090,7 @@ function updatePlay(dt, gdt, inp) {
     if (broke < 3) { startStory(talkBeats(ctx, folk, [`You've broken ${broke}. I want to hear about THREE! Swing an empty jar at a rock or a crystal.`])); return; }
     const empties = G.jars.filter((j) => j === 'empty').length;
     if (empties < 3) { startStory(talkBeats(ctx, folk, ['THREE broken jars! I want to break some too!', `Bring me three empty jars and I'll buy them. Thirty gems! You've got ${empties}.`])); return; }
-    kitTrade(folk);
+    confirm('SELL KIT 3 EMPTY JARS FOR 30 GEMS?', () => kitTrade(folk));
     return;
   }
   // Kib, with Kip: a bigger gem bag; after the dune race on the black horse, the biggest
@@ -7109,7 +7114,7 @@ function updatePlay(dt, gdt, inp) {
     const lines = first ? ['A hammer! Oh, you\'ll love my Fish Grotto.', 'Down my hole: a frozen pond, and ice crystals with fish inside. Smash one and three flop out!',
       `Run them to your corner, three at a time. First to ${ICE_GOAL} wins ${ICE_PRIZE} gems. ${ICE_FEE} to play.`]
       : [G.fishWon ? 'Back for the ice, champ? The fish are biting.' : 'Fancy a go in the Fish Grotto, love?'];
-    startStory(talkBeats(ctx, folk, lines), () => askChoice('THE FISH GROTTO', [{ t: `PLAY: ${ICE_FEE} GEMS`, a: () => fishEnter(folk) }, { t: 'NOT NOW' }]));
+    startStory(talkBeats(ctx, folk, lines), () => confirm(`PLAY IN THE FISH GROTTO? ${ICE_FEE} GEMS TO PLAY, ${ICE_PRIZE} TO WIN`, () => fishEnter(folk)));
     return;
   }
   // Wren, once you have a jar (beside the map, either way round): scoop fairies for the villagers (Kip first, round to
@@ -7120,17 +7125,20 @@ function updatePlay(dt, gdt, inp) {
     return;
   }
   if (folk && (inp.roll || inp.use) && folk.f.key === 'wren' && G.tildaAsk && G.jars.includes('pixie')) {
-    G.jars[G.jars.indexOf('pixie')] = 'empty'; hud.jars(G.jars);
-    const n = G.tildaGiven || 0;
-    if (n < FAIRY_ROUND.length) {
-      G.tildaGiven = n + 1;
-      villageFairies();
-      const who = FAIRY_ROUND[n], name = who === 'wren' ? 'me' : (npcs.list.find((x) => x.f.key === who)?.f.name || who).toLowerCase().replace(/^\w|\s\w/g, (c) => c.toUpperCase());
-      const last = G.tildaGiven === FAIRY_ROUND.length;
-      startStory(talkBeats(ctx, folk, [`A fairy! This one's for ${name}.`, last ? 'That\'s everyone in Hollowmere, even me! From now on I\'ll buy every fairy you bring: 50 gems each.' : `${FAIRY_ROUND.length - G.tildaGiven} more to go. Thank you, hero!`]), () => sfx('fairy'));
-    } else {
-      startStory(talkBeats(ctx, folk, ['Another fairy! 50 gems, as promised.']), () => payBundle(50, 'FAIRY PAY', '50 gems for the fairy.'));
-    }
+    const given = G.tildaGiven || 0;
+    confirm(given < FAIRY_ROUND.length ? `GIVE WREN YOUR FAIRY? ${given + 1} OF ${FAIRY_ROUND.length} FOR THE VILLAGE` : 'SELL WREN YOUR FAIRY FOR 50 GEMS?', () => {
+      G.jars[G.jars.indexOf('pixie')] = 'empty'; hud.jars(G.jars);
+      const n = G.tildaGiven || 0;
+      if (n < FAIRY_ROUND.length) {
+        G.tildaGiven = n + 1;
+        villageFairies();
+        const who = FAIRY_ROUND[n], name = who === 'wren' ? 'me' : (npcs.list.find((x) => x.f.key === who)?.f.name || who).toLowerCase().replace(/^\w|\s\w/g, (c) => c.toUpperCase());
+        const last = G.tildaGiven === FAIRY_ROUND.length;
+        startStory(talkBeats(ctx, folk, [`A fairy! This one's for ${name}.`, last ? 'That\'s everyone in Hollowmere, even me! From now on I\'ll buy every fairy you bring: 50 gems each.' : `${FAIRY_ROUND.length - G.tildaGiven} more to go. Thank you, hero!`]), () => sfx('fairy'));
+      } else {
+        startStory(talkBeats(ctx, folk, ['Another fairy! 50 gems, as promised.']), () => payBundle(50, 'FAIRY PAY', '50 gems for the fairy.'));
+      }
+    });
     return;
   }
   if (folk && (inp.roll || inp.use) && folk.f.key === 'oska' && !G.metOllo && !G.oskaIntro && npcs.merchant) {
@@ -7198,7 +7206,7 @@ function updatePlay(dt, gdt, inp) {
     const m = G.talkMount, fee = G.raceRuns ? 50 : 100;
     G.talkMount = null;
     if (m === pegasus && !G.hasPegasus) return;
-    enterRace(m, fee, true);
+    confirm(`ENTER THE RACE ON THIS HORSE? ${fee} GEMS TO ENTER, ${racePrize()} TO WIN`, () => enterRace(m, fee, true));
     return;
   }
   if (folk && (inp.roll || inp.use) && folk.f.key === 'bramble' && G.raceAsk) {
@@ -7206,22 +7214,22 @@ function updatePlay(dt, gdt, inp) {
     const first = !G.raceRuns, fee = first ? 100 : 50, prize = racePrize();
     startStory(talkBeats(ctx, folk, first ? ['You\'re the hero Kip told me about! Here for the race?', `The ship takes you out to the island. ${fee} gems to enter, ${prize} to the winner!`, 'Bring a horse, either one. But NO flying. Wings off the ground and you\'re out!']
       : [`Another race? A brand new course! ${fee} gems, and ${prize} to the winner.`, 'Still no flying, mind.']),
-    () => askChoice(`THE RACE \u00b7 ${fee} GEMS`, [
+    () => askChoice(`ENTER THE RACE? ${fee} GEMS TO ENTER, ${prize} TO WIN`, [
       { t: 'THE BROWN HORSE', dim: !G.hasHorse, why: 'YOU HAVE NO BROWN HORSE', a: () => enterRace(steed, fee) },
       { t: 'THE WINGED HORSE', dim: !G.hasPegasus, why: 'YOU HAVE NO WINGED HORSE', a: () => enterRace(pegasus, fee) },
       ...(blackHorse.owned ? [{ t: 'THE BLACK HORSE: THE DUNES', a: () => enterRace(blackHorse, fee) }] : []),
-      { t: 'NOT NOW' }]));
+      { t: 'NO' }]));
     return;
   }
   if (folk && (inp.roll || inp.use) && folk.f.key === 'saffron' && G.tourneyAsk) {
     G.heard.saffron = newsOf(folk);
     const first = !G.archeryRuns;
     startStory(talkBeats(ctx, folk, first ? ['The tournament! Oska sent you? Good, good.', 'Three rounds, up on three mesas. Eight arrows a round: break the clay, and the middle scores best.', 'Every arrow you don\'t need is worth three more. Off we go!']
-      : ['Back for another round? The archers are always ready.']), () => startArchery());
+      : ['Back for another round? The archers are always ready.']), () => confirm('ENTER THE SUNSCAR TOURNAMENT?', () => startArchery()));
     return;
   }
   if (folk && (inp.roll || inp.use) && folk.f.key === 'oska' && G.archeryWon && !riding()) {
-    startStory(talkBeats(ctx, folk, ['The champion! Fancy another go at the Sunscar tournament?']), () => askChoice('THE TOURNAMENT', [{ t: 'TAKE ME THERE', a: () => startArchery() }, { t: 'NOT NOW' }]));
+    startStory(talkBeats(ctx, folk, ['The champion! Fancy another go at the Sunscar tournament?']), () => confirm('BACK TO THE SUNSCAR TOURNAMENT?', () => startArchery()));
     return;
   }
   if (folk && (inp.roll || inp.use) && folk.f.key === 'bram' && G.toBram) {
