@@ -63,8 +63,11 @@ export class Grunts {
   }
 
   // kind: 'goblin' | 'skeleton'; pos on a floor; o.respawn: stand again after a while (skeletons); o.room: tag
+  // o.armor: a goblin in the archers' iron (the archer's body, minus Gharn's cape, gold, gem, blade and crown): out in
+  // Frostreach's cold, no bare chests
   spawn(kind, pos, o = {}) {
-    const K = KIND[kind], src = this.rigs[kind];
+    const armor = !!o.armor && !!this.rigs.archer && (kind === 'goblin' || kind === 'dunegob');
+    const K = KIND[kind], src = armor ? this.rigs.archer : this.rigs[kind];
     if (!src) return null;
     const rig = SkeletonUtils.clone(src);
     rig.position.set(0, 0, 0);
@@ -82,8 +85,8 @@ export class Grunts {
       if (!m.isMesh) return;
       m.frustumCulled = false;
       const list = (Array.isArray(m.material) ? m.material : [m.material]).map((x) => { const y = x.clone(); y.name = x.name; if (tint && y.uniforms?.uColor && !/Grunt (Pad|Spike)/.test(x.name)) y.uniforms.uColor.value.multiply(new THREE.Color(...tint)); mats.push(y); return y; });   // (the iron pads keep their own colour)
-      if (kind === 'archer' || kind === 'dunegob') list.forEach((x) => { if (/Gob (Cape|Gold|Gem|Blade)/.test(x.name)) x.visible = false; });   // the minion armour: no cape, gold, gem or blade
-      if ((kind === 'archer' || kind === 'dunegob') && list.some((x) => /Gob Iron/.test(x.name))) noCrown(m);   // nor Gharn's crown (iron like the pauldrons, so cut by bone)
+      if (kind === 'archer' || kind === 'dunegob' || armor) list.forEach((x) => { if (/Gob (Cape|Gold|Gem|Blade)/.test(x.name)) x.visible = false; });   // the minion armour: no cape, gold, gem or blade
+      if ((kind === 'archer' || kind === 'dunegob' || armor) && list.some((x) => /Gob Iron/.test(x.name))) noCrown(m);   // nor Gharn's crown (iron like the pauldrons, so cut by bone)
       if (kind === 'dunegob') list.forEach((x) => { if (/Grunt (Pad|Spike)/.test(x.name)) x.visible = false; });
       if (kind === 'goblin' && !bone) list.forEach((x) => { if (/Grunt (Pad|Spike)/.test(x.name)) x.visible = false; });   // the pads are the bone-club goblins' alone
       m.material = list.length === 1 ? list[0] : list;
@@ -127,7 +130,7 @@ export class Grunts {
       const lt = new THREE.Mesh(new THREE.LatheGeometry(pts, 9), cloth); tur.add(lt);
       for (let k = 0; k < 3; k++) { const band = new THREE.Mesh(new THREE.TorusGeometry(0.228 - k * 0.012, 0.022, 4, 10), cloth); band.rotation.x = Math.PI / 2; band.position.y = 0.05 + k * 0.055; band.rotation.z = k * 0.4; tur.add(band); }
       const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.045, 0), red); gem.position.set(0, 0.11, 0.235); tur.add(gem);
-      tur.position.set(0, 0.17 / hs, 0.01 / hs); tur.scale.setScalar(1 / hs);
+      tur.position.set(0, (armor ? 0.135 : 0.17) / hs, 0.01 / hs);   // (the archer body's head sits it lower) tur.scale.setScalar(1 / hs);
       hb.add(tur);
     }
     // half the skeletons carry a rusty buckler in the off hand: they bang it, block with it, hop aside

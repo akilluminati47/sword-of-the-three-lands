@@ -46,7 +46,7 @@ export class Gangs {
       p.y = W.ground(p.x, p.z, W.terrain(p.x, p.z) + 4);
       // each walks the gang's loop from a different point on it
       const start = i % loop.length, pts = [...loop.slice(start), ...loop.slice(0, start)];
-      const c = this.grunts.spawn(kind, p, { patrol: pts, loopFrom: 0, pace: 0.42 + Math.random() * 0.08 });
+      const c = this.grunts.spawn(kind, p, { patrol: pts, loopFrom: 0, pace: 0.42 + Math.random() * 0.08, armor: g.k === 2 });   // (Frostreach's goblins in the archers' iron)
       if (!c) return;
       c.gang = g; c.gi = i; c.respawn = false;
       g.on[i] = c;
