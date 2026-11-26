@@ -194,7 +194,7 @@ export class Grunts {
     if (!p) return null;
     const c = this.spawn(kind, p, { room: o.room, yaw: Math.atan2(at.x - p.x, at.z - p.z) });
     if (!c) return null;
-    c.summoned = true; c.respawn = false;
+    c.summoned = true; c.respawn = false; c.ward = true;   // (warded till its taunt is done: see onHit)
     this.go(c, 'rise'); c.sink = 1.7; c.g.play('WakeUp', 0.05);
     this.fx.dust(p.clone(), 14, 0x6a5a40); this.fx.ring(p.clone().add(V(0, 0.05, 0)), 0x5a4a30, 2.2, 0.8);
     this.sfx('crumble', { at: c.e.pos, at: p, rate: 0.9, vol: 0.8 });
@@ -273,6 +273,7 @@ export class Grunts {
   onHit(c, move, front, breaker, at, nx, nz) {
     const e = c.e;
     if (['dying', 'gone'].includes(c.state)) return;
+    if (c.ward) { this.fx.sparks(at, 0x5a2a8a, 6, 3); this.sfx('clank', { at: c.e.pos, rate: 0.7, vol: 0.5 }); return; }   // (rising and taunting: it glances off)
     const G = window.__game?.G;
     if (c.kind === 'skeleton' && G?.shadeDark && !G?.nightLight) { this.hooks.noLight?.(c); return; }
     // a skeleton sometimes turns a light blow with its blade
@@ -529,7 +530,12 @@ export class Grunts {
       const frozen = c.state === 'stunned';
       if (frozen && c.shiver && c.t % 1.2 > 0.3 && c.t % 1.2 < 0.55) { c.root.position.x += rnd(-0.05, 0.05); c.root.position.z += rnd(-0.05, 0.05); }
       c.root.rotation.y = c.yaw;
-      for (const m of c.mats) if (m.uniforms?.uFlash) m.uniforms.uFlash.value = e.flash > 0 ? 1 : 0;
+      if (c.ward && c.state !== 'rise' && c.state !== 'emote') c.ward = false;   // (its taunt over: now it can be hit)
+      for (const m of c.mats) if (m.uniforms?.uFlash) {
+        if (c.ward) { m.uniforms.uFlashCol.value.setRGB(0.1, 0.03, 0.16); m.uniforms.uFlash.value = 0.3 + 0.3 * Math.sin(t * 16); }   // (a dark pulse while warded)
+        else { if (c.wardCol) m.uniforms.uFlashCol.value.setRGB(1, 1, 1); m.uniforms.uFlash.value = e.flash > 0 ? 1 : 0; }
+      }
+      c.wardCol = c.ward;
       if (c.aimSave) { for (const [b, q] of c.aimSave) b?.quaternion.copy(q); c.aimSave = null; }   // (last frame's aimed arms: the clip's own pose first)
       if (!frozen || c.t < 0.12) c.g.mixer.update(dt);   // (frozen: the pose holds)
       if (c.kind === 'archer' && !c.sword) this.poseArcher(c, player);

@@ -418,6 +418,7 @@ export class Enemies {
     const breaker = move.tech || move.dmg >= 2;
     const at = e.center.lerp(player.pos.clone().add(new THREE.Vector3(0, 0.6, 0)), 0.35);
     if (e.isBoss) { e.boss.onHit(move, front, breaker, at, dx / d, dz / d); return; }
+    if (e.state === 'rise' || e.state === 'taunt') { this.fx.sparks(at, 0x5a2a8a, 6, 3); return; }   // (a summoned one, rising and rearing: it glances off)
     if (e.guarding && front && !breaker) {
       this.fx.sparks(at, 0xffffff, 8, 5);
       this.fx.shake = Math.max(this.fx.shake, 0.25);
@@ -665,7 +666,9 @@ export class Enemies {
       pulse = Math.max(pulse, s % 0.55 < 0.12 ? 1 : 0);
       if (e.shiver && (s % 1.2) > 0.3 && (s % 1.2) < 0.55) { e.root.position.x += rnd(-0.06, 0.06); e.root.position.z += rnd(-0.06, 0.06); }
     }
-    for (const mat of e.mats) mat.uniforms.uFlash.value = pulse;
+    const ward = e.state === 'rise' || e.state === 'taunt';   // (warded: a dark pulse)
+    for (const mat of e.mats) { if (ward) { mat.uniforms.uFlashCol.value.setRGB(0.1, 0.03, 0.16); mat.uniforms.uFlash.value = 0.3 + 0.3 * Math.sin(t * 16); } else { if (e.wardCol) mat.uniforms.uFlashCol.value.setRGB(1, 1, 1); mat.uniforms.uFlash.value = pulse; } }
+    e.wardCol = ward;
     // telegraph: eyes blaze red during wind-up
     if (e.eyeMat) e.eyeMat.uniforms.uColor.value.set((e.state === 'windup' || e.state === 'taunt') ? 0xff2020 : T.eye);
     e.legs.forEach((l, i) => {
