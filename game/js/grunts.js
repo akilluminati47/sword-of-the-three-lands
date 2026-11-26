@@ -98,9 +98,10 @@ export class Grunts {
         weapon = own(this.bow.clone());
         weapon.scale.setScalar(1.1 / ws); weapon.rotation.set(0, 0, 0);
       } else if ((kind === 'skeleton' || kind === 'dunegob') && this.xt.Longsword) {
+        // the skeletons' rusty sword, the jailers' too (the bright full-size blade is Oska's and the prisoner's alone)
         weapon = this.xt.Longsword.clone();
-        weapon.traverse((m) => { if (m.isMesh) { m.material = m.material.clone(); m.material.uniforms?.uColor?.value.multiply(kind === 'dunegob' ? new THREE.Color(1.0, 0.95, 0.85) : new THREE.Color(0.75, 0.6, 0.5)); } });
-        weapon.scale.setScalar((kind === 'dunegob' ? 1.05 : 0.72) / ws);
+        weapon.traverse((m) => { if (m.isMesh) { m.material = m.material.clone(); m.material.uniforms?.uColor?.value.multiply(new THREE.Color(0.75, 0.6, 0.5)); } });
+        weapon.scale.setScalar(0.72 / ws);
         if (kind === 'dunegob') o.sword = true;
         this.grip(weapon, ws);
       } else {

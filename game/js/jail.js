@@ -13,15 +13,25 @@ export const JAIL = { x: 7000, y: 2800, z: 7000, W: 7.5, L: 18, H: 6.5 };   // h
 // the cells: down each side (x: the side), z along the vault; the prisoner's at the far end, in the middle
 const CELLS = [-11, -4, 3, 10].flatMap((z) => [[-1, z], [1, z]]);
 
-// a box whose texture tiles every 2.4 m on each face (so a long wall keeps its courses)
+// a box whose texture tiles every 2.4 m, cut into 1.2 m pieces: one big quad lets the PS1 affine warp smear the stone
+// across a whole wall (every surface stretched). courses() lays its UVs by where it stands in the vault (put() calls it),
+// so the courses run on one grid from box to box and round the corners, like the fortress's walls
+const TILE = 2.4;
 function tbox(w, h, d) {
-  const g = new THREE.BoxGeometry(w, h, d), uv = g.attributes.uv, n = g.attributes.normal;
-  for (let i = 0; i < uv.count; i++) {
-    const nx = Math.abs(n.getX(i)), ny = Math.abs(n.getY(i));
-    const [a, b] = nx > 0.5 ? [d, h] : ny > 0.5 ? [w, d] : [w, h];
-    uv.setXY(i, uv.getX(i) * a / 2.4, uv.getY(i) * b / 2.4);
-  }
+  const n = (s) => Math.max(1, Math.round(s / (TILE / 2)));
+  const g = new THREE.BoxGeometry(w, h, d, n(w), n(h), n(d));
+  g.userData.tiled = true;
   return g;
+}
+function courses(g, ox, oy, oz) {
+  const uv = g.attributes.uv, P = g.attributes.position, N = g.attributes.normal;
+  for (let i = 0; i < uv.count; i++) {
+    const x = ox + P.getX(i), y = oy + P.getY(i), z = oz + P.getZ(i), nx = Math.abs(N.getX(i)), ny = Math.abs(N.getY(i));
+    if (ny > 0.5) uv.setXY(i, x / TILE, z / TILE);         // (floors, the vault, tops)
+    else if (nx > 0.5) uv.setXY(i, z / TILE, y / TILE);    // (faces looking across the vault: courses run along it)
+    else uv.setXY(i, x / TILE, y / TILE);                  // (faces looking down it)
+  }
+  uv.needsUpdate = true;
 }
 
 export class Jail {
@@ -44,7 +54,7 @@ export class Jail {
     const { W: HW, L: HL, H } = JAIL;
     const wallM = ps1Mat({ map: T.stone, color: 0x8e8496 }), floorM = ps1Mat({ map: T.tiles, color: 0x9a90a0, affine: 0.4 }), rockM = ps1Mat({ map: T.rock, color: 0x6e6476 });
     const iron = ps1Mat({ color: 0x4a4852 }), wood = W.M.wood, dark = ps1Mat({ color: 0x0c0a10 }), straw = ps1Mat({ color: 0xb89a4a });
-    const put = (geo, mat, x, y, z, ry = 0) => { const m = new THREE.Mesh(geo, mat); m.position.copy(this.at(x, y, z)); m.rotation.y = ry; g.add(m); return m; };
+    const put = (geo, mat, x, y, z, ry = 0) => { if (geo.userData.tiled) courses(geo, x, y, z); const m = new THREE.Mesh(geo, mat); m.position.copy(this.at(x, y, z)); m.rotation.y = ry; g.add(m); return m; };
     const solid = (x, z, hx, hz, y0, y1) => { const p = this.at(x, 0, z); return W.addBox(p.x, p.z, hx, hz, 0, JAIL.y + y0, JAIL.y + y1); };
     // the floor, the walls, a low vault overhead
     put(tbox(HW * 2 + 2, 1, HL * 2 + 2), floorM, 0, -0.5, 0); solid(0, 0, HW + 1, HL + 1, -2, 0);
