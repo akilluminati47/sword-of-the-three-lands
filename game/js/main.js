@@ -2019,12 +2019,49 @@ function grab(k) {
   const n = G.got.filter(Boolean).length;
   syncHeld();   // (every sigil is carried home: Elder Bram sets them at the stone, never on pickup)
   hud.setSigil(k, true);
-  hud.banner(BIOMES[k].sigil, '');   // (Pip has words on it just after)
-  if (!coop.applying) setTimeout(n === 3 && !G.metBram ? pipThreeSigils : () => pipSigil(n), 1600);   // (Pip has words on each)
-  hud.flash();
-  sfx('sigil');
-  player.hearts = player.maxHearts;
-  hud.hearts(player.hearts, player.maxHearts);
+  const done = () => {
+    hud.banner(BIOMES[k].sigil, '');   // (Pip has words on it just after)
+    if (!coop.applying) setTimeout(n === 3 && !G.metBram ? pipThreeSigils : () => pipSigil(n), 1600);   // (Pip has words on each)
+    player.hearts = player.maxHearts;
+    hud.hearts(player.hearts, player.maxHearts);
+  };
+  if (coop.applying || G.state !== 'play' || G.cine) { hud.flash(); sfx('sigil'); done(); return; }
+  sigilGet(k, done);
+}
+// powerful magic, picked up: the sigil lifts off its pedestal spinning faster and faster, flares, flies over the hero's
+// head as he raises his hands to it, and locks in with a ring of its colour
+function sigilGet(k, done) {
+  const s = world.shrines[k], col = BIOMES[k].color, top = V(s.x, s.y + 2.3, s.z);
+  const m = s.sigil.clone(), halo = glowSprite(col, 2.6);
+  m.position.copy(top); halo.position.copy(top); scene.add(m, halo);
+  const base = s.sigil.scale.clone(), lift = top.clone().add(V(0, 0.9, 0));
+  const head = () => { player.model.updateMatrixWorld(true); const l = player.bone('handL').getWorldPosition(V(0, 0, 0)), r = player.bone('handR')?.getWorldPosition(V(0, 0, 0)) || l; return l.lerp(r, 0.5).add(V(0, 0.3, 0)); };   // (just over his raised hands)
+  // one place for the camera, picked up front: in front of the hero and off to a side, clear of the shrine's pillars
+  let from = null;
+  const cam = (dt) => {
+    const look = player.pos.clone().add(V(0, 1.7, 0)).lerp(m.position, 0.35);
+    if (!from) {
+      const f = Math.atan2(s.x - player.pos.x, s.z - player.pos.z), base = Number.isFinite(f) && Math.hypot(s.x - player.pos.x, s.z - player.pos.z) > 0.2 ? f : player.facing;
+      from = [0.55, -0.55, 0.95, -0.95, 0.25, -0.25, 1.35, -1.35].map((a) => player.pos.clone().add(V(Math.sin(base + a) * 4.6, 1.5, Math.cos(base + a) * 4.6))).find((q) => world.rayBlock(look, q, 16) >= 1) || player.pos.clone().add(V(Math.sin(base + 0.6) * 4.6, 1.5, Math.cos(base + 0.6) * 4.6));
+    }
+    shot(from, look, dt, 4);
+  };
+  const glowAt = (p, sz) => { halo.position.copy(p); halo.scale.setScalar(sz); };
+  readyHands();
+  startStory([
+    { until: (t) => t > 0.75,   // up off the pedestal, spinning up
+      enter: () => { G.cine.freeze = true; G.cine.keepArmed = false; player.faceTo?.(s.x, s.z, 20, 1); sfx('fairy', { rate: 0.7, vol: 0.8 }); },
+      tick: (dt, t) => { const r = Math.min(1, t / 0.75), e = r * r * (3 - 2 * r); m.position.lerpVectors(top, lift, e); m.rotation.y += dt * (3 + e * 14); glowAt(m.position, 2.6 + e * 2); player.faceTo(s.x, s.z, 6, dt); cam(dt); } },
+    { until: (t) => t > 0.6,   // the flare
+      enter: () => { hud.flash('flash', 0.22); sfx('sigil'); sfx('magic', { rate: 0.8, vol: 0.8 }); fx.ring(lift.clone(), col, 3.4, 0.5); fx.ring(lift.clone(), 0xffffff, 2.2, 0.35); fx.sparks(lift.clone(), col, 20, 6); fx.sprite(lift.clone(), 0xffffff, { life: 0.3, size: 3 }); fx.shake = Math.max(fx.shake, 0.15); },
+      tick: (dt, t) => { m.rotation.y += dt * 18; m.scale.copy(base).multiplyScalar(1 + 0.45 * Math.exp(-t * 5)); glowAt(m.position, 4.6 + 3 * Math.exp(-t * 4)); cam(dt); } },
+    { until: (t) => t > 0.6,   // over the hero's head as he raises his hands
+      enter: () => { player.clearLayers(0.05); player.layer('Raise', { ts: 1, fadeIn: 0.12, keep: true }); sfx('whoosh', { rate: 1.3, vol: 0.6 }); },
+      tick: (dt, t) => { const r = Math.min(1, t / 0.55), e = r * r * (3 - 2 * r); m.position.lerpVectors(lift, head(), e).add(V(0, Math.sin(r * Math.PI) * 0.8, 0)); m.rotation.y += dt * 12; m.scale.copy(base).multiplyScalar(1 - 0.25 * e); glowAt(m.position, 4 - e * 1.2); if (Math.random() < dt * 40) fx.sprite(m.position.clone(), col, { life: 0.4, size: 0.7 }); cam(dt); } },
+    { until: (t) => t > 1.0,   // locked in, held up
+      enter: () => { const h = head(); fx.ring(h, col, 2.6, 0.45); fx.sparks(h, col, 14, 4); fx.sprite(h, 0xffffff, { life: 0.25, size: 2.4 }); sfx('clank', { rate: 1.4, vol: 0.5 }); },
+      tick: (dt) => { m.position.copy(head()); m.rotation.y += dt * 5; glowAt(m.position, 2.8 + Math.sin(G.time * 8) * 0.25); cam(dt); } },
+  ], () => { scene.remove(m, halo); halo.material?.dispose?.(); player.clearLayers(0.25); done(); });
 }
 
 // sigils found but not yet set: before you meet Bram, and the last one (it completes the seal: he sets that himself)
@@ -2085,8 +2122,13 @@ function bramLoreBeats(bram) {
   const horseCam = () => { const h = past.horse.root.position; return [h.clone().add(V(-9, 4, 12)), h.clone().add(V(0, 1.5, 0)), 6]; };
   const walkCam = () => { const g = past.gharnAt(), d = g.clone().sub(stone).setY(0).normalize(); return [stone.clone().addScaledVector(d, -2.8).add(V(-d.z * 1.6, 1.7, d.x * 1.6)), g.clone().add(V(0, -0.2, 0)), 3]; };
   const burnCam = () => { const g = past.gharnAt(), d = g.clone().sub(stone).setY(0).normalize(), side = V(-d.z, 0, d.x); const mid = stone.clone().add(V(0, 1.4, 0)).lerp(g, 0.45); return [mid.clone().addScaledVector(side, 3.2).add(V(0, 0.4, 0)), mid, 3]; };
-  const bramCam = () => { const b = past.bram?.pos || stone; return past.T < PAST.sigils + 0.3 ? [b.clone().add(V(2.4, 1.3, 2.8)), b.clone().add(V(0, 1.8, 0)), 3] : [stone.clone().add(V(7, 2.5, 9)), stone.clone().add(V(0, 9, 0)), 2]; };
-  const shrineCam = () => { const sh = world.shrines[0]; return [V(sh.x + 11, sh.y + 6, sh.z + 11), V(sh.x, sh.y + 1.5, sh.z), 4]; };
+  const bramCam = () => { const b = past.bram?.pos || stone; return past.T < PAST.sigils + 0.3 ? [b.clone().add(V(2.4, 1.3, 2.8)), b.clone().add(V(0, 1.8, 0)), 3] : past.T < PAST.fly + 0.2 ? [stone.clone().add(V(10, 3.4, 12.5)), stone.clone().add(V(0, 3.4, 0)), 2] : [stone.clone().add(V(7, 2.5, 9)), stone.clone().add(V(0, 11, 0)), 2]; };
+  let shrineFrom = null;   // (between the shrine's corner pillars, from a side the trees leave clear)
+  const shrineCam = () => {
+    const sh = world.shrines[0], look = V(sh.x, sh.y + 2.6, sh.z);
+    if (!shrineFrom) shrineFrom = [[10, 1.5], [-10, 1.5], [1.5, 10], [1.5, -10], [10, -1.5]].map(([x, z]) => V(sh.x + x, sh.y + 4.2, sh.z + z)).find((q) => world.rayBlock(look, q, 14) >= 1) || V(sh.x + 10, sh.y + 4.2, sh.z + 1.5);
+    return [shrineFrom, look, 3];
+  };
   const sealCam = () => [stone.clone().add(V(12, 5, 14)), stone.clone().add(V(0, 3.5, 0)).lerp(past.horse.root.position, past.T > PAST.mount + 1 ? 0.25 : 0), 2];
   return [
     ...talkBeats(ctx, bram, ["Ah, you're awake! Come, child. There's something you must see."]),

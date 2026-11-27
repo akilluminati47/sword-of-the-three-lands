@@ -14,7 +14,7 @@ const ss = (a, b, t) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a)));
 const GH_CLIPS = ['IdleRelaxed', 'Ride', 'Walk', 'Run', 'Sprint', 'Hurt', 'Taunt', 'Point', 'Raise'];
 const GH_SIZE = 1.3;   // (his stride against the hero's)
 // the timeline (seconds)
-export const PAST = { land: 5.5, off: 6.6, atStone: 10.0, grab: 11.0, recoil: 12.4, cast: 15.5, sigils: 16.8, shrine: 20.0, seal: 23.0, mount: 24.0, gone: 28.5 };
+export const PAST = { land: 5.5, off: 6.6, atStone: 10.0, grab: 11.0, recoil: 12.4, cast: 15.5, sigils: 16.8, flare: 18.2, fly: 19.8, shrine: 22.4, lock: 24.4, seal: 25.6, mount: 26.6, gone: 31.0 };
 
 export class SquarePast {
   constructor({ scene, world, fx, sfx, npcs, gharnScene, clips, heroRest, xt, colors, ground }) {
@@ -36,6 +36,14 @@ export class SquarePast {
     W.barrier.visible = false;
     W.braziers.forEach((b) => { b.flame.visible = b.glow.visible = true; });
     W.shrines.forEach((s) => { s.group.position.y = s.y - 7; s.sigil.visible = s.glow.visible = s.beam.visible = false; });
+    // the sigils themselves for the flight (the shrines' own stay hidden till each locks in)
+    this.flyers = W.shrines.map((s) => {
+      const m = s.sigil.clone(), g = s.glow.clone();
+      g.material = s.glow.material.clone();
+      m.visible = g.visible = false;
+      this.scene.add(m, g);
+      return { m, g, base: s.sigil.scale.clone(), gs: s.glow.scale.x, locked: false };
+    });
     // Gharn and his winged horse, his own copies; only his bow (on his back), no blade
     const src = SkeletonUtils.clone(this.gharnScene);
     const rig = src.getObjectByName('Rig_gharn'), hr = src.getObjectByName('Horse_root'), bow = src.getObjectByName('Prop_Bow');
@@ -109,21 +117,45 @@ export class SquarePast {
     if (T >= P.recoil && T < P.seal + 2 && Math.random() < dt * 12) fx.sprite(hilt.clone().add(V((Math.random() - 0.5) * 0.8, Math.random() * 1.4, (Math.random() - 0.5) * 0.8)), 0x2a1838, { v: V(0, 0.8, 0), life: 0.9, size: 0.6, add: false });
     // Bram's staff
     if (this.bram && T >= P.cast && T < P.shrine && Math.random() < dt * 30) fx.sprite(this.bram.pos.clone().add(V((Math.random() - 0.5) * 0.4, 2.0, (Math.random() - 0.5) * 0.4)), 0xc9a8ff, { v: V(0, 1.3, 0), life: 0.5, size: 0.16 });
-    // the sigils: up out of the braziers, then away to their lands
-    if (T >= P.sigils && T < P.shrine + 0.4) {
-      W.shrines.forEach((s, k) => {
-        const b = W.braziers[k].flame.getWorldPosition(V(0, 0, 0)), u = (T - P.sigils - k * 0.35) / 2.8;
-        if (u < 0 || u > 1) return;
-        const out = V(s.x - b.x, 0, s.z - b.z), p = b.clone().addScaledVector(out, u * u).add(V(0, 14 * Math.sin(Math.min(1, u * 1.8) * Math.PI / 2) + u * u * 12, 0));
-        fx.sprite(p, this.colors[k], { v: V(0, 0, 0), life: 0.6, size: 1.2 }); fx.sprite(p, 0xffffff, { v: V(0, 0, 0), life: 0.25, size: 0.55 });
-      });
-    }
-    // the shrines rise out of the earth, each catching its sigil
-    W.shrines.forEach((s, k) => {
-      const r = ss(P.shrine - 1.5, P.shrine + 2.2, T);
+    // the sigils: they rise out of the braziers spinning, flare and lock in the air over them; then away, high over the
+    // land, each to hover over its shrine as it rises; then down into it, a second flare as it locks there
+    once('flare', () => { this.sfx('sigil', { rate: 0.8 }); this.sfx('magic', { rate: 0.7, vol: 0.8 }); fx.shake = Math.max(fx.shake, 0.2); });
+    once('fly', () => this.sfx('whoosh', { rate: 0.8, vol: 1.1 }));
+    if (T >= P.sigils && this.flyers) W.shrines.forEach((s, k) => {
+      const f = this.flyers[k];
+      if (f.locked) return;
+      const b = W.braziers[k].flame.getWorldPosition(V(0, 0, 0)), hover = b.clone().add(V(0, 2.4, 0)), seat = V(s.x, s.y + 2.3, s.z), over = seat.clone().add(V(0, 2.6, 0));
+      let p, sc = 1, spin = 3, glow = 1;
+      if (T < P.fly) {   // up, then the flare: a pulse of light, locked still in the air
+        const r = ss(P.sigils, P.flare, T), fl = T >= P.flare ? Math.exp(-(T - P.flare) * 3.5) : 0;
+        p = b.clone().lerp(hover, r).add(V(0, Math.sin(T * 3 + k) * 0.06 * r, 0));
+        sc = 0.5 + 0.5 * r + fl * 0.45; spin = 2 + r * 7 * (1 - fl * 0.8); glow = 0.6 + r * 0.6 + fl * 2.2;
+        if (T >= P.flare && !this.ev['flare' + k]) { this.ev['flare' + k] = true; fx.ring(hover.clone(), this.colors[k], 3.4, 0.55); fx.ring(hover.clone(), 0xffffff, 2.2, 0.4); fx.sparks(hover.clone(), this.colors[k], 16, 6); fx.sprite(hover.clone(), 0xffffff, { life: 0.3, size: 3 }); }
+      } else {   // the flight: a high arc out to its land, hovering over the shrine, then down into the seat
+        const u = Math.min(1, Math.max(0, (T - P.fly - k * 0.3) / 2.5)), e = u * u * (3 - 2 * u);
+        p = hover.clone().lerp(over, e).add(V(0, Math.sin(u * Math.PI) * 18, 0));
+        if (u >= 1) { const d = ss(P.lock - 0.45, P.lock, T); p = over.clone().lerp(seat, d).add(V(0, Math.sin(T * 2.5 + k) * 0.08 * (1 - d), 0)); }
+        spin = u < 1 ? 9 : 4 + 8 * ss(P.lock - 0.45, P.lock, T);
+        if (u > 0 && u < 1 && Math.random() < dt * 40) fx.sprite(p.clone(), this.colors[k], { v: V(0, 0, 0), life: 0.55, size: 0.9 });
+        if (T >= P.lock) {   // locked in: the shrine's own sigil takes over with a flare
+          f.locked = true; f.m.visible = f.g.visible = false;
+          s.sigil.visible = s.glow.visible = true;
+          fx.ring(seat.clone(), this.colors[k], 3.6, 0.5); fx.ring(seat.clone(), 0xffffff, 2.4, 0.35); fx.sparks(seat.clone(), this.colors[k], 18, 6); fx.sprite(seat.clone(), 0xffffff, { life: 0.3, size: 3.2 });
+          if (k === 0) { this.sfx('sigil', { rate: 0.95 }); this.sfx('clank', { rate: 1.3, vol: 0.6 }); }
+          return;
+        }
+      }
+      f.m.visible = f.g.visible = true;
+      f.m.position.copy(p); f.g.position.copy(p);
+      f.m.rotation.y += dt * spin;
+      f.m.scale.copy(f.base).multiplyScalar(sc);
+      f.g.scale.setScalar(f.gs * glow);
+    });
+    // the shrines rise out of the earth to catch them
+    W.shrines.forEach((s) => {
+      const r = ss(P.shrine - 1.5, P.shrine + 1.9, T);
       s.group.position.y = s.y - 7 * (1 - r);
       if (r > 0 && r < 1 && Math.random() < dt * 20) fx.dust(V(s.x + (Math.random() - 0.5) * 7, s.y, s.z + (Math.random() - 0.5) * 7), 2, 0x8a7a5a);
-      if (T >= P.shrine + 2.0 && !s.sigil.visible) { s.sigil.visible = s.glow.visible = true; fx.ring(V(s.x, s.y + 2.3, s.z), this.colors[k], 3, 0.4); if (k === 0) this.sfx('sigil', { rate: 0.9 }); }
     });
     // the seal climbs up round the stone
     if (T >= P.seal) W.barrier.scale.y = Math.max(0.01, ss(P.seal, P.seal + 2.6, T));
@@ -165,6 +197,8 @@ export class SquarePast {
     W.barrier.visible = S.barrier; W.barrier.scale.y = S.barrierY;
     W.braziers.forEach((b, i) => { b.flame.visible = S.braziers[i][0]; b.glow.visible = S.braziers[i][1]; });
     W.shrines.forEach((s, i) => { s.group.position.y = S.shrines[i].y; s.sigil.visible = S.shrines[i].sigil; s.glow.visible = S.shrines[i].glow; s.beam.visible = S.shrines[i].beam; });
+    for (const f of this.flyers || []) { this.scene.remove(f.m, f.g); f.g.material.dispose(); }
+    this.flyers = null;
     this.scene.remove(this.horse.root); this.scene.remove(this.rig);
     for (const n of [...this.crowd, this.bram]) if (n) { this.scene.remove(n.root); this.scene.remove(n.blob); }
     this.crowd = []; this.bram = null;
