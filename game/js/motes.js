@@ -61,7 +61,7 @@ export class Motes {
           if (p1 > 0.001) { world = mix(world, orbit(uL1, 1.1), p1); edge = mix(edge, 1.0, p1); }
           if (p2 > 0.001) { world = mix(world, orbit(uL2, 0.8), p2); edge = mix(edge, 1.0, p2); }
           lit = max(1.0 - clamp(length(world - uL1) / 3.0, 0.0, 1.0), 1.0 - clamp(length(world - uL2) / 2.4, 0.0, 1.0));
-          float base = kind > 0.5 ? 0.35 + 0.5 * uDark + 0.4 * sin(uTime * (2.0 + wob.y * 3.0) + wob.x * 9.0) * 0.5 + 0.2 : 0.2 + 0.3 * uDark;
+          float base = kind > 0.5 ? 0.5 + 0.4 * uDark + 0.2 * sin(uTime * (2.0 + wob.y * 3.0) + wob.x * 9.0) + 0.2 : 0.42 + 0.2 * uDark;   // (by day too: a haze of pollen in the light, as the slendytubbies wasteland's dust)
           vGlow = (base + lit * (kind > 0.5 ? 0.7 : 0.55)) * edge * uOn;
           vec4 mv = modelViewMatrix * vec4(world, 1.0);
           vFog = smoothstep(uFogNear, uFogFar, -mv.z);
@@ -70,7 +70,7 @@ export class Motes {
             vec2 hr = uRes * 0.5;
             gl_Position.xy = floor(gl_Position.xy / gl_Position.w * hr + 0.5) / hr * gl_Position.w;
           }
-          gl_PointSize = kind > 0.5 ? (-mv.z < 9.0 ? 2.0 : 1.0) : 1.0;
+          gl_PointSize = kind > 0.5 ? (-mv.z < 12.0 ? 2.0 : 1.0) : (-mv.z < 5.0 ? 2.0 : 1.0);
         }`,
       fragmentShader: /* glsl */`
         uniform vec3 uDust, uBug, uFogCol;
