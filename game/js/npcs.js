@@ -293,6 +293,15 @@ export class NPCs {
     }
   }
 
+  // a villager's bones in a fixed order (the same in every game: the same model), and its pose to send
+  boneList(n) { if (!n.bonesL) { n.bonesL = []; n.rig.traverse((o) => { if (o.isBone) n.bonesL.push(o); }); } return n.bonesL; }
+  poseOf(n, talking) {
+    const q = [];
+    for (const b of this.boneList(n)) { const o = b.quaternion, s = o.w < 0 ? -1 : 1; q.push(Math.round(o.x * s * 1000), Math.round(o.y * s * 1000), Math.round(o.z * s * 1000)); }
+    const r = n.root.position;
+    return { k: n.f.key, p: [r.x, r.y, r.z].map((v) => Math.round(v * 100) / 100), y: Math.round(n.yaw * 1000) / 1000, q, m: talking ? 1 : 0 };
+  }
+
   update(dt, t, player, G, talking, typing) {
     this.inCine = !!G.cine;
     for (const n of this.list) {
@@ -340,6 +349,14 @@ export class NPCs {
       }
       // mouth flaps while typing
       if (n.mouth) n.face.uniforms.tMap.value = tk && Math.sin(n.t * 22) > 0 ? n.mouth[1] : n.mouth[0];
+      // watching another hero's scene: posed as they are there (where they stand, which way, every bone)
+      const np = this.netPose?.(n);
+      if (np) {
+        n.root.position.set(np.p[0], np.p[1], np.p[2]); n.root.rotation.y = n.yaw = np.y;
+        const bs = this.boneList(n);
+        for (let i = 0; i < bs.length && i * 3 + 2 < np.q.length; i++) { const x = np.q[i * 3] / 1000, y = np.q[i * 3 + 1] / 1000, z = np.q[i * 3 + 2] / 1000; bs[i].quaternion.slerp(_q.set(x, y, z, Math.sqrt(Math.max(0, 1 - x * x - y * y - z * z))), 0.5); }
+        if (n.mouth) n.face.uniforms.tMap.value = np.m && Math.sin(n.t * 22) > 0 ? n.mouth[1] : n.mouth[0];
+      }
     }
   }
 }

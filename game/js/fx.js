@@ -163,6 +163,31 @@ export class Fx {
   // the legendary blade leaves a gold trail; the old one a pale blue
   setTrail(legend) { this.trailMat.uniforms.uCol.value.set(legend ? 0xffd870 : 0xbff2ff).multiplyScalar(legend ? 1.5 : 1); }
 
+  // another sword trail of its own (each other hero in co-op swings one): push(base, tip, on) each frame, color(legend)
+  makeTrail() {
+    const TN = this.TN, tg = new THREE.BufferGeometry();
+    tg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TN * 2 * 3), 3));
+    tg.setAttribute('a', new THREE.BufferAttribute(new Float32Array(TN * 2), 1));
+    tg.setIndex(this.trail.geometry.index.clone());
+    const mat = this.trailMat.clone(); mat.uniforms.uOn.value = 0;
+    const mesh = new THREE.Mesh(tg, mat); mesh.frustumCulled = false; mesh.renderOrder = 5; this.scene.add(mesh);
+    const pts = [], pos = tg.attributes.position, a = tg.attributes.a;
+    return {
+      mesh,
+      color: (legend) => mat.uniforms.uCol.value.set(legend ? 0xffd870 : 0xbff2ff).multiplyScalar(legend ? 1.5 : 1),
+      push: (base, tip, on) => {
+        mat.uniforms.uOn.value += ((on ? 1 : 0) - mat.uniforms.uOn.value) * (on ? 1 : 0.25);
+        pts.unshift([base.clone(), tip.clone()]); if (pts.length > TN) pts.pop();
+        for (let i = 0; i < TN; i++) {
+          const [b, t] = pts[Math.min(i, pts.length - 1)], f = (1 - i / (TN - 1)) ** 1.6;
+          pos.setXYZ(i * 2, b.x, b.y, b.z); pos.setXYZ(i * 2 + 1, t.x, t.y, t.z); a.setX(i * 2, f * 0.15); a.setX(i * 2 + 1, f * 0.95);
+        }
+        pos.needsUpdate = a.needsUpdate = true;
+      },
+      dispose: () => { this.scene.remove(mesh); tg.dispose(); mat.dispose(); },
+    };
+  }
+
   // sword trail: call each frame with blade base/tip (world) and whether it should draw
   trailPush(base, tip, on) {
     this.trailMat.uniforms.uOn.value += ((on ? 1 : 0) - this.trailMat.uniforms.uOn.value) * (on ? 1 : 0.25);

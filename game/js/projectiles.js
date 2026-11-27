@@ -24,10 +24,10 @@ export class Projectiles {
   }
 
   // arrow: true draws the arrow model (set this.arrowModel); friendly: the hero's shot
-  fire(pos, vel, { color = 0xffffff, grav = 0, dmg = 1, owner = null, r = 0.3, heavy = false, life = 4, arrow = false, friendly = false, fire = false } = {}) {
+  fire(pos, vel, { color = 0xffffff, grav = 0, dmg = 1, owner = null, r = 0.3, heavy = false, life = 4, arrow = false, friendly = false, fire = false, ghost = false } = {}) {
     const p = this.list.find((x) => !x.alive);
     if (!p) return null;
-    Object.assign(p, { ts: 1, _prev: null, alive: true, grav, dmg, owner, r, heavy, life, reflected: false, friendly, color, fire, trail: 0, isArrow: arrow && !!this.arrowModel });
+    Object.assign(p, { ts: 1, _prev: null, alive: true, grav, dmg, owner, r, heavy, life, reflected: false, friendly, color, fire, ghost, trail: 0, isArrow: arrow && !!this.arrowModel });
     p.pos.copy(pos);
     p.vel.copy(vel);
     p.core.material.uniforms.uColor.value.set(color);
@@ -92,6 +92,10 @@ export class Projectiles {
       if (p.trail > 0.04) { p.trail = 0; this.fx.sprite(p.pos.clone(), p.color, { life: p.isArrow ? 0.12 : 0.22, size: p.isArrow ? 0.18 : 0.35 }); }
       if (p.fire && Math.random() < dt * 45) this.fx.sprite(p.pos.clone(), Math.random() < 0.5 ? 0xff7020 : 0xffc040, { v: new THREE.Vector3(0, 1.2, 0), life: 0.3, size: 0.32 });
       if (p.life <= 0) { this.pop(p, false); continue; }
+      if (p.ghost) {   // (another hero's shot, seen here: it flies and lands; it never strikes, their game sends its hits)
+        if (p.pos.y < w.ground(p.pos.x, p.pos.z, p.pos.y + 0.3) || w.pointSolid(p.pos) || enemies.list.some((e) => !e.dead && e.state !== 'dying' && p.pos.distanceTo(e.center) < e.T.r * e.T.scale + 0.35)) this.pop(p);
+        continue;
+      }
       if (p.friendly && this.onArrow?.(p)) { this.pop(p); continue; }   // the keep's eye switches, torches, ghosts
       if (p.pos.y < w.ground(p.pos.x, p.pos.z, p.pos.y + 0.3) || w.pointSolid(p.pos)) { if (p.friendly) this.onSolid?.(p); this.pop(p); continue; }   // (onSolid: a fire arrow into a crystal)
       if (!p.reflected && !p.friendly) {

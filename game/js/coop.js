@@ -23,7 +23,7 @@ const HUE = { 2: 2, 3: 218 };   // the tunic and cap, hue in degrees (HERO 1 kee
 const ITEMS = { hasChain: 'CHAINSHOT', hasMagic: 'FIRE ARROWS', hasBoots: 'FLOAT BOOTS', hasHammer: 'QUAKE HAMMER', hasMap: 'MAP', hasOcarina: 'OCARINA', coopBow: 'BOW' };
 const r2 = (v) => Math.round(v * 100) / 100;
 const r3 = (v) => Math.round(v * 1000) / 1000;
-const PLACE = { k: 'THE KEEP', s: 'THE SKY BASE', g: 'A GROTTO' };
+const PLACE = { k: 'THE KEEP', s: 'THE SKY BASE', g: 'A GROTTO', j: "GHARN'S JAIL", h: "GHARN'S HALL" };
 const placeName = (w) => PLACE[w?.[0]] || 'THE LANDS';
 const OFF = /^(dormant|sleep|intro|cine|emerge|idle|dying|dead|die|gone)$/;   // a boss not in its fight
 const FRESH = 120000;   // (a boss's party health this old is from a fight long over)
@@ -250,9 +250,11 @@ class Hero {
     this.bproxy.grounded = !m.air;
     this.bf = m.bf || '';
     const w = m.w || 'o';
-    if (this.seen && w !== this.place && (w === 'k' || w === 's')) this.co.hud.toast(`HERO ${this.slot} WENT INTO ${placeName(w)}`);
+    if (this.seen && w !== this.place && 'ksjh'.includes(w[0]) && this.slot !== 1) this.co.hud.toast(`HERO ${this.slot} WENT INTO ${placeName(w)}`);
     this.place = w;
     this.ex = { bw: m.bw, nk: m.nk, ch: m.ch };
+    this.hu = m.hu || null;
+    this.atk = !!m.a;
     this.light = !!m.lt;
     if (!this.seen) for (let i = 0; i < this.bones.length; i++) this.bones[i]?.quaternion.copy(this.q[i]);
     this.seen = performance.now();
@@ -278,6 +280,8 @@ class Hero {
       this.root.visible = this.blob.visible = this.tag.visible = false;
       if (this.fairy) this.fairy.visible = false;
       for (const o of Object.values(this.extra)) o.visible = false;
+      if (this.trail) this.trail.mesh.visible = false;
+      if (this.held) this.held.visible = false;
       return;
     }
     this.hurtT = Math.max(0, this.hurtT - dt);
@@ -302,6 +306,22 @@ class Hero {
       o.visible = !!e;
       if (e) { o.position.set(this.pos.x + e[0], this.pos.y + e[1], this.pos.z + e[2]); o.quaternion.set(e[3], e[4], e[5], e[6]).normalize(); }
     }
+    // their sword's trail as they swing it, from their own hand (the same blade points as yours)
+    const P = this.co.player, hand = this.hand || (this.hand = P.handBone ? this.model.getObjectByName(P.handBone.name) : null);
+    if (hand && this.co.fx?.makeTrail && P.bladeBase) {
+      this.trail ||= this.co.fx.makeTrail();
+      const L = this.props.LegendSword, S = this.props.Sword, blade = L?.visible ? L : S?.visible ? S : null, legend = blade === L;
+      if (legend !== this.trailLegend) { this.trailLegend = legend; this.trail.color(legend); }
+      this.trail.mesh.visible = true;
+      this.model.updateMatrixWorld(true);
+      this.trail.push(P.bladeBase.clone().applyMatrix4(hand.matrixWorld), (legend ? P.legendTip : P.bladeTip).clone().applyMatrix4(hand.matrixWorld), !!blade && blade.parent === hand && this.atk);
+    }
+    // what they hold up (a key, a jar, the map...): a copy of it where it is in their hands
+    if (this.hu && this.co.heldModel) {
+      const [kind, title] = this.hu;
+      if (!this.held || this.heldKind !== kind + title) { if (this.held) this.co.scene.remove(this.held); this.held = this.co.heldModel(kind, title); this.heldKind = kind + title; if (this.held) this.co.scene.add(this.held); }
+      if (this.held) { const e = this.hu; this.held.visible = true; this.held.position.set(this.pos.x + e[2], this.pos.y + e[3], this.pos.z + e[4]); this.held.quaternion.set(e[5], e[6], e[7], e[8]).normalize(); this.held.scale.setScalar(e[9]); }
+    } else if (this.held) this.held.visible = false;
     const far = cam ? cam.position.distanceTo(this.pos) : 0;
     this.tag.visible = far < 110;
     this.tag.position.set(this.pos.x, this.pos.y + (this.down ? 1.55 : 2.15), this.pos.z);
@@ -332,6 +352,8 @@ class Hero {
     this.co.scene.remove(this.root, this.tag, this.blob);
     if (this.fairy) this.co.scene.remove(this.fairy);
     for (const o of Object.values(this.extra)) this.co.scene.remove(o);
+    this.trail?.dispose();
+    if (this.held) this.co.scene.remove(this.held);
   }
 }
 
@@ -909,7 +931,7 @@ export class Coop {
   // where this hero is: the lands, the keep, the sky base, or which grotto
   place() {
     const G = this.G;
-    return G.inSky ? 's' : G.inKeep ? 'k' : G.inGrotto ? `g${this.grottos?.holes?.indexOf(G.grottoHole) ?? 0}` : 'o';
+    return G.inJail ? 'j' : G.inGharn ? 'h' : G.inSky ? 's' : G.inKeep ? 'k' : G.inGrotto ? `g${this.grottos?.holes?.indexOf(G.grottoHole) ?? 0}` : 'o';
   }
 
   pick(e, pl) {
@@ -1253,6 +1275,8 @@ export class Coop {
 
   // the minigames' little channel between the heroes here: archery hits, fish banked, a race entered or finished
   mg(ev) { if (this.live) this.send({ t: 'mg', ...ev }); }
+  // a guest in a party: HERO 1 leads it in and out of places (onGo takes them along)
+  follower() { return this.live && this.slot !== 1 && !this.going; }
   here() { return [...this.peers.entries()].filter(([, h]) => h.seen && h.here).map(([s]) => s); }
   colorOf(slot) { return parseInt((COL[slot] || '#ffffff').slice(1), 16); }
 
@@ -1281,6 +1305,9 @@ export class Coop {
         if (G.state === 'lobby' && this.MENU.page === 'coop') this.renderMenu();
         break;
       case 'mg': this.onMg?.(m); break;   // (the minigames' own events: see main.js)
+      case 'go': if (m.from === 1 && this.slot !== 1) this.goWant = m; break;   // (HERO 1 went in or out: the party follows)
+      case 'sc': this.onScene?.(m); break;  // (another hero's scene, for those near to watch along: see main.js)
+      case 'sh': if (this.hero(m.from)?.here) this.onShot?.(m); break;   // (another hero's arrow: a ghost of it flies here)
       case 'join':
         this.hero(m.slot);
         this.hud.toast(`HERO ${m.slot} JOINED`);
@@ -1527,6 +1554,8 @@ export class Coop {
     if (P.state === 'attack') m.a = 1;
     if (this.G.nightLight) m.lt = 1;   // (your fairy's light, for the others to see and to show on their map)
     if (!P.grounded) m.air = 1;
+    const hu = this.heldOut?.();   // (something held up over their head: its kind and where it is)
+    if (hu) m.hu = hu;
     const bf = this.bossFight();
     if (bf) m.bf = bf;
     const w = this.place();
@@ -1553,6 +1582,10 @@ export class Coop {
     for (const h of this.peers.values()) h.update(dt, camera);
     if (!this.peers.size) return;
     this.bflush();
+    // HERO 1 leads the party in and out of places: where HERO 1 goes, everyone's taken along (as soon as they're free)
+    const w0 = this.place();
+    if (this.slot === 1 && (w0 !== this.lastWent || (this.goT = (this.goT || 0) + dt) > 3)) { this.lastWent = w0; this.goT = 0; const P = this.player; this.send({ t: 'go', w: w0, at: [r2(P.pos.x), r2(P.pos.y), r2(P.pos.z), r3(P.facing)] }); }
+    if (this.goWant) { const m = this.goWant; if (m.w === w0) this.goWant = null; else if (this.onGo?.(m)) this.goWant = null; }
     this.sendT += dt;
     if (this.sendT >= 0.1) { this.sendT = 0; this.send(this.pose()); }
     this.gearT += dt;

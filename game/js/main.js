@@ -1681,6 +1681,7 @@ function menuInput(inp) {
 $('menu').addEventListener('click', (ev) => {
   if (MENU.capture) { input.capture?.('kb', null); return; }
   const el = ev.target.closest('.mi');
+  if (SHOPTALK.on) { G.click = true; return; }   // (a click while Ollo talks reads on, never buys)
   if (!el || el.classList.contains('slider')) return;   // (sliders answer the pointer themselves)
   MENU.sel = +el.dataset.k;
   menuItems()[MENU.sel]?.a();
@@ -1833,7 +1834,7 @@ $('bmback').addEventListener('click', () => { if (G.mapOpen) closeMap(); });
 // the page out of sight (another tab, the phone's home screen): the game pauses there too (audio.js stops the sound)
 document.addEventListener('visibilitychange', () => { if (document.hidden && G.state === 'play' && !window.__game?.coop?.live) setPause(true); });   // (in a lobby the others play on: no pause)
 // a tap or click on the open text box advances it, as a tap anywhere on the scene does
-$('dlg').addEventListener('click', (ev) => { ev.stopPropagation(); audio.init(); if (G.state === 'cine' || G.state === 'title') G.click = true; });
+$('dlg').addEventListener('click', (ev) => { ev.stopPropagation(); audio.init(); if (G.state === 'cine' || G.state === 'title' || SHOPTALK.on) G.click = true; });
 $('title').addEventListener('click', () => { audio.init(); if (G.state === 'title' && G.tStage !== 'menu' && performance.now() > (G.introLock || 0)) G.click = true; });
 window.addEventListener('mousedown', (e) => {
   if (G.state !== 'title') return;
@@ -2927,6 +2928,7 @@ function placePrisoner() {
   npcs.play(n, n.f.idle, 0.01);
 }
 function enterJail() {
+  if (led()) return;
   const on = riding(); if (on) on.dismount(player);
   jail.enter();
   G.inJail = true;
@@ -2962,7 +2964,7 @@ function jailTick(dt, gdt, inp) {
   if (G.jailPipT > 0 && (G.jailPipT -= dt) <= 0) pipSay('Cells... full of skeletons. And someone in the last one? Careful, hero.', 'jailin');
   if (prisoner && !G.prisonerFree && G.state === 'play' && prisoner.pos.distanceTo(player.pos) < 9 && G.heard.prisoner !== newsOf(prisoner))
     pipSay((G.prisonerPotions || 0) >= 3 ? 'He\'s up at the bars, itching to go. Go and talk to him!' : 'He\'s too weak to come to the bars. Lock on to him and send me over!', 'jailtip', 30);
-  if (kp && G.state === 'play') { hud.prompt(kp, jail.stairs.clone().add(V(0, 2.6, 0))); if (inp.use) { leaveJail(); return true; } }
+  if (kp && G.state === 'play') { hud.prompt(kp, jail.stairs.clone().add(V(0, 2.6, 0))); if (inp.use && !led()) { leaveJail(); return true; } }
   return false;
 }
 function jailTip() { return G.prisonerFree ? 'He\'s gone, with the Chainshot. The gate\'s open now: Gharn\'s hall is through it.' : (G.prisonerPotions || 0) >= 3 ? 'He\'s at the bars, wanting the Chainshot. Talk to him!' : 'He needs purple potions. Lock on to him, then T to call him over.'; }
@@ -2979,14 +2981,14 @@ function prisonerTalk(n) {
     const have = G.jars.filter((j) => j === 'potion').length, need = 3 - (G.prisonerPotions || 0);
     startStory([he('...'), he('... ...'), pip((G.prisonerPotions || 0) ? 'He\'s stirring! A little more and he might come round.' : 'He\'s barely breathing! A purple potion might help... maybe a few.')], () => {
       if (!have) { startStory([pip('We haven\'t got a purple potion. Ollo sells them, in jars.')], back); return; }
-      askChoice('GIVE HIM POTIONS', [1, 2, 3].filter((k) => k <= need).map((k) => ({ t: `GIVE ${k}`, dim: k > have, why: 'NOT ENOUGH PURPLE POTIONS', a: () => givePotions(n, k) }))
+      askChoice('GIVE HIM POTIONS', [1, 2, 3].filter((k) => k <= need).map((k) => ({ t: `GIVE ${k}`, dim: k > have, why: 'We don\'t have that many purple potions.', a: () => givePotions(n, k) }))
         .concat([{ t: 'NO', a: back }]));
     });
     return;
   }
   // on his feet: will you lend him the Chainshot?
   startStory([he('Back again! Lend me that Chainshot, friend?'), he('No peg on my door. But those gold rings up there... I can see them from here.')], () => {
-    askChoice('LEND HIM THE CHAINSHOT?', [{ t: 'YES', dim: !G.hasChain, why: 'NO CHAINSHOT', a: () => prisonerEscape(n) }, { t: 'NO', a: () => { startStory([he('I\'ll be here. Not going anywhere. Hah.')], back); } }]);
+    askChoice('LEND HIM THE CHAINSHOT?', [{ t: 'YES', dim: !G.hasChain, why: 'We don\'t have the Chainshot yet.', a: () => prisonerEscape(n) }, { t: 'NO', a: () => { startStory([he('I\'ll be here. Not going anywhere. Hah.')], back); } }]);
   });
 }
 // potions through the bars: he drinks them down one after another; three in all and he's up
@@ -3017,7 +3019,7 @@ function givePotions(n, k) {
     cur?.done(); cur = null;
     if (up) npcs.play(n, n.f.idle, 0.3);   // (up at his bars as himself: not held in the last sip)
     audio.music('jail', 1);
-    if (up) askChoice('LEND HIM THE CHAINSHOT?', [{ t: 'YES', dim: !G.hasChain, why: 'NO CHAINSHOT', a: () => prisonerEscape(n) }, { t: 'NO', a: () => audio.music('jail', 1) }]);
+    if (up) askChoice('LEND HIM THE CHAINSHOT?', [{ t: 'YES', dim: !G.hasChain, why: 'We don\'t have the Chainshot yet.', a: () => prisonerEscape(n) }, { t: 'NO', a: () => audio.music('jail', 1) }]);
   });
 }
 // a chain an NPC shoots: the line out to its claw on a ring
@@ -3155,6 +3157,7 @@ function freePrisoner() {
 // ---------------------------------------------------------------- Gharn's true hall (gharnkeep.js)
 // in through the roof door: the hallway, his room full of his horde, and no Gharn
 function enterGharn(inside = false) {
+  if (led()) return;
   if (G.gharnDone) return;
   if (G.gkHordeDone) { enterGharnFight(); return; }
   const on = riding(); if (on) on.dismount(player);
@@ -3729,7 +3732,8 @@ player.hooks.shoot = (draw, fire) => {
   tgt.y += arrowLift(tgt.distanceTo(hand));
   const dir = tgt.sub(hand).normalize();
   const dmg = (draw >= 1 ? 3 : draw >= 0.6 ? 2 : 1) + (fire ? 1 : 0);
-  const shotP = proj.fire(hand, dir.multiplyScalar(sp), { color: fire ? 0xff7020 : 0xffe8b0, grav, dmg, friendly: true, arrow: true, r: 0.25, life: 3, fire });
+  const shotP = proj.fire(hand, dir.clone().multiplyScalar(sp), { color: fire ? 0xff7020 : 0xffe8b0, grav, dmg, friendly: true, arrow: true, r: 0.25, life: 3, fire });
+  shotOut(hand, dir.clone().multiplyScalar(sp), grav, fire);
   if (archery.on && !archery.finale && !archery.doneT && !G.acam && !G.oiWant && shotP) { const h = archery.predict(shotP, archery.t || G.time); if (h && h.pts === 10) startArrowCam(shotP, h); }   // (a bullseye on its way: ride it in)
   if (fire) sfx('firearrow', { rate: 0.95 + Math.random() * 0.1 });
   else sfx('arrow', { rate: 0.8 + draw * 0.4 });
@@ -3956,7 +3960,8 @@ function rideAttack(inp, dt) {
     const aim = best ? best.center : hand.clone().addScaledVector(cf, 30);
     aim.y += arrowLift(aim.distanceTo(hand), 36);   // (a snap shot from the saddle: lifted for its own speed's drop)
     const dir = aim.sub(hand).normalize();
-    proj.fire(hand, dir.multiplyScalar(36), { color: fire ? 0xff7020 : 0xffe8b0, grav: ARROW.g, dmg: fire ? 3 : 2, friendly: true, arrow: true, r: 0.3, life: 2.5, fire });
+    proj.fire(hand, dir.clone().multiplyScalar(36), { color: fire ? 0xff7020 : 0xffe8b0, grav: ARROW.g, dmg: fire ? 3 : 2, friendly: true, arrow: true, r: 0.3, life: 2.5, fire });
+    shotOut(hand, dir.clone().multiplyScalar(36), ARROW.g, fire);
     sfx(fire ? 'firearrow' : 'arrow');
     return;
   }
@@ -4168,7 +4173,10 @@ function showOutdoors(on) {
   isle.place(on);
 }
 
+// HERO 1 leads the party in and out of places: a guest's own way in or out says so, and they go when HERO 1 does
+function led() { if (!coop.follower()) return false; sfx('deny', { vol: 0.5 }); pipSay('HERO 1 leads the way in and out. We go when they do!', 'coopled', 4); return true; }
 function enterKeep() {
+  if (led()) return;
   dun = keep;
   dungeonPots(keep, false);
   hud.keys(keep.keys, keep.bossKey);
@@ -4678,6 +4686,7 @@ function readyHands() {
 function holdUp(kind, title, lines, after, model = null, sub = '') {
   readyHands();
   const jar = model || makeJar(kind);
+  G.held = { kind, title, obj: jar };   // (the other heroes see it in your hands: coop.heldOut)
   jar.scale.setScalar(model ? (model.userData.holdScale ?? 2.2) : JAR_SIZE);
   scene.add(jar);
   const hand = player.bone('handL');
@@ -4695,7 +4704,7 @@ function holdUp(kind, title, lines, after, model = null, sub = '') {
   startStory([
     { enter: () => { player.clearLayers(0.05); player.layer('Raise', { ts: 1, fadeIn: 0.12, keep: true }); hud.banner(title, sub); sfx(kind === 'poop' ? 'scoop' : kind === 'fish' ? 'fish' : kind === 'pixie' ? 'fairy' : kind === 'gems' ? 'gembig' : 'sigil', { vol: 0.8 }); if (kind === 'ocarina') setTimeout(() => sfx('horsecall', { vol: 0.5 }), 300); }, until: (t) => t > 1.5, tick: near },
     ...lines.map((text) => ({ say: 'PIP', text, ...PIP, tick: near })),
-  ], () => { scene.remove(jar); player.toFree(0.2); takeNew(kind); after?.(); });
+  ], () => { scene.remove(jar); if (G.held?.obj === jar) G.held = null; player.toFree(0.2); takeNew(kind); after?.(); });
 }
 const STINK_LINES = [
   ['A stinker! Ollo pays gems for these. Somehow.'],
@@ -5090,10 +5099,32 @@ function openShop() {
   openMenu('shop', 'shop');
   document.exitPointerLock?.();
 }
+// a line over the counter: Ollo's own box laid over the open carpet (Pip's after, for a hint). The carpet stays put
+// under it and waits; A / click reads on, and when the last line's read the rows answer again
+const SHOPTALK = { q: [], on: false };
+function shopSay(lines) {
+  if (typeof lines === 'string') lines = [['OLLO', lines]];
+  SHOPTALK.q.push(...lines.filter(([, t]) => t));
+  if (!SHOPTALK.on) shopTalkNext();
+}
+function shopTalkNext() {
+  const n = SHOPTALK.q.shift();
+  if (!n || G.state !== 'shop') { SHOPTALK.q.length = 0; SHOPTALK.on = false; G.talking = null; box.hide(); document.body.classList.remove('shoptalk'); renderMenu(); return; }
+  SHOPTALK.on = true; document.body.classList.add('shoptalk');
+  pipDrop(true); box.el.classList.remove('auto');
+  const [who, text] = n, ollo = npcs.list.find((x) => x.f.shop);
+  if (who === 'PIP') { G.talking = null; box.show('PIP', text, PIP); sfx('fairy', { vol: 0.5, rate: 1.3 }); }
+  else { G.talking = ollo || null; box.show(ollo?.f.name || 'OLLO', text, { color: ollo?.f.color || '#ffb0e0', pitch: ollo?.f.voice || 0.8 }); }   // (his mouth goes as it types)
+}
+function shopTalkTick(dt, inp) {
+  const adv = !!(inp.confirm || inp.use || inp.roll || inp.sword || inp.jump || inp.back || G.click);
+  G.click = false;
+  if (box.update(dt, adv)) shopTalkNext();
+}
 function shopItems() {
-  const say = (m) => { MENU.msg = m; renderMenu(); };
+  const say = shopSay;
   const pay = (n) => {
-    if (G.coins < n) { sfx('deny'); say('NOT ENOUGH GEMS'); return false; }
+    if (G.coins < n) { sfx('deny'); say([['OLLO', 'Not enough gems, hero. Come back with more!'], ['PIP', 'Ollo buys fish and stinkers. Gems add up!']]); return false; }
     setCoins(G.coins - n); sfx('gem'); G.olloSpent = (G.olloSpent || 0) + n; updateRiches();
     return true;
   };
@@ -5112,14 +5143,14 @@ function shopItems() {
   if (!G.hasHorse) list.push({ t: `HORSE &middot; ${horsePrice} GEMS`, a: () => { if (!pay(horsePrice)) return; closeShop(); buyHorse(); } });
   if (pegasusForSale()) list.push({ t: `WINGED HORSE &middot; ${PRICE.pegasus} GEMS`, a: () => { if (!pay(PRICE.pegasus)) return; closeShop(); buyPegasus(); } });
   if (G.chainAt === 'ollo') list.push({ t: 'A CHAINSHOT &middot; 3000 GEMS', a: () => {
-    if (3000 > purseCap()) { sfx('deny'); say('"3000 GEMS. YOUR PURSE CAN\'T EVEN HOLD THAT, HERO."'); return; }
+    if (3000 > purseCap()) { sfx('deny'); say([['OLLO', '3000 gems. Your purse can\'t even hold that, hero.'], ['PIP', 'Oska knows this market. Ask Oska about it!']]); return; }
     if (!pay(3000)) return;
     closeShop(); chainBack();
   } });
   if (G.keyQuest >= 2 && !G.fortKey) {
     const price = G.keyDealHeard ? 999 : 1000;
     list.push({ t: `GHARN'S KEY &middot; ${price} GEMS`, a: () => {
-      if (price > purseCap()) { sfx('deny'); say('"1000. YOUR PURSE ONLY HOLDS 999, HERO. FIND A DEAL."'); return; }
+      if (price > purseCap()) { sfx('deny'); say([['OLLO', '1000. Your purse only holds 999, hero. Find a deal.'], ['PIP', 'Win the Sunscar tournament. Ollo might knock one off!']]); return; }
       if (!pay(price)) return;
       G.fortKey = true; purseWide(); closeShop();
       OLLO_KEY.k.visible = false;   // (the one leaning on his pole goes as you lift yours: never two on screen)
@@ -5127,11 +5158,12 @@ function shopItems() {
       holdUp('key', "GHARN'S KEY", ['Gharn\'s own key! It\'s heavy... and cold.', 'The door on his fortress roof. Fly up there and open it!'], null, key);
     } });
   }
-  if (G.jars.includes('fish')) list.push({ t: `SELL A FISH &middot; +${PRICE.fish} GEMS`, a: sell('fish', PRICE.fish, '', '"A FINE FISH! SUPPER IS SORTED."') });
+  if (G.jars.includes('fish')) list.push({ t: `SELL A FISH &middot; +${PRICE.fish} GEMS`, a: sell('fish', PRICE.fish, '', 'A fine fish! Supper is sorted.') });
   if (G.jars.includes('poop')) list.push({ t: `SELL A STINKER &middot; +${PRICE.stinker} GEMS`, a: () => {
-    sell('poop', PRICE.stinker, '', '"OOH, A RIPE ONE! PLEASURE DOING BUSINESS."')();
-    G.stinkersSold = (G.stinkersSold || 0) + 1;
-    if (G.stinkersSold === 5) { say('"FIVE STINKERS! YOU KNOW WHAT... THE HORSE, HALF PRICE. DON\'T ASK."'); sfx('gembig'); renderMenu(); }
+    const n = (G.stinkersSold || 0) + 1, deal = n === 5 && !G.hasHorse;
+    G.stinkersSold = n;
+    if (deal) sfx('gembig');
+    sell('poop', PRICE.stinker, '', deal ? [['OLLO', 'Ooh, a ripe one!'], ['OLLO', 'Five stinkers! You know what... the horse, half price. Don\'t ask.']] : 'Ooh, a ripe one! Pleasure doing business.')();
   } });
   list.push({ t: 'LEAVE', a: () => closeShop() });
   return list;
@@ -5197,7 +5229,10 @@ function askChoice(title, opts) {
   $('pause').classList.remove('hidden');
   openMenu('choice', 'shop');
   MENU.title = title;
-  MENU.choices = opts.map((o) => ({ t: o.t, dim: o.dim, a: () => { if (o.dim) { sfx('deny'); MENU.msg = o.why || ''; renderMenu(); return; } closeShop(); o.a?.(); } }));
+  MENU.choices = opts.map((o) => ({ t: o.t, dim: o.dim, a: () => {
+    if (o.dim) { sfx('deny'); if (o.why) shopSay([['PIP', o.why]]); return; }   // (Pip says why, over the choice)
+    closeShop(); o.a?.();
+  } }));
   renderMenu();
   document.exitPointerLock?.();
 }
@@ -5384,6 +5419,7 @@ function jarFairy(f) {
   holdUp('pixie', 'FAIRY', G.fairiesJarred === 1 ? ['A fairy in a jar! Pick it on the wheel and press J / X: full hearts.', 'Faint with it in a jar and it brings you back!'] : [again[Math.floor(Math.random() * again.length)]]);
 }
 function fallInto(h) {
+  if (led()) return;
   const i = grottos.holes.indexOf(h), c0 = camera.position.clone(), look = V(h.p.x, h.top, h.p.z);
   sfx('whoosh', { rate: 0.5, vol: 1.1 });
   player.target = null;
@@ -5487,6 +5523,7 @@ function grottoUpdate(r, inp, dt) {
 
 // ---------------------------------------------------------------- the sky base
 function enterSky() {
+  if (led()) return;
   dun = skyBase;
   dungeonPots(skyBase, true);
   hud.keys(skyBase.keys, skyBase.bossKey);
@@ -5628,7 +5665,7 @@ skyBase.hooks.room = (r) => {
     startStory(shadeBeats(ctx, shade), () => { shade.startFight(); faceToward(shade.e?.pos || shade.pos || player.pos); hud.bossBar(true, 'SHADE', 1); pipSay('So dark... Make me glow (N / \u25b2)! It can\'t hide from my light!', 'shadedark'); });
   }
 };
-skyBase.hooks.leave = () => leaveSky();
+skyBase.hooks.leave = () => { if (!led()) leaveSky(); };
 skyBase.hooks.pegs = () => pipSay('The pegs are down!', 'pegs', 20);
 skyBase.hooks.lift = () => pipSay('Steps! Up onto that pillar!', 'liftsteps', 30);
 // Pip's tip button in the keeps: what the room you're in wants. Pip only wonders aloud on the way in; asking gets the how
@@ -6955,7 +6992,7 @@ keep.hooks.trial = (r, d, again) => pipSay(again ? 'The clock\'s started again!'
 keep.hooks.trialTick = (n) => { if (n > 0) hud.toast(`${n}`); };
 keep.hooks.trialEnd = () => pipSay('They sank. Hit the switch again!', 'trialend', 20);
 keep.hooks.hang = () => { if (!G.hangTip) { G.hangTip = true; pipSay('Push to swing! Jump to let go.', 'hang'); } };
-keep.hooks.leave = () => leaveKeep();
+keep.hooks.leave = () => { if (!led()) leaveKeep(); };
 keep.hooks.fell = (p) => {
   // a fall: half a heart, back at the room's way in. Fallen again straight after coming back? The spot's to blame, not
   // you: no heart, and onto solid floor (never a loop of falls that drains the hearts)
@@ -7495,8 +7532,8 @@ function updatePlay(dt, gdt, inp) {
     startStory(talkBeats(ctx, folk, first ? ['You\'re the hero Kip told me about! Here for the race?', `The ship takes you out to the island. ${fee} gems to enter, ${prize} to the winner!`, 'Bring a horse, either one. But NO flying. Wings off the ground and you\'re out!']
       : [`Another race? A brand new course! ${fee} gems, and ${prize} to the winner.`, 'Still no flying, mind.']),
     () => askChoice(`ENTER THE RACE? ${fee} GEMS TO ENTER, ${prize} TO WIN`, [
-      { t: 'THE BROWN HORSE', dim: !G.hasHorse, why: 'YOU HAVE NO BROWN HORSE', a: () => enterRace(steed, fee) },
-      { t: 'THE WINGED HORSE', dim: !G.hasPegasus, why: 'YOU HAVE NO WINGED HORSE', a: () => enterRace(pegasus, fee) },
+      { t: 'THE BROWN HORSE', dim: !G.hasHorse, why: 'We have no brown horse.', a: () => enterRace(steed, fee) },
+      { t: 'THE WINGED HORSE', dim: !G.hasPegasus, why: 'We have no winged horse yet.', a: () => enterRace(pegasus, fee) },
       ...(blackHorse.owned ? [{ t: 'THE BLACK HORSE: THE DUNES', a: () => enterRace(blackHorse, fee) }] : []),
       { t: 'NO' }]));
     return;
@@ -8085,7 +8122,108 @@ const coop = new Coop({ scene, world, player, gltf, G, hud, sfx, fx, enemies, ke
   bosses: { thief: boss, boar: beasts[0], maw: beasts[1], yak: beasts[2], rider, throne, wisp, shell, shade, warlord },
   snapCam: () => { rig.yaw = player.facing + Math.PI; rig.snap = true; } });
 window.__game.coop = coop; window.__game.renderer = renderer; window.__game.scene = scene;   // (debug: the perf and soak tools)
-coop.onMg = onCoopMg;   // (the minigames' events from the other heroes: archery ghosts, fish banked, the race)
+coop.onMg = onCoopMg;
+window.__game.enterKeep = () => enterKeep(); window.__game.holdUp = (...a) => holdUp(...a);   // (debug, tests)
+// ---------------------------------------------------------------- co-op: what the others see of this hero, and of theirs
+const r2 = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 1000;
+// an arrow: a ghost of it flies in the other heroes' games (their foes take its hit from this game, as all hits are shared)
+function shotOut(p, v, grav, fire) { if (coop.live) coop.send({ t: 'sh', p: p.toArray().map(r2), v: v.toArray().map(r2), g: grav || 0, f: fire ? 1 : 0 }); }
+coop.onShot = (m) => { sfx(m.f ? 'firearrow' : 'arrow', { at: V(...m.p), vol: 0.6 }); proj.fire(V(...m.p), V(...m.v), { color: m.f ? 0xff7020 : 0xffe8b0, grav: m.g, arrow: true, friendly: true, ghost: true, r: 0.25, life: 3, fire: !!m.f }); };
+// something held up (a chest's find, a gift): its kind, its words, where it is against the hero, which way, how big
+coop.heldOut = () => {
+  const h = G.held, o = h?.obj;
+  if (!o?.parent) return null;
+  const q = o.quaternion, p = player.pos;
+  return [h.kind, h.title || '', r2(o.position.x - p.x), r2(o.position.y - p.y), r2(o.position.z - p.z), r3(q.x), r3(q.y), r3(q.z), r3(q.w), r3(o.scale.x)];
+};
+// ...and the same thing made here, for another hero's hands (the jars from their kind, the rest from their maker)
+coop.heldModel = (kind, title) => {
+  const JARS = ['potion', 'empty', 'fish', 'poop', 'pixie'];
+  try {
+    if (JARS.includes(kind)) return makeJar(kind);
+    if (kind === 'key') return /GHARN/.test(title) ? gharnKey() : propOf(keep.tpl.Key, 2);
+    if (kind === 'boss') return propOf(XT.BossKey, 1.5);
+    if (kind === 'map') return makeMapProp();
+    if (kind === 'boots') return propOf(skyTpl.Boots, 0.72);
+    if (kind === 'sack') return makeGemSack(/BIG/.test(title));
+    if (kind === 'gems') return makeGemBundle(20);
+    if (kind === 'ocarina') return propOf(XT.Ocarina, 1);
+    if (kind === 'chain') return propOf(keep.tpl.Chainshot, 0.9);
+    if (kind === 'hammer') return propOf(skyTpl.Hammer, 1);
+  } catch { /* (an item this game can't make yet: none shown) */ }
+  return null;
+};
+// A scene (a talk, a cutscene) is shared with the heroes near: while it runs here, ~10 times a second the others get its
+// shot, the line in the box and the villagers in it as they stand and move here. One near (the same place, 30 m, not in
+// a fight, a game or a scene of their own) watches along: their camera on this shot, the line typing in their box, the
+// villagers posed as here (npcs.netPose); pause skips it. It ends for them when it ends here. Not shared: Pip's tips,
+// held-still moments (a hole, the ocarina), the past Bram tells (its stage is only here)
+coop.onGo = (m) => {
+  if (G.state !== 'play' || G.cine || G.talking || G.wheel || player.dead || player.state === 'dead') return false;   // (not yet: once free)
+  const cur = coop.place(), w = m.w;
+  coop.going = true;
+  try {
+    const on = riding(); if (on) on.dismount(player);
+    if (cur === 'k') leaveKeep(); else if (cur === 's') leaveSky(); else if (cur === 'j') leaveJail(); else if (cur === 'h') leaveGharn(); else if (cur[0] === 'g') leaveGrotto();
+    if (w === 'k') enterKeep(); else if (w === 's') enterSky(); else if (w === 'j') enterJail(); else if (w === 'h') enterGharn(true); else if (w[0] === 'g') enterGrotto(+w.slice(1) || 0);
+  } finally { coop.going = false; }
+  if (Array.isArray(m.at)) {   // beside HERO 1 (each guest their own side)
+    const f = m.at[3] || 0, F = V(Math.sin(f), 0, Math.cos(f)), R = V(F.z, 0, -F.x), s = coop.slot === 2 ? 1 : -1;
+    const p = V(m.at[0], m.at[1], m.at[2]).addScaledVector(F, -1.0).addScaledVector(R, 1.3 * s); p.y = world.ground(p.x, p.z, m.at[1] + 1.2);
+    if ([p.x, p.y, p.z].every(Number.isFinite) && Math.abs(p.y - m.at[1]) < 2) { player.spawn(p, f); rig.yaw = f + Math.PI; rig.snap = true; }
+  }
+  hud.flash('flash', 0.6); sfx('beam', { rate: 1.3, vol: 0.7 }); fx.ring(player.pos.clone(), coop.colorOf(coop.slot), 2.2, 0.5);
+  hud.toast(w === 'o' ? 'HERO 1 TOOK THE PARTY BACK OUT' : `HERO 1 TOOK THE PARTY INTO ${({ k: 'THE KEEP', s: 'THE SKY BASE', j: "GHARN'S JAIL", h: "GHARN'S HALL" })[w] || 'A GROTTO'}`);
+  return true;
+};
+const SCENE = { t: 0, on: false, id: 0 };
+function sceneOut(dt) {
+  const c = G.cine, share = coop.live && G.state === 'cine' && c?.story && !c.keepArmed && !c.freeze && !c.watch && !past.on;
+  if (!share) { if (SCENE.on) { SCENE.on = false; coop.send({ t: 'sc', end: 1, id: SCENE.id }); } return; }
+  if (!SCENE.on) { SCENE.on = true; SCENE.id = (SCENE.id + 1) % 1e6; SCENE.t = 1; }
+  if ((SCENE.t += dt) < 0.1) return;
+  SCENE.t = 0;
+  const L = G.camLook || camera.position.clone().add(V(0, 0, -1).applyQuaternion(camera.quaternion));
+  const m = { t: 'sc', id: SCENE.id, w: coop.place(), c: [...camera.position.toArray(), ...L.toArray()].map(r2), np: [] };
+  if (box.open) m.bx = [box.nameEl.textContent || '', box.full, box.nameEl.style.color || '#ffd060'];
+  for (const n of npcs.list) if (n.root.visible && n.pos.distanceTo(L) < 22) m.np.push(npcs.poseOf(n, G.talking === n && box.typing));
+  coop.send(m);
+}
+npcs.netPose = (n) => (G.watch?.np ? G.watch.np[n.f.key] : null);
+coop.onScene = (m) => {
+  const W = G.watch;
+  if (m.end) { if (W?.from === m.from) W.end = true; return; }
+  if (W) { if (W.from === m.from) { W.m = m; W.at = G.time; W.np = Object.fromEntries((m.np || []).map((x) => [x.k, x])); } return; }
+  if (G.state !== 'play' || G.cine || G.talking || G.wheel || G.mapOpen || G.watchSkip?.[m.from] === m.id) return;
+  const h = coop.peers.get(m.from);
+  if (!h?.here || m.w !== coop.place() || h.pos.distanceTo(player.pos) > 30) return;
+  if (G.racing || G.voyage || archery.on || G.inIce || coop.bossFight() || G.swarm || player.target || riding()?.flying) return;   // (busy: a fight, a game, the sky)
+  G.watch = { from: m.from, id: m.id, m, at: G.time, np: Object.fromEntries((m.np || []).map((x) => [x.k, x])), cam: null };
+  startStory([{ until: () => !G.watch || G.watch.end || G.time - G.watch.at > 0.8 || G.watch.m.w !== coop.place(), tick: watchTick }],
+    () => { G.watch = null; if (box.open) box.hide(); }, 'watch');
+  G.cine.watch = true; G.cine.keepArmed = true;   // (yours to skip; your sword where it was)
+  { const f = h.f || 0, F = V(Math.sin(f), 0, Math.cos(f)), R = V(F.z, 0, -F.x), s = coop.slot === 3 ? -1 : 1;   // (behind them, a side each)
+    const p = h.pos.clone().addScaledVector(F, -1.8).addScaledVector(R, 1.5 * s); p.y = world.ground(p.x, p.z, h.pos.y + 1.2);
+    if ([p.x, p.y, p.z].every(Number.isFinite) && Math.abs(p.y - h.pos.y) < 1.5 && player.pos.distanceTo(p) > 2.5 && !world.pointSolid?.(p.clone().add(V(0, 0.9, 0)))) {
+      fx.ring(player.pos.clone(), coop.colorOf(coop.slot), 1.6, 0.4); player.spawn(p, Math.atan2(h.pos.x - p.x, h.pos.z - p.z)); fx.ring(p.clone(), coop.colorOf(coop.slot), 1.6, 0.4); sfx('beam', { rate: 1.5, vol: 0.4 });
+    } else player.facing = Math.atan2(h.pos.x - player.pos.x, h.pos.z - player.pos.z);
+  }
+  G.watch.idleT = 1.2;
+  G.cine.skip = () => { (G.watchSkip ||= {})[m.from] = m.id; G.watch = null; };
+  hud.toast(`WATCHING HERO ${m.from}  ·  PAUSE TO SKIP`);
+};
+const WATCH_IDLES = ['LookAround', 'CheckSword', 'ShiftWeight', 'ArmsCrossed', 'AdjustCap'];
+function watchTick(dt) {
+  const W = G.watch;
+  if (!W) return;
+  if ((W.idleT -= dt) <= 0) { W.idleT = 2.6 + Math.random() * 1.8; const k = WATCH_IDLES[(W.idleN = ((W.idleN ?? -1) + 1 + Math.floor(Math.random() * 2)) % WATCH_IDLES.length)]; if (player.actions[k]) player.layer(k, { fadeIn: 0.3, auto: true }); }   // (standing by: a look round, the sword checked...)
+  const m = W.m, p = V(m.c[0], m.c[1], m.c[2]), l = V(m.c[3], m.c[4], m.c[5]);
+  if (!W.cam || W.cam.distanceTo(p) > 8) { camera.position.copy(p); G.camLook = l.clone(); camera.lookAt(l); }   // (a cut there: a cut here)
+  else shot(p, l, dt, 10);
+  W.cam = p;
+  if (m.bx) { const [n, t, col] = m.bx; if (!box.open || box.full !== t) box.show(n, t, { color: col }); box.update(dt, false); }
+  else if (box.open) box.hide();
+}   // (the minigames' events from the other heroes: archery ghosts, fish banked, the race)
 // touch: BLINGO-style stick and buttons on phones and tablets (touch.js)
 const touch = setupTouch(input, { G, hud, target: () => player.target, gear: () => ({ item: player.item, armed: player.armed, shield: player.hasShield, jar: G.jars[G.jarIdx], legend: !!hud.legend, horse: G.horseKind }) });
 window.__game.touch = touch;
@@ -8146,7 +8284,7 @@ function tick(now) {
     }
     if (G.ctlPrev === 'title') { const a = t * 0.08; camera.position.set(Math.sin(a) * 20, HUB_H + 7, Math.cos(a) * 20); camera.lookAt(0, HUB_H + 2, 0); }
   } else if (G.state === 'pause' || G.state === 'titlemenu' || G.state === 'shop' || G.state === 'lobby') {
-    menuInput(inp);
+    if (SHOPTALK.on) shopTalkTick(dt, inp); else menuInput(inp);   // (Ollo's talking over the carpet: the rows wait)
     if (G.state === 'titlemenu') { const a = t * 0.08; camera.position.set(Math.sin(a) * 20, HUB_H + 7, Math.cos(a) * 20); camera.lookAt(0, HUB_H + 2, 0); }
   } else if (G.state === 'gameover') {
     updateGameOver(dt, inp);
@@ -8181,6 +8319,7 @@ function tick(now) {
   kipFidget(dt);
   updateFlights(dt);
   updateLooseLocks(dt);
+  sceneOut(dt);   // (a scene here: shared with the heroes near)
   coop.update(dt, camera);   // the other heroes, and what this one sends them
   touch.update();
   $('pbox').classList.toggle('on', G.state === 'play' && !!hud.promptRaw && !box.open);
