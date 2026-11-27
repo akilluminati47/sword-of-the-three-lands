@@ -6454,7 +6454,7 @@ function kipHayBeats(kip) {
       enter: () => { G.talking = null; kip.faceTo = sp.clone(); npcs.once(kip, 'Cheer'); },
       tick: (dt, t) => { onHay(dt); if (t > 0.5 && !HAY.g) { buildHay(true, true); HAY.g.scale.setScalar(0.01); } if (HAY.g) HAY.g.scale.setScalar(Math.min(1, HAY.g.scale.x + dt * 3.5)); } },
     { say: 'KIP', text: 'Hollowmere\'s finest! One more thing...', color: kip.f.color, pitch: kip.f.voice, enter: () => { G.talking = kip; if (!HAY.g) buildHay(false, true); HAY.g.scale.setScalar(1); }, tick: (dt) => onHay(dt) },
-    ...kipTearBeats(kip, () => HAY.whole1, () => HAY.torn1, sp.clone().addScaledVector(R, 0.66), F, R, 1, (dt) => onHay(dt)),
+    ...kipTearBeats(kip, () => HAY.whole1, () => HAY.torn1, sp.clone().addScaledVector(R, 0.66), F, R, -1, (dt) => onHay(dt)),   // (he steps off past the whole bale: the horse's shot is from the open end's side)
     { say: 'KIP', text: 'There! Here, girl!', color: kip.f.color, pitch: kip.f.voice, enter: () => { G.talking = kip; }, tick: (dt) => onHay(dt) },
     { until: (t) => t > 3.6,   // she trots in, and takes her first bite of the green
       enter: () => {
@@ -8474,10 +8474,16 @@ coop.onScene = (m) => {
   startStory([{ until: () => !G.watch || G.watch.end || G.time - G.watch.at > 0.8 || G.watch.m.w !== coop.place(), tick: watchTick }],
     () => { G.watch = null; if (box.open) box.hide(); }, 'watch');
   G.cine.watch = true; G.cine.keepArmed = true;   // (yours to skip; your sword where it was)
-  { const f = h.f || 0, F = V(Math.sin(f), 0, Math.cos(f)), R = V(F.z, 0, -F.x), s = coop.slot === 3 ? -1 : 1;   // (behind them, a side each)
-    const p = h.pos.clone().addScaledVector(F, -1.8).addScaledVector(R, 1.5 * s); p.y = world.ground(p.x, p.z, h.pos.y + 1.2);
-    if ([p.x, p.y, p.z].every(Number.isFinite) && Math.abs(p.y - h.pos.y) < 1.5 && player.pos.distanceTo(p) > 2.5 && !world.pointSolid?.(p.clone().add(V(0, 0.9, 0)))) {
-      fx.ring(player.pos.clone(), coop.colorOf(coop.slot), 1.6, 0.4); player.spawn(p, Math.atan2(h.pos.x - p.x, h.pos.z - p.z)); fx.ring(p.clone(), coop.colorOf(coop.slot), 1.6, 0.4); sfx('beam', { rate: 1.5, vol: 0.4 });
+  { // beside them, where the scene's camera sees you: past their shoulder on their side of the shot (a side each when
+    // there are two of you), facing what they face; a spot on the ground, clear, in the camera's view
+    const cam = V(m.c[0], m.c[1], m.c[2]), look = V(m.c[3], m.c[4], m.c[5]), D = look.clone().sub(cam).setY(0).normalize(), S = V(D.z, 0, -D.x);
+    const side = Math.sign(h.pos.clone().sub(cam).dot(S)) || 1, k = coop.slot === 3 ? -1 : 1;
+    const inView = (q) => { const v = q.clone().sub(cam).setY(0), L = v.length(); return L > 2 && Math.acos(Math.max(-1, Math.min(1, v.dot(D) / L))) < 0.42; };
+    const spots = [[1.3, 1.1 * side * k], [1.6, 0.5 * side * k], [0.9, 1.6 * side * k], [1.3, -1.1 * side * k], [-1.8, 1.5 * k]].map(([f, r]) => { const q = h.pos.clone().addScaledVector(D, f).addScaledVector(S, r); q.y = world.ground(q.x, q.z, h.pos.y + 1.2); return q; });
+    const ok = (q) => [q.x, q.y, q.z].every(Number.isFinite) && Math.abs(q.y - h.pos.y) < 1.5 && !world.pointSolid?.(q.clone().add(V(0, 0.9, 0))) && q.distanceTo(h.pos) > 0.9;
+    const p = spots.slice(0, 4).find((q) => ok(q) && inView(q)) || spots.find(ok);
+    if (p && player.pos.distanceTo(p) > 1.0) {
+      fx.ring(player.pos.clone(), coop.colorOf(coop.slot), 1.6, 0.4); player.spawn(p, Math.atan2(look.x - p.x, look.z - p.z)); fx.ring(p.clone(), coop.colorOf(coop.slot), 1.6, 0.4); sfx('beam', { rate: 1.5, vol: 0.4 });
     } else player.facing = Math.atan2(h.pos.x - player.pos.x, h.pos.z - player.pos.z);
   }
   G.watch.idleT = 1.2;
