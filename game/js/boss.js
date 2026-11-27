@@ -249,7 +249,7 @@ export class Boss {
         if (!this.airborne && !this.slammed) {
           this.slammed = true;
           this.hooks.slam?.(e.pos.clone());
-          if (d < 3.8 && Math.abs(player.pos.y - e.pos.y) < 1.5) player.hurt(1, e.pos, true);   // (half a heart, every attack)
+          for (const h of this.heroes?.(player) || [player]) if (Math.hypot(h.pos.x - e.pos.x, h.pos.z - e.pos.z) < 3.8 && Math.abs(h.pos.y - e.pos.y) < 1.5) h.hurt(1, e.pos, true);   // (half a heart, every attack; everyone in reach)
           if (this.phase2) this.ringVolley(8);
         }
         if (this.slammed && this.t > 1.9 / fast) this.next();

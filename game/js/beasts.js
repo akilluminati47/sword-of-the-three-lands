@@ -449,7 +449,7 @@ export class Beast {
           this.struck = true;
           this.hooks.slam?.(e.pos.clone(), this);
           this.fx.ring(e.pos.clone(), 0xffb040, 6, 0.6);
-          if (d < 6 && player.grounded && Math.abs(player.pos.y - e.pos.y) < 1) player.hurt(1, e.pos, true);
+          for (const h of this.heroes?.(player) || [player]) if (Math.hypot(h.pos.x - e.pos.x, h.pos.z - e.pos.z) < 6 && (h.grounded ?? true) && Math.abs(h.pos.y - e.pos.y) < 1) h.hurt(1, e.pos, true);   // (its shock: everyone in reach)
         }
         if (this.t > 1.5) this.go('chase');
         break;
@@ -491,7 +491,7 @@ export class Beast {
           this.fx.ring(e.pos.clone(), 0xd8b878, 4, 0.5);
           this.fx.dust(e.pos.clone(), 20, 0xd8b878);
           this.hooks.breach?.(this);
-          if (Math.hypot(player.pos.x - e.pos.x, player.pos.z - e.pos.z) < 2.4 && player.pos.y - e.pos.y < 2) player.hurt(2, e.pos, true);
+          for (const h of this.heroes?.(player) || [player]) if (Math.hypot(h.pos.x - e.pos.x, h.pos.z - e.pos.z) < 2.4 && h.pos.y - e.pos.y < 2) h.hurt(2, e.pos, true);   // (the burst: everyone on top of it)
         }
         break;
       case 'breach':
@@ -600,8 +600,10 @@ export class Beast {
         this.fx.sprite(p.clone().add(V(0, 0.4, 0)), 0xcff6ff, { v: V(0, 4, 0), life: 0.35, size: 0.7, grav: 10 });
         if (Math.random() < 0.5) this.fx.shatter(p, [0x9feaff, 0xffffff], 3, 3);
       }
-      const pd = Math.hypot(player.pos.x - s.c.x, player.pos.z - s.c.z);
-      if (!s.hit && Math.abs(pd - s.r) < 0.7 && player.pos.y - this.world.terrain(player.pos.x, player.pos.z) < 0.5) { s.hit = true; player.hurt(1, s.c, false); }
+      for (const h of this.heroes?.(player) || [player]) {   // (each hero on the ground it crosses, once)
+        const pd = Math.hypot(h.pos.x - s.c.x, h.pos.z - s.c.z);
+        if (!(s.got ||= new Set()).has(h) && Math.abs(pd - s.r) < 0.7 && h.pos.y - this.world.terrain(h.pos.x, h.pos.z) < 0.5) { s.got.add(h); h.hurt(1, s.c, false); }
+      }
       if (s.r > 12) this.spikes.splice(i, 1);
     }
   }

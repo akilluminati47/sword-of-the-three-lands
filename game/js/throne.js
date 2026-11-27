@@ -323,8 +323,10 @@ export class Throne {
       const rg = this.rings[i];
       rg.r += dt * 8;
       if (Math.random() < 0.8) { const a = Math.random() * Math.PI * 2; this.fx.sprite(rg.c.clone().add(V(Math.cos(a) * rg.r, 0.3, Math.sin(a) * rg.r)), 0xb050ff, { life: 0.3, size: 0.6 }); }
-      const dd = Math.hypot(player.pos.x - rg.c.x, player.pos.z - rg.c.z);
-      if (!rg.hit && Math.abs(dd - rg.r) < 0.6 && player.pos.y - this.y < 0.45) { rg.hit = true; player.hurt(1, rg.c, false); }
+      for (const h of this.heroes?.(player) || [player]) {   // (each hero on the floor it crosses, once)
+        const dd = Math.hypot(h.pos.x - rg.c.x, h.pos.z - rg.c.z);
+        if (!(rg.got ||= new Set()).has(h) && Math.abs(dd - rg.r) < 0.6 && h.pos.y - this.y < 0.45) { rg.got.add(h); h.hurt(1, rg.c, false); }
+      }
       if (rg.r > 11) this.rings.splice(i, 1);
     }
     e.pos.copy(this.pos);

@@ -632,6 +632,7 @@ export class Coop {
       return g & 1 ? t.fell(s, dx, dz) : undefined;
     } });
     // the brain: run here (on the nearest hero in the fight) and streamed, or copied
+    b.heroes = (pl) => this.fightHeroes(key, pl);   // (a slam's shock, a ring on the floor: everyone in reach, not just its target)
     const up0 = b.update.bind(b);
     b.update = (dt, pl, t) => {
       const mode = this.bossMode(key);
@@ -672,6 +673,19 @@ export class Coop {
   }
 
   // the hero a boss run here goes after: the nearest one in this fight, kept a moment so it doesn't flip mid-swing
+  // everyone in a boss's fight, for a blow that lands on all in reach (a slam's shock, a ring running out across the
+  // floor): this game's hero and, while the fight runs here, the other heroes' stand-ins (their hits are sent to their
+  // own games, as its aimed blows are); alone, just the hero. Whoever it's chasing is always in it
+  fightHeroes(key, pl) {
+    const P = this.player, out = [];
+    if (P && !P.dead) out.push(P);
+    if (this.live && this.bossMode(key) === 'auth') {
+      for (const h of this.peers.values()) if (h.seen && h.here && !h.down && !h.dead && h.bf === key) { h.bproxy.pos.copy(h.pos); out.push(h.bproxy); }
+    }
+    if (pl && !out.includes(pl)) out.push(pl);
+    return out;
+  }
+
   bossTarget(key, b, pl) {
     const now = performance.now(), e = b.e;
     const ok = (h) => h && h.seen && h.here && !h.down && !h.dead && h.bf === key;

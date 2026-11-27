@@ -215,8 +215,10 @@ export class Warlord {
           this.struck = true;
           this.pos.y = this.y;
           this.hooks.slam?.(this.pos.clone());
-          const dd = Math.hypot(P.x - this.pos.x, P.z - this.pos.z);
-          if (dd < 4.2 && player.grounded) player.hurt(2, this.pos.clone(), true);
+          for (const h of this.heroes?.(player) || [player]) {   // (everyone on the floor in reach, not just the one he leapt at)
+            const dd = Math.hypot(h.pos.x - this.pos.x, h.pos.z - this.pos.z);
+            if (dd < 4.2 && (h.grounded ?? true) && h.pos.y - this.y < 0.6) h.hurt(2, this.pos.clone(), true);
+          }
         }
         if (this.t > 1.5) { this.go('recover'); this.g.play('LockIdle', 0.2); }
         break;

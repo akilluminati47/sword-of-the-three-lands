@@ -275,6 +275,16 @@ export class GharnKeep {
         r.hit = true;
         if (player.hurt(2, r.c, true) && player.state !== 'dead') { player.hv.add(V(p.x - r.c.x, 0, p.z - r.c.z).normalize().multiplyScalar(7)); this.pip('ring', 'Jump over the ring, or float over it with the boots!'); }
       }
+      // and whoever else is on the floor where it runs: his own goblins and skeletons too (the ring doesn't know whose
+      // side they're on): once each, the hero's blow and shove; off the ground (a hop, a flip) it passes under them
+      for (const c of this.grunts?.list || []) {
+        const ce = c.e;
+        if ((r.got ||= new Set()).has(c) || ce.dead || ['dying', 'gone', 'rise'].includes(c.state) || ce.vy !== 0 || Math.abs(ce.pos.y - GK.y) > 1.2) continue;
+        const dc = Math.hypot(ce.pos.x - r.c.x, ce.pos.z - r.c.z);
+        if (Math.abs(dc - r.r) >= 0.8) continue;
+        r.got.add(c);
+        this.grunts.onHit(c, { dmg: 2, kb: 7, up: 3 }, false, true, ce.pos.clone().add(V(0, 1.0, 0)), (ce.pos.x - r.c.x) / (dc || 1), (ce.pos.z - r.c.z) / (dc || 1));
+      }
     }
     this.rings = this.rings.filter((r) => { if (r.r > GK.R + 1) { this.scene.remove(r.m); return false; } return true; });
     if (p.y < GK.y - 8) this.hooks.fell?.();
