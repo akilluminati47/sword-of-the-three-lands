@@ -98,6 +98,17 @@ export function puppet(rig, clips, heroRest, names, once = []) {
     // legs at the pace a scene moves the body along its own path (no gliding): `at` is where it stands (world), and
     // since the last call the ground it covered picks Walk / Run / Sprint, timed like the hero's stride (player.js
     // STRIDE, metres a loop) scaled by s, its size against his; stopped, the stance. Over 0.6 m in a frame is a cut
+    // a body that picks its own clips: only its pace. Whatever walk, run or strafe it's in is timed to the ground it
+    // really covered since last frame (a wall it runs into: its legs all but stop, never a run on the spot); any other
+    // clip is left alone. s: its size against the hero's
+    retime(at, dt, s = 1) {
+      const L = P.rtAt || (P.rtAt = at.clone()), v = dt > 0 ? Math.hypot(at.x - L.x, at.z - L.z) / dt : 0;
+      L.copy(at);
+      if (!(dt > 0) || v * dt > 0.6) return;
+      P.rtSp = (P.rtSp ?? v) + (v - (P.rtSp ?? v)) * (1 - Math.exp(-dt * 10));
+      const a = P.cur, st = a && STRIDE_ALL[a.getClip().name];
+      if (st) { const dur = a.getClip().duration; a.timeScale = Math.min(5.5 * dur, Math.max(0.12, P.rtSp * dur / (st * s))); }
+    },
     pace(at, dt, s = 1, stance = 'IdleRelaxed') {
       const L = P.legAt || (P.legAt = at.clone()), v = dt > 0 ? Math.hypot(at.x - L.x, at.z - L.z) / dt : 0;
       L.copy(at);
@@ -111,3 +122,4 @@ export function puppet(rig, clips, heroRest, names, once = []) {
   return P;
 }
 const STRIDE = { Walk: 0.62, Run: 1.15, Sprint: 1.65 };   // (player.js STRIDE)
+const STRIDE_ALL = { ...STRIDE, LockFwd: 0.95, LockBack: 0.6, StrafeL: 0.58, StrafeR: 0.58 };

@@ -610,7 +610,10 @@ export class Beast {
 
   // ---------------------------------------------------------------- animation
   animate(dt, t) {
-    const e = this.e, sp = Math.hypot(e.vel.x, e.vel.z), st = this.state;
+    const e = this.e, st = this.state, lp = this.legAt || (this.legAt = e.pos.clone()), mv = dt > 0 ? Math.hypot(e.pos.x - lp.x, e.pos.z - lp.z) / dt : 0;
+    lp.copy(e.pos);
+    this.legSp = mv * dt > 1.2 ? 0 : (this.legSp ?? mv) + (mv - (this.legSp ?? mv)) * (1 - Math.exp(-dt * 10));
+    const sp = this.legSp;   // (the ground it really covered, not the speed it wants)
     this.gait += dt * (2.5 + sp * 1.6);
     this.root.position.copy(e.pos);
     this.root.rotation.y = e.yaw;

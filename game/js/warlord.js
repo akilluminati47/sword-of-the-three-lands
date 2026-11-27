@@ -233,6 +233,7 @@ export class Warlord {
     }
     e.yaw = this.yaw;
     this.sync();
+    this.g.retime?.(this.pos, dt, 1.3);   // (his steps on the ground he really covers)
     this.g.mixer.update(dt);
     const f = Math.min(1, e.flash * 8);
     e.flash = Math.max(0, e.flash - dt);

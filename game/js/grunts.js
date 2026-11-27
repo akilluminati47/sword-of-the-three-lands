@@ -565,6 +565,7 @@ export class Grunts {
       }
       c.wardCol = c.ward;
       if (c.aimSave) { for (const [b, q] of c.aimSave) b?.quaternion.copy(q); c.aimSave = null; }   // (last frame's aimed arms: the clip's own pose first)
+      c.g.retime?.(e.pos, dt, K.scale || 1);   // (legs at the pace it really moves: into a wall, no run on the spot)
       if (!frozen || c.t < 0.12) c.g.mixer.update(dt);   // (frozen: the pose holds)
       if (c.kind === 'archer' && !c.sword) this.poseArcher(c, player);
     }

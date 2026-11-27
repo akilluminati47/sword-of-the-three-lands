@@ -5956,7 +5956,9 @@ function oldSwordScene(kid) {
   // A loose copy flies it: its geometry set in the grip's frame (the grip at the origin, the handle along Y), so it leaves
   // the hand exactly where the blade sat and lands exactly in Kip's grip
   const S = { w: null, sign: 1, len: 1 };
-  const grip = (obj) => { obj.updateMatrixWorld(true); const p = V(), q = new THREE.Quaternion(), s = V(); obj.matrixWorld.clone().multiply(player.gripM).decompose(p, q, s); return { p, q, s }; };
+  // (from its parent's world and its own matrix, every call: a hidden blade's matrixWorld is never refreshed (perf.js),
+  // and Kip's hidden copy is exactly the one whose grip the sword flies to)
+  const grip = (obj) => { obj.parent?.updateWorldMatrix(true, false); if (obj.matrixAutoUpdate) obj.updateMatrix(); const p = V(), q = new THREE.Quaternion(), s = V(); (obj.parent ? obj.parent.matrixWorld.clone().multiply(obj.matrix) : obj.matrix.clone()).multiply(player.gripM).decompose(p, q, s); return { p, q, s }; };
   const makeFlier = () => {
     const w = new THREE.Group(), inner = new THREE.Group(), box = new THREE.Box3();
     inner.matrixAutoUpdate = false; inner.matrix.copy(player.gripM).invert();
@@ -5988,9 +5990,10 @@ function oldSwordScene(kid) {
         return;
       }
       const t2 = t1 - T.air;
-      if (t2 < T.hold) {   // held out by the blade, hilt first; Kip reaches up for it, and the hero steps so the hilt meets his hand
-        if (t2 > T.hold * 0.15 && !S.reach) { S.reach = true; npcs.play(kid, 'Raise', 0.15); kid.onceT = 0; }
-        if (S.reach) { const d = grip(kid.oldBlade).p.sub(holdAt()), along = d.x * a.x + d.z * a.z; player.pos.addScaledVector(a, along * Math.min(1, dt * 7)); }
+      if (t2 < T.hold) {   // held out by the blade, hilt first; Kip reaches for it (they already stand where the hilt meets his hand)
+        if (t2 > T.hold * 0.4 && !S.reach) { S.reach = true; npcs.play(kid, 'Raise', 0.15); kid.onceT = 0; }
+        const r = kid.acts.Raise;   // (his arm stops where his hand is at the hilt: the Raise held on that frame)
+        if (S.reach && S.reachT && r && !r.paused && r.time >= S.reachT) { r.time = S.reachT; r.paused = true; }
         S.w.position.copy(holdAt()); S.w.quaternion.copy(HOLD(a));
         return;
       }
@@ -6004,6 +6007,39 @@ function oldSwordScene(kid) {
     },
   };
   const line = (who, text, f = two, extra = {}) => { const c = cam(f), en = extra.enter; return { say: who, text, ...VOICE[who], ...extra, tick: (dt) => { c.tick(dt); placeGem(dt); }, enter: () => { c.cut(); en?.(); placeGem(); } }; };
+  // where the hero stands to hand it over: worked out once from the held poses (his Point, the hilt out past his hand;
+  // Kip's Raise, the grip up) and set under the first cut, so nobody is slid about during the exchange itself
+  const posed = (sets, read) => {   // [root, clip, t]: those frames on those rigs for a moment, measured, then put back
+    const keep = [];
+    for (const [root, clip, t] of sets) for (const tr of clip.tracks) {
+      const dot = tr.name.lastIndexOf('.'), o = root.getObjectByName(tr.name.slice(0, dot)), prop = tr.name.slice(dot + 1);
+      if (!o || (prop !== 'quaternion' && prop !== 'position')) continue;
+      keep.push([o, prop, o[prop].clone()]); o[prop].fromArray(tr.createInterpolant().evaluate(t));
+    }
+    for (const [root] of sets) root.updateMatrixWorld(true);
+    const r = read();
+    for (const [o, prop, v] of keep) o[prop].copy(v);
+    for (const [root] of sets) root.updateMatrixWorld(true);
+    return r;
+  };
+  if (player.actions.Point && kid.acts.Raise && player.clips?.Point) {
+    if (!S.w) makeFlier();
+    kipBlade(kid, 'hand'); kid.oldBlade.visible = false;
+    const a = dir(), flat = (o, p, f) => ((p.x - o.x) * f.x + (p.z - o.z) * f.z) / (Math.hypot(f.x, f.z) || 1);
+    // the hilt, held out (holdAt: 0.8 of the blade past his hand, a little over it), in front of him and how high
+    const [hf, hy] = posed([[player.model, player.clips.Point, 15 / 24]], () => { const h = player.bone('handR').getWorldPosition(V()); return [flat(player.pos, h, player.model.getWorldDirection(V())) + S.len * 0.8, h.y - player.pos.y + 0.05]; });
+    // Kip's reach: his Raise stopped on the way up, where his grip comes level with the hilt (his arm out and up at it,
+    // not straight up over his head, which is behind him and out of reach)
+    const raise = kid.acts.Raise.getClip();
+    for (let f = 5; f <= 12; f += 0.5) {
+      const t = (f - 1) / 24, [kf, ky] = posed([[kid.rig, raise, t]], () => { const p = grip(kid.oldBlade).p; return [flat(kid.pos, p, kid.root.getWorldDirection(V())), p.y - kid.pos.y]; });
+      if (!S.reachT || Math.abs(ky - hy) < Math.abs(S.reachY - hy)) { S.reachT = t; S.reachY = ky; S.reachF = kf; }
+    }
+    const D = Math.max(0.66, hf + S.reachF);   // (hand to hand; never inside Kip's or the hero's room)
+    const at = kid.pos.clone().addScaledVector(a, -D); at.y = player.pos.y;
+    player.spawn(at, Math.atan2(a.x, a.z));
+    kid.yaw = Math.atan2(-a.x, -a.z); kid.root.rotation.y = kid.yaw;   // (squared up to him under the cut: no turn on camera)
+  }
   kid.faceTo = player.pos.clone(); player.facing = Math.atan2(kid.pos.x - player.pos.x, kid.pos.z - player.pos.z);
   const done = (how) => { showOld(false); kid.faceTo = null; G.oldSword = how; G.heard.kip = newsOf(kid); kipBlade(kid, 'back'); kid.swT = rnd(6, 10); scene.remove(gem); if (S.w) scene.remove(S.w); };
   const onBack = line('KIP', 'On my back, just like yours. Now I\'ll keep the bugs out of the village with it!', two, { enter: () => { kipBlade(kid, 'back'); npcs.play(kid, 'ArmsCrossed', 0.25); } });

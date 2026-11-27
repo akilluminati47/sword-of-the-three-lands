@@ -291,6 +291,7 @@ export class GharnKeep {
     const dc = Math.hypot(e.pos.x - GK.x, e.pos.z - GK.z);
     if (dc > GK.R - 1.6 && this.st !== 'hang' && this.st !== 'leap') { e.pos.x = GK.x + (e.pos.x - GK.x) * (GK.R - 1.6) / dc; e.pos.z = GK.z + (e.pos.z - GK.z) * (GK.R - 1.6) / dc; }
     this.sync();
+    this.gh.retime?.(this.e.pos, dt, 1.3);   // (his walk on the ground he really covers)
     this.gh.mixer.update(dt);
     return '';
   }

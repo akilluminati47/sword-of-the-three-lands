@@ -649,6 +649,7 @@ export class Player {
     this.facing = facing;
     this.hv.set(0, 0, 0);
     this.vy = 0;
+    this.endPos?.copy(this.pos); this.scriptSp = 0; this.carryW = 0; this.carryD = 0;   // (put down, not walked there: no legs for it)
     this.sync();
   }
 
@@ -703,17 +704,25 @@ export class Player {
 
   // a scene that moves the hero itself (its tick sets pos; no input): how fast and which way he was carried since his
   // last update, so his legs keep that pace instead of gliding. More than 0.6 m in a frame is a cut, not a walk
-  carried(dt, inp) {
+  carried(dt, inp) { this.carryOn = !inp && dt > 0 && (this.state === 'free' || this.state === 'cine'); }
+  // (measured after his physics, frame end to frame end: what he really moved. A scene's push that a wall or a body
+  // undoes is no movement at all, so he never runs on the spot against someone)
+  carriedPace(dt) {
     const e = this.endPos;
     let v = 0, dx = 0, dz = 0;
-    if (!inp && e && dt > 0 && (this.state === 'free' || this.state === 'cine')) { dx = this.pos.x - e.x; dz = this.pos.z - e.z; v = Math.hypot(dx, dz) / dt; }
-    if (v * dt > 0.6) { this.scriptSp = 0; this.carryW = 0; return; }   // (in game time: slowed down, the stride still matches the ground)
-    this.scriptSp = (this.scriptSp || 0) + (v - (this.scriptSp || 0)) * (1 - Math.exp(-dt * 12));
+    if (this.carryOn && e) { dx = this.pos.x - e.x; dz = this.pos.z - e.z; v = Math.hypot(dx, dz) / dt; }
+    if (v * dt > 0.6) { this.scriptSp = 0; this.carryW = 0; this.carryD = 0; return; }   // (in game time: slowed down, the stride still matches the ground)
+    // a nudge is not a step: legs only once he's been carried ~10 cm lately (a leaky sum of the ground covered, so a walk
+    // gets them in a few frames); a scene's small corrections slide him those centimetres instead of shuffling his feet
+    this.carryD = (this.carryD || 0) * Math.exp(-dt * 2) + v * dt;
+    const step = this.carryD > 0.1 ? v : 0;
+    this.scriptSp = (this.scriptSp || 0) + (step - (this.scriptSp || 0)) * (1 - Math.exp(-dt * 12));
     this.carryW = (this.carryW || 0) + ((this.scriptSp > 0.6 ? 1 : 0) - (this.carryW || 0)) * (1 - Math.exp(-dt * 10));   // (how far held poses give his legs over)
     if (v > 0.05) (this.scriptDir ||= V(0, 0, 1)).set(dx, 0, dz).normalize();
   }
 
   updateLoco(dt) {
+    if (dt > 0) this.carriedPace(dt);
     const scr = (this.scriptSp || 0) > 0.08 && this.speed < 0.3, sp = scr ? this.scriptSp : this.speed, T = Object.fromEntries(LOCO.map((n) => [n, 0]));
     const hv = scr ? this.scriptDir.clone().multiplyScalar(sp) : this.hv, sideways = scr && this.scriptDir.dot(this.F) < 0.6;   // (carried sideways or back: the strafes and the backstep)
     (this.endPos ||= this.pos.clone()).copy(this.pos);

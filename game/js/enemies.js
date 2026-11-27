@@ -648,7 +648,10 @@ export class Enemies {
   }
 
   animate(e, dt, t, d) {
-    const T = e.T, sp = Math.hypot(e.vel.x, e.vel.z);
+    const T = e.T, lp = e.legAt || (e.legAt = e.pos.clone()), mv = dt > 0 ? Math.hypot(e.pos.x - lp.x, e.pos.z - lp.z) / dt : 0;
+    lp.copy(e.pos);
+    e.legSp = mv * dt > 0.6 ? 0 : (e.legSp ?? mv) + (mv - (e.legSp ?? mv)) * (1 - Math.exp(-dt * 10));
+    const sp = e.legSp;   // (the ground it really covered: against a rock, its legs slow, never scurry on the spot)
     e.gait += dt * (4 + sp * 5);
     e.root.position.copy(e.pos);
     if (T.fly) e.root.position.y += e.state === 'attack' ? 0.5 : 1.3 + Math.sin(t * 3 + e.gait * 0.1) * 0.15;
