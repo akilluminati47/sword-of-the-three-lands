@@ -273,14 +273,14 @@ export class GharnKeep {
       const d = Math.hypot(p.x - r.c.x, p.z - r.c.z);
       if (!r.hit && Math.abs(d - r.r) < 0.8 && player.grounded && !player.floating && Math.abs(p.y - GK.y) < 1.2) {
         r.hit = true;
-        if (player.hurt(2, r.c, true) && player.state !== 'dead') { player.hv.add(V(p.x - r.c.x, 0, p.z - r.c.z).normalize().multiplyScalar(7)); this.pip('ring', 'Jump over the ring, or float over it with the boots!'); }
+        if (player.hurt(2, r.c, true, true) && player.state !== 'dead') { player.hv.add(V(p.x - r.c.x, 0, p.z - r.c.z).normalize().multiplyScalar(7)); this.pip('ring', 'Jump over the ring, or float over it with the boots!'); }
       }
       // the other heroes in the hall (co-op): on the floor where it runs, it knocks them too (sent to their own games);
       // a hero in the air lets it pass under
       for (const h of this.others?.() || []) {
         if ((r.gotH ||= new Set()).has(h.coop)) continue;
         const dh = Math.hypot(h.pos.x - r.c.x, h.pos.z - r.c.z);
-        if (Math.abs(dh - r.r) < 0.8 && h.grounded && Math.abs(h.pos.y - GK.y) < 1.2) { r.gotH.add(h.coop); h.hurt(2, r.c.clone(), true); }
+        if (Math.abs(dh - r.r) < 0.8 && h.grounded && Math.abs(h.pos.y - GK.y) < 1.2) { r.gotH.add(h.coop); h.hurt(2, r.c.clone(), true, true); }
       }
       // and whoever else is on the floor where it runs: his own goblins and skeletons too (the ring doesn't know whose
       // side they're on): once each, the hero's blow and shove; off the ground (a hop, a flip) it passes under them
@@ -404,8 +404,9 @@ export class GharnKeep {
         break;
       case 'aura':
         // to the dais, shielded, throwing orbs now and then till the braziers are lit
-        this.face(p, dt, 3);
-        { const home = this.at(0, 0, -11), to = home.clone().sub(e.pos).setY(0); if (to.length() > 0.5) { e.pos.addScaledVector(to.normalize(), 3 * dt); } }
+        { const home = this.at(0, 0, -11), to = home.clone().sub(e.pos).setY(0);   // (back to the dais on his legs, facing the way he goes; there, the arms up at you)
+          if (to.length() > 0.5) { e.pos.addScaledVector(to.normalize(), 3 * dt); e.yaw += wrap(Math.atan2(to.x, to.z) - e.yaw) * (1 - Math.exp(-dt * 8)); if (this.gh.cur !== this.gh.acts.Walk) this.gh.play('Walk', 0.2); }
+          else { this.face(p, dt, 3); if (this.gh.cur !== this.gh.acts.Raise) this.gh.play('Raise', 0.25); } }
         if ((this.did.orbT = (this.did.orbT || 0) + dt) > 3.6) { this.did.orbT = 0; const from = e.pos.clone().add(V(0, 2.4, 0)); this.proj.fire(from, p.clone().add(V(0, 1, 0)).sub(from).normalize().multiplyScalar(10), { color: 0x9a40ff, owner: e, dmg: 2, r: 0.45, heavy: true, life: 5 }); this.sfx('magic', { rate: 1.4, vol: 0.6 }); }
         if (this.braziers.every((b) => b.lit)) {
           this.aura = false; this.fx.ring(e.center, 0xc090ff, 4, 0.5); this.fx.sparks(e.center, 0xc090ff, 30, 9); this.sfx('crystal', { rate: 0.7 }); this.sfx('gob_hurt', { rate: 0.7 });
@@ -592,17 +593,21 @@ export class GharnKeep {
       case 'wind':
         this.face(p, dt, 8);
         if (Math.random() < dt * 30) this.fx.sprite(e.center.clone().add(V(0, 0.6, 0)), 0xc070ff, { v: V(0, 1, 0), life: 0.3, size: 0.25 });
-        if (T > (this.frenzy ? 0.62 : 1.0)) { this.go('charge'); this.dir = V(Math.sin(e.yaw), 0, Math.cos(e.yaw)); this.gh.play('DashStab', 0.08, 0.7); this.sfx('whoosh', { rate: 0.5, vol: 1.2 }); }
+        if (T > (this.frenzy ? 0.62 : 1.0)) { this.go('charge'); this.dir = V(Math.sin(e.yaw), 0, Math.cos(e.yaw)); this.chSp = this.frenzy ? 10 : 8.5; this.gh.play(this.gh.acts.Sprint ? 'Sprint' : 'Run', 0.08); this.sfx('whoosh', { rate: 0.5, vol: 1.2 }); }
         break;
-      case 'charge': {
-        e.pos.addScaledVector(this.dir, 15 * dt);
+      case 'charge': {   // a run at you (his legs at the pace: retime), the stab as he reaches you, then his feet dig in
+        const toP = V(p.x - e.pos.x, 0, p.z - e.pos.z), past = toP.dot(this.dir) < 0;
+        if (this.did.hit || past) this.chSp = Math.max(0, this.chSp - 28 * dt);
+        e.pos.addScaledVector(this.dir, this.chSp * dt);
+        if (!this.did.stab && d < 3.4 && !past) { this.did.stab = true; this.gh.play('DashStab', 0.06, 0.9); }
+        if (this.did.stab && this.chSp < 0.5 && this.gh.cur !== this.gh.acts.LockIdle && T > 0.5) this.gh.play('LockIdle', 0.25);
         if (d < 1.9 && !this.did.hit) {
           this.did.hit = true;
           const r = player.hurt(4, e.pos.clone(), true);
           if (r === 'blocked') { this.go('sstun'); this.gh.play('Knockdown', 0.1); this.fx.sparks(e.center, 0xffffff, 24, 9); this.fx.shake = Math.max(this.fx.shake, 0.7); this.sfx('block', { rate: 0.6 }); this.sfx('rockhit', { rate: 0.6 }); this.pip('stunned', 'He\'s stunned! Now, the hammer!', 3); return; }
         }
         const dc = Math.hypot(e.pos.x - GK.x, e.pos.z - GK.z);
-        if (T > 1.4 || dc > GK.R - 2) { if (dc > GK.R - 2) { this.fx.dust(e.pos.clone(), 10, 0x5a4a6a); this.sfx('slam', { rate: 0.8, vol: 0.7 }); } this.go('srecover'); this.gh.play('LockIdle', 0.3); if (this.frenzy && !this.did.hit) this.slamRing(); }
+        if (T > 1.8 || (this.chSp <= 0 && T > 0.9) || dc > GK.R - 2) { if (dc > GK.R - 2) { this.fx.dust(e.pos.clone(), 10, 0x5a4a6a); this.sfx('slam', { rate: 0.8, vol: 0.7 }); } this.go('srecover'); this.gh.play('LockIdle', 0.3); if (this.frenzy && !this.did.hit) this.slamRing(); }
         break;
       }
       case 'sstun':

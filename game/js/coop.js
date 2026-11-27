@@ -30,6 +30,7 @@ const FRESH = 120000;   // (a boss's party health this old is from a fight long 
 // Boss fights, seen the same by everyone: in each boss's fight states one game runs it (its brain, its blows) and streams it;
 // the others copy its model, its sounds and its effects, and send their hits there.
 const BEAST = 'breach breath charge chase dive flipped gore rear rumble scrape stagger stomp stunned swipe under';
+const POSE_EVERY = 0.05, SNAP_DELAY = 0.12;   // (a hero's pose twenty times a second; another hero's played back 120 ms behind, smooth between two)
 const FIGHT = Object.fromEntries(Object.entries({
   thief: 'chase swipe slam charge stagger retreatLeap wave descend', boar: BEAST, maw: BEAST, yak: BEAST,
   rider: 'charge circle getup remount run thrown wait', throne: 'guard open reel stomp ward',
@@ -225,13 +226,14 @@ class Hero {
     this.bf = '';   // (the boss fight they're in)
     this.bproxy = { pos: V(0, 0, 0), hv: this.proxy.hv, state: 'free', grounded: true, blocking: false, iframes: 0, coop: slot, hero: this,
       get dead() { return self.down || self.dead; }, get F() { return V(Math.sin(self.f), 0, Math.cos(self.f)); },
-      hurt: (d, from, heavy) => { co.send({ t: 'hurt', to: slot, d, f: from ? [r2(from.x), r2(from.y), r2(from.z)] : null, h: heavy ? 1 : 0 }); return false; } };
+      hurt: (d, from, heavy, ground) => { co.send({ t: 'hurt', to: slot, d, f: from ? [r2(from.x), r2(from.y), r2(from.z)] : null, h: heavy ? 1 : 0, u: ground ? 1 : 0 }); return false; } };
   }
 
   pose(m) {
     const was = this.goal ? this.goal.clone() : null;
     this.goal = V(m.x, m.y, m.z);
-    if (!this.seen || !was || was.distanceTo(this.goal) > 9) { this.pos.copy(this.goal); this.f = m.f; }   // (first sight, or a jump across the map)
+    const cut = !this.seen || !was || was.distanceTo(this.goal) > 9;
+    if (cut) { this.pos.copy(this.goal); this.f = m.f; this.snaps = []; }   // (first sight, or a jump across the map)
     if (was) this.proxy.hv.copy(this.goal).sub(was).multiplyScalar(10).setY(0);
     this.fGoal = m.f;
     for (let i = 0; i < this.q.length && i * 3 + 2 < m.q.length; i++) {
@@ -240,6 +242,10 @@ class Hero {
     }
     if (m.hp) this.hipsGoal = V(m.hp[0] / 1000, m.hp[1] / 1000, m.hp[2] / 1000);
     if (m.rp) this.rootGoal = V(m.rp[0] / 1000, m.rp[1] / 1000, m.rp[2] / 1000);
+    // the snapshot (where, which way, every bone): update() plays them back SNAP_DELAY behind, between two at a time,
+    // so the hero moves as smoothly as they were moved there, never in steps toward the newest
+    (this.snaps ||= []).push({ t: this.clock || 0, p: this.goal.clone(), f: m.f, q: this.q.map((x) => x.clone()), hp: this.hipsGoal?.clone(), rp: this.rootGoal?.clone() });
+    if (this.snaps.length > 8) this.snaps.shift();
     const wasDown = this.down, hh0 = this.hearts;
     this.down = !!m.dn;
     this.dead = m.st === 'd';
@@ -276,6 +282,7 @@ class Hero {
 
   update(dt, cam) {
     if (!this.seen) return;
+    this.clock = (this.clock || 0) + dt;   // (this game's clock: the snapshots are stamped on it as they come in)
     if (!this.here) {   // somewhere else (the keep, the sky base, a grotto): not drawn here
       this.root.visible = this.blob.visible = this.tag.visible = false;
       if (this.fairy) this.fairy.visible = false;
@@ -287,13 +294,26 @@ class Hero {
     this.hurtT = Math.max(0, this.hurtT - dt);
     const red = this.hurtT > 0 ? (Math.floor(this.hurtT * 14) % 2 ? 0.75 : 0.2) : 0;
     if (red !== this.redF) { this.redF = red; for (const m of this.mats) m.uniforms.uFlash.value = red; }
-    const k = 1 - Math.exp(-dt * 14), kb = 1 - Math.exp(-dt * 18);
-    if (this.goal) this.pos.lerp(this.goal, k);
-    this.f += wrap(this.fGoal - this.f) * k;
-    for (let i = 0; i < this.bones.length; i++) this.bones[i]?.quaternion.slerp(this.q[i], kb);
-    const hb = this.bones[this.co.hipsI], rb = this.bones[this.co.rootI];
-    if (hb && this.hipsGoal) hb.position.lerp(this.hipsGoal, kb);
-    if (rb && this.rootGoal) rb.position.lerp(this.rootGoal, kb);
+    const hb = this.bones[this.co.hipsI], rb = this.bones[this.co.rootI], S = this.snaps || [];
+    if (S.length >= 2) {   // between the two snapshots either side of (now - SNAP_DELAY); past the newest, held there
+      const t = this.clock - SNAP_DELAY;
+      let i = S.length - 2;
+      while (i > 0 && S[i].t > t) i--;
+      const a = S[i], b = S[i + 1], u = b.t > a.t ? Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t))) : 1;
+      this.pos.lerpVectors(a.p, b.p, u);
+      this.f = a.f + wrap(b.f - a.f) * u;
+      for (let j = 0; j < this.bones.length; j++) if (this.bones[j] && a.q[j] && b.q[j]) this.bones[j].quaternion.slerpQuaternions(a.q[j], b.q[j], u);
+      if (hb && a.hp && b.hp) hb.position.lerpVectors(a.hp, b.hp, u);
+      if (rb && a.rp && b.rp) rb.position.lerpVectors(a.rp, b.rp, u);
+      while (S.length > 2 && S[1].t < t) S.shift();
+    } else {
+      const k = 1 - Math.exp(-dt * 14), kb = 1 - Math.exp(-dt * 18);
+      if (this.goal) this.pos.lerp(this.goal, k);
+      this.f += wrap(this.fGoal - this.f) * k;
+      for (let i = 0; i < this.bones.length; i++) this.bones[i]?.quaternion.slerp(this.q[i], kb);
+      if (hb && this.hipsGoal) hb.position.lerp(this.hipsGoal, kb);
+      if (rb && this.rootGoal) rb.position.lerp(this.rootGoal, kb);
+    }
     this.root.position.copy(this.pos);
     this.model.rotation.y = this.f;
     this.root.visible = true;
@@ -442,14 +462,14 @@ export class Coop {
     const P = this.player, E = this.enemies, G = this.G;
     // master quest: blows land harder by party size (fractions carried over so the average is exact)
     const hurt0 = P.hurt.bind(P);
-    P.hurt = (dmg, from, heavy) => {
+    P.hurt = (dmg, from, heavy, ...rest) => {   // (rest: whatever else the hit carries, a shock along the floor...)
       if (this.on && this.settings.master && this.n > 1) {
         const x = dmg * (1 + 0.35 * (this.n - 1)) + this.carry;
         const d = Math.max(1, Math.floor(x));
         this.carry = x - d;
         dmg = d;
       }
-      return hurt0(dmg, from, heavy);
+      return hurt0(dmg, from, heavy, ...rest);
     };
     // the island's foes: each has a number (same seed, same list), so a hit here is a hit in every game
     this.byCid = E.list.slice(0, E.count);
@@ -1389,7 +1409,7 @@ export class Coop {
       case 'hurt': {                         // a boss run in another game struck this hero
         if (!Number.isFinite(m.d)) break;
         const P = this.player, f = Array.isArray(m.f) ? V(m.f[0], m.f[1], m.f[2]) : P.pos.clone().addScaledVector(P.F, 1);
-        P.hurt(m.d, f, !!m.h);
+        P.hurt(m.d, f, !!m.h, !!m.u);
         break;
       }
       case 'gh': {   // a goblin or skeleton hit in another hero's game
@@ -1587,7 +1607,7 @@ export class Coop {
     if (this.slot === 1 && (w0 !== this.lastWent || (this.goT = (this.goT || 0) + dt) > 3)) { this.lastWent = w0; this.goT = 0; const P = this.player; this.send({ t: 'go', w: w0, at: [r2(P.pos.x), r2(P.pos.y), r2(P.pos.z), r3(P.facing)] }); }
     if (this.goWant) { const m = this.goWant; if (m.w === w0) this.goWant = null; else if (this.onGo?.(m)) this.goWant = null; }
     this.sendT += dt;
-    if (this.sendT >= 0.1) { this.sendT = 0; this.send(this.pose()); }
+    if (this.sendT >= POSE_EVERY) { this.sendT = 0; this.send(this.pose()); }
     this.gearT += dt;
     const gs = JSON.stringify(this.gear());
     if (gs !== this.lastGear || this.gearT > 4) { this.lastGear = gs; this.gearT = 0; this.send({ t: 'g', props: JSON.parse(gs) }); }

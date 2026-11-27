@@ -312,6 +312,7 @@ export class Keep {
       dr.lock.rotation.x = 0; dr.lock.rotation.y = yaw + Math.PI;   // (its face toward the way you come: room a's side)
       if (dr.req === 'boss') {   // the boss lock: a red glow about the skull
         const g = this.world.glow(0xff6040, 1.8); g.position.copy(dr.lock.position); this.group.add(g); dr.glow = g;
+        dr.lock.userData.glow = g;   // (unlockScene takes it with the lock when it springs off)
       }
     }
   }
@@ -1464,7 +1465,7 @@ export class Keep {
           if (this.hooks.unlock && dr.lock) this.hooks.unlock(dr.lock, 'BossKey', open, after); else { this.sfx('unlock'); open(); after(); }
         }
       }
-      if (dr.glow) dr.glow.visible = !dr.opened;
+      if (dr.glow) dr.glow.visible = !dr.opened && !dr.glow.userData.gone;
     }
     for (const rm of this.rooms) {
       // crystals: green when struck, fading to white, then back to ice blue (off); all three lit opens the room

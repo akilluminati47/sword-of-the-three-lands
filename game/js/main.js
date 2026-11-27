@@ -511,6 +511,7 @@ function updateLooseLocks(dt) {
         if (Math.abs(L.v.y) > 2.5) { L.v.y *= -0.3; L.v.x *= 0.45; L.v.z *= 0.45; sfx('clank', { at: L.o.position.clone(), rate: 1.6, vol: 0.45 }); } else L.rest = true;
       }
     }
+    if (L.glow) L.glow.material.opacity = L.glowA * Math.max(0, 1 - L.t / 1.6);   // (the light goes out of it as it falls)
     if (L.t > 7) { L.o.removeFromParent(); looseLocks.splice(i, 1); }
   }
 }
@@ -545,7 +546,10 @@ function unlockScene({ lock, key, keyScale = 1, pop, done, swing, hold = 0.5 }) 
     const fl = lock.clone(); fl.position.copy(at); fl.quaternion.copy(lock.getWorldQuaternion(new THREE.Quaternion())); fl.scale.copy(lock.getWorldScale(V(0, 0, 0)));
     scene.add(fl); fl.attach(k);
     lock.visible = false;
-    looseLocks.push({ o: fl, v: n.clone().multiplyScalar(1.6).addScaledVector(side, (Math.random() - 0.5) * 1.2).add(V(0, 3.0, 0)), spin: V(7 + Math.random() * 4, 0, (Math.random() - 0.5) * 6), t: 0 });
+    const gl0 = lock.userData.glow;   // (a boss lock's glow: it goes with the skull, fading as it falls)
+    let gl = null;
+    if (gl0) { gl0.updateMatrixWorld(true); gl = gl0.clone(); gl.material = gl0.material.clone(); gl0.getWorldPosition(gl.position); gl0.visible = false; gl0.userData.gone = true; scene.add(gl); fl.attach(gl); }
+    looseLocks.push({ o: fl, glow: gl, glowA: gl?.material.opacity ?? 1, v: n.clone().multiplyScalar(1.6).addScaledVector(side, (Math.random() - 0.5) * 1.2).add(V(0, 3.0, 0)), spin: V(7 + Math.random() * 4, 0, (Math.random() - 0.5) * 6), t: 0 });
     sfx('clank', { at, rate: 1.2 }); fx.sparks(at.clone(), 0xffd060, 14, 4);
     pop?.();
   };

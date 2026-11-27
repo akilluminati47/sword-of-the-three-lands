@@ -1436,12 +1436,13 @@ export class Player {
   }
 
   // returns false (ignored), 'blocked' or true (took damage)
-  hurt(dmg, from, heavy) {
+  // ground: a shock along the floor (a quake ring, a leap's slam): no shield stops it, only being off the ground
+  hurt(dmg, from, heavy, ground = false) {
     if (this.iframes > 0 || ['dead', 'down', 'cine'].includes(this.state)) return false;
     const away = this.pos.clone().sub(from).setY(0);
     if (away.lengthSq() < 1e-4) away.copy(this.F).multiplyScalar(-1);
     away.normalize();
-    if (this.blocking && -away.dot(this.F) > 0.25) {
+    if (this.blocking && !ground && -away.dot(this.F) > 0.25) {
       this.layer('ShieldHit', { mask: UPPER, ts: 1.3, fadeIn: 0.03, auto: true, keep: true });
       this.hv.copy(away.multiplyScalar(heavy ? 5 : 3));
       this.iframes = 0.2;
