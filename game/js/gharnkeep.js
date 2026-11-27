@@ -275,6 +275,13 @@ export class GharnKeep {
         r.hit = true;
         if (player.hurt(2, r.c, true) && player.state !== 'dead') { player.hv.add(V(p.x - r.c.x, 0, p.z - r.c.z).normalize().multiplyScalar(7)); this.pip('ring', 'Jump over the ring, or float over it with the boots!'); }
       }
+      // the other heroes in the hall (co-op): on the floor where it runs, it knocks them too (sent to their own games);
+      // a hero in the air lets it pass under
+      for (const h of this.others?.() || []) {
+        if ((r.gotH ||= new Set()).has(h.coop)) continue;
+        const dh = Math.hypot(h.pos.x - r.c.x, h.pos.z - r.c.z);
+        if (Math.abs(dh - r.r) < 0.8 && h.grounded && Math.abs(h.pos.y - GK.y) < 1.2) { r.gotH.add(h.coop); h.hurt(2, r.c.clone(), true); }
+      }
       // and whoever else is on the floor where it runs: his own goblins and skeletons too (the ring doesn't know whose
       // side they're on): once each, the hero's blow and shove; off the ground (a hop, a flip) it passes under them
       for (const c of this.grunts?.list || []) {

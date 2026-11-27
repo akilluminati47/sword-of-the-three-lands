@@ -1028,6 +1028,8 @@ gk.hooks.pip = (text) => pipSay(text);   // (his coaching: the hall rate-limits 
 gk.hooks.hp = (f) => hud.bossBar(true, null, f);
 gk.hooks.fell = () => { player.spawn(gk.entry.clone(), Math.PI); rig.snap = true; };
 gk.hooks.event = (kind, n) => gkEvent(kind, n);
+// the other heroes in his hall (co-op): his quake rings knock them too (their stand-ins: a hit goes to their own game)
+gk.others = () => (coop.live ? [...coop.peers.values()].filter((h) => h.seen && h.here && !h.down && !h.dead && h.place === 'h').map((h) => { h.bproxy.pos.copy(h.pos); return h.bproxy; }) : []);
 window.__game.gk = gk;
 const jail = new Jail({ world, scene, fx, sfx, grunts, glow: glowSprite, T, keepTpl: keep.tpl });
 jail.hooks.opened = () => { G.hitstop = Math.max(G.hitstop, 0.05); pipSay('The bars dropped! Here it comes!', 'jailpeg', 30); };
