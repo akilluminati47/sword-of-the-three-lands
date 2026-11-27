@@ -576,7 +576,7 @@ const atm = { fog: new THREE.Color(...HUB.fog), zen: new THREE.Color(...HUB.zen)
   sun: new THREE.Color(...HUB.sun), amb: new THREE.Color(...HUB.amb), snow: 0 };
 const NIGHT = { fog: [0.07, 0.08, 0.13], zen: [0.02, 0.02, 0.05], near: 10, far: 70, sun: [0.28, 0.3, 0.45], amb: [0.17, 0.18, 0.28] };
 window.__game = { G, world, player, rig, enemies, boss, castle, proj, fx, seed, npcs, box, beasts, rider, keep, camera, ghosts, throne, skyBase, wisp, shell, shade,
-  tp: (x, z) => player.spawn(V(x, world.ground(x, z, world.terrain(x, z) + 3), z), player.facing), grab: (k, held) => { if (!held) G.metBram = true; grab(k); if (!held) for (const j of heldSigils()) world.place(j); syncHeld(); }, hud, input, begin: () => start(),
+  tp: (x, z) => player.spawn(V(x, world.ground(x, z, world.terrain(x, z) + 3), z), player.facing), grab: (k, held) => { if (!held) G.metBram = true; grab(k, true); if (!held) for (const j of heldSigils()) world.place(j); syncHeld(); }, hud, input, begin: () => start(),
   story: (n) => ({ onBeastsDone, afterSword, giveBow, enterKeep, leaveKeep, afterThrone, startHunt, enterSky, leaveSky })[n]?.(),
   // jump to Act 2 with everything Act 1 gives (debug)
   act2: (opts = {}) => {
@@ -2013,7 +2013,7 @@ addEventListener('keydown', () => audio.init());
 addEventListener('pointerdown', () => audio.init());
 addEventListener('pointerdown', () => audio.init());
 
-function grab(k) {
+function grab(k, quick = false) {   // (quick: no pickup scene, as a debug jump or a test sets them)
   if (G.got[k] || coop.gate('sigil')) return;   // (a guest in a HOST lobby leaves sigils to HERO 1)
   coop.did('sigil', k);
   G.got[k] = true;
@@ -2023,11 +2023,11 @@ function grab(k) {
   hud.setSigil(k, true);
   const done = () => {
     hud.banner(BIOMES[k].sigil, '');   // (Pip has words on it just after)
-    if (!coop.applying) setTimeout(n === 3 && !G.metBram ? pipThreeSigils : () => pipSigil(n), 1600);   // (Pip has words on each)
+    if (!coop.applying && !quick) setTimeout(n === 3 && !G.metBram ? pipThreeSigils : () => pipSigil(n), 1600);   // (Pip has words on each; not on a debug jump's)
     player.hearts = player.maxHearts;
     hud.hearts(player.hearts, player.maxHearts);
   };
-  if (coop.applying || G.state !== 'play' || G.cine) { hud.flash(); sfx('sigil'); done(); return; }
+  if (quick || coop.applying || G.state !== 'play' || G.cine) { hud.flash(); sfx('sigil'); done(); return; }
   sigilGet(k, done);
 }
 // powerful magic, picked up: the sigil lifts off its pedestal spinning faster and faster, flares, flies over the hero's
@@ -6415,6 +6415,13 @@ function kipTearBeats(kip, twin, torn, c, F, R, side, cam) {
       tick: (dt) => { kipFrame(kip, c, F, R, dt); if (walk(dt, aside, 2.0) < 0.06) kip.faceTo = c.clone(); } },
   ];
 }
+// Kip back at his own spot when a scene he walked in ends (under the cut: never left standing on Kit, or in the bales)
+function kipHome(k) {
+  if (!k?.home) return;
+  k.pos.copy(k.home); k.root.position.copy(k.home); k.yaw = k.homeYaw ?? k.yaw; k.root.rotation.y = k.yaw; k.faceTo = null;
+  if (k.blob) k.blob.position.set(k.pos.x, k.pos.y + 0.03, k.pos.z);
+  if (k.legAt) k.legAt.copy(k.root.position);
+}
 // the crew's second bale: the first time you come by after Kit and Kib turn up, Kip opens it for the black horse
 function crewSetupScene() {
   const kip = npcs.list.find((n) => n.f.key === 'kip'), kit = CREW.kit, c = CREW.c, F = CREW.F, R = CREW.R;
@@ -6426,7 +6433,7 @@ function crewSetupScene() {
   startStory([
     { say: 'KIP', text: 'More horses, more hay! Watch this, crew!', color: kip.f.color, pitch: kip.f.voice, tick: (dt) => cam(dt),
       enter: () => { G.talking = kip; npcs.once(kip, 'Cheer'); if (s.taken === blackHorse) s.taken = null; blackHorse.atHay = false; blackHorse.root.visible = false; blackHorse.place(s.at.clone().addScaledVector(F, 10).addScaledVector(R, -3), 0); } },   // (she's off in the meadow till her bale's open)
-    ...kipTearBeats(kip, CREW.whole, CREW.torn, c, F, R, -1, cam),
+    ...kipTearBeats(kip, CREW.whole, CREW.torn, c, F, R, 1, cam),   // (he steps off away from Kit)
     { until: (t) => t > 2.6,   // the black horse trots in to her own bale
       enter: () => {
         G.talking = null;
@@ -6443,7 +6450,7 @@ function crewSetupScene() {
         cam(dt);
       } },
     ...(kit ? [{ say: 'KIT', text: 'The horse crew\'s open for business!', color: kit.f.color, pitch: kit.f.voice, enter: () => { G.talking = kit; npcs.once(kit, 'Cheer'); }, tick: (dt) => cam(dt) }] : []),
-  ], () => { blackHome(true); });
+  ], () => { blackHome(true); kipHome(kip); });
 }
 function kipHayBeats(kip) {
   const spot = haySpot(), sp = spot.p, F = V(Math.sin(spot.yaw), 0, Math.cos(spot.yaw)), R = V(F.z, 0, -F.x);
@@ -7772,7 +7779,7 @@ function updatePlay(dt, gdt, inp) {
   }
   if (folk && (inp.roll || inp.use) && folk.f.key === 'kip' && G.swordDrawn && !G.oldSword && !riding()) { oldSwordScene(folk); return; }
   if (folk && (inp.roll || inp.use) && folk.f.key === 'kip' && G.oldSword && G.hasHorse && G.hasPegasus && !G.kipHay && !riding()) {
-    startStory(kipHayBeats(folk), () => { G.kipHay = true; buildHay(); steedToHay(); hud.banner("KIP'S HAY", ''); pipSay('Your brown horse can graze here now. Ride the white one!', 'kiphay'); });
+    startStory(kipHayBeats(folk), () => { G.kipHay = true; kipHome(folk); buildHay(); steedToHay(); hud.banner("KIP'S HAY", ''); pipSay('Your brown horse can graze here now. Ride the white one!', 'kiphay'); });
     return;
   }
   if (folk && (inp.roll || inp.use) && folk.f.key === 'bram' && G.won && !G.fortRevealed) { startStory(fortressRevealBeats(folk), () => { fortress.reveal(1); G.farSee = 0; hud.banner("GHARN'S FORTRESS", ''); pipSay('Gharn\'s fortress! Out past the Mossgrove coast.', 'fortwhere'); }); return; }
