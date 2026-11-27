@@ -427,7 +427,7 @@ export class Keep {
   grapplePost(r, u, w, y, lu, lw) {
     const p = this.L(r, u, w, y);
     this.prop('GrapplePost', p, this.yawIn(r), 1);
-    this.world.addCyl(p.x, p.z, 0.32, p.y - 1, p.y + 2.8);
+    this.world.addCyl(p.x, p.z, 0.32, p.y - 1, p.y + 2.8, { mat: 'wood' });
     const g = { p: p.clone().add(V(0, 3.15, 0)), r: 0.8, land: this.L(r, lu, lw, y), room: r };
     this.grapples.push(g);
     return g;

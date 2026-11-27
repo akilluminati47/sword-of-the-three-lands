@@ -1,6 +1,6 @@
 // Eye candy: shatter shards, sparks, goo splats, shockwave rings, dust, motes, sword trail, screen shake.
 import * as THREE from 'three';
-import { ps1Mat } from './ps1.js';
+import { ps1Mat, U } from './ps1.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 
@@ -23,10 +23,10 @@ export class Fx {
     scene.add(this.shardMesh);
 
     // additive glow sprites (sparks, dust, motes)
-    this.sprites = Array.from({ length: 160 }, () => {
+    this.sprites = Array.from({ length: 280 }, () => {
       const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.glow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
       s.visible = false;
-      s.userData = { v: new THREE.Vector3(), life: 0, max: 1, size: 0.3, grav: 0, home: null };
+      s.userData = { v: new THREE.Vector3(), life: 0, max: 1, size: 0.3, grav: 0, home: null, die: -1e9 };
       scene.add(s);
       return s;
     });
@@ -43,6 +43,18 @@ export class Fx {
       return m;
     });
     this.ri = 0;
+
+    // ripples on water: thin low-poly rings that spread on the surface and fade (additive: light off the water)
+    this.ripples = Array.from({ length: 32 }, () => {
+      const m = new THREE.Mesh(new THREE.RingGeometry(0.84, 1, 16, 1).rotateX(-Math.PI / 2),
+        ps1Mat({ color: 0xd8f0ff, emissive: true, transparent: true, additive: true, side: THREE.DoubleSide }));
+      m.visible = false;
+      m.userData = { life: 0, max: 1, size: 1, op: 0.5, delay: 0 };
+      m.renderOrder = 3;
+      scene.add(m);
+      return m;
+    });
+    this.rpi = 0;
 
     // goo splats
     this.splats = Array.from({ length: 36 }, () => {
@@ -84,7 +96,7 @@ export class Fx {
   // the floor under p: the terrain outdoors; up in the keep, the sky base or a grotto, the floor itself
   floor(p) { return p.y > 300 ? this.world.ground(p.x, p.z, p.y + 0.5) : this.world.terrain(p.x, p.z); }
 
-  sprite(p, color, { v = null, life = 0.4, size = 0.3, grav = 0, add = true, home = null } = {}) {
+  sprite(p, color, { v = null, life = 0.4, size = 0.3, grav = 0, add = true, home = null, die = -1e9 } = {}) {
     const s = this.sprites[this.spi++ % this.sprites.length];
     s.position.copy(p);
     s.material.color.set(color);
@@ -96,6 +108,7 @@ export class Fx {
     u.size = size;
     u.grav = grav;
     u.home = home;
+    u.die = die;   // (a drop that falls back under the water's surface is gone)
     s.scale.setScalar(size);
     s.visible = true;
     return s;
@@ -113,6 +126,43 @@ export class Fx {
     for (let i = 0; i < n; i++) {
       this.sprite(p.clone().add(new THREE.Vector3(rnd(-0.2, 0.2), 0.05, rnd(-0.2, 0.2))), color,
         { v: new THREE.Vector3(rnd(-0.6, 0.6), rnd(0.3, 0.9), rnd(-0.6, 0.6)), life: rnd(0.35, 0.6), size: rnd(0.3, 0.5), add: false });
+    }
+  }
+
+  // a ring spreading on water at height y (delay: a second ring after the first)
+  ripple(x, y, z, size = 1.2, life = 1.0, op = 0.5, delay = 0) {
+    const r = this.ripples[this.rpi++ % this.ripples.length], u = r.userData;
+    r.position.set(x, y + 0.025, z);
+    u.life = u.max = life; u.size = size; u.op = op; u.delay = delay;
+    r.scale.setScalar(0.12);
+    r.material.uniforms.uOpacity.value = 0;
+    r.visible = true;
+  }
+  // water thrown up where p meets the surface (y): drops that arc and fall back in, a flash on the water, rings.
+  // power: a step 0.4, a run 0.7, a roll or a swing 1-1.3, a landing or a hammer up to 2.5. dir: thrown that way
+  splash(p, y, power = 1, dir = null) {
+    const n = Math.round(3 + power * 6), dx = dir ? dir.x : 0, dz = dir ? dir.z : 0;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, out = rnd(0.4, 1.3) * (0.6 + power * 0.5);
+      const v = new THREE.Vector3(Math.cos(a) * out + dx * power * 1.6, rnd(1.6, 3.2) * (0.55 + power * 0.35), Math.sin(a) * out + dz * power * 1.6);
+      this.sprite(new THREE.Vector3(p.x + Math.cos(a) * 0.15, y + 0.06, p.z + Math.sin(a) * 0.15), i % 3 ? 0xcfeaff : 0xffffff,
+        { v, life: rnd(0.35, 0.65), size: rnd(0.07, 0.15) * (0.75 + power * 0.25), grav: 10, die: y - 0.02 });
+    }
+    this.sprite(new THREE.Vector3(p.x, y + 0.12, p.z), 0xe8f6ff, { life: 0.14, size: 0.35 + power * 0.3 });
+    this.ripple(p.x, y, p.z, 0.7 + power * 0.8, 0.85 + power * 0.25, 0.5);
+    if (power >= 1) this.ripple(p.x, y, p.z, 0.5 + power * 0.55, 1.1, 0.32, 0.18);
+  }
+  // snow or sand kicked up from p: a soft cloud that hangs a moment, and grains that fall straight back
+  puff(p, color, power = 1, dir = null) {
+    const n = Math.round(2 + power * 3), dx = dir ? dir.x : 0, dz = dir ? dir.z : 0;
+    { const a = U.uAmb.value, sc = U.uSunCol.value, lit = Math.min(1, (a.r + a.g + a.b) / 3 * 1.15 + (sc.r + sc.g + sc.b) / 3 * 0.45); color = new THREE.Color(color).multiplyScalar(lit); }   // (lit as the ground is: no glowing snow in a storm)
+    for (let i = 0; i < n; i++) {
+      this.sprite(p.clone().add(new THREE.Vector3(rnd(-0.22, 0.22), 0.06, rnd(-0.22, 0.22))), color,
+        { v: new THREE.Vector3(rnd(-0.6, 0.6) * power + dx * power, rnd(0.35, 0.9) * (0.6 + power * 0.4), rnd(-0.6, 0.6) * power + dz * power), life: rnd(0.45, 0.8), size: rnd(0.2, 0.34) * (0.7 + power * 0.3), grav: 0.8, add: false });
+    }
+    for (let i = 0; i < n; i++) {
+      this.sprite(p.clone().add(new THREE.Vector3(0, 0.05, 0)), color,
+        { v: new THREE.Vector3(rnd(-1.4, 1.4) * power + dx * power * 1.5, rnd(1.4, 2.8) * (0.5 + power * 0.4), rnd(-1.4, 1.4) * power + dz * power * 1.5), life: rnd(0.3, 0.45), size: rnd(0.05, 0.09), grav: 10, add: false, die: p.y - 0.02 });
     }
   }
 
@@ -236,6 +286,7 @@ export class Fx {
         if (s.position.distanceTo(t) < 0.35) { u.life = 0; s.visible = false; continue; }
       } else u.v.y -= u.grav * dt;
       s.position.addScaledVector(u.v, dt);
+      if (s.position.y < u.die && u.v.y < 0) { u.life = 0; s.visible = false; continue; }
       const f = u.life / u.max;
       s.material.opacity = Math.min(1, f * 1.6);
       s.scale.setScalar(u.size * (u.home ? 1 : 0.4 + 0.6 * f));
@@ -249,6 +300,17 @@ export class Fx {
       const f = 1 - u.life / u.max;
       r.scale.setScalar(0.2 + u.size * (1 - (1 - f) ** 3));
       r.material.uniforms.uOpacity.value = 1 - f;
+    }
+
+    for (const r of this.ripples) {
+      if (!r.visible) continue;
+      const u = r.userData;
+      if (u.delay > 0) { u.delay -= dt; continue; }
+      u.life -= dt;
+      if (u.life <= 0) { r.visible = false; continue; }
+      const f = 1 - u.life / u.max;
+      r.scale.setScalar(0.12 + u.size * (1 - (1 - f) ** 2.2));
+      r.material.uniforms.uOpacity.value = u.op * Math.min(1, f * 6) * (1 - f);
     }
 
     for (const s of this.splats) {

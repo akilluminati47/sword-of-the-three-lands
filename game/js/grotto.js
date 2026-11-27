@@ -254,8 +254,10 @@ export class Grottos {
     };
     per(0.8).forEach(([x, z], k) => {
       edge.push([x, z]);
-      W.addCyl(C.x + x, C.z + z, 1.0, Y - 1, Y + 14);
-      const b = add(new THREE.DodecahedronGeometry(1.1 + (k % 3) * 0.25, 0), M.rock, x * 0.98, 0.3, z * 0.98);
+      const br = 1.1 + (k % 3) * 0.25;
+      W.addCyl(C.x + x, C.z + z, 1.0, Y - 1, Y + 14, { mat: 'rock' });
+      W.addCyl(C.x + x * 0.98, C.z + z * 0.98, br * 0.88, Y - 1, Y + 0.3 + br * (0.8 + (k % 4) * 0.25) * 0.8, { mat: 'rock' });   // (the boulder itself)
+      const b = add(new THREE.DodecahedronGeometry(br, 0), M.rock, x * 0.98, 0.3, z * 0.98);
       b.rotation.set(k, k * 2, 0);
       b.scale.y = 0.8 + (k % 4) * 0.25;
     });
@@ -285,6 +287,10 @@ export class Grottos {
       rim.scale.setScalar(PR);
       rim.position.set(C.x, Y + 0.01, C.z);
       g.add(rim);
+      rim.updateMatrixWorld(true);
+      { const bb = new THREE.Box3().setFromObject(rim), rr = Math.max(bb.max.x - C.x, C.x - bb.min.x, bb.max.z - C.z, C.z - bb.min.z), top = Math.max(0.2, Math.min(0.55, bb.max.y - Y)), n = Math.max(16, Math.round(rr * 4.2));
+        for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2; W.addCyl(C.x + Math.cos(a) * (rr - 0.32), C.z + Math.sin(a) * (rr - 0.32), 0.34, Y - 1, Y + top, { mat: 'rock', noCam: true }); }
+        room.rimR = rr; }
       for (let k = 0; k < 5; k++) {
         const f = this.tpl.Fish.clone();
         f.scale.setScalar(1.8);
@@ -298,7 +304,7 @@ export class Grottos {
       cluster(-SL * 0.6, side, 'crystal', 5); cluster(SL * 0.5, side - 0.2, 'mushroom', 4);
       cluster(-SL * 0.3, -side, 'mushroom', 5); cluster(SL * 0.7, -side + 0.2, 'crystal', 4);
       cluster(-SL - R + 1.6, side * 0.7, 'crystal', 3); cluster(SL + R - 1.8, -side * 0.6, 'mushroom', 3);
-      for (const [x, z, hh] of [[-SL - 2.6, -side * 0.9, 1.8], [SL + 2.2, side * 0.9, 2.4], [-1.2, side + 0.3, 1.6], [2.0, -side - 0.3, 2.0]]) add(new THREE.ConeGeometry(0.45, hh, 6), M.rock, x, hh / 2, z);
+      for (const [x, z, hh] of [[-SL - 2.6, -side * 0.9, 1.8], [SL + 2.2, side * 0.9, 2.4], [-1.2, side + 0.3, 1.6], [2.0, -side - 0.3, 2.0]]) { add(new THREE.ConeGeometry(0.45, hh, 6), M.rock, x, hh / 2, z); W.addCyl(C.x + x, C.z + z, 0.4, Y - 1, Y + hh * 0.85, { mat: 'rock' }); }
       for (const [x, z] of [[-SL * 0.5, 0], [SL * 0.5, 0]]) {
         const glow = W.glow(0x5affd8, 3.5);
         glow.position.set(C.x + x, Y + 0.6, C.z + z * 0.8 + (x < 0 ? -2.5 : 2.5));
@@ -320,7 +326,7 @@ export class Grottos {
         const c = this.tpl.Column.clone();
         c.position.set(C.x + x, Y, C.z + z);
         g.add(c);
-        W.addCyl(C.x + x, C.z + z, 0.45, Y - 1, Y + 4);
+        W.addCyl(C.x + x, C.z + z, 0.45, Y - 1, Y + 4, { mat: 'masonry' });
         cols.push(V(x, 0, z));
       }
       for (let k = 0; k < NC; k++) {

@@ -16,6 +16,9 @@ export const U = {
   uPtPos: { value: new THREE.Vector3(0, -999, 0) },
   uPtCol: { value: new THREE.Color(0.55, 0.72, 1.0) },
   uPtRange: { value: 3.5 },
+  uPt2Pos: { value: new THREE.Vector3(0, -999, 0) },   // (a jarred fairy's glow: adds to Pip's)
+  uPt2Col: { value: new THREE.Color(1.15, 0.72, 1.05) },
+  uPt2Range: { value: 2.8 },
   uTime: { value: 0 },
   uSnap: { value: 1 },
 };
@@ -26,6 +29,7 @@ const VS = /* glsl */`
 uniform vec2 uRes; uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uAmb;
 uniform float uFogNear; uniform float uFogFar;
 uniform vec3 uPtPos; uniform vec3 uPtCol; uniform float uPtRange;
+uniform vec3 uPt2Pos; uniform vec3 uPt2Col; uniform float uPt2Range;
 uniform float uSnap; uniform vec2 uScroll; uniform float uTime;
 varying vec3 vLight; varying float vFog; varying vec3 vUvA; varying vec2 vUvP; varying vec3 vCol;
 #ifdef CUT
@@ -46,8 +50,11 @@ void main() {
   vec3 sunV = normalize((viewMatrix * vec4(uSunDir, 0.0)).xyz);
   vec3 ptV = (viewMatrix * vec4(uPtPos, 1.0)).xyz - mvPosition.xyz;
   float att = clamp(1.0 - length(ptV) / uPtRange, 0.0, 1.0);
+  vec3 pt2V = (viewMatrix * vec4(uPt2Pos, 1.0)).xyz - mvPosition.xyz;
+  float att2 = clamp(1.0 - length(pt2V) / uPt2Range, 0.0, 1.0);
   vLight = uAmb + uSunCol * max(dot(n, sunV), 0.0)
-         + uPtCol * att * att * (0.35 + 0.65 * max(dot(n, normalize(ptV + 1e-5)), 0.0));
+         + uPtCol * att * att * (0.35 + 0.65 * max(dot(n, normalize(ptV + 1e-5)), 0.0))
+         + uPt2Col * att2 * att2 * (0.35 + 0.65 * max(dot(n, normalize(pt2V + 1e-5)), 0.0));
   #ifdef EMISSIVE
   vLight = vec3(1.0);
   #endif

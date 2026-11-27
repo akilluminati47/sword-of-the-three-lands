@@ -18,6 +18,7 @@ import { TextBox, Story } from './story.js';
 import { NPCs } from './npcs.js';
 import { introBeats, talkBeats, stealBeats, victoryBeats, beastDreadBeats, swordBeats, beastBeats, gateBeats, fleeBeats, ghostBeats, throneBeats, endingBeats, skyBeats, bramSkyBeats, wispBeats, shellBeats, shadeBeats, finalBeats, PIP, GHARN, tipFor, hintFor } from './scenes.js';
 import { Grottos, Fairies, GROTTO_Y, FAIRY_TINTS, makeFairy } from './grotto.js';
+import { Motes } from './motes.js';
 import { Warlord } from './warlord.js';
 import { Steed } from './ride.js';
 import { Grunts } from './grunts.js';
@@ -640,6 +641,17 @@ function debrisHit(c) {
   else sfx('thunk', { at: c.p, rate: c.kind === 'cactus' ? 1.5 : 1.1, vol: 0.55 });
 }
 player.hooks.hit = (m, i, set) => {
+  if (m.jar && !set.jarCatch) { set.jarCatch = true; if (jarSwingCatch()) return; }
+  if (!set.surf && player.grounded) {
+    set.surf = true;
+    const u = underfoot();
+    if (u) {
+      const f = player.facing;
+      if (u.k === 'water') { for (const a of [-0.7, 0, 0.7]) { const d = V(Math.sin(f + a), 0, Math.cos(f + a)), q = player.pos.clone().addScaledVector(d, (m.range || 1.6) * 0.7); if (inWater(q)) fx.splash(V(q.x, u.y, q.z), u.y, 0.9, d); } sfx('splash', { rate: 1.25, vol: 0.5 }); }
+      else surfFx(0.6, V(Math.sin(f), 0, Math.cos(f)));
+    }
+  }
+  if (m.jar && !set.jarHard && player.item === 'jar') { const q = jarHard(); if (q) { set.jarHard = true; fx.sparks(q, 0xdfe8ff, 8, 3); sfx('clank', { rate: 1.5, vol: 0.4 }); breakJar(); } }
   if (!set.cut) {
     set.cut = true;
     const cut = world.cutTufts(player.pos, player.facing);
@@ -779,6 +791,7 @@ player.hooks.pound = (p, k = 1) => {
   p.y = player.pos.y;
   if (G.inIce) icefish.pound(p.clone(), 1.3 * k, icefish.hero);   // (crystals, rivals, loose fish)
   sfx('pound', k > 1 ? { rate: 0.85, vol: 1.2 } : undefined);
+  if (surfFx(2.2 * k, null, p) === 'water') { sfx('splash', { rate: 0.75, vol: 1 }); const y = waterY(p); fx.ripple(p.x, y, p.z, 4.2 * k, 1.6, 0.45, 0.3); }   // (a hammer in the water)
   fx.ring(p.clone().add(V(0, 0.1, 0)), 0xffa040, 3.4 * k, 0.5);
   fx.ring(p.clone().add(V(0, 0.1, 0)), 0xfff0c0, 2.2 * k, 0.35);
   fx.dust(p.clone(), Math.round(16 * k), 0x8a7a6a);
@@ -903,10 +916,18 @@ player.hooks.charging = (t, kind) => {
   if (full && player.chg && !player.chg.pinged) { player.chg.pinged = true; sfx('charged'); }
 };
 player.hooks.move = (name) => { if (moveData.moves[name]?.charged) sfx('whoosh', { vol: 1.2, rate: 0.8 }); };
-player.hooks.land = (v) => { if (v < -6) { fx.dust(player.pos.clone(), 5); sfx('land'); } };
+player.hooks.land = (v) => {
+  const k = v < -2.5 ? surfFx(Math.min(2.5, 0.6 - v / 7)) : null;
+  if (k === 'water' && v < -4) sfx('splash', { rate: 0.9, vol: Math.min(1, -v / 12) });
+  if (v < -6) { if (!k) fx.dust(player.pos.clone(), 5); sfx('land'); }
+};
 player.hooks.dodge = () => fx.dust(player.pos.clone(), 4);
-player.hooks.roll = () => { fx.dust(player.pos.clone(), 5); sfx('roll'); for (const so of world.potsNear(player.pos, 1.2)) smashPot(so); };
-player.hooks.rolling = () => { const f = V(Math.sin(player.facing), 0, Math.cos(player.facing)); for (const so of world.potsNear(player.pos.clone().addScaledVector(f, 0.5), 0.45)) smashPot(so); };   // (rolled into)
+player.hooks.roll = () => { const f = V(Math.sin(player.facing), 0, Math.cos(player.facing)), k = surfFx(1.2, f); if (k === 'water') sfx('splash', { rate: 1.1, vol: 0.6 }); else if (!k) fx.dust(player.pos.clone(), 5); sfx('roll'); for (const so of world.potsNear(player.pos, 1.2)) smashPot(so); };
+player.hooks.rolling = () => {
+  const f = V(Math.sin(player.facing), 0, Math.cos(player.facing));
+  for (const so of world.potsNear(player.pos.clone().addScaledVector(f, 0.5), 0.45)) smashPot(so);   // (rolled into)
+  if ((G.rollFxT = (G.rollFxT || 0) - (G.dtLast || 0.016)) <= 0) { G.rollFxT = 0.11; surfFx(0.8, f); }   // (a spray all the way through the roll)
+};
 player.hooks.bounce = () => { fx.dust(player.pos.clone(), 6, 0xffd0d8); sfx('bounce'); };
 player.hooks.draw = () => sfx('draw');
 player.hooks.item = (k) => hud.item(k);
@@ -1446,7 +1467,7 @@ function snapshot() {
     pos: safePos().toArray(), facing: Number.isFinite(player.facing) ? player.facing : 0, checkpoint: G.checkpoint && G.checkpoint.toArray().every(Number.isFinite) ? G.checkpoint.toArray() : null, keep: keep.snapshot(),
     throneDone: !!G.throneDone, huntOn: !!G.huntOn, skyOpen: !!G.skyOpen, inSky: !!G.inSky, hasBoots: !!G.hasBoots, hasHammer: !!G.hasHammer,
     wispDone: !!G.wispDone, shellDone: !!G.shellDone, sky: skyBase.snapshot(),
-    coins: G.coins, jars: G.jars.slice(), jarsBought: G.jarsBought, oskaIntro: !!G.oskaIntro, freeJar: !!G.freeJar, freeJarGot: !!G.freeJarGot, hasMap: !!G.hasMap, mapPaid: !!G.mapPaid, heard: G.heard, toBram: !!G.toBram, bramHunt: !!G.bramHunt, post: { jb: G.jarsBroken || 0, jl: G.jarsLost || 0, jr: G.jarsReplaced || 0, kit: G.kitAsk || 0, kitDone: !!G.kitDone, kb: G.kitBase || 0, kn: G.kitNeed || 0, bag1: !!G.bag1, bag2: !!G.bag2, purse: G.purse || 999, brw: !!G.blackRaceWon, brr: G.blackRaceRuns || 0 }, tildaFish: G.tildaFish || 0, tildaFishN: G.tildaFishN || 0, stinkersSold: G.stinkersSold || 0, potionJar: !!G.potionJar, mapSeen: wmap.save(), holesFound: grottos.holes.map((h, i) => (h.found ? i : -1)).filter((i) => i >= 0), tildaAsk: !!G.tildaAsk, tildaGiven: G.tildaGiven || 0, stinkers: G.stinkers || 0, metOllo: !!G.metOllo, bootsOn: G.bootsOn !== false,
+    coins: G.coins, jars: G.jars.slice(), jarsBought: G.jarsBought, oskaIntro: !!G.oskaIntro, freeJar: !!G.freeJar, freeJarGot: !!G.freeJarGot, hasMap: !!G.hasMap, mapPaid: !!G.mapPaid, heard: G.heard, toBram: !!G.toBram, bramHunt: !!G.bramHunt, post: { jb: G.jarsBroken || 0, jl: G.jarsLost || 0, jr: G.jarsReplaced || 0, kit: G.kitAsk || 0, kitDone: !!G.kitDone, kb: G.kitBase || 0, kn: G.kitNeed || 0, bag1: !!G.bag1, bag2: !!G.bag2, purse: G.purse || 999, brw: !!G.blackRaceWon, brr: G.blackRaceRuns || 0, cs: !!G.crewSetup }, tildaFish: G.tildaFish || 0, tildaFishN: G.tildaFishN || 0, stinkersSold: G.stinkersSold || 0, potionJar: !!G.potionJar, mapSeen: wmap.save(), holesFound: grottos.holes.map((h, i) => (h.found ? i : -1)).filter((i) => i >= 0), tildaAsk: !!G.tildaAsk, tildaGiven: G.tildaGiven || 0, stinkers: G.stinkers || 0, metOllo: !!G.metOllo, bootsOn: G.bootsOn !== false,
     olloSpent: G.olloSpent || 0, fish: G.fishCaught || 0, fairies: G.fairiesJarred || 0, at: Date.now(), layout: binds.current(),
     hasHorse: !!G.hasHorse, hasOcarina: !!G.hasOcarina, horse: G.hasHorse ? [steed.pos.x, steed.pos.y, steed.pos.z, steed.yaw] : null,
     kipHay: !!G.kipHay, oldSword: G.oldSword || null, darkCleared: !!G.darkCleared, gharnDone: !!G.gharnDone, fort: { revealed: !!G.fortRevealed, door: !!G.fortDoorSeen, quest: G.keyQuest || 0, key: !!G.fortKey, open: !!G.fortOpen, deal: !!G.keyDealHeard, pris: G.prisonerPotions || 0, free: !!G.prisonerFree, chainAt: G.chainAt || null, chainPrice: !!G.chainPrice, jail: !!G.jailSeen, horde: !!G.gkHordeDone, gangs: gangs?.save?.() || null }, events: { tAsk: !!G.tourneyAsk, aWon: !!G.archeryWon, aRuns: G.archeryRuns || 0, rAsk: !!G.raceAsk, rWon: !!G.raceWon, rRuns: G.raceRuns || 0, rWins: G.raceWins || 0, fAsk: !!G.fishAsk, fRuns: G.fishRuns || 0, fWins: G.fishWins || 0, fWon: !!G.fishWon }, hasPegasus: !!G.hasPegasus, pegasus: G.hasPegasus ? [pegasus.pos.x, pegasus.pos.y, pegasus.pos.z, pegasus.yaw] : null,
@@ -1923,7 +1944,7 @@ function bootFromSave(d) {
   G.shellDone = !!d.shellDone;
   if (G.hasHammer && d.item === 'hammer') player.setItem('hammer');
   { const q = d.post || {};   // (the post-game: Kit's jars, Kib's bags, the dune race)
-    Object.assign(G, { jarsBroken: q.jb || 0, jarsLost: q.jl || 0, jarsReplaced: q.jr || 0, kitAsk: q.kit || 0, kitDone: !!q.kitDone, kitBase: q.kb || 0, kitNeed: q.kn || 0, bag1: !!q.bag1, bag2: !!q.bag2, purse: q.purse || 999, blackRaceWon: !!q.brw, blackRaceRuns: q.brr || 0 }); }
+    Object.assign(G, { jarsBroken: q.jb || 0, jarsLost: q.jl || 0, jarsReplaced: q.jr || 0, kitAsk: q.kit || 0, kitDone: !!q.kitDone, kitBase: q.kb || 0, kitNeed: q.kn || 0, bag1: !!q.bag1, bag2: !!q.bag2, purse: q.purse || 999, blackRaceWon: !!q.brw, blackRaceRuns: q.brr || 0, crewSetup: !!q.cs || !!q.kit }); }
   setCoins(d.coins || 0);
   G.jars = (d.jars || []).slice(0, 3);
   G.jarsBought = d.jarsBought || G.jars.length;
@@ -4018,6 +4039,30 @@ player.hooks.jarUse = () => {
   if (k === 'poop' || k === 'fish') { pipSay(k === 'poop' ? 'A stinker! Ollo pays gems for those.' : `A fish! Ollo pays ${PRICE.fish} gems for it.`, 'jarsell' + k, 8); return true; }
   return k !== 'empty';   // an empty jar: swing it
 };
+// the empty jar a catch goes into: the one in your hand, if it's empty, else the first empty one
+function emptyJar() { return player.item === 'jar' && G.jars[G.jarIdx] === 'empty' ? G.jarIdx : G.jars.indexOf('empty'); }
+// an empty jar swung at a fairy, a fish or a stinker catches it (the buttons still do too). In front, in reach
+function jarSwingCatch() {
+  if (player.item !== 'jar' || G.jars[G.jarIdx] !== 'empty') return false;
+  const P = player.pos, F = V(Math.sin(player.facing), 0, Math.cos(player.facing));
+  const reach = (q, r, dy = 1.6) => { const dx = q.x - P.x, dz = q.z - P.z, L = Math.hypot(dx, dz); return Math.abs(q.y - P.y) < dy && (L < 0.8 || (L < r && (dx * F.x + dz * F.z) / L > 0.35)); };
+  const fy = !G.swarm ? fairies.nearest(P.clone().addScaledVector(F, 0.9).add(V(0, 0.9, 0)), 1.5) : null;
+  if (fy) { jarFairy(fy); return true; }
+  const r = G.inGrotto;
+  const pf = r?.fish?.find((f) => !f.caught && reach(f.m.position, 2.1, 2));
+  if (pf) { catchPondFish(r, pf); return true; }
+  const rf = !G.inKeep && !under() ? riverFish.find((f) => !f.caught && f.m.visible && reach(f.m.position, 2.1, 2.2)) : null;
+  if (rf) { catchRiverFish(rf); return true; }
+  const pp = poops.find((q) => reach(q.g.position, 1.7, 1));
+  if (pp) { scoop(pp); return true; }
+  return false;
+}
+// a jar swung into something hard (stone, rock, masonry, metal, ice): it breaks. Where the jar is and just past it
+function jarHard() {
+  const F = V(Math.sin(player.facing), 0, Math.cos(player.facing)), hand = player.bone('handL').getWorldPosition(V(0, 0, 0));
+  for (const q of [hand, hand.clone().addScaledVector(F, 0.3), player.pos.clone().addScaledVector(F, 0.95).add(V(0, 1.0, 0))]) { const s = world.hardAt(q); if (s) return q; }
+  return null;
+}
 function breakJar() {
   const i = G.jarIdx;
   if (player.item !== 'jar' || G.jars[i] !== 'empty') return;
@@ -4035,6 +4080,35 @@ function breakJar() {
 }
 // the jar in the hand, kept on the sword hand's grip
 let handJar = null;
+// a jar's life: the fairy goes round in an ellipse inside the glass, wings going; the fish turns slow circles
+function jarLife(jar, t) {
+  const u = jar.userData;
+  if (u.fairy) {
+    u.fairy.position.set(Math.cos(t * 2.6) * 0.034, 0.088 + Math.sin(t * 5.2) * 0.016, Math.sin(t * 2.6) * 0.022);
+    u.fairy.userData.wings?.forEach((w, i) => { w.rotation.y = (i ? -1 : 1) * (0.3 + Math.sin(t * 40) * 0.6); });
+  }
+  if (u.swim) { u.swim.rotation.y = -t * 0.8; if (u.tail) u.tail.rotation.y = Math.sin(t * 9) * 0.45; }
+}
+// Mossgrove's motes (motes.js): out in the wood only. Pip's light draws a few, Pip lit up bright draws many, and a fairy
+// in a jar in your hand draws its own: both together, more again
+const motes = new Motes(scene);
+window.__game.motes = motes;
+function moteTick(dt) {
+  const on = G.region === 0 && G.state !== 'title' && G.state !== 'titlemenu' && !G.inKeep && !G.inGrotto && !G.inSky && !G.inGharn && !G.inJail && !G.summit && !G.racing && !G.voyage && !past.on;
+  const a = U.uAmb.value, dark = Math.max(0, Math.min(1, 1.2 - (a.r + a.g + a.b) / 1.25));
+  motes.update(dt, G.time, camera, world.ground(player.pos.x, player.pos.z, player.pos.y + 1), { on, dark, pip: fairy.visible, bright: !!G.nightLight, jar: JARLIGHT.on });
+}
+// a fairy in a jar in your hand is a light of its own, as Pip is (the two add up; brighter with Pip's light up)
+const JARLIGHT = { p: V(0, -999, 0), on: false };
+function jarLight(dt) {
+  const jars = [handJar, G.held?.obj].filter((j) => j?.parent && j.visible);
+  for (const j of jars) jarLife(j, G.time);
+  const lit = jars.find((j) => j.userData.fairy);
+  JARLIGHT.on = !!lit;
+  if (lit) { lit.userData.fairy.getWorldPosition(JARLIGHT.p); U.uPt2Pos.value.copy(JARLIGHT.p); }
+  else U.uPt2Pos.value.set(0, -999, 0);
+  U.uPt2Range.value += ((G.nightLight ? 6.5 : 3.6) - U.uPt2Range.value) * (1 - Math.exp(-dt * 4));
+}
 function updateHandJar() {
   const k = player.item === 'jar' ? G.jars[G.jarIdx] : null;
   if (player.item === 'jar' && k == null) { player.setItem('sword'); hud.item('sword'); }
@@ -4293,11 +4367,20 @@ function horseFed(h) {
     pipSay(G.horsePoops === 1 ? 'Ew! Your horse left a stinker. Scoop it up for Ollo!' : HORSE_POOP[Math.floor(Math.random() * HORSE_POOP.length)], 'horsepoop', 20);
   }, 1300);
 }
-window.__game.enterGharn = (inside) => enterGharn(inside); window.__game.bangs = () => [...npcs.list].filter((n) => !n.puppet && !n.f.noTalk).map((n) => [n.f.name, newsOf(n), n.f.key]).filter(([, b, k]) => b && G.heard[k] !== b).map(([a, b]) => [a, b]); window.__game.shopList = () => shopItems().map((i) => i.t.replace(/&middot;/g, '·')).filter((t) => t !== 'LEAVE'); window.__game.blackHorse = blackHorse; window.__game.postGame = () => postGame(); window.__game.setCoins = (n) => setCoins(n); window.__game.openShop = () => openShop(); window.__game.olloF = () => OLLO_JARS.f; window.__game.crewSlots = () => CREW.slots; window.__game.olloKey = () => OLLO_KEY; window.__game.spawnPoop = spawnPoop; window.__game.dropGems = (p, n) => dropGems(p, n); window.__game.pickups = pickups;   // (debug)
+window.__game.enterGharn = (inside) => enterGharn(inside); window.__game.bangs = () => [...npcs.list].filter((n) => !n.puppet && !n.f.noTalk).map((n) => [n.f.name, newsOf(n), n.f.key]).filter(([, b, k]) => b && G.heard[k] !== b).map(([a, b]) => [a, b]); window.__game.shopList = () => shopItems().map((i) => i.t.replace(/&middot;/g, '·')).filter((t) => t !== 'LEAVE'); window.__game.blackHorse = blackHorse; window.__game.postGame = () => postGame(); window.__game.setCoins = (n) => setCoins(n); window.__game.openShop = () => openShop(); window.__game.makeJar = (k) => makeJar(k); window.__game.olloF = () => OLLO_JARS.f; window.__game.crewSlots = () => CREW.slots; window.__game.olloKey = () => OLLO_KEY; window.__game.spawnPoop = spawnPoop; window.__game.dropGems = (p, n) => dropGems(p, n); window.__game.pickups = pickups;   // (debug)
 // a glass jar with something in it, for holding up and for the carpet
 const glassMat = ps1Mat({ color: 0xcfe4ff, transparent: true, opacity: 0.45, emissive: true, fog: true }), corkMat = ps1Mat({ color: 0xc89a5a });
 const fillMat = { potion: ps1Mat({ color: 0xb040ff, emissive: true }), poop: ps1Mat({ color: 0x6a3c18 }), fish: ps1Mat({ map: T.water, color: 0x8ad0ff, transparent: true, opacity: 0.7, emissive: true }) };
 const JAR_SIZE = 1.7;   // every jar in the game, in a hand or on Ollo's carpet: one size
+// what's in a jar fills the inside of the glass and stays in it: the water or the potion a flat-topped body inside the
+// walls (same seven sides, lined up, so no corner pokes through), the fish and the stinker sized to the belly and on the axis
+const jarFillGeo = new THREE.LatheGeometry([[0, 0.012], [0.075, 0.014], [0.096, 0.07], [0.088, 0.118], [0, 0.118]].map(([r, y]) => new THREE.Vector2(r, y)), 7);
+function inJar(o, y) {   // (on the jar's axis, its bottom at y: a model's own pivot may be off to one side)
+  o.updateMatrixWorld(true);
+  const bb = new THREE.Box3().setFromObject(o, true), c = bb.getCenter(V(0, 0, 0));
+  o.position.x -= c.x; o.position.z -= c.z; o.position.y += y - bb.min.y;
+  return o;
+}
 // burlap: a little woven weave, PS1-sized
 const burlapTex = (() => {
   const w = 16, d = new Uint8Array(w * w * 4);
@@ -4332,10 +4415,16 @@ function makeJar(kind) {
   const glass = new THREE.Mesh(jarGeo, glassMat);
   glass.renderOrder = 4;
   g.add(glass);
-  if (kind === 'poop') { const sw = poopTpl.clone(true); sw.scale.multiplyScalar(0.48); sw.position.y = 0.012; g.add(sw); }   // a little swirl in the glass
-  else if (kind === 'pixie') { const f = makeFairy(T, FAIRY_TINTS[0]); f.scale.setScalar(0.7); f.position.y = 0.1; g.add(f); g.userData.fairy = f; }
-  else if (fillMat[kind]) { const f = new THREE.Mesh(jarGeo, fillMat[kind]); f.scale.set(0.82, 0.6, 0.82); f.position.y = 0.01; g.add(f); g.userData.fill = f; }
-  if (kind === 'fish') { const f = XT.Fish.clone(); f.scale.setScalar(0.55); f.position.y = 0.07; f.rotation.y = 0.6; g.add(f); }
+  if (kind === 'poop') { const sw = poopTpl.clone(true); sw.scale.multiplyScalar(0.33); g.add(inJar(sw, 0.016)); }   // a little swirl on the bottom of the glass
+  else if (kind === 'pixie') { const f = makeFairy(T, FAIRY_TINTS[0]); f.scale.setScalar(0.5); f.position.y = 0.088; g.add(f); g.userData.fairy = f; }   // (round and round in the glass: jarLife)
+  else if (fillMat[kind]) { const f = new THREE.Mesh(jarFillGeo, fillMat[kind]); g.add(f); g.userData.fill = f; }
+  if (kind === 'fish') {   // a fish in its water, turning slow circles on the axis
+    const swim = new THREE.Group(), f = XT.Fish.clone();
+    f.scale.setScalar(0.36); f.rotation.y = Math.PI / 2;
+    swim.add(inJar(f, 0.036)); g.add(swim);
+    g.userData.swim = swim;
+    f.traverse((o) => { if (o.name === 'Extra_FishTail') g.userData.tail = o; });
+  }
   const cork = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.045, 0.05, 6), corkMat);
   cork.position.y = 0.245;
   g.add(cork);
@@ -4545,14 +4634,54 @@ function updateBootsLook() {
   for (const b of plainBoots) { if (b.cut) b.m.geometry = on ? b.cut : b.full; else b.m.visible = !on; }
 }
 // in water underfoot? (the grotto ponds, the fountain's pool and basin, the river, the lake, the shallows)
-function inWater() {
-  const p = player.pos, r = G.inGrotto;
+function inWater(p = player.pos) {
+  const r = G.inGrotto;
   if (r) {
     if (r.puddle) return Math.hypot(p.x - r.puddle.x, p.z - r.puddle.z) < r.pondR - 0.2;
     if (r.fountain) { const d = Math.hypot(p.x - r.C.x, p.z - r.C.z); return d < (r.poolR || 0) - 0.1 || (d < 1.85 && p.y < r.C.y + 0.4) || (d < 0.85 && p.y > r.C.y + 1.3); }
     return false;
   }
-  return !G.inKeep && world.terrain(p.x, p.z) < -0.05 && p.y < 0.6;
+  return !G.inKeep && !G.inSky && !G.inGharn && !G.inJail && !G.summit && p.y < 300 && world.terrain(p.x, p.z) < -0.05 && p.y < 0.6;
+}
+// the water's surface where p wades (the sea and the river at 0; a grotto's pond; the fountain's pool, basin, bowl)
+function waterY(p = player.pos) {
+  const r = G.inGrotto;
+  if (r?.puddle) return r.C.y + 0.2;
+  if (r?.fountain) { const d = Math.hypot(p.x - r.C.x, p.z - r.C.z); return d < 0.85 && p.y > r.C.y + 1.3 ? r.C.y + 1.63 : d < 1.85 ? r.C.y + 0.48 : r.C.y + 0.15; }
+  return 0;
+}
+// what's underfoot that shows: water (splashes, rings), snow, sand (a puff); nothing on grass, stone or a floor
+function underfoot(p = player.pos) {
+  if (inWater(p)) return { k: 'water', y: waterY(p) };
+  if (G.inKeep || G.inGrotto || G.inSky || G.inGharn || G.inJail || G.summit || G.inIce || G.voyage || p.y > 300) return null;
+  const k = world.groundKind(p.x, p.z), y = world.terrain(p.x, p.z);
+  return (k === 'snow' || k === 'sand') && Math.abs(p.y - y) < 0.6 ? { k, y } : null;
+}
+const PUFF = { snow: 0xf2f6ff, sand: 0xe6cf98 };
+function surfFx(power = 1, dir = null, at = player.pos) {
+  const u = underfoot(at);
+  if (!u) return null;
+  if (u.k === 'water') fx.splash(V(at.x, u.y, at.z), u.y, power, dir);
+  else fx.puff(V(at.x, u.y, at.z), PUFF[u.k], power * 0.8, dir);
+  return u.k;
+}
+// wading: rings round the legs standing still, a wake moving; a jump's take-off throws some up too
+const WADE = { t: 0, up: true };
+function wadeTick(dt) {
+  const rm = riding();
+  if (rm && !rm.flying && (rm.speed || 0) > 1.5 && (WADE.h = (WADE.h || 0) - dt) <= 0) {   // (hooves: splashes through a river, puffs over snow and sand)
+    WADE.h = Math.max(0.09, 0.34 - rm.speed * 0.02);
+    const F = V(Math.sin(rm.yaw), 0, Math.cos(rm.yaw)), hoof = rm.pos.clone().addScaledVector(F, rnd(-0.8, 0.8)).addScaledVector(V(F.z, 0, -F.x), rnd(-0.25, 0.25));
+    surfFx(0.45 + Math.min(1, rm.speed / 14), null, hoof);
+  }
+  const grounded = player.grounded && !rm;
+  if (WADE.up && !grounded && player.vy > 2 && !player.floating) surfFx(0.75);   // (a jump out of it)
+  WADE.up = grounded;
+  if (!grounded || !inWater()) return;
+  if ((WADE.t -= dt) > 0) return;
+  const y = waterY(), sp = player.speed || 0, F = V(Math.sin(player.facing), 0, Math.cos(player.facing));
+  if (sp < 0.3) { WADE.t = rnd(0.7, 1.1); fx.ripple(player.pos.x + rnd(-0.1, 0.1), y, player.pos.z + rnd(-0.1, 0.1), rnd(0.8, 1.1), 1.3, 0.3); }
+  else { WADE.t = 0.22; const b = player.pos.clone().addScaledVector(F, -0.25); fx.ripple(b.x, y, b.z, 0.6 + sp * 0.06, 0.9, 0.28); }
 }
 // ---------------------------------------------------------------- fish in Mossgrove's river: they mill about the
 // current; a blade or an arrow takes one (a heart), an empty jar catches one
@@ -4714,7 +4843,7 @@ const STINK_LINES = [
   ['Into the jar it goes. Peee-yew!'],
 ];
 function scoop(pp) {
-  const i = G.jars.indexOf('empty');
+  const i = emptyJar();
   G.jars[i] = 'poop';
   hud.jars(G.jars);
   scene.remove(pp.g);
@@ -5412,7 +5541,7 @@ function spawnWildFairy(p) {
 }
 function jarFairy(f) {
   fairies.remove(f);
-  G.jars[G.jars.indexOf('empty')] = 'pixie';
+  G.jars[emptyJar()] = 'pixie';
   hud.jars(G.jars);
   G.fairiesJarred = (G.fairiesJarred || 0) + 1;
   const again = ['It\'s glowing! A spare life in a jar.', 'Got one! Keep it safe.', 'Another fairy! You won\'t faint today.'];
@@ -5476,6 +5605,21 @@ function climbOut() {
   G.cine.freeze = true;
 }
 const FISH_LINES = [[`A fish! Ollo pays ${PRICE.fish} gems for one.`], ['Slippery! Into the jar.'], ['Got it! Ollo will want this one.']];
+function catchPondFish(r, fish) {
+  fish.caught = true; fish.m.visible = false;
+  G.jars[emptyJar()] = 'fish'; hud.jars(G.jars);
+  G.fishCaught = (G.fishCaught || 0) + 1;
+  sfx('splash');
+  fx.sparks(fish.m.position.clone().add(V(0, 0.2, 0)), 0xbfe8ff, 12, 3);
+  holdUp('fish', 'FISH', FISH_LINES[G.fishCaught === 1 ? 0 : 1 + Math.floor(Math.random() * 2)]);
+}
+function catchRiverFish(rf) {
+  rf.caught = true; rf.back = 60; rf.m.visible = false;
+  G.jars[emptyJar()] = 'fish'; hud.jars(G.jars);
+  G.fishCaught = (G.fishCaught || 0) + 1;
+  sfx('splash'); fx.sparks(rf.m.position.clone().add(V(0, 0.2, 0)), 0xbfe8ff, 10, 3);
+  holdUp('fish', 'FISH', FISH_LINES[G.fishCaught === 1 ? 0 : 1 + Math.floor(Math.random() * 2)]);
+}
 function grottoUpdate(r, inp, dt) {
   const P = player.pos, free = player.state === 'free' && player.grounded;
   G.grottoT = (G.grottoT || 0) + dt;
@@ -5486,15 +5630,7 @@ function grottoUpdate(r, inp, dt) {
     if (fish && fish.m.position.distanceTo(P) > 1.8) return '';
     if (fish) {
       if (!G.jars.includes('empty')) { pipSay(G.jars.length ? 'A fish! Empty a jar first.' : 'A fish! Ollo sells jars to catch it.', 'fishjar', 25); return ''; }
-      if (inp.use) {
-        fish.caught = true; fish.m.visible = false;
-        G.jars[G.jars.indexOf('empty')] = 'fish'; hud.jars(G.jars);
-        G.fishCaught = (G.fishCaught || 0) + 1;
-        sfx('splash');
-        fx.sparks(r.puddle.clone().add(V(0, 0.2, 0)), 0xbfe8ff, 12, 3);
-        holdUp('fish', 'FISH', FISH_LINES[G.fishCaught === 1 ? 0 : 1 + Math.floor(Math.random() * 2)]);
-        return true;
-      }
+      if (inp.use) { catchPondFish(r, fish); return true; }
       G.kpAt = fish.m.position;
       return 'E / A  CATCH A FISH';
     }
@@ -5842,16 +5978,20 @@ function haySpot() {
   const p = c.clone().add(V(3, 0, 0)); p.y = world.ground(p.x, p.z, HUB_H + 4);
   return { p, yaw: 0 };
 }
-function buildHay(pop = false) {
+function buildHay(pop = false, whole = false) {
   if (HAY.g) return HAY;
   const { p, yaw } = haySpot();
-  const g = new THREE.Group(), hay = ps1Mat({ map: T.hay }), fresh = ps1Mat({ map: T.hayFresh });
-  const box = (w, h, d, m, x, y, z, ry = 0) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.rotation.y = ry; g.add(b); return b; };
+  const g = new THREE.Group(), hay = ps1Mat({ map: T.hay }), fresh = ps1Mat({ map: T.hayFresh }), torn = new THREE.Group();
+  const box = (w, h, d, m, x, y, z, ry = 0, to = g) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.rotation.y = ry; to.add(b); return b; };
   box(1.2, 0.6, 0.62, hay, -0.66, 0.3, 0, 0.04);   // the whole bale
-  box(1.2, 0.48, 0.62, hay, 0.66, 0.24, 0.02, -0.05);   // the torn one: its top layer ripped off...
-  box(1.06, 0.1, 0.5, fresh, 0.66, 0.52, 0.02, -0.05);   // ...the green inside showing
-  for (const [x, z, s] of [[0.2, 0.26, 0.2], [1.12, -0.24, 0.16], [0.38, -0.27, 0.13], [1.02, 0.25, 0.14]]) box(s, 0.12, s * 0.8, hay, x, 0.55, z, x * 3);   // (torn straw clumps at the rim)
-  for (const [x, z] of [[0.5, 0.7], [-0.2, 0.75], [1.3, 0.6]]) box(0.22, 0.03, 0.14, fresh, x, 0.015, z, x * 5);   // (wisps fallen on the ground)
+  box(1.2, 0.48, 0.62, hay, 0.66, 0.24, 0.02, -0.05, torn);   // the torn one: its top layer ripped off...
+  box(1.06, 0.1, 0.5, fresh, 0.66, 0.52, 0.02, -0.05, torn);   // ...the green inside showing
+  for (const [x, z, s] of [[0.2, 0.26, 0.2], [1.12, -0.24, 0.16], [0.38, -0.27, 0.13], [1.02, 0.25, 0.14]]) box(s, 0.12, s * 0.8, hay, x, 0.55, z, x * 3, torn);   // (torn straw clumps at the rim)
+  for (const [x, z] of [[0.5, 0.7], [-0.2, 0.75], [1.3, 0.6]]) box(0.22, 0.03, 0.14, fresh, x, 0.015, z, x * 5, torn);   // (wisps fallen on the ground)
+  g.add(torn);
+  const twin = box(1.2, 0.6, 0.62, hay, 0.66, 0.3, 0.02, -0.05);   // (still whole, till Kip's blade opens it)
+  torn.visible = !whole; twin.visible = whole;
+  HAY.torn1 = torn; HAY.whole1 = twin;
   g.position.copy(p); g.rotation.y = yaw;
   scene.add(g);
   world.addCyl?.(p.x, p.z, 1.0, p.y - 1, p.y + 0.6);   // (solid: walk round it)
@@ -5875,6 +6015,7 @@ function buildHay(pop = false) {
 // whole one), and the black horse that lives at it
 const postGame = () => !!(G.archeryWon && G.raceWon && G.fishWon && G.gharnDone);
 const CREW = { built: false, kit: null, kib: null, slots: null };
+window.__game.hay = HAY; window.__game.crew = CREW;   // (debug)
 function crewTint(n, fn) {   // their own clothes: the reds of Kip's build, changed (the face kept as it is)
   recolor(n.rig, (r, g, b) => (r > g * 1.35 && r > b * 1.35 && r > 80 ? fn(r, g, b).map((v) => Math.max(0, Math.min(255, v))) : [r, g, b]));
   n.rig.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) if (/^Folk Face/.test(m.name)) { n.face = m; if (n.mouth) m.uniforms.tMap.value = n.mouth[0]; } });
@@ -5883,14 +6024,19 @@ function buildCrew() {
   if (CREW.built || !postGame() || !G.oldSword) return;
   CREW.built = true;
   if (!HAY.g) buildHay();
-  const g = HAY.g, hay = ps1Mat({ map: T.hay }), fresh = ps1Mat({ map: T.hayFresh });
-  const box = (w, h, d, m, x, y, z, ry = 0) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.rotation.y = ry; g.add(b); return b; };
-  box(1.2, 0.48, 0.62, hay, -1.98, 0.24, -0.02, 0.06);   // torn, the green showing
-  box(1.06, 0.1, 0.5, fresh, -1.98, 0.52, -0.02, 0.06);
-  for (const [x, z, sc] of [[-2.42, 0.25, 0.18], [-1.52, -0.26, 0.15], [-2.25, -0.24, 0.13]]) box(sc, 0.12, sc * 0.8, hay, x, 0.55, z, x * 3);
-  for (const [x, z] of [[-1.6, 0.72], [-2.5, 0.66]]) box(0.22, 0.03, 0.14, fresh, x, 0.015, z, x * 5);
+  const g = HAY.g, hay = ps1Mat({ map: T.hay }), fresh = ps1Mat({ map: T.hayFresh }), torn = new THREE.Group();
+  const box = (w, h, d, m, x, y, z, ry = 0, to = g) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.rotation.y = ry; to.add(b); return b; };
+  box(1.2, 0.48, 0.62, hay, -1.98, 0.24, -0.02, 0.06, torn);   // torn, the green showing
+  box(1.06, 0.1, 0.5, fresh, -1.98, 0.52, -0.02, 0.06, torn);
+  for (const [x, z, sc] of [[-2.42, 0.25, 0.18], [-1.52, -0.26, 0.15], [-2.25, -0.24, 0.13]]) box(sc, 0.12, sc * 0.8, hay, x, 0.55, z, x * 3, torn);
+  for (const [x, z] of [[-1.6, 0.72], [-2.5, 0.66]]) box(0.22, 0.03, 0.14, fresh, x, 0.015, z, x * 5, torn);
+  g.add(torn);
+  const twin = box(1.2, 0.6, 0.62, hay, -1.98, 0.3, -0.02, 0.06);   // (whole till Kip opens it for the crew: crewSetupScene)
+  torn.visible = !!G.crewSetup; twin.visible = !G.crewSetup;
+  CREW.torn = torn; CREW.whole = twin;
   const yaw = g.rotation.y, p = g.position, F = V(Math.sin(yaw), 0, Math.cos(yaw)), R = V(F.z, 0, -F.x), c = p.clone().addScaledVector(R, -1.98);
   world.addCyl(c.x, c.z, 0.72, p.y - 1, p.y + 0.6);
+  CREW.c = c.clone(); CREW.F = F.clone(); CREW.R = R.clone();
   const slot = (dir, d) => { const at = c.clone().addScaledVector(dir, d), app = c.clone().addScaledVector(dir, d + 2.8); for (const q of [at, app]) q.y = world.ground(q.x, q.z, p.y + 2); return { at, app, face: Math.atan2(-dir.x, -dir.z), taken: null }; };
   CREW.slots = [slot(F, 1.55), slot(F.clone().negate(), 1.55), slot(R.clone().negate(), 1.95)];   // (its front, its back, its open end)
   const mk = (key, name, color, at, faceTo, tint, lines) => {
@@ -6175,17 +6321,99 @@ function kitLampScene(kit) {
     K('And a deal\'s a deal: the black horse is yours to ride. Leave her anywhere, she trots home to her bale.', cam, { enter: () => npcs.play(kit, 'Nod', 0.1) }),
   ], () => { G.kitDone = true; G.heard.kit = newsOf(kit); pipSay('Two lamps now: one at home where it all began, and Kit\'s.', 'kitlamp'); });
 }
+// a bale torn open: the whole one goes, the torn one shows, straw and green fly
+function tearBale(twin, torn, c) {
+  if (twin) twin.visible = false;
+  if (torn) torn.visible = true;
+  const at = c.clone().add(V(0, 0.55, 0));
+  for (let i = 0; i < 22; i++) fx.sprite(at.clone().add(V(rnd(-0.4, 0.4), rnd(0, 0.2), rnd(-0.3, 0.3))), i % 3 ? 0xd8c070 : 0x9ad050, { v: V(rnd(-2, 2), rnd(1.5, 3.5), rnd(-2, 2)), life: 0.9, size: 0.13, add: false });
+  fx.dust(c.clone(), 10, 0xd8c070);
+  sfx('cut', { rate: 0.85 }); sfx('leaves', { rate: 0.9, vol: 0.9 }); sfx('thunk', { rate: 1.2, vol: 0.5 });
+}
+// Kip with the old sword opens a bale: draws it and walks round to the bale's front (side: which way is out of the
+// horse's road after), chops down into it, puts the blade on his back and steps aside. cam(dt) frames it all
+function kipFrame(kip, c, F, R, dt) {
+  const look = c.clone().lerp(kip.pos, 0.45).add(V(0, 0.85, 0));
+  let best = null;
+  for (const a of [0.55, 0.25, 0.9, -0.2, 1.25, -0.6]) {
+    const d = F.clone().multiplyScalar(Math.cos(a)).addScaledVector(R, -Math.sin(a)), p = look.clone().addScaledVector(d, 4.6).add(V(0, 1.3, 0));
+    const hero = player.pos.clone().add(V(0, 0.9, 0)), ab = p.clone().sub(look), u = Math.max(0, Math.min(1, hero.clone().sub(look).dot(ab) / ab.lengthSq()));
+    const inWay = hero.distanceTo(look.clone().addScaledVector(ab, u)) < 0.9;   // (the hero stood between: try the next)
+    if (!inWay && world.rayBlock(look, p, 14) >= 1) { best = p; break; }
+    best ||= p;
+  }
+  shot(best, look, dt, 3);
+}
+function kipTearBeats(kip, twin, torn, c, F, R, side, cam) {
+  const at = (f, r) => { const q = c.clone().addScaledVector(F, f).addScaledVector(R, r); q.y = world.ground(q.x, q.z, c.y + 2); return q; };
+  const stand = at(1.0, 0), app = at(2.4, side * 0.5), aside = at(1.7, side * 2.4);
+  let path = [], sp = 2.2, hitT = 0.4, opened = false;
+  const open = () => { opened = true; tearBale(typeof twin === 'function' ? twin() : twin, typeof torn === 'function' ? torn() : torn, c); };   // (getters: a bale that's only built once the scene's going)
+  const walk = (dt, to, s) => {
+    const d = to.clone().sub(kip.pos).setY(0), L = d.length();
+    if (L > 0.03) { kip.pos.addScaledVector(d.normalize(), Math.min(L, s * dt)); kip.pos.y = world.ground(kip.pos.x, kip.pos.z, kip.pos.y + 1); kip.root.position.copy(kip.pos); }
+    return L;
+  };
+  return [
+    { until: (t) => !path.length || t > 7,
+      enter: () => {
+        G.talking = null; kip.faceTo = null; kipBlade(kip, 'hand'); sfx('swing', { rate: 1.3, vol: 0.4 });
+        path = kip.pos.distanceTo(stand) < 1.6 ? [stand] : [app, stand];
+        const L = path.reduce((s, q, i) => s + q.distanceTo(i ? path[i - 1] : kip.pos), 0);
+        sp = Math.max(1.8, Math.min(4.6, L / 3.2));   // (a walk; a run if it's a way off)
+      },
+      tick: (dt) => { kipFrame(kip, c, F, R, dt); if (path.length && walk(dt, path[0], sp) < 0.05) path.shift(); if (!path.length) kip.faceTo = c.clone(); } },
+    { until: (t) => t > hitT + 0.85,
+      enter: () => { kip.faceTo = c.clone(); npcs.once(kip, 'Overhead'); hitT = (kip.acts.Overhead?.getClip().duration || 0.9) * 0.45; sfx('swing', { rate: 0.9 }); },
+      tick: (dt, t) => { kipFrame(kip, c, F, R, dt); if (!opened && t >= hitT) open(); } },
+    { until: (t) => t > 2.6 || (t > 0.6 && kip.pos.distanceTo(aside) < 0.08),
+      enter: () => { if (!opened) open(); kip.faceTo = null; kipBlade(kip, 'back'); sfx('swing', { rate: 1.5, vol: 0.3 }); },
+      tick: (dt) => { kipFrame(kip, c, F, R, dt); if (walk(dt, aside, 2.0) < 0.06) kip.faceTo = c.clone(); } },
+  ];
+}
+// the crew's second bale: the first time you come by after Kit and Kib turn up, Kip opens it for the black horse
+function crewSetupScene() {
+  const kip = npcs.list.find((n) => n.f.key === 'kip'), kit = CREW.kit, c = CREW.c, F = CREW.F, R = CREW.R;
+  if (!kip || !c) { G.crewSetup = true; return; }
+  G.crewSetup = true;
+  const cam = (dt, k = 3) => shot(c.clone().addScaledVector(F, 4.6).addScaledVector(R, -3.2).add(V(0, 2.3, 0)), c.clone().addScaledVector(F, 0.6).add(V(0, 0.85, 0)), dt, k);
+  let from = null;
+  const s = CREW.slots[0];
+  startStory([
+    { say: 'KIP', text: 'More horses, more hay! Watch this, crew!', color: kip.f.color, pitch: kip.f.voice, tick: (dt) => cam(dt),
+      enter: () => { G.talking = kip; npcs.once(kip, 'Cheer'); if (s.taken === blackHorse) s.taken = null; blackHorse.atHay = false; blackHorse.root.visible = false; blackHorse.place(s.at.clone().addScaledVector(F, 10).addScaledVector(R, -3), 0); } },   // (she's off in the meadow till her bale's open)
+    ...kipTearBeats(kip, CREW.whole, CREW.torn, c, F, R, -1, cam),
+    { until: (t) => t > 2.6,   // the black horse trots in to her own bale
+      enter: () => {
+        G.talking = null;
+        from = s.at.clone().addScaledVector(F, 10).addScaledVector(R, -3); from.y = world.ground(from.x, from.z, s.at.y + 2);
+        blackHorse.awayT = 0; blackHorse.root.visible = true; blackHorse.place(from.clone(), Math.atan2(s.at.x - from.x, s.at.z - from.z)); sfx('snort', { rate: 0.95 });
+      },
+      tick: (dt, t) => {
+        const k = Math.min(1, t / 2.0), e = 1 - (1 - k) ** 2, p = from.clone().lerp(s.at, e);
+        p.y = world.ground(p.x, p.z, s.at.y + 2);
+        blackHorse.pos.copy(p);
+        if (k >= 1) blackHorse.yaw += wrapA(s.face - blackHorse.yaw) * (1 - Math.exp(-dt * 6));
+        blackHorse.sync();
+        blackHorse.m.animate(dt, k < 1 ? (2 * from.distanceTo(s.at) * (1 - k)) / 2.0 : 0, G.time, { low: k < 1 ? 0 : Math.min(1, (t - 2.0) * 2), chew: t > 2.3 ? 1 : 0 });
+        cam(dt);
+      } },
+    ...(kit ? [{ say: 'KIT', text: 'The horse crew\'s open for business!', color: kit.f.color, pitch: kit.f.voice, enter: () => { G.talking = kit; npcs.once(kit, 'Cheer'); }, tick: (dt) => cam(dt) }] : []),
+  ], () => { blackHome(true); });
+}
 function kipHayBeats(kip) {
   const spot = haySpot(), sp = spot.p, F = V(Math.sin(spot.yaw), 0, Math.cos(spot.yaw)), R = V(F.z, 0, -F.x);
-  const onHay = (dt, k = 3) => shot(sp.clone().addScaledVector(F, 4.4).addScaledVector(R, -2.8).add(V(0, 2.2, 0)), sp.clone().add(V(0, 0.5, 0)), dt, k);
+  const onHay = (dt, k = 3) => shot(sp.clone().addScaledVector(F, 4.4).addScaledVector(R, -2.8).add(V(0, 2.2, 0)), sp.clone().add(V(0, 0.8, 0)), dt, k);
   let from = null;
   const stone = V(0, world.ground(0, 0, HUB_H + 4), 0);
   return [
     ...talkBeats(ctx, kip, ['TWO horses?! And the white one FLIES!', 'Can I look after your brown one while you ride the white one? I\'ll feed her every day!']),
     { until: (t) => t > 1.8,   // the bales go up
       enter: () => { G.talking = null; kip.faceTo = sp.clone(); npcs.once(kip, 'Cheer'); },
-      tick: (dt, t) => { onHay(dt); if (t > 0.5 && !HAY.g) { buildHay(true); HAY.g.scale.setScalar(0.01); } if (HAY.g) HAY.g.scale.setScalar(Math.min(1, HAY.g.scale.x + dt * 3.5)); } },
-    { say: 'KIP', text: 'Hollowmere\'s finest! Here, girl!', color: kip.f.color, pitch: kip.f.voice, enter: () => { G.talking = kip; }, tick: (dt) => onHay(dt) },
+      tick: (dt, t) => { onHay(dt); if (t > 0.5 && !HAY.g) { buildHay(true, true); HAY.g.scale.setScalar(0.01); } if (HAY.g) HAY.g.scale.setScalar(Math.min(1, HAY.g.scale.x + dt * 3.5)); } },
+    { say: 'KIP', text: 'Hollowmere\'s finest! One more thing...', color: kip.f.color, pitch: kip.f.voice, enter: () => { G.talking = kip; if (!HAY.g) buildHay(false, true); HAY.g.scale.setScalar(1); }, tick: (dt) => onHay(dt) },
+    ...kipTearBeats(kip, () => HAY.whole1, () => HAY.torn1, sp.clone().addScaledVector(R, 0.66), F, R, 1, (dt) => onHay(dt)),
+    { say: 'KIP', text: 'There! Here, girl!', color: kip.f.color, pitch: kip.f.voice, enter: () => { G.talking = kip; }, tick: (dt) => onHay(dt) },
     { until: (t) => t > 3.6,   // she trots in, and takes her first bite of the green
       enter: () => {
         G.talking = null; kip.faceTo = null;
@@ -6621,8 +6849,8 @@ function updateSips(dt) {
       }
       if (fill) {   // tipped up, the potion runs down to the mouth end and drains from there (narrowing into the neck)
         const left = Math.max(0.04, 1 - sm01((t - SIPT.in1) / (SIPT.out0 - SIPT.in1))), sx = 0.5 + 0.5 * left;
-        fill.scale.set(0.82 * sx, 0.6 * left, 0.82 * sx);
-        fill.position.y = 0.01 + w * (0.225 - 0.141 * left - 0.01);
+        fill.scale.set(sx, left, sx);
+        fill.position.y = w * (0.225 - 0.118 * left);
         fill.visible = left > 0.05;
       }
       if (t >= SIPT.in1 && !s.gulp) { s.gulp = true; sfx('drink', { vol: s.hero ? 0.9 : 0.35 }); }
@@ -7332,6 +7560,7 @@ function updatePlay(dt, gdt, inp) {
     const h = grottos.holeAt(player.pos);
     if (h) { fallInto(h); return; }
   }
+  if (CREW.built && !G.crewSetup && CREW.c && player.state === 'free' && player.grounded && !riding() && !G.talking && player.pos.distanceTo(CREW.c) < 16) { crewSetupScene(); return; }
   if (folk && (inp.roll || inp.use) && folk.f.key === 'prisoner') { prisonerTalk(folk); return; }
   if (folk && (inp.roll || inp.use) && folk.f.key === 'oska' && G.chainAt === 'ollo' && G.chainPrice) { oskaChain(folk); return; }
   if (folk && (inp.roll || inp.use) && folk.f.shop && G.chainAt === 'ollo' && !G.chainPrice) {
@@ -7607,7 +7836,7 @@ function updatePlay(dt, gdt, inp) {
       const jar = G.jars.includes('empty');
       if (jar) hud.prompt('E / A  CATCH A FISH', rf.m.position);
       else pipSay(G.jars.length ? 'A fish! Empty a jar first.' : 'A fish! Ollo sells jars to catch it.', 'fishjar', 25);
-      if (jar && inp.use) { inp.use = false; rf.caught = true; rf.back = 60; rf.m.visible = false; G.jars[G.jars.indexOf('empty')] = 'fish'; hud.jars(G.jars); G.fishCaught = (G.fishCaught || 0) + 1; sfx('splash'); holdUp('fish', 'FISH', FISH_LINES[G.fishCaught === 1 ? 0 : 1 + Math.floor(Math.random() * 2)]); return; }
+      if (jar && inp.use) { inp.use = false; catchRiverFish(rf); return; }
     }
   }
   world.updatePots(dt, player.pos);
@@ -7750,12 +7979,13 @@ function updatePlay(dt, gdt, inp) {
     const ph = player.phase % 0.5, prev = G.lastPhase % 0.5;
     if (ph < prev) {
       if (player.floating) { sfx('boothum', { vol: Math.min(1, 0.4 + player.speed / 8), rate: 0.95 + Math.random() * 0.12 }); goldStep(player.pos); }   // the boots: a hum, a gold tile
-      else if (inWater()) { sfx('splash', { rate: 1.5 + Math.random() * 0.4, vol: 0.32 }); if (Math.random() < 0.7) fx.sprite(player.pos.clone().add(V(rnd(-0.2, 0.2), 0.15, rnd(-0.2, 0.2))), 0xd8f0ff, { v: V(0, 1.2, 0), life: 0.35, size: 0.1 }); }
-      else sfx('step', { vol: Math.min(1.4, player.speed / 3) });
+      else if (inWater()) { sfx('splash', { rate: 1.5 + Math.random() * 0.4, vol: 0.32 + Math.min(0.3, player.speed / 25) }); surfFx(0.3 + Math.min(0.7, player.speed / 11)); }
+      else { sfx('step', { vol: Math.min(1.4, player.speed / 3) }); surfFx(0.25 + Math.min(0.6, player.speed / 12)); }
     }
   }
   G.lastPhase = player.phase;
-  if (player.sprinting && Math.random() < dt * 9) fx.dust(player.pos.clone(), 1);
+  if (player.sprinting && Math.random() < dt * 9 && !underfoot()) fx.dust(player.pos.clone(), 1);   // (on snow, sand and in water: their own)
+  wadeTick(dt);
 
   G.comboT -= dt;
   if (G.comboT <= 0 && G.combo) { G.combo = 0; hud.combo(0); }
@@ -8316,6 +8546,8 @@ function tick(now) {
   grottos.update(dt, t, player);
   fairies.update(dt, t, player, camera);
   npcs.update(dt, t, player, G, G.talking, box.typing);
+  jarLight(dt);
+  moteTick(dt);
   kipFidget(dt);
   updateFlights(dt);
   updateLooseLocks(dt);

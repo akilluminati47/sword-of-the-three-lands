@@ -139,7 +139,7 @@ export class Beast {
       m.position.set(x, g - 2.6, z);
       m.rotation.y = i * 1.3;
       this.scene.add(m);
-      this.stumps.push({ m, y: g - 0.1, solid: this.world.addCyl(x, z, 1.0, g - 1, g + 2.4) });
+      this.stumps.push({ m, y: g - 0.1, solid: this.world.addCyl(x, z, 1.0, g - 1, g + 2.4, { mat: 'wood' }) });
       this.fx.dust(V(x, g, z), 6, 0x6a5a48);
     }
   }

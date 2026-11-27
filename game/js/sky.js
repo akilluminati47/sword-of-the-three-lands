@@ -233,7 +233,7 @@ export class SkyBase extends Keep {
     });
     for (const [u, w, gi] of [[-4.6, -5.6, 0], [4.6, -5.6, 2], [0, -0.8, 1]]) {
       const p = this.L(r, u, w), o = this.skyProp('Peg', p, 0, 1.25);
-      const solid = this.world.addCyl(p.x, p.z, 0.42, this.Y - 1, this.Y + 1.2);
+      const solid = this.world.addCyl(p.x, p.z, 0.42, this.Y - 1, this.Y + 1.2, { mat: 'wood' });
       const ring = new THREE.Mesh(new THREE.RingGeometry(0.6, 0.82, 16).rotateX(-Math.PI / 2), ps1Mat({ color: cols[gi], emissive: true }));
       ring.position.copy(p).add(V(0, 0.06, 0));
       this.group.add(ring);
@@ -330,7 +330,7 @@ export class SkyBase extends Keep {
       const w = HALF + 1.4;
       const p = V(r.c.x + dx * w + (dx === 0 ? u : 0), this.Y, r.c.z + dz * w + (dx === 0 ? 0 : u));
       const o = this.skyProp('Peg', p, 0, 1.25);
-      const solid = this.world.addCyl(p.x, p.z, 0.42, this.Y - 1, this.Y + 1.2);
+      const solid = this.world.addCyl(p.x, p.z, 0.42, this.Y - 1, this.Y + 1.2, { mat: 'wood' });
       this.pegs.push({ r, p, o, solid, down: false, sink: 0 });
     }
     // two cold braziers you can stand on: fire arrows light them (then they burn you), and both lit, a red gem chest

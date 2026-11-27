@@ -104,6 +104,7 @@ function roofGeo(w, d, h, gw = w / 2, soffit = true) {
 
 const HAM_CRATES = [[2.55, 0.45, 0.7], [2.55, 1.35, 0.7], [2.55, 0.45, -0.35], [3.5, 0.45, 0.7]];   // a settlement house's crate stack
 
+const HARD = new Set(['stone', 'rock', 'masonry', 'metal', 'ice', 'crystal']), ROCKY = new Set(['rockD', 'rockS', 'spire', 'ice']);   // (what breaks a jar: World.matOf)
 export class World {
   constructor(seed, T) {
     this.seed = seed;
@@ -489,6 +490,7 @@ export class World {
   cellKey(x, z) { return Math.floor(x / 8) * 4096 + Math.floor(z / 8); }
 
   addSolid(s) {
+    if (s.mat === undefined && this.mat) s.mat = this.mat;   // (what it's made of: see matOf)
     const br = (s.k === 0 ? s.r : Math.hypot(s.hx, s.hz)) + 1.2, g = 8;
     for (let gx = Math.floor((s.x - br) / g); gx <= Math.floor((s.x + br) / g); gx++)
       for (let gz = Math.floor((s.z - br) / g); gz <= Math.floor((s.z + br) / g); gz++) {
@@ -596,6 +598,21 @@ export class World {
     return pushed;
   }
 
+  // what a solid's made of. Stone, rock, masonry, metal, ice and crystal are hard: a swung glass jar breaks on them.
+  // Wood, plants, clay, people and the soft things don't. Untagged walls and floors are stone (the castle, the keep...)
+  matOf(s) {
+    if (s.mat) return s.mat;
+    if (s.horse || (s.noCam && s.k === 0 && s.r <= 0.36 && !s.kind)) return 'flesh';
+    if (s.kind === 'pot') return 'clay';
+    if (s.kind) return s.kind === 'ice' ? 'ice' : ROCKY.has(s.kind) ? 'rock' : 'plant';
+    return s.bounce ? 'soft' : 'stone';
+  }
+  // the hard solid at p (or within pad of it), if any
+  hardAt(p, pad = 0.12) {
+    const list = this.grid.get(this.cellKey(p.x, p.z));
+    if (list) for (const s of list) if (!s.off && p.y > s.y0 - pad && p.y < this.topAt(s, p.x, p.z) + pad && this.inside(s, p.x, p.z, pad) && HARD.has(this.matOf(s))) return s;
+    return null;
+  }
   pointSolid(p) {
     const list = this.grid.get(this.cellKey(p.x, p.z));
     if (list) for (const s of list) if (!s.off && p.y > s.y0 && p.y < this.topAt(s, p.x, p.z) && this.inside(s, p.x, p.z, 0)) return true;
@@ -737,7 +754,7 @@ export class World {
       this.group.add(g);
       const yaw = g.rotation.y, c = Math.cos(yaw), s = Math.sin(yaw);
       const wp = (lx, lz) => [x + lx * c + lz * s, z - lx * s + lz * c];
-      for (const [cx, cy, cz] of crates) { const [wx, wz] = wp(cx, cz); this.addBox(wx, wz, 0.45, 0.45, yaw, y + cy - 0.45, y + cy + 0.45); }
+      for (const [cx, cy, cz] of crates) { const [wx, wz] = wp(cx, cz); this.addBox(wx, wz, 0.45, 0.45, yaw, y + cy - 0.45, y + cy + 0.45, { mat: 'wood' }); }
       this.houses.push({ x, z });
       this.addRoof(x, z, 2.3, 1.9, yaw, y - 1, y + 2.6, y + 4.2);
       this.perches.push(new THREE.Vector3(x, y + 4.2, z));
@@ -824,7 +841,8 @@ export class World {
       lf.rotation.set(x, z, y);
       lf.scale.y = 0.78;
     }
-    // colliders: trunk wall, deck floor, hut walls, roof, bed
+    // colliders: trunk wall, deck floor, hut walls, roof, bed (all wood)
+    this.mat = 'wood';
     for (const [lz, y0, y1] of [[0.1, -1, 1.6], [-0.8, 1.6, 2.9], [-1.9, 2.9, H - 0.35]]) { const [cx, cz] = W(0, lz); this.addCyl(cx, cz, 1.1, g0 + y0, g0 + y1); }
     { const [cx, cz] = W(0, TZ); this.addCyl(cx, cz, 0.8, g0 + H, g0 + H + 5); }
     this.addCyl(tx, tz, 3.4, g0 + H - 0.35, g0 + H, { noCam: true });
@@ -853,6 +871,7 @@ export class World {
       so.x = wx; so.z = wz;
       this.pots.push(so);
     }
+    this.mat = undefined;
     const [bxw, bzw] = W(-0.95, -0.7), [px, pz] = W(0, 2.2), [ox, oz] = W(Math.sin(3.5) * 6, Math.cos(3.5) * 6);
     this.treehouse = { x: tx, z: tz, yaw, H, g0, top: g0 + H,
       bed: new THREE.Vector3(bxw, g0 + H + 0.22, bzw), porch: new THREE.Vector3(px, g0 + H, pz),
@@ -890,7 +909,7 @@ export class World {
             const c = this.mesh(cyl(1.3, 1.5, 0.45, 8), cap, sx, g + h + 0.1, sz);
             c.scale.y = 1; pl.meshes.push(c);
             pl.solids.push(this.addCyl(sx, sz, 1.35, g + h - 0.2, g + h + 0.32, { bounce: true }));
-            pl.solids.push(this.addCyl(sx, sz, 0.38, g - 1, g + h - 0.2));
+            pl.solids.push(this.addCyl(sx, sz, 0.38, g - 1, g + h - 0.2, { mat: 'plant' }));
           } else {
             const hw = k === 1 ? 0.85 : 0.75;
             const b = this.mesh(box(hw * 2, h, hw * 2), k === 1 ? sand : ice, sx, g + h / 2, sz);
@@ -1381,7 +1400,7 @@ export class World {
     if (h.solid) return;
     h.solid = this.addRoof(h.x, h.z, 2.3, 1.9, h.yaw, h.y - 1, h.y + 2.6, h.y + 4.2);
     const c = Math.cos(h.yaw), sn = Math.sin(h.yaw);
-    for (const [cx, cy, cz] of HAM_CRATES) this.addBox(h.x + cx * c + cz * sn, h.z - cx * sn + cz * c, 0.45, 0.45, h.yaw, h.y + cy - 0.45, h.y + cy + 0.45);
+    for (const [cx, cy, cz] of HAM_CRATES) this.addBox(h.x + cx * c + cz * sn, h.z - cx * sn + cz * c, 0.45, 0.45, h.yaw, h.y + cy - 0.45, h.y + cy + 0.45, { mat: 'wood' });
     this.perches.push(new THREE.Vector3(h.x, h.y + 4.2, h.z));
   }
 
