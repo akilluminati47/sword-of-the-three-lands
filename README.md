@@ -18,7 +18,7 @@ Frosthorn, the Supper Sisters (Wick, Tallow, Ember), Storm Wisp, Iron Shell, Sha
 **Use** a sword and shield, a bow with fire arrows, the Chainshot, the Quake Hammer, Float Boots, a night light,
 an ocarina, jars, potions, Wren's map, gems, heart containers and boss keys.
 
-**Ride** your horse (a jump leaps on a carrot; save the last one), then a white winged horse. Swing twice from the saddle: the second cut leans out low.
+**Ride** your horse (a leap costs a carrot; save the last one), then a white winged horse, and a black one after the end. Swing twice from the saddle: the second cut leans out low.
 
 **Save the Three Lands:** Elder Bram tells how Lord Gharn cursed the sword and how the sigils sealed it. Bring them home and draw it.
 
@@ -31,6 +31,8 @@ Keyboard and mouse, controller or touch.
 **Share a world:** click WORLD on the title or pause screen to copy its link (or add `?seed=` and its number).
 
 **Saving:** pause, pick SAVE GAME and one of 3 slots (kept in your browser). To carry on, pick LOAD GAME on the title screen.
+
+**Run it locally:** serve `game/` with any static server (`python -m http.server -d game`).
 
 ![hero](render/hero_ps1.png)
 
@@ -85,7 +87,7 @@ Keyboard and mouse, controller or touch.
 | Winged horse: dive | <img src="game/assets/inputs/kbm/keyboard_e.png" alt="E" height="24"> or <img src="game/assets/inputs/kbm/keyboard_c.png" alt="C" height="24"> | <img src="game/assets/inputs/xbox/xbox_button_color_a.png" alt="A" height="24"> or <img src="game/assets/inputs/xbox/xbox_rs.png" alt="R3" height="24"> | USE |
 | Dive steeper | <img src="game/assets/inputs/kbm/keyboard_e.png" alt="E" height="24"> and <img src="game/assets/inputs/kbm/keyboard_c.png" alt="C" height="24"> | <img src="game/assets/inputs/xbox/xbox_button_color_a.png" alt="A" height="24"> and <img src="game/assets/inputs/xbox/xbox_rs.png" alt="R3" height="24"> | – |
 
-\*PlayStation and Nintendo pads work too; the game shows their own buttons. Button pictures: [Kenney](https://kenney.nl) (CC0).
+\*PlayStation and Nintendo pads work too; the game shows their own buttons.
 
 **Touch:** the four face buttons sit in a diamond as on a pad: JUMP top, SWORD left, ROLL right, USE bottom.
 
@@ -99,3 +101,5 @@ The game is built controller-first, so mouse and keyboard feedback is welcome: [
 <p align="right"><img src="render/prize_spread.gif" alt="The hero fans out a 500-gem prize"></p>
 
 <p align="right"><i>A free, unofficial tribute. Not affiliated with Nintendo or The Legend of Zelda.</i></p>
+
+<p align="right"><sub>Built with <a href="https://threejs.org">three.js</a> · <a href="https://fonts.google.com/specimen/Press+Start+2P">Press Start 2P</a> font · button pictures by <a href="https://kenney.nl">Kenney</a> (CC0) · <a href="LICENSE">MIT</a></sub></p>

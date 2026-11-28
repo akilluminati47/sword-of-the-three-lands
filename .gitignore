@@ -4,6 +4,7 @@
 !/.gitignore
 !/.gitlab/
 !/README.md
+!/LICENSE
 !/wrangler.toml
 !/game/
 !/lobby-worker/
