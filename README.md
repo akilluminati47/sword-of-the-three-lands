@@ -4,9 +4,11 @@ A PS1-style sword game in the browser.
 
 **Play:** https://sword-of-the-three-lands.pages.dev
 
-| Trailer | Pip's Briefing | Online co-op | The Legend |
-|---|---|---|---|
-| [![Trailer](https://img.youtube.com/vi/zso9D78BgmM/mqdefault.jpg)](https://youtu.be/zso9D78BgmM) | [![Pip's Briefing](https://img.youtube.com/vi/G8QiBiVJlkY/mqdefault.jpg)](https://youtu.be/G8QiBiVJlkY) | [![Online co-op](https://img.youtube.com/vi/KKa9eE-kaOk/mqdefault.jpg)](https://youtu.be/KKa9eE-kaOk) | [![The Legend](https://img.youtube.com/vi/17qJvbGbqcA/mqdefault.jpg)](https://youtu.be/17qJvbGbqcA) |
+| Trailer | Pip's Briefing |
+|---|---|
+| [![Trailer](https://img.youtube.com/vi/zso9D78BgmM/mqdefault.jpg)](https://youtu.be/zso9D78BgmM) | [![Pip's Briefing](https://img.youtube.com/vi/G8QiBiVJlkY/mqdefault.jpg)](https://youtu.be/G8QiBiVJlkY) |
+| **Online co-op** | **The Legend** |
+| [![Online co-op](https://img.youtube.com/vi/KKa9eE-kaOk/mqdefault.jpg)](https://youtu.be/KKa9eE-kaOk) | [![The Legend](https://img.youtube.com/vi/17qJvbGbqcA/mqdefault.jpg)](https://youtu.be/17qJvbGbqcA) |
 
 **Something stinks in the Three Lands.** Grab a sword, bring a fairy who won't stop talking, and have a stinking good time.
 
