@@ -96,8 +96,4 @@ The game is built controller-first, so mouse and keyboard feedback is welcome: [
 
 ---
 
-<p align="right"><i>A free, unofficial tribute. Not affiliated with Nintendo or The Legend of Zelda.</i></p>
-
-<br>
-
-<p align="right"><img src="render/prize_spread.gif" alt="The hero fans out a 500-gem prize" height="140"></p>
+<p align="right"><i>A free, unofficial tribute. Not affiliated with Nintendo or The Legend of Zelda.</i>&emsp;&emsp;&emsp;<img src="render/prize_spread.gif" alt="The hero fans out a 500-gem prize" height="34" align="middle"></p>
