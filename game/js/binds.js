@@ -26,6 +26,9 @@ export const ACTIONS = [
   ['pause', 'PAUSE', ['KeyP'], null],   // (Esc and Start always pause too)
 ].map(([id, name, keys, pad]) => ({ id, name, keys, pad }));
 const BY = Object.fromEntries(ACTIONS.map((a) => [a.id, a]));
+// Ctrl, Alt and the Windows key are never game keys: with them a game key becomes a browser or Windows shortcut no
+// page can stop (Ctrl+W shuts the tab, Ctrl+N opens a window, Alt+Space the window menu, Win the Start menu)
+export const RESERVED = /^(Control|Alt|Meta)(Left|Right)$/;
 const SAVE_KEY = 'sotl_settings';
 
 // the player's own keyboard (Chromium): a key reads as what's printed on it here (AZERTY's Z for W...)
@@ -120,7 +123,7 @@ export function load(lay) {
   if (!lay || typeof lay !== 'object') return;
   for (const a of ACTIONS) {
     const k = lay.keys?.[a.id], p = lay.pad?.[a.id];
-    if (a.keys.length && Array.isArray(k) && k.length && k.every((c) => typeof c === 'string')) L.keys[a.id] = k.slice();
+    if (a.keys.length && Array.isArray(k) && k.length && k.every((c) => typeof c === 'string' && !RESERVED.test(c))) L.keys[a.id] = k.slice();
     if (a.pad && Array.isArray(p) && p.length && p.every((i) => Number.isInteger(i) && i >= 0 && i < 17 && i !== 9)) L.pad[a.id] = p.slice();
   }
   if (lay.touch && typeof lay.touch === 'object') {
@@ -152,7 +155,7 @@ export function bind(id, device, code) {
     }
     L.pad[id] = [code];
   } else {
-    if (code === 'Escape' || !a.keys.length) return false;   // (Esc stays; pad-only actions)
+    if (code === 'Escape' || RESERVED.test(code) || !a.keys.length) return false;   // (Esc stays; Ctrl, Alt, Win; pad-only actions)
     const m = isMouse(code), old = keysFor(id).filter((c) => isMouse(c) === m);
     for (const o of ACTIONS) {
       if (o.id === id || !L.keys[o.id]?.includes(code)) continue;

@@ -16,9 +16,7 @@ const LOCO = [...IDLES, 'LockIdle', ...CYC];
 const GRAV = 22, JUMP = 7.2, RADIUS = 0.28, STEP = 0.62;
 // any standard 101-key (ANSI) or 102-key (ISO) board: keys are read by where they sit (e.code), not what's printed on
 // them, so WASD is under the same fingers on QWERTY, AZERTY or QWERTZ; the ISO board's extra key (left of Z) sneaks
-// like C; the numpad works the menus
-const NO_DEFAULT = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'Slash', 'Quote', 'Backquote', 'IntlBackslash',
-  'PageUp', 'PageDown', 'Home', 'End', 'Backspace', 'NumpadDivide', 'NumpadMultiply']);
+// like C; the numpad works the menus. What the browser would do with a key is keyguard.js's
 export const UPPER = new Set(['chest', 'neck', 'head', 'upperarmL', 'forearmL', 'handL', 'upperarmR', 'forearmR', 'handR', 'cap1', 'cap2', 'cap3']);
 // in the saddle: the right arm and the head only (the left hand keeps the reins)
 export const RIDE_IDLE = new Set(['neck', 'head', 'upperarmR', 'forearmR', 'handR', 'cap1', 'cap2', 'cap3']);
@@ -96,8 +94,6 @@ export class Input {
       this.setDevice('kb');
       if (!this.keys.has(e.code)) this.pressed.add(e.code);
       this.keys.add(e.code);
-      // keys the browser would act on (scroll the page, Firefox's quick find on / and ', the ISO board's extra key)
-      if (!e.ctrlKey && !e.metaKey && NO_DEFAULT.has(e.code)) e.preventDefault();
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => { this.keys.clear(); this.mouse.clear(); });

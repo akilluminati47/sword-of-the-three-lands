@@ -40,6 +40,7 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { Coop } from './coop.js';
 import { setupTouch } from './touch.js';
 import * as binds from './binds.js';
+import * as keyguard from './keyguard.js';
 import { Fortress, FORT } from './fortress.js';
 import { IceFish, FEE as ICE_FEE, PRIZE as ICE_PRIZE, GOAL as ICE_GOAL, CARRY as ICE_CARRY, RIVALS as ICE_RIVALS, POND as ICE_POND } from './icefish.js';
 import { GharnKeep, GK, LightRing } from './gharnkeep.js';
@@ -84,6 +85,9 @@ const sky = makeSky();
 scene.add(sky);
 const hud = new Hud(BIOMES);
 const input = new Input(canvas);
+// the game's keys and buttons open nothing of the browser's or Windows' (keyguard.js); a Windows box that came anyway
+// (Sticky Keys, Filter Keys) is Pip's to explain once play is back
+keyguard.start((kind) => { G.osTip = kind; });
 // rumble for what you hear: hits, kills, blocks, quakes, chests, item gets... [light motor, heavy motor, ms]. It only
 // reaches the pad being played with (player.js Input.rumble); hooves only while you ride
 const RUMBLE = {
@@ -1562,6 +1566,7 @@ function startCapture(a) {
     MENU.capture = null;
     if (code == null) { MENU.msg = 'NOTHING CHANGED'; sfx('tick', { rate: 0.9 }); }
     else if (dev === 'pad' && !a.pad) { MENU.msg = `${a.name} IS ${PAD_FIXED[a.id]} ON THE PAD`; sfx('deny'); }
+    else if (dev === 'kb' && binds.RESERVED.test(code)) { MENU.msg = 'CTRL, ALT AND WIN STAY WITH THE BROWSER'; sfx('deny'); }
     else if (binds.bind(a.id, dev, code)) { MENU.msg = `${a.name}: ${dev === 'pad' ? binds.padIcon(code) : binds.keyIcon(code)}`; sfx('enter'); }
     else { MENU.msg = 'THAT ONE STAYS'; sfx('deny'); }
     renderMenu();
@@ -6957,8 +6962,14 @@ function pipDrop(hide) {
   box.el.classList.remove('auto');
   if (hide) box.hide();
 }
+// Windows' own boxes (keyguard.js): no page can stop them, so Pip says where they're switched off
+const OS_TIP = {
+  sticky: () => `Windows pops that box after five ${binds.keyIcon('ShiftLeft')} taps. To stop it: Settings > Accessibility > Keyboard > Sticky keys, shortcut off.`,
+  filter: () => `Windows pops that box when right ${binds.keyIcon('ShiftRight')} is held. To stop it: Settings > Accessibility > Keyboard > Filter keys, shortcut off.`,
+};
 function updatePipSay(dt) {
   if (G.state !== 'play') { if (G.state !== 'pause') { pipDrop(G.state !== 'cine'); PIPQ.q.length = 0; } return; }
+  if (G.osTip) { pipSay(OS_TIP[G.osTip](), 'os:' + G.osTip, 300); G.osTip = null; }
   if (!PIPQ.cur && PIPQ.q.length && !box.open) {
     PIPQ.cur = PIPQ.q.shift();
     box.el.classList.add('auto');
@@ -6971,7 +6982,7 @@ function updatePipSay(dt) {
   box.update(dt, false);
   if (!box.typing && box.readT > 1.5 + PIPQ.cur.text.length * 0.03) { box.hide(); pipDrop(false); }
 }
-window.__game.pipSay = pipSay;
+window.__game.pipSay = pipSay; window.__game.keyguard = keyguard;   // (debug)
 
 // ---------------------------------------------------------------- waking in the treehouse (after either ending)
 // Morning in the treehouse: asleep in the sun, Pip flies in and boops him awake, he gets up, she fetches the purple
