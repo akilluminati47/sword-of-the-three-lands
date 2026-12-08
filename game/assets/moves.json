@@ -125,9 +125,39 @@
    "shake": 1.0,
    "ring": true,
    "lunge": [
-    3,
+    1,
     10,
-    3.0
+    6.0
+   ],
+   "charged": true
+  },
+  "SpinFinale": {
+   "frames": 24,
+   "kind": "attack",
+   "hits": [
+    [
+     3,
+     8
+    ],
+    [
+     8,
+     13
+    ],
+    [
+     13,
+     17
+    ]
+   ],
+   "cancel": 18,
+   "range": 2.3,
+   "arc": 360,
+   "dmg": 1,
+   "kb": 6,
+   "shake": 0.3,
+   "lunge": [
+    2,
+    14,
+    1.8
    ]
   },
   "DashStab": {
@@ -528,11 +558,11 @@
     ]
    ],
    "cancel": 18,
-   "range": 2.8,
+   "range": 3.8,
    "arc": 360,
    "dmg": 2,
-   "kb": 8,
-   "shake": 0.5,
+   "kb": 9,
+   "shake": 0.7,
    "ring": true
   },
   "Backflip": {
@@ -796,6 +826,28 @@
    "tech": true,
    "charged": true
   },
+  "PowerSlide": {
+   "frames": 21,
+   "kind": "attack",
+   "hits": [
+    [
+     3,
+     12
+    ]
+   ],
+   "cancel": 15,
+   "range": 1.7,
+   "arc": 70,
+   "dmg": 1,
+   "kb": 3,
+   "up": 7,
+   "lunge": [
+    2,
+    12,
+    7.0
+   ],
+   "tech": true
+  },
   "DiveKick": {
    "frames": 12,
    "kind": "attack",
@@ -918,6 +970,31 @@
   },
   "Charge": {
    "frames": 9,
+   "kind": "motion",
+   "loop": true
+  },
+  "ChargeStand": {
+   "frames": 9,
+   "kind": "motion",
+   "loop": true
+  },
+  "ChargeFwd": {
+   "frames": 21,
+   "kind": "motion",
+   "loop": true
+  },
+  "ChargeBack": {
+   "frames": 21,
+   "kind": "motion",
+   "loop": true
+  },
+  "ChargeStrafeR": {
+   "frames": 21,
+   "kind": "motion",
+   "loop": true
+  },
+  "ChargeStrafeL": {
+   "frames": 21,
    "kind": "motion",
    "loop": true
   },

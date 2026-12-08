@@ -205,7 +205,7 @@ footer { color: var(--muted); font-size: 12.5px; display: flex; flex-wrap: wrap;
           <tr><td class="act">Jump</td><td class="keys"><kbd class="ki" title="Space"><img src="../assets/inputs/kbm/keyboard_space.png" alt="Space"></kbd></td><td class="how"></td></tr>
           <tr><td class="act">Roll</td><td class="keys"><kbd class="ki" title="Shift"><img src="../assets/inputs/kbm/keyboard_shift.png" alt="Shift"></kbd></td><td class="how">Tap</td></tr>
           <tr><td class="act">Sprint</td><td class="keys"><kbd class="ki" title="Shift"><img src="../assets/inputs/kbm/keyboard_shift.png" alt="Shift"></kbd></td><td class="how">Hold while moving</td></tr>
-          <tr><td class="act">Sneak</td><td class="keys"><kbd class="ki" title="C"><img src="../assets/inputs/kbm/keyboard_c.png" alt="C"></kbd><span class="or">or</span><kbd class="ki" title="\ (ISO)"><img src="../assets/inputs/kbm/keyboard_slash_back.png" alt="\ (ISO)"></kbd></td><td class="how">Hold</td></tr>
+          <tr><td class="act">Sneak</td><td class="keys"><kbd class="ki" title="C"><img src="../assets/inputs/kbm/keyboard_c.png" alt="C"></kbd><span class="or">or</span><kbd class="ki" title="\ (ISO)"><img src="../assets/inputs/kbm/keyboard_slash_back.png" alt="\ (ISO)"></kbd></td><td class="how">Hold. Press it at a sprint to powerslide</td></tr>
           <tr><td class="act">Use, open, climb</td><td class="keys"><kbd class="ki" title="E"><img src="../assets/inputs/kbm/keyboard_e.png" alt="E"></kbd><span class="or">or</span><kbd class="ki" title="F"><img src="../assets/inputs/kbm/keyboard_f.png" alt="F"></kbd></td><td class="how">Doors, chests, ladders, people</td></tr>
           <tr><td class="act">Talk, next line</td><td class="keys"><kbd class="ki" title="Shift"><img src="../assets/inputs/kbm/keyboard_shift.png" alt="Shift"></kbd></td><td class="how">In a conversation</td></tr>
           <tr><td class="act">Skip a line</td><td class="keys"><kbd class="ki" title="E"><img src="../assets/inputs/kbm/keyboard_e.png" alt="E"></kbd></td><td class="how">Hold to rush through</td></tr>
@@ -398,7 +398,7 @@ const JOBS = {
   ShiftLeft: [['move', 'Roll (tap), sprint (hold)', ''], ['fight', 'Side hop, backflip', 'locked on'], ['move', 'Talk, next line', 'conversation'], ['horse', 'Kick to a gallop', 'one carrot'], ['horse', 'Flap on', 'winged, in the air']],
   ShiftRight: [['move', 'Roll (tap), sprint (hold)', ''], ['horse', 'Kick to a gallop', 'one carrot']],
   IntlBackslash: [['move', 'Sneak', 'ISO boards; same as C']],
-  KeyC: [['move', 'Sneak', 'hold'], ['horse', 'Dive', 'winged horse, in the air, hold']],
+  KeyC: [['move', 'Sneak', 'hold'], ['move', 'Powerslide', 'at a sprint'], ['horse', 'Dive', 'winged horse, in the air, hold']],
   KeyB: [['quick', 'Float boots', 'on / off']],
   KeyN: [['quick', 'Night light', '']],
   KeyM: [['quick', "Wren's map", 'open / close']],

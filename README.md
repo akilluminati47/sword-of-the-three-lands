@@ -46,7 +46,7 @@ Keyboard and mouse, controller or touch.
 | Jump | <img src="game/assets/inputs/kbm/keyboard_space.png" alt="Space" height="24"> | <img src="game/assets/inputs/xbox/xbox_button_color_y.png" alt="Y" height="24"> | JUMP |
 | Roll (hold: sprint) | <img src="game/assets/inputs/kbm/keyboard_shift.png" alt="Shift" height="24"> | <img src="game/assets/inputs/xbox/xbox_button_color_b.png" alt="B" height="24"> | ROLL (or <img src="game/assets/inputs/touch/touch_tap.png" alt="tap" height="24"> the screen) |
 | Sprint on (till you slow) | Hold <img src="game/assets/inputs/kbm/keyboard_shift.png" alt="Shift" height="24"> | <img src="game/assets/inputs/xbox/xbox_ls.png" alt="L3" height="24"> | Hold ROLL: the camera follows |
-| Sneak | <img src="game/assets/inputs/kbm/keyboard_c.png" alt="C" height="24"> | <img src="game/assets/inputs/xbox/xbox_rs.png" alt="R3" height="24"> | – |
+| Sneak (at a sprint: powerslide) | <img src="game/assets/inputs/kbm/keyboard_c.png" alt="C" height="24"> | <img src="game/assets/inputs/xbox/xbox_rs.png" alt="R3" height="24"> | – |
 | Use, open, climb | <img src="game/assets/inputs/kbm/keyboard_e.png" alt="E" height="24"> | <img src="game/assets/inputs/xbox/xbox_button_color_a.png" alt="A" height="24"> | USE |
 | Sword or item away, out again | <img src="game/assets/inputs/kbm/keyboard_e.png" alt="E" height="24"> | <img src="game/assets/inputs/xbox/xbox_button_color_a.png" alt="A" height="24"> | USE |
 | Talk | <img src="game/assets/inputs/kbm/keyboard_shift.png" alt="Shift" height="24"> | <img src="game/assets/inputs/xbox/xbox_button_color_b.png" alt="B" height="24"> | TALK (on ROLL) |

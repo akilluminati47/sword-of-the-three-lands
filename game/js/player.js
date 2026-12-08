@@ -9,7 +9,9 @@ import { keysFor, padFor, padKindOf, setPadKind } from './binds.js';
 
 const FPS = 24;
 const SPD = { sneak: 1.15, walk: 1.9, run: 4.3, sprint: 6.6, lock: 2.8, block: 1.3 };
-const STRIDE = { Walk: 0.62, Run: 1.15, Sprint: 1.65, Sneak: 0.42, LockFwd: 0.95, LockBack: 0.6, StrafeL: 0.58, StrafeR: 0.58 };
+const STRIDE = { Walk: 0.62, Run: 1.15, Sprint: 1.65, Sneak: 0.42, LockFwd: 0.95, LockBack: 0.6, StrafeL: 0.58, StrafeR: 0.58,
+  // the planted charge's waddles (attacks.py charge_walk): four times each foot's stroke, so a planted foot never slides
+  ChargeFwd: 0.42, ChargeBack: 0.34, ChargeStrafeL: 0.32, ChargeStrafeR: 0.32 };
 const CYC = Object.keys(STRIDE);
 const IDLES = ['Idle', 'IdleRelaxed', 'SneakIdle', 'TiredIdle'];
 const LOCO = [...IDLES, 'LockIdle', ...CYC];
@@ -30,7 +32,7 @@ const SPLIT = new Set(['Raise', 'Point', 'Talk', 'Talk2', 'TalkOpen', 'Wave', 'C
 const FIDGETS = ['LookAround', 'AdjustCap', 'Stretch', 'ShiftWeight', 'CheckSword'];
 
 export const STRINGS = {
-  ground: ['Slash', 'Backhand', 'Rising', 'Overhead', 'SpinSlash', 'Finisher'],
+  ground: ['Slash', 'Backhand', 'Rising', 'Overhead', 'SpinSlash', 'SpinFinale'],   // (the leaping Finisher is the running kick hold's now)
   run: ['DashStab', 'TwinCut', 'SpinCut', 'LeapChop', 'LungeThrust'],
   air: ['AirSlash', 'AirFlip', 'JumpSpin'],
   tech: ['Kick', 'Pommel', 'Roundhouse', 'Crescent', 'ShoulderBash', 'Uppercut'],
@@ -38,7 +40,7 @@ export const STRINGS = {
   jar: ['Hook', 'Cross'],           // an empty jar swung in the sword hand
 };
 const FIST = new Set(['Jab', 'Cross', 'Hook']);
-const TECH = new Set([...STRINGS.tech, ...FIST, 'ShieldBash', 'Earthbreaker', 'FlipKick', 'SlideKick', 'DiveKick', 'HurricaneKick', 'CannonRoll']);
+const TECH = new Set([...STRINGS.tech, ...FIST, 'ShieldBash', 'Earthbreaker', 'FlipKick', 'SlideKick', 'PowerSlide', 'DiveKick', 'HurricaneKick', 'CannonRoll']);
 const BLADE = new Set(['Crescent', 'Uppercut']);   // technique moves that still swing the blade (they cut like it)
 // the hammer's X string: 1, the overhead smash (lands when the haft points straight out, 0.25 s in); 2, pressed again
 // as it lands, the leaping slam (the Finisher's leap, landing on its frame ~10.4 of 22): further, wider, heavier
@@ -46,10 +48,11 @@ const POUND = {
   1: { clip: 'Overhead', ts: 0.78, hitAt: 0.25, reach: 1.0, k: 1 },
   2: { clip: 'Finisher', ts: 0.9, hitFrac: 9.4 / 21, reach: 1.25, k: 1.35, lunge: 3.2 },
 };
-// hold the button, release in context
+// hold the button, release in context (the kick held at a run lets go into the leaping slam with its splash ring; the
+// slide that was there is sneak pressed at a sprint now, the powerslide)
 const CHARGED = {
   sword: { ground: 'Whirlwind', ground2: 'Tempest', run: 'DashCyclone', air: 'SkyCyclone', lock: 'PiercingStar', sneak: 'Ambush', roll: 'RollRiser' },
-  tech: { ground: 'Earthbreaker', ground2: 'FlipKick', run: 'SlideKick', air: 'DiveKick', lock: 'HurricaneKick', sneak: 'Earthbreaker', roll: 'CannonRoll' },
+  tech: { ground: 'Earthbreaker', ground2: 'FlipKick', run: 'Finisher', air: 'DiveKick', lock: 'HurricaneKick', sneak: 'Earthbreaker', roll: 'CannonRoll' },
 };
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -317,7 +320,7 @@ export class Player {
     this.target = null;
     this.lockW = 0;
     this.combo = { step: -1, t: 0 };
-    this.buf = null; this.bufT = 0; this.jbuf = 0; this.rbuf = 0;
+    this.buf = null; this.bufT = 0; this.jbuf = 0; this.rbuf = 0; this.sbuf = 0;
     this.hold = { sword: 0, tech: 0 };
     this.chg = null;
     this.sneaking = false; this.airCount = 0; this.gravScale = 1;
@@ -724,7 +727,21 @@ export class Player {
     (this.endPos ||= this.pos.clone()).copy(this.pos);
     const lockLike = this.target || this.lockMode || sideways || (this.blocking && this.shieldMode !== 'run') ? 1 : 0;   // (running behind the shield: plain running)
     this.lockW += (lockLike - this.lockW) * (1 - Math.exp(-dt * 10));
-    const fw = 1 - this.lockW, lw = this.lockW, idle = this.idleKind();
+    // the planted charge (held sword or kick, standing or locked on): his legs are the charge waddles, split by the way
+    // he's going against the way he faces. Standing still the full-body ChargeStand pose covers them; it gives way to the
+    // waddle as he gets moving (applyWeights: its layer's mul), so the feet step instead of gliding under the held pose
+    const chg = this.state === 'charge' && this.grounded ? 1 : 0, ke = 1 - Math.exp(-dt * 12);
+    this.chgW = (this.chgW || 0) + (chg - (this.chgW || 0)) * ke;
+    this.chgMv = (this.chgMv || 0) + (sm(0.05, 0.45, sp) - (this.chgMv || 0)) * ke;
+    if (this.chg?.L && this.chg.L.kind === 'full') this.chg.L.mul = 1 - this.chgMv;
+    const cw = this.chgW, fw = (1 - this.lockW) * (1 - cw), lw = this.lockW * (1 - cw), idle = this.idleKind();
+    if (cw > 0) {
+      const f = hv.dot(this.F), s = hv.dot(this.R), a = Math.abs(f) + Math.abs(s);
+      if (a > 1e-3) {
+        T.ChargeFwd += cw * Math.max(0, f) / a; T.ChargeBack += cw * Math.max(0, -f) / a;
+        T.ChargeStrafeR += cw * Math.max(0, s) / a; T.ChargeStrafeL += cw * Math.max(0, -s) / a;
+      } else T.ChargeFwd += cw;
+    }
     if (fw > 0) {
       if (this.sneaking && !this.target) { const s = sm(0.05, 0.7, sp); T.Sneak += s * fw; T.SneakIdle += (1 - s) * fw; }
       else {
@@ -757,7 +774,7 @@ export class Player {
 
   applyWeights() {
     let ow = 0;
-    const cw = this.carryW || 0, part = (L) => (cw > 0.001 && SPLIT.has(L.name) ? 1 - cw : 1);   // (carried: a held pose's legs give way)
+    const cw = this.carryW || 0, part = (L) => (cw > 0.001 && SPLIT.has(L.name) ? 1 - cw : 1) * (L.mul ?? 1);   // (carried: a held pose's legs give way; mul: the planted charge walking)
     for (const L of this.layers) if (L.kind === 'full') ow += Math.max(0, L.w) * part(L);
     const scale = ow > 1 ? 1 / ow : 1, lw = Math.max(0, 1 - ow);
     for (const n of LOCO) {
@@ -905,6 +922,7 @@ export class Player {
     if (this.bufT <= 0) this.buf = null;
     this.jbuf -= dt;
     this.rbuf -= dt;
+    this.sbuf -= dt;
     this.world = world;
     this.enemies = enemies;
     let lockHeld = false;
@@ -957,6 +975,7 @@ export class Player {
       if (inp.roll) this.rbuf = 0.2;
       this.hold.sword = inp.swordHeld ? this.hold.sword + dt : 0;
       this.hold.tech = inp.techHeld ? this.hold.tech + dt : 0;
+      if (inp.sneak && !this.sneaking) this.sbuf = 0.15;   // (sneak pressed just now: at a sprint, that's the powerslide)
       this.sneaking = inp.sneak;
       this.rollHeld = inp.rollHeld;
       lockHeld = inp.lockHeld;
@@ -1160,6 +1179,11 @@ export class Player {
       if (this.buf && !this.chg) { const n = this.pickMove(this.buf); if (n) { this.buf = null; this.startMove(n); } }
       return;
     }
+    // sneak pressed at a sprint: a powerslide. The speed bleeds off along the ground and he comes up out of it into the
+    // sneak's crouch, instead of the run cutting dead into a creep
+    if (this.sbuf > 0 && this.speed > SPD.run + 0.3 && !this.chg && !this.blocking && !this.aiming && !this.live(this.sheathL)) {
+      this.sbuf = 0; this.powerSlide(); return;
+    }
     if (this.rbuf > 0) { this.rbuf = 0; this.chg = null; this.startRoll(); return; }
     if (this.jbuf > 0) { this.jbuf = 0; this.jumpOrDodge(); return; }
     if (this.buf && !this.chg) { const n = this.pickMove(this.buf); if (n) { this.buf = null; this.startMove(n); return; } }
@@ -1187,11 +1211,12 @@ export class Player {
     if (c.L) this.endLayer(c.L, 0.1);
     if (c.ctx === 'run' || c.ctx === 'air') {
       // keep moving: charge pose on the upper body only
-      c.L = this.layer('Charge', { mask: UPPER, loop: true, fadeIn: 0.1, keep: true });
+      c.L = this.layer('ChargeStand', { mask: UPPER, loop: true, fadeIn: 0.1, keep: true });
     } else {
+      // planted: the whole coiled stance (the waddles take his legs once he moves: updateLoco)
       this.state = 'charge';
       this.stateT = 0;
-      c.L = this.layer('Charge', { loop: true, fadeIn: 0.12 });
+      c.L = this.layer('ChargeStand', { loop: true, fadeIn: 0.12 });
     }
   }
 
@@ -1210,6 +1235,15 @@ export class Player {
     if (c.t < 0.2 && (c.ctx === 'ground' || c.ctx === 'lock')) { if (this.state === 'charge') this.toFree(0.15); return; }
     this.nextStep = 0;
     this.startMove(name);
+  }
+
+  // the powerslide: the slide kick, carried by the speed he had (a baseball slide: trips what it hits, never starts a
+  // combo, and never draws the sword)
+  powerSlide() {
+    const v0 = Math.max(this.speed, SPD.sprint);
+    this.nextStep = -1;
+    this.startMove('PowerSlide');
+    if (this.mv?.name === 'PowerSlide') this.mv.slide = v0;
   }
 
   localInput() {
@@ -1337,7 +1371,7 @@ export class Player {
   startMove(name) {
     const m = this.moves[name];
     if (!m) return;
-    const bare = FIST.has(name) || name === 'ShieldBash';   // (no sword for these)
+    const bare = FIST.has(name) || name === 'ShieldBash' || name === 'PowerSlide';   // (no sword for these)
     if (!this.armed && !bare && this.item === 'sword') { this.setArmed(true); this.hooks.draw?.(); }   // quick draw
     if (this.blocking) { this.blocking = false; this.blockKind = null; if (this.blockL) { this.endLayer(this.blockL, 0.06); this.blockL = null; } if (this.hasShield) this.attach('Shield', 'shieldBack'); }
     if (name === 'ShieldBash') { this.attach('Shield', 'shieldFront'); this.shieldOut = true; }
@@ -1349,18 +1383,19 @@ export class Player {
     this.endFidget();
     for (const L of this.layers) if (L.kind === 'ov') this.endLayer(L, 0.06);
     this.sheathL = null;
-    const ts = name === 'Whirlwind' ? 1.25 : m.air ? 1.45 : ['Finisher', 'LungeThrust'].includes(name) ? 1.35 : 1.5;
+    const ts = name === 'Whirlwind' ? 1.25 : name === 'SpinFinale' ? 1.3 : name === 'PowerSlide' ? 1.15 : m.air ? 1.45 : ['Finisher', 'LungeThrust'].includes(name) ? 1.35 : 1.5;
     const t0 = chained ? 1 / FPS : 0;
     this.mv = { name, m: { ...m, tech: TECH.has(name), blade: BLADE.has(name), fist: FIST.has(name), bash: name === 'ShieldBash', jar: FIST.has(name) && this.item === 'jar' }, hitSets: m.hits.map(() => new Set()), ringDone: false };
     this.mv.layer = this.layer(name, { ts, fadeIn: chained ? 0.05 : 0.07, t0 });
-    // snap aim: lock target, else the nearest bug roughly where you're pushing
-    const li = this.inDir;
-    const want = li.mag > 0.2 ? Math.atan2(li.mx, li.mz) : this.facing;
+    // snap aim: lock target, else the nearest bug roughly where you're pushing (a powerslide keeps to the way he was
+    // running: it only bends onto a foe nearly dead ahead)
+    const li = this.inDir, slide = name === 'PowerSlide';
+    const want = slide && this.speed > 0.5 ? Math.atan2(this.hv.x, this.hv.z) : li.mag > 0.2 ? Math.atan2(li.mx, li.mz) : this.facing;
     const aim = this.target || this.enemies?.nearest(this.pos, 4.2, (e) =>
-      Math.abs(wrap(Math.atan2(e.pos.x - this.pos.x, e.pos.z - this.pos.z) - want)) < 1.9);
+      Math.abs(wrap(Math.atan2(e.pos.x - this.pos.x, e.pos.z - this.pos.z) - want)) < (slide ? 0.45 : 1.9));
     this.aim = aim;
     if (aim) this.faceTo(aim.pos.x, aim.pos.z, 99, 0);
-    else if (li.mag > 0.2) this.facing = want;
+    else if (li.mag > 0.2 || slide) this.facing = want;
     if (m.air) this.airCount++;
     if (m.plunge) { this.vy = Math.max(this.vy, (m.diveAt ?? 5) > 6 ? 3 : 4); this.plunging = 'rise'; this.plungeMove = this.mv.m; }
     if (m.dodge) { this.hv.copy(this.F.multiplyScalar(m.dodge)); this.vy = 5.4; this.grounded = false; this.iframes = 0.5; }
@@ -1378,17 +1413,20 @@ export class Player {
   updAttack(dt) {
     const mv = this.mv, m = mv.m, f = mv.layer.t * FPS + 1;
     const F = this.F;
+    if (mv.slide && this.inDir.mag > 0.2) this.facing += wrap(Math.atan2(this.inDir.mx, this.inDir.mz) - this.facing) * (1 - Math.exp(-dt * 2.5));   // (steers a little)
     if (m.lunge && f >= m.lunge[0] && f <= m.lunge[1]) {
-      let s = m.lunge[2];
+      // a powerslide starts at the speed he had and bleeds it off along the ground (to under half by the get-up)
+      let s = mv.slide ? mv.slide * (1 - 0.55 * (f - m.lunge[0]) / (m.lunge[1] - m.lunge[0])) : m.lunge[2];
       if (this.aim && !this.aim.dead) {
         const d = Math.hypot(this.aim.pos.x - this.pos.x, this.aim.pos.z - this.pos.z) - this.aim.T.r * this.aim.T.scale;
         s = Math.min(s, Math.max(0, (d - 0.7) * 9));
       }
       this.hv.set(F.x * s, 0, F.z * s);
-    } else if (!m.dodge && !m.side) this.decel(dt, this.grounded ? 9 : 1.2);
+    } else if (mv.slide && f < m.lunge[0]) this.hv.set(this.F.x * mv.slide, 0, this.F.z * mv.slide);   // (dropping into it: no hitch)
+    else if (!m.dodge && !m.side) this.decel(dt, this.grounded ? 9 : 1.2);
     if (f < (m.hits[0]?.[0] ?? 0)) {
       if (this.aim && !this.aim.dead) this.faceTo(this.aim.pos.x, this.aim.pos.z, 14, dt);
-      else if (this.inDir.mag > 0.2) this.facing += wrap(Math.atan2(this.inDir.mx, this.inDir.mz) - this.facing) * (1 - Math.exp(-dt * 10));
+      else if (this.inDir.mag > 0.2 && !mv.slide) this.facing += wrap(Math.atan2(this.inDir.mx, this.inDir.mz) - this.facing) * (1 - Math.exp(-dt * 10));
     }
     // jump attacks fall at full weight (no float)
     this.gravScale = 1;

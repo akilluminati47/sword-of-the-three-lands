@@ -5318,7 +5318,17 @@ function shopItems() {
   // only what you can buy or sell right now, so the list stays short. Ollo's first jar comes full: a purple potion
   const cap = jarCap(), list = [];
   if (G.freeJar && !G.freeJarGot) list.push({ t: 'FREE EMPTY JAR &middot; 0 GEMS', a: () => { G.freeJarGot = true; G.jarsBought = (G.jarsBought || 0) + 1; G.jars.push('empty'); hud.jars(G.jars); sfx('gem'); closeShop(); holdUp('empty', 'EMPTY JAR', ['Gee thanks guys, where did they say they were from again? Oistralia?']); } });
-  if (!G.potionJar && G.jars.length < cap) list.push({ t: `POTION IN A JAR &middot; ${PRICE.first} GEMS`, a: () => { if (!pay(PRICE.first)) return; G.potionJar = true; G.jarsBought = (G.jarsBought || 0) + 1; G.jars.push('potion'); hud.jars(G.jars); closeShop(); holdUp('potion', 'POTION IN A JAR', ['Ollo\'s first jar comes full: a purple potion!', 'Hearts AND magic, all of it. Pick it on the wheel (Tab / LB), then J / X to drink it.', 'Empty, it\'s a club too! Scoop a stinker, catch a fish or a fairy.']); } });
+  if (!G.potionJar && G.jars.length < cap) list.push({ t: `POTION IN A JAR &middot; ${PRICE.first} GEMS`, a: () => {
+    if (!pay(PRICE.first)) return;
+    // (the first jar you ever hold says so; one after the free jar, or in place of a broken one, comes full all the same)
+    const had = (G.jarsBought || 0) > 0 || G.freeJarGot, rep = (G.jarsLost || 0) > (G.jarsReplaced || 0);
+    G.potionJar = true; G.jarsBought = (G.jarsBought || 0) + 1; G.jars.push('potion'); hud.jars(G.jars); closeShop();
+    const n = rep ? (G.jarsReplaced = (G.jarsReplaced || 0) + 1) : 0;
+    const first = rep ? 'A new jar to replace the broken one, and this one comes full: a purple potion!'
+      : had ? `${['', '', 'A second', 'A third'][G.jars.length] || 'Another'} jar, and this one comes full: a purple potion!`
+      : 'Ollo\'s first jar comes full: a purple potion!';
+    holdUp('potion', 'POTION IN A JAR', [first, 'Hearts AND magic, all of it. Pick it on the wheel (Tab / LB), then J / X to drink it.', 'Empty, it\'s a club too! Scoop a stinker, catch a fish or a fairy.'], n === 3 ? () => olloMoreScene() : null);
+  } });
   else if (G.potionJar && G.jars.length < cap) list.push({ t: `EMPTY JAR &middot; ${PRICE.jar} GEMS`, a: () => { if (!pay(PRICE.jar)) return; G.jarsBought = Math.max(G.jarsBought + 1, G.jars.length + 1); G.jars.push('empty'); hud.jars(G.jars); closeShop(); jarBought(); } });
   if (G.jars.includes('empty')) list.push({ t: `PURPLE POTION &middot; ${PRICE.potion} GEMS`, a: () => { if (!pay(PRICE.potion)) return; G.jars[G.jars.indexOf('empty')] = 'potion'; hud.jars(G.jars); closeShop(); holdUp('potion', 'PURPLE POTION', ['Purple potion! Hearts AND magic, all of it. Pick it on the wheel (Tab / LB), then J / X to drink it.']); } });
   const horsePrice = (G.stinkersSold || 0) >= 5 ? Math.round(PRICE.horse / 2) : PRICE.horse;
