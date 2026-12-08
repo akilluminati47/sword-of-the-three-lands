@@ -64,6 +64,8 @@ export function start(onOsBox) {
   // the middle button's autoscroll, mouse 4 / 5's back and forward (browsers go on the button's release)
   for (const ev of ['mousedown', 'mouseup', 'auxclick']) addEventListener(ev, (e) => { if (e.button >= 1 && e.button <= 4 && e.button !== 2 && !typing(e.target)) e.preventDefault(); }, true);
   addEventListener('contextmenu', (e) => { if (!typing(e.target)) e.preventDefault(); }, true);   // (right-click, the menu key, Shift+F10)
+  // no selecting text or dragging pictures by a long press or a slow click (the CSS says so too; this is for the browsers that don't listen)
+  for (const ev of ['selectstart', 'dragstart']) addEventListener(ev, (e) => { if (!typing(e.target)) e.preventDefault(); }, true);
   document.addEventListener('fullscreenchange', relock);
   addEventListener('blur', () => {
     const now = performance.now(), kind = SH.run >= 4 && now - SH.at < 1500 ? 'sticky' : SH.right && now - SH.right > 7000 ? 'filter' : '';

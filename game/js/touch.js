@@ -7,7 +7,8 @@
 //   right corner: the four face buttons in a diamond, as on a pad (large): JUMP north, SWORD west, ROLL east, USE south;
 //   LOCK (LT) and ITEM (RT) in the gaps up left and up right, ITEMS (the wheel) down left, pause down right (small). ROLL held runs, and the
 //   camera eases round behind the run. A tap on the open screen rolls too, a touch held there sprints
-//   left: the d-pad as a small cross (LIGHT, BOOTS, TIP, SONG) above the stick · top right: MAP
+//   left: the d-pad as a small cross (LIGHT, BOOTS, TIP, SONG) above the stick · top right: the corner map itself opens
+//   the big map (a tap on it)
 import { touchFor, setTouch, setAll, current, listeners } from './binds.js';
 import { verbOf } from './hud.js';   // (what the prompt asks for: the USE button's word)
 
@@ -17,7 +18,7 @@ const BTN = [
   // id, label, action (binds.js), size (css class)
   ['sword', 'SWORD', 'sword', 'l'], ['jump', 'JUMP', 'jump', 'l'], ['use', 'USE', 'use', 'l'], ['roll', 'ROLL', 'roll', 'l'],
   ['item', 'ITEM', 'tech', 's'], ['lock', 'LOCK', 'lock', 's'], ['wheel', 'ITEMS', 'wheel', 's'],
-  ['pause', PAUSE_BARS, 'pause', 's'], ['map', 'MAP', 'map', 's'],
+  ['pause', PAUSE_BARS, 'pause', 's'],
   ['light', 'LIGHT', 'light', 'd'], ['boots', 'BOOTS', 'boots', 'd'], ['tip', 'TIP', 'tip', 'd'], ['song', 'SONG', 'ocarina', 'd'],
 ];
 const ALL = ['d', 's', 'm', 'l'];   // (size classes: .td .ts .tm .tl)
@@ -38,7 +39,7 @@ export function setupTouch(input, { G, hud = null, target = () => null, gear = (
     + BTN.map(([id, label, , size]) => `<div class="tbtn t${size}" id="tb-${id}" data-k="${id}"><span>${label}</span></div>`).join('');
   document.body.appendChild(layer);
   const base = layer.querySelector('#joyBase'), knob = layer.querySelector('#joyKnob');
-  const key = Object.fromEntries(BTN.map(([id, , act]) => [id, act]));
+  const key = { ...Object.fromEntries(BTN.map(([id, , act]) => [id, act])), map: 'map' };
   const press = (id, down) => input.touchAction(key[id], down);
   const held = new Map();   // touch id -> button id
   const wheelAt = new Map();   // touch id -> where the finger holding ITEMS was last (its slide picks on the wheel)
@@ -52,6 +53,8 @@ export function setupTouch(input, { G, hud = null, target = () => null, gear = (
       const b = t.target.closest?.('.tbtn');
       if (b?.dataset.k === 'lock') { setLock(!lockOn); held.set(t.identifier, 'lock'); b.classList.add('pressed'); continue; }   // (a toggle on touch: tap on, tap off)
       if (b) { held.set(t.identifier, b.dataset.k); b.classList.add('pressed'); press(b.dataset.k, true); if (b.dataset.k === 'wheel') wheelAt.set(t.identifier, { x: t.clientX, y: t.clientY }); continue; }
+      const mm = mapAt(t.clientX, t.clientY);
+      if (mm) { held.set(t.identifier, 'map'); mm.classList.add('tap'); press('map', true); continue; }
       startPad(t);
     }
     e.preventDefault();
@@ -65,12 +68,21 @@ export function setupTouch(input, { G, hud = null, target = () => null, gear = (
           if (id !== 'lock') press(id, false);   // (the toggle stays as it is)
           const el = layer.querySelector(`#tb-${id}`);
           if (el) { el.classList.remove('pressed'); letGo(el); }
+          if (id === 'map') for (const m of maps) m.classList.remove('tap');
         }
         continue;
       }
       endPad(t);
     }
   };
+  // the corner map (the island's, or the keep's) is its own button: a tap opens the big map. A little past its frame
+  // counts, so a thumb near the corner finds it
+  const maps = ['mmap', 'kmap'].map((id) => document.getElementById(id)).filter(Boolean);
+  const mapAt = (x, y) => maps.find((m) => {
+    if (m.classList.contains('hidden') || !G.hasMap && m.id === 'mmap') return false;
+    const r = m.getBoundingClientRect();
+    return r.width > 0 && x > r.left - 10 && x < r.right + 10 && y > r.top - 10 && y < r.bottom + 10;
+  });
   // letting go: a ring goes out from the button (restarted for a quick second tap)
   const letGo = (el) => { el.classList.remove('let'); void el.offsetWidth; el.classList.add('let'); };
   layer.addEventListener('animationend', (e) => { if (e.animationName === 'tlet') e.target.classList?.remove('let'); });
@@ -101,7 +113,7 @@ export function setupTouch(input, { G, hud = null, target = () => null, gear = (
     input.stick.x = input.stick.y = 0;
   };
   goHome();
-  addEventListener('resize', () => { if (joyId === null) goHome(); });
+  addEventListener('viewsize', () => { if (joyId === null) goHome(); });
 
   function startPad(t) {
     fingers[t.identifier] = { x: t.clientX, y: t.clientY };
@@ -203,7 +215,7 @@ export function setupTouch(input, { G, hud = null, target = () => null, gear = (
       el.style.cssText = css; el.className = cls;
     }
   }
-  addEventListener('resize', () => { if (arranging) slotsAt(); });
+  addEventListener('viewsize', () => { if (arranging) slotsAt(); });
   function snapTo(el, px, py) {
     const slot = slots.find((s) => Math.hypot(s.x - px, s.y - py) < SNAP * 1.5);
     if (slot) return [slot.x, slot.y, true];
@@ -252,7 +264,7 @@ export function setupTouch(input, { G, hud = null, target = () => null, gear = (
   layer.addEventListener('pointerup', drop);
   layer.addEventListener('pointercancel', drop);
 
-  // each frame: shown in play only; the map, boots and song buttons once you have them
+  // each frame: shown in play only; the boots and song buttons once you have them
   let was = '', icon = null;
   const itemBox = document.getElementById('item'), itemBtn = layer.querySelector('#tb-item');
   const useBtn = layer.querySelector('#tb-use'), swordBtn = layer.querySelector('#tb-sword'), swordSpan = swordBtn.querySelector('span'), labels = { use: 'USE', sword: 'SWORD', roll: 'ROLL' };
@@ -300,10 +312,9 @@ export function setupTouch(input, { G, hud = null, target = () => null, gear = (
         else if (lockHad && (lockLost += 1 / 60) > 1.2) setLock(false);
       }
       document.body.classList.toggle('playing', G.state === 'play');
-      const st = `${!!G.hasMap}${!!G.hasBoots}${!!G.hasOcarina}`;
+      const st = `${!!G.hasBoots}${!!G.hasOcarina}`;
       if (st !== was) {
         was = st;
-        layer.querySelector('#tb-map').style.display = G.hasMap ? '' : 'none';
         layer.querySelector('#tb-boots').style.visibility = G.hasBoots ? '' : 'hidden';
         layer.querySelector('#tb-song').style.visibility = G.hasOcarina ? '' : 'hidden';
       }
@@ -311,6 +322,7 @@ export function setupTouch(input, { G, hud = null, target = () => null, gear = (
         for (const id of held.values()) press(id, false);
         held.clear(); joyId = camId = pinchId = null; goHome();
         layer.querySelectorAll('.pressed').forEach((b) => b.classList.remove('pressed'));
+        for (const m of maps) m.classList.remove('tap');
       }
     },
   };

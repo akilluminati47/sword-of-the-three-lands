@@ -88,7 +88,7 @@ import { isIcon, iconImg, iconText, iconHTML } from './icons.js';
 export { keyCap };
 export const keyCaps = (s) => String(s).replace(/\bWASD\b/g, () => ['W', 'A', 'S', 'D'].map(keyCap).join('')).replace(/\b[A-Z]\b/g, (c) => keyCap(c));
 // on touch, a pad button reads as the on-screen button that does the same (touch.js)
-const TOUCH = { A: 'USE', B: 'ROLL', X: 'SWORD', Y: 'JUMP', LT: 'LOCK', RT: 'ITEM', LB: 'ITEMS', RB: 'ITEMS', START: 'PAUSE', '▼': 'BOOTS', '◀': 'SONG', '▲': 'LIGHT', '▶': 'TIP', L3: 'SPRINT', R3: 'SNEAK',
+const TOUCH = { A: 'USE', B: 'ROLL', X: 'SWORD', Y: 'JUMP', LT: 'LOCK', RT: 'ITEM', LB: 'ITEMS', RB: 'ITEMS', START: 'PAUSE', SELECT: 'A TAP ON THE MAP','▼': 'BOOTS', '◀': 'SONG', '▲': 'LIGHT', '▶': 'TIP', L3: 'SPRINT', R3: 'SNEAK',
   DPUP: 'UP', DPDOWN: 'DOWN', DPLEFT: 'LEFT', DPRIGHT: 'RIGHT', LSTICK: 'UP / DOWN' };
 
 // the 3D font (build_font3d.py): any text set in the logo's extruded gold, glyph by glyph. Size follows font-size.

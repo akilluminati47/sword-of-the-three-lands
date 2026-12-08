@@ -66,15 +66,30 @@ const pipe = new PS1Pipeline(renderer);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 420);
 let baseFov = 55;   // 55 degrees up and down on a wide screen; a tall one opens it up so the sides aren't lost
+// the screen's real size is the canvas's own box (pinned to the window in CSS): phone browsers slide their bars in and out,
+// turn, go fullscreen, and don't always say so with a resize, so it's checked on every hint and twice a second as well
+let viewW = 0, viewH = 0;
 function resize() {
-  renderer.setSize(innerWidth, innerHeight, false);
-  pipe.setSize(innerWidth, innerHeight);
-  camera.aspect = innerWidth / innerHeight;
+  const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
+  if (!w || !h || (w === viewW && h === viewH)) return;
+  viewW = w; viewH = h;
+  const root = document.documentElement.style;
+  root.setProperty('--W', w + 'px'); root.setProperty('--H', h + 'px'); root.setProperty('--vh', h / 100 + 'px');
+  renderer.setSize(w, h, false);
+  pipe.setSize(w, h);
+  camera.aspect = w / h;
   baseFov = camera.aspect >= 1.3 ? 55 : 55 + (1.3 - Math.max(0.45, camera.aspect)) / 0.85 * 30;
   camera.fov = baseFov;
   camera.updateProjectionMatrix();
+  dispatchEvent(new Event('viewsize'));   // (the touch stick's home and the like follow it)
 }
 addEventListener('resize', resize);
+visualViewport?.addEventListener('resize', resize);
+addEventListener('orientationchange', () => { resize(); setTimeout(resize, 250); setTimeout(resize, 700); });
+document.addEventListener('fullscreenchange', resize);
+document.addEventListener('visibilitychange', resize);
+if (window.ResizeObserver) new ResizeObserver(resize).observe(canvas);
+setInterval(resize, 500);
 resize();
 
 // ---------------------------------------------------------------- world, hero, critters
@@ -1511,7 +1526,7 @@ const TEXT_SPEEDS = [['SLOW', 26], ['NORMAL', 46], ['FAST', 90]], PIXELS = [['CH
 function applySettings(save = true) {
   audio.setVolumes({ master: SET.master / 10, music: SET.music / 10, sfx: SET.sfx / 10 });
   box.cps = TEXT_SPEEDS[SET.text][1];
-  if (pipe.lines !== PIXELS[SET.pixels][1]) { pipe.lines = PIXELS[SET.pixels][1]; resize(); }
+  if (pipe.lines !== PIXELS[SET.pixels][1]) { pipe.lines = PIXELS[SET.pixels][1]; viewW = 0; resize(); }
   if (pipe.post?.material.uniforms.uDither) pipe.post.material.uniforms.uDither.value = SET.dither ? 1 : 0;
   input.rumbleOff = !SET.rumble;
   if (!SET.rumble) input.stopRumble();
