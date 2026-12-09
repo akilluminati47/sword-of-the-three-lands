@@ -9423,6 +9423,9 @@ const npcAt = (k, dist = 2.2) => () => {
 const outsideAt = (x, z, faceX, faceZ) => () => { const p = V(x, 0, z); p.y = world.ground(x, z, world.terrain(x, z) + 3); return { p, f: Math.atan2(faceX - x, faceZ - z) }; };
 const roofAt = () => { const p = fortress.L(452, 0); p.y = fortress.roofY + 0.1; return { p, f: Math.atan2(fortress.d.x, fortress.d.z) }; };   // (the roof's far end: his guards still between you and the door)
 const nearBeast = (k) => () => { const h = beasts[k].home, dir = h.clone().setY(0).normalize(), p = h.clone().addScaledVector(dir, -30); p.y = world.terrain(p.x, p.z); return { p, f: Math.atan2(h.x - p.x, h.z - p.z) }; };
+const denView = () => { const h = grottos.holes.find((x) => x.den === 0); if (!h) return null; const s = h.shrine || V(0, 0, 0), dx = s.x - h.p.x, dz = s.z - h.p.z, L = Math.hypot(dx, dz) || 1; return outsideAt(h.p.x + dx / L * 40, h.p.z + dz / L * 40, h.p.x, h.p.z)(); };
+const roostView = () => outsideAt(roost.stair.x + 22, roost.stair.z + 22, roost.stair.x, roost.stair.z)();
+const eyrieView = () => { const E = drift.eyrie.c, p = V(E.x + 3, E.y + 0.3, E.z); return { p, f: Math.atan2(E.x - p.x, E.z - p.z) }; };
 const gateAt = () => { const p = castle.at(0, 25); p.y = world.ground(p.x, p.z, p.y + 3); return { p, f: castle.yaw + Math.PI }; };
 const padAt = () => { const p = isle.padAt(4.5); return { p, f: castle.yaw + Math.PI }; };
 // in a dungeon: just outside a room (in the one before it), facing its door; that door open, or its boss key in hand
@@ -9481,6 +9484,15 @@ const DEBUG = [
   { key: 'bones', name: 'His bones rise', at: roofAt, go: () => { enterGharnQuiet(); gk.fight(); G.gkStage = 'fight'; gk.e.hp = 1; gk.go('stun'); gk.hurt(1, gk.e.center); } },
   { key: 'end', name: 'The end of him, and THE END', at: roofAt, go: () => { enterGharnQuiet(); gk.fight(); gk.skeleton(); G.gkStage = 'bones'; if (G.hasHammer) { player.setItem('hammer'); hud.item('hammer'); } gk.go('sstun'); gk.e.hp = 1; gk.hurt(1, gk.e.center); } },
   { key: 'crew', name: 'Kip\'s crew and the black horse', has: (d) => { d.gharnDone = true; d.won = true; d.events = { ...(d.events || {}), aWon: true, aRuns: 1, rWon: true, rRuns: 1, rWins: 1, fAsk: true, fWon: true, fRuns: 1, fWins: 1 }; d.coins = 600; jarsOf('empty', 'empty', 'empty')(d); d.tildaFish = 2; }, at: npcAt('kip') },
+  // the Beasts' Cradle (the expansion), on top of the finished game: one jump a chapter
+  { key: 'den', name: "A beast's den rises (Mossgrove)", has: (d) => { Object.assign(d, { dens: [0, 0, 0], roost: [0, 0], gales: [[0, 0], [0, 0], [0, 0]], galeCharm: false, vault: [0, 0, 0, 0, 0], longChain: false, drift: [0, 0], cradleDone: false, trackQ: null }); }, at: denView },
+  { key: 'fern', name: "Fern's thanks (a den cleared)", has: (d) => { d.dens = [2, 0, 0]; }, at: npcAt('fern') },
+  { key: 'roost', name: "Wren and the Beasts' Roost", has: (d) => { d.dens = [2, 2, 2]; }, at: npcAt('wren') },
+  { key: 'winds', name: 'Tilda and the three winds', has: (d) => { d.roost = [2, 1]; }, at: npcAt('tilda') },
+  { key: 'vault', name: 'Bram and the Windworn Vault', has: (d) => { d.gales = [[2, 1], [2, 1], [2, 1]]; d.galeCharm = true; }, at: npcAt('bram') },
+  { key: 'drift', name: 'The Drift comes down', has: (d) => { d.vault = [1, 1, 1, 1, 1]; d.longChain = true; }, at: roostView, go: () => drift.api.come() },
+  { key: 'eyrie', name: 'The Eyrie (the nest)', has: (d) => { d.drift = [1, DRIFT_N - 1]; }, at: eyrieView },
+  { key: 'cradle', name: "Bram's tale: the Beasts' Cradle", has: (d) => { d.drift = [2, DRIFT_N]; }, at: npcAt('bram') },
 ];
 // a dungeon cleared up to a room: everything you can reach without going through it solved, its chests open (the
 // map and compass among them), its doors open; the room itself and what lies past it as they were

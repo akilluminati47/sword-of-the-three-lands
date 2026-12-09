@@ -81,12 +81,23 @@ const tree = [
     ['end', 'The end of him, and THE END'],
     ['crew', "Kip's crew and the black horse"],
   ]],
+  ["The Beasts' Cradle (expansion)", [
+    ['den', "A beast's den rises (Mossgrove)"],
+    ['fern', "Fern's thanks (a den cleared)"],
+    ['roost', "Wren and the Beasts' Roost"],
+    ['winds', 'Tilda and the three winds'],
+    ['vault', 'Bram and the Windworn Vault'],
+    ['drift', 'The Drift comes down'],
+    ['eyrie', 'The Eyrie (the nest)'],
+    ['cradle', "Bram's tale: the Beasts' Cradle"],
+  ]],
 ];
 // what each "!" is about (newsOf in ../js/main.js)
 const WHY = { sigils: 'the sigils', handin: 'hand in a sigil', owes: 'Ollo owes you', freejar: 'FREE JAR', deal: 'the key deal', tourney: 'the tournament',
   race: 'the race', hay: 'mind the horse', map: 'a map', mapped: 'map done: paid', 'fairies?': 'fairy quest', pixie: 'a fairy for her', 'fish?': 'fish quest',
   'fish!': 'hand in fish', icefish: 'Fish Grotto', crew: 'the black horse', jars: 'BROKEN JARS', bag: 'gem bag', bag2: 'giant gem bag', sky: 'the sky base',
-  fortress: 'the fortress', door: 'the roof door', hunt: 'the hunt', gharn: 'Gharn' };
+  fortress: 'the fortress', door: 'the roof door', hunt: 'the hunt', gharn: 'Gharn',
+  'cr:ask': 'follow the tracks', 'cr:thanks': 'den cleared: thanks', 'cr:roost': 'the Roost', 'cr:winds': 'the three winds', 'cr:vault': 'the vault', 'cr:cradle': 'the nest' };
 const nice = (name) => name.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
 const ul = document.getElementById('tree');
 let n = 0;
