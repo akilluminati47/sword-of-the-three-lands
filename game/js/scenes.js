@@ -545,7 +545,7 @@ export function tipFor(e) {
   }
   return (TIPS[e.kind] || 'Keep moving and strike when it opens up!') + (e.dark ? ' Dark ones hit harder.' : '');
 }
-export function hintFor(G, unlocked) {
+export function hintFor(G, unlocked, quest = '') {   // (quest: the next step of a quest under way, when the story has none)
   const n = G.got.filter(Boolean).length;
   if (!G.bossDone && (!G.metBram || G.sigilHeld)) return n ? 'Take the sigils to Elder Bram in the village!' : 'Elder Bram in the village wants a word. Look for the "!".';
   if (n < 3) return `Find the three sigils (${n}/3). The compass marks them.`;
@@ -556,5 +556,6 @@ export function hintFor(G, unlocked) {
   if (!G.huntOn) return 'Elder Bram wants a word. He\'s in the village.';
   if (!G.beastsDone) return 'Hunt the beasts. The compass shows where.';
   if (G.skyOpen && !G.won) return 'Ride the beam up to the sky base!';
+  if (quest) return quest;
   return 'Lock on to a foe (Q / LT), then ask me (T / \u25B6)!';
 }

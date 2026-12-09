@@ -22,6 +22,10 @@ an ocarina, jars, potions, Wren's map, gems, heart containers and boss keys.
 
 **Save the Three Lands:** Elder Bram tells how Lord Gharn cursed the sword and how the sigils sealed it. Bring them home and draw it.
 
+**The Beasts' Cradle:** once a beast falls, its tracks lead away from its shrine. Follow them to hidden dens, a stair up to the Beasts' Roost, the Windkeepers' three Gale Spires, the Windworn Vault and the Drift, a trail of floating rocks up to the Eyrie. The villagers send you, Pip has opinions, and Elder Bram knows how it ends.
+
+**Quests:** the pause menu's QUESTS page lists every story, Cradle and side quest with its steps. Track one and the compass points the way.
+
 **After the end:** the story runs on to Gharn's sea fortress and his last stand, and the archery tournament, the horse races (a new course every run) and Tilda's ice fishing can be played again and again.
 
 **Co-op:** up to three heroes online (light the treehouse lamp). The host leads the story: every cutscene they start plays for the whole party, each hero gets their own sword, bow and fire arrows in it, and everyone goes into the host's boss fights. Chats with the villagers show as speech bubbles for the others.

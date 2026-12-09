@@ -34,6 +34,8 @@ import { BIOME_MIX } from './enemies.js';
 import { Beast } from './beasts.js';
 import { Chainshot, segDist, CHAIN_RANGE, setChainRange } from './chainshot.js';
 import { Drift, DRIFT_N } from './drift.js';
+import { KIND, allStates, trackedPoint, questHint, QuestWatch } from './quests.js';
+import { GIVE, PIP_NEEDS, CHAT, chatKey, denRiseBeats, roostRiseBeats, vaultRiseBeats, driftBeats, eyrieBeats, bramCradleBeats } from './cradle.js';
 import { placeVault, dressVault, buildVault, updateVault, raiseVaultNow, vaultDoorAt, VAULT_Y } from './vault.js';
 import { Shadows } from './shadows.js';
 import { Intro } from './intro.js';
@@ -1434,7 +1436,8 @@ function afterIntro() {
 }
 
 // everything a storyboard needs
-const ctx = { G, world, player, fx, sfx, hud, audio, camera, npcs, boss, castle, enemies, shot: (p, l, dt, k) => shot(p, l, dt, k) };
+const ctx = { G, world, player, fx, sfx, hud, audio, camera, npcs, boss, castle, enemies, shot: (p, l, dt, k) => shot(p, l, dt, k),
+  shotFree: (p, l, dt, k = 6) => { camera.position.lerp(p, 1 - Math.exp(-dt * k)); G.camLook = (G.camLook || l.clone()).lerp(l, 1 - Math.exp(-dt * k)); camera.lookAt(G.camLook); } };   // (shotFree: no pulling in for walls; the Cradle's wide shots)
 
 // A story scene (a cutscene that moves the story on: the sword, Bram, a boss rising or falling, the keep, the end) is
 // HERO 1's in a lobby. Played there, it's played for everyone: every guest is brought to watch it (main.js partyWatch),
@@ -1519,7 +1522,7 @@ function snapshot() {
     pos: safePos().toArray(), facing: Number.isFinite(player.facing) ? player.facing : 0, checkpoint: G.checkpoint && G.checkpoint.toArray().every(Number.isFinite) ? G.checkpoint.toArray() : null, keep: keep.snapshot(),
     throneDone: !!G.throneDone, huntOn: !!G.huntOn, skyOpen: !!G.skyOpen, inSky: !!G.inSky, hasBoots: !!G.hasBoots, hasHammer: !!G.hasHammer,
     wispDone: !!G.wispDone, shellDone: !!G.shellDone, sky: skyBase.snapshot(),
-    coins: G.coins, jars: G.jars.slice(), jarsBought: G.jarsBought, oskaIntro: !!G.oskaIntro, freeJar: !!G.freeJar, freeJarGot: !!G.freeJarGot, hasMap: !!G.hasMap, mapPaid: !!G.mapPaid, heard: G.heard, toBram: !!G.toBram, bramHunt: !!G.bramHunt, post: { jb: G.jarsBroken || 0, jl: G.jarsLost || 0, jr: G.jarsReplaced || 0, kit: G.kitAsk || 0, kitDone: !!G.kitDone, kb: G.kitBase || 0, kn: G.kitNeed || 0, bag1: !!G.bag1, bag2: !!G.bag2, purse: G.purse || 999, brw: !!G.blackRaceWon, brr: G.blackRaceRuns || 0, cs: !!G.crewSetup }, tildaFish: G.tildaFish || 0, tildaFishN: G.tildaFishN || 0, stinkersSold: G.stinkersSold || 0, potionJar: !!G.potionJar, mapSeen: wmap.save(), holesFound: grottos.holes.map((h, i) => (h.found ? i : -1)).filter((i) => i >= 0), tildaAsk: !!G.tildaAsk, tildaGiven: G.tildaGiven || 0, stinkers: G.stinkers || 0, metOllo: !!G.metOllo, bootsOn: G.bootsOn !== false, dens: G.dens.slice(), roost: [roost.state, roost.won ? 1 : 0], gales: gales.snapshot(), galeCharm: !!G.galeCharm, vault: [vaultHole.state, +!!vaultHole.prog.a, +!!vaultHole.prog.b, +!!vaultHole.prog.won, +!!vaultHole.prog.done], longChain: !!G.longChain, drift: drift.snapshot(),
+    coins: G.coins, jars: G.jars.slice(), jarsBought: G.jarsBought, oskaIntro: !!G.oskaIntro, freeJar: !!G.freeJar, freeJarGot: !!G.freeJarGot, hasMap: !!G.hasMap, mapPaid: !!G.mapPaid, heard: G.heard, toBram: !!G.toBram, bramHunt: !!G.bramHunt, post: { jb: G.jarsBroken || 0, jl: G.jarsLost || 0, jr: G.jarsReplaced || 0, kit: G.kitAsk || 0, kitDone: !!G.kitDone, kb: G.kitBase || 0, kn: G.kitNeed || 0, bag1: !!G.bag1, bag2: !!G.bag2, purse: G.purse || 999, brw: !!G.blackRaceWon, brr: G.blackRaceRuns || 0, cs: !!G.crewSetup }, tildaFish: G.tildaFish || 0, tildaFishN: G.tildaFishN || 0, stinkersSold: G.stinkersSold || 0, potionJar: !!G.potionJar, mapSeen: wmap.save(), holesFound: grottos.holes.map((h, i) => (h.found ? i : -1)).filter((i) => i >= 0), tildaAsk: !!G.tildaAsk, tildaGiven: G.tildaGiven || 0, stinkers: G.stinkers || 0, metOllo: !!G.metOllo, bootsOn: G.bootsOn !== false, cradleDone: !!G.cradleDone, trackQ: G.trackQ || null, dens: G.dens.slice(), roost: [roost.state, roost.won ? 1 : 0], gales: gales.snapshot(), galeCharm: !!G.galeCharm, vault: [vaultHole.state, +!!vaultHole.prog.a, +!!vaultHole.prog.b, +!!vaultHole.prog.won, +!!vaultHole.prog.done], longChain: !!G.longChain, drift: drift.snapshot(),
     olloSpent: G.olloSpent || 0, fish: G.fishCaught || 0, fairies: G.fairiesJarred || 0, at: Date.now(), layout: binds.current(),
     hasHorse: !!G.hasHorse, hasOcarina: !!G.hasOcarina, horse: G.hasHorse ? [steed.pos.x, steed.pos.y, steed.pos.z, steed.yaw] : null,
     kipHay: !!G.kipHay, oldSword: G.oldSword || null, darkCleared: !!G.darkCleared, gharnDone: !!G.gharnDone, fort: { revealed: !!G.fortRevealed, door: !!G.fortDoorSeen, quest: G.keyQuest || 0, key: !!G.fortKey, open: !!G.fortOpen, deal: !!G.keyDealHeard, pris: G.prisonerPotions || 0, free: !!G.prisonerFree, chainAt: G.chainAt || null, chainPrice: !!G.chainPrice, jail: !!G.jailSeen, horde: !!G.gkHordeDone, gangs: gangs?.save?.() || null }, events: { tAsk: !!G.tourneyAsk, aWon: !!G.archeryWon, aRuns: G.archeryRuns || 0, rAsk: !!G.raceAsk, rWon: !!G.raceWon, rRuns: G.raceRuns || 0, rWins: G.raceWins || 0, fAsk: !!G.fishAsk, fRuns: G.fishRuns || 0, fWins: G.fishWins || 0, fWon: !!G.fishWon }, hasPegasus: !!G.hasPegasus, pegasus: G.hasPegasus ? [pegasus.pos.x, pegasus.pos.y, pegasus.pos.z, pegasus.yaw] : null,
@@ -1666,6 +1669,7 @@ function menuItems() {
   if (MENU.page.startsWith('coop')) return coop.items(MENU.page);   // the lamp's lobby menu (coop.js)
   if (MENU.page === 'main') return [
     { t: 'RESUME', a: () => setPause(false) },
+    { t: 'QUESTS', a: () => openMenu('quests') },
     ...(coop.on ? [{ t: 'CO-OP', a: () => openMenu('coop') }] : []),
     { t: 'SAVE GAME', a: () => openMenu('save') },
     { t: 'LOAD GAME', a: () => openMenu('load') },
@@ -1673,6 +1677,8 @@ function menuItems() {
     { t: 'CONTROLS', a: () => openControls() },
     { t: 'QUIT TO TITLE', a: () => { location.search = `?seed=${seed}`; } },
   ];
+  if (MENU.page === 'quests') return questItems();
+  if (MENU.page.startsWith('quest:')) return questPage(MENU.page.slice(6));
   if (MENU.page === 'settings') return [...settingItems(), { t: 'BACK', a: () => menuBack() }];
   if (MENU.page === 'remap') return remapItems();
   if (MENU.page === 'choice') return MENU.choices || [];
@@ -1685,13 +1691,15 @@ function menuItems() {
 function openMenu(page, from) {
   MENU.page = page; MENU.sel = 0; MENU.msg = '';
   if (from) MENU.from = from;
-  MENU.title = page.startsWith('coop') ? 'CO-OP' : page === 'save' ? 'SAVE GAME' : page === 'load' ? 'LOAD GAME' : page === 'settings' ? 'SETTINGS' : page === 'remap' ? 'CONTROLS' : page === 'shop' ? 'OLLO\'S CARPET' : 'PAUSED';
+  MENU.title = page === 'quests' ? 'QUESTS' : page.startsWith('quest:') ? (allStates(questCtx()).find((x) => x.q.id === page.slice(6))?.q.title || 'QUEST') : page.startsWith('coop') ? 'CO-OP' : page === 'save' ? 'SAVE GAME' : page === 'load' ? 'LOAD GAME' : page === 'settings' ? 'SETTINGS' : page === 'remap' ? 'CONTROLS' : page === 'shop' ? 'OLLO\'S CARPET' : 'PAUSED';
   renderMenu();
 }
 function renderMenu() {
   const items = menuItems();
   $('menutitle').innerHTML = (hud.plate(MENU.title) || t3d(MENU.title)) + (MENU.page === 'shop' ? `<small class="gemcount">${t3d(`${G.coins}`)}${hud.gemIcon() ? `<img class="gemimg" src="${hud.gemIcon()}" alt="">` : ''}</small>` : '');
-  $('menu').classList.toggle('striped', MENU.page === 'settings' || MENU.page === 'remap');
+  $('menu').classList.toggle('striped', MENU.page === 'settings' || MENU.page === 'remap' || MENU.page.startsWith('quest'));
+  $('menu').classList.toggle('qlog', MENU.page.startsWith('quest'));
+  $('menutitle').classList.toggle('qt', MENU.page.startsWith('quest:'));   // (a quest's long name, smaller)
   $('menu').classList.toggle('cols', MENU.page === 'main');
   $('menu').innerHTML = items.map((it, k) => (it.field ? fieldRow(it, k) : it.slider
     ? `<div class="mi slider${k === MENU.sel ? ' sel' : ''}" data-k="${k}"><span class="lbl">${t3d(it.t)}</span><span class="bar" data-key="${it.slider.k}" data-lo="${it.slider.lo}"><i style="width:${SET[it.slider.k] * 10}%"></i></span><b class="val">${SET[it.slider.k]}</b></div>`
@@ -1732,6 +1740,7 @@ const endDrag = () => { MENU.drag = null; };
 $('menu').addEventListener('pointerup', endDrag);
 $('menu').addEventListener('pointercancel', endDrag);
 function menuBack() {
+  if (MENU.page.startsWith('quest:')) { const k = MENU.qsel || 0; openMenu('quests'); MENU.sel = Math.min(k, menuItems().length - 1); renderMenu(); return; }
   if (MENU.page === 'remap') { openMenu('settings'); return; }
   if (MENU.from === 'coop') { coop.back(); return; }
   if (MENU.from === 'shop') { closeShop(); return; }
@@ -2011,6 +2020,7 @@ function bootFromSave(d) {
   roost.load(G.dens.every((n) => n === 2) ? d.roost?.[0] : 0, d.roost?.[1]); G.roost = roost.state;
   gales.load(d.gales); G.gales = gales.sites.map((S) => S.state); G.galeCharm = !!d.galeCharm && G.gales.every((n) => n === 2);
   loadVault(G.galeCharm ? d.vault : null); G.longChain = !!d.longChain && vaultHole.prog.done; setChainRange(G.longChain ? 30 : 20); drift.load(d.drift, G.longChain);
+  G.cradleDone = !!d.cradleDone && drift.state === 2; G.trackQ = typeof d.trackQ === 'string' ? d.trackQ : null; G.eggShown = drift.state === 2; questsQuiet();
   for (const h of grottos.holes) if (h.den != null) { const up = G.dens[h.den] >= 1; h.state = up ? 1 : 0; h.rise = up ? 1 : 0; h.mesh.visible = up; if (up) { h.mesh.position.y = h.top; solidifyDen(grottos, h); h.found ||= G.dens[h.den] === 2; } }
   const fo = d.fort || {}, ev = d.events || {};
   Object.assign(G, { fortRevealed: !!fo.revealed, fortDoorSeen: !!fo.door, keyQuest: fo.quest || 0, fortKey: !!fo.key, fortOpen: !!fo.open, keyDealHeard: !!fo.deal,
@@ -3812,6 +3822,7 @@ ctx.giveBow = giveBow;
 function storyTalk(folk) {
   const k = folk.f.key, rd = !!riding();
   if (k === 'prisoner') return true;
+  if (cradleNews(folk) && cradleNews(folk) !== G.heard[k]) return true;   // (the Cradle: a giver's news, HERO 1's to hear)
   if (k === 'oska') return (G.chainAt === 'ollo' && G.chainPrice) || (G.keyQuest >= 2 && !G.tourneyAsk);
   if (k === 'kit') return !rd && !G.kitDone;
   if (k === 'kib') return !rd && (!G.bag1 || (G.blackRaceWon && !G.bag2));   // (the purse is HERO 1's: its bag comes to all)
@@ -4877,7 +4888,8 @@ function newsOf(n) {
   if (k === 'prisoner') return G.prisonerFree ? '' : (G.prisonerPotions || 0) >= 3 ? 'chain' : 'weak';
   if (k === 'oska' && G.chainAt === 'ollo' && G.chainPrice) return 'chain';   // (then Oska: OI!)
   if (k === 'oska') return !G.oskaIntro && !G.metOllo ? 'owes' : G.keyQuest >= 2 && !G.tourneyAsk ? 'tourney' : '';
-  if (k === 'saffron') return G.tourneyAsk && !G.archeryWon ? 'tourney' : '';
+  if (k === 'saffron') return G.tourneyAsk && !G.archeryWon ? 'tourney' : cradleNews(n);
+  if (k === 'fern' || k === 'holly') return cradleNews(n);   // (the Cradle: their beast's tracks, then their thanks)
   if (k === 'bramble') return G.raceAsk && !G.raceWon ? 'race' : '';
   // Tilda and Wren mark only their jobs: Tilda's fish and Wren's fairies once you own a jar, Wren's map
   if (k === 'kit') return !G.kitAsk ? 'crew' : !G.kitDone && (G.jarsBroken || 0) - (G.kitBase || 0) >= (G.kitNeed || 3) ? 'jars' : '';
@@ -4886,19 +4898,19 @@ function newsOf(n) {
     if (G.jars.length && !G.tildaFish) return 'fish?';
     if (G.tildaFish === 1 && G.jars.includes('fish')) return 'fish!';
     if (G.hasHammer && !G.fishAsk) return 'icefish';   // (her Fish Grotto)
-    return '';
+    return cradleNews(n);   // (the Windkeepers' rings)
   }
   if (k === 'wren') {   // the map and the fairies run side by side: either can be turned in first
     if (!G.hasMap) return 'map';
     if (!G.mapPaid && (G.mapPct || 0) >= 0.97) return 'mapped';
     if (G.jars.length && !G.tildaAsk) return 'fairies?';
     if (G.tildaAsk && G.jars.includes('pixie') && (G.tildaGiven || 0) < FAIRY_ROUND.length) return 'pixie';
-    return '';
+    return cradleNews(n);   // (where the den fires meet)
   }
   if (k === 'kip' && G.swordDrawn && !G.oldSword) return 'oldsword';   // (the old blade: he wants it)
   if (k === 'kip') return !G.oldSword ? '' : G.hasHorse && G.hasPegasus && !G.kipHay ? 'hay' : G.keyQuest >= 2 && G.kipHay && !G.raceAsk ? 'race' : '';   // (all after the old sword's his)   // (just tips; then his ask to mind the brown horse)
   if (k === 'bram' && !G.bossDone) return !G.metBram ? 'sigils' : G.sigilHeld ? 'handin' : '';   // (the sword's tale; sigils to hand in)
-  if (k === 'bram') { if (G.toBram) return 'gharn'; if (G.throneDone && !G.skyOpen && !G.won) return 'sky'; if (G.won && !G.fortRevealed) return 'fortress'; if (G.fortDoorSeen && !G.keyQuest) return 'door'; if (G.swordDrawn && G.huntOn && !G.beastsDone && !G.bramHunt) return 'hunt'; }
+  if (k === 'bram') { if (G.toBram) return 'gharn'; if (G.throneDone && !G.skyOpen && !G.won) return 'sky'; if (G.won && !G.fortRevealed) return 'fortress'; if (G.fortDoorSeen && !G.keyQuest) return 'door'; if (G.swordDrawn && G.huntOn && !G.beastsDone && !G.bramHunt) return 'hunt'; const cn = cradleNews(n); if (cn) return cn; }
   if (n.f.lines || k === 'ollo' || G.won) return '';
   return 'st:' + st + (st === 'hunt' && G.beastsDone ? '+' : '');   // (their chapter's lines)
 }
@@ -5532,7 +5544,10 @@ grottos.api = {
   sfx: (n, o) => sfx(n, o), fx, say: (t, key, every = 0) => pipSay(t, key, every), hurt: (from) => player.hurt(1, from, false),
   solved: (k) => G.dens[k] === 2,
   spawn: (kind, x, z, y) => enemies.spawn(kind, x, z, { y }), kill: (e) => enemies.kill(e, player), freeze: (e, secs) => enemies.freeze(e, secs),
-  rising: (h) => { G.dens[h.den] = Math.max(G.dens[h.den], 1); sfx('quake', { vol: 1 }); sfx('slam', { rate: 0.5, vol: 1 }); pipSay(DENS[h.den].hint, 'denhint' + h.den); hud.banner('SOMETHING IS RISING', ''); },
+  rising: (h) => {
+    G.dens[h.den] = Math.max(G.dens[h.den], 1);
+    cradleScene(() => denRiseBeats(ctx, h, DENS[h.den]), () => { sfx('quake', { vol: 1 }); sfx('slam', { rate: 0.5, vol: 1 }); pipSay(DENS[h.den].hint, 'denhint' + h.den); hud.banner('SOMETHING IS RISING', ''); });
+  },
   risen: (h) => { sfx('sigil', { vol: 0.5, rate: 0.7 }); },
   reward: (k, room) => denReward(k),
 };
@@ -5552,7 +5567,7 @@ function denReward(k) {
     pipSay("A map of every burrow Dunemaw dug! Look at Wren's map: holes and fountains, all marked.", "denchart");
   }
   G.dens[k] = 2;
-  if (G.dens.every((n) => n === 2)) setTimeout(() => pipSay('That was the last den! Their fires all point the same way... at that floating rock in the sky!', 'densall'), 2500);
+  if (G.dens.every((n) => n === 2)) later(2.5, () => pipSay('That was the last den! Their fires all point the same way... at that floating rock in the sky!', 'densall'));
   return true;
 }
 // the Beasts' Roost (roost.js): 0 asleep, 1 the stair up, 2 its heart taken
@@ -5563,7 +5578,7 @@ roost.api = {
   hasChain: () => !!G.hasChain,
   noChain: () => pipSay("Gold rings on that post... like the ones in the old dungeons. We need something that can bite onto them and pull us up!", 'roostchain'),
   spawn: (kind, x, z, y) => enemies.spawn(kind, x, z, { y, dark: true }),
-  rising: () => { sfx('quake', { vol: 1 }); hud.banner('A STAIR IS RISING', ''); pipSay('The ground is shaking... A stair, rising up under that floating rock!', 'roostrise'); },
+  rising: () => cradleScene(() => roostRiseBeats(ctx, roost), () => { sfx('quake', { vol: 1 }); hud.banner('A STAIR IS RISING', ''); pipSay('The ground is shaking... A stair, rising up under that floating rock!', 'roostrise'); }),
   arrive: (lit) => pipSay(lit ? "The perches are lit! Something knows we're here..." : "Three empty perches, one for each land. Like the beasts' dens...", lit ? 'roostlit' : 'roostdark'),
   wave: (n) => { if (n === 2) pipSay('More! From every land at once!', 'roostwave'); },
   cleared: () => { sfx('sigil', { vol: 0.7 }); pipSay("That's all of them. Look, on the pedestal!", 'roostclear'); },
@@ -5575,7 +5590,7 @@ roost.api = {
     dropGems(player.pos.clone().add(V(0, 0.8, 0)), 60);
     G.roost = 2;
     gales.sites.forEach((S) => { S.found = true; });   // (seen from up here: on the map at once)
-    setTimeout(() => pipSay('From up here I can see all three lands... and a ring of standing stones in each one! I marked them on your map.', 'galesseen'), 3500);
+    later(3.5, () => pipSay('From up here I can see all three lands... and a ring of standing stones in each one! I marked them on your map.', 'galesseen'));
     return true;
   },
 };
@@ -5641,7 +5656,7 @@ grottos.api.vault = {
   spawn: (kind, x, z, y) => enemies.spawn(kind, x, z, { y, dark: true }),
   inside: () => !!G.inGrotto,
   say: (k) => { const l = VAULT_LINES[k]; if (l) pipSay(l[0], l[1], l[2] || 0); },
-  rising: () => { sfx('quake', { vol: 1 }); sfx('slam', { rate: 0.45, vol: 1 }); hud.banner('A GATEHOUSE IS RISING', 'BY THE ROOST'); pipSay("The three winds... they're all blowing toward the Roost! Something's coming up out of the ground there!", 'vrise'); },
+  rising: () => cradleScene(() => vaultRiseBeats(ctx, vaultHole), () => { sfx('quake', { vol: 1 }); sfx('slam', { rate: 0.45, vol: 1 }); hud.banner('A GATEHOUSE IS RISING', 'BY THE ROOST'); pipSay("The three winds... they're all blowing toward the Roost! Something's coming up out of the ground there!", 'vrise'); }),
   risen: () => sfx('sigil', { vol: 0.5, rate: 0.7 }),
   bridge: () => { sfx('door', { rate: 0.7 }); hud.banner('THE BRIDGE RISES', ''); },
   refill: (dt) => { if (G.mp < MP_MAX) { setMP(G.mp + 14 * dt); if (Math.random() < dt * 8) fx.sprite(player.pos.clone().add(V(rnd(-0.4, 0.4), rnd(0.2, 2), rnd(-0.4, 0.4))), 0xbff4ff, { v: V(0, 2, 0), life: 0.6, size: 0.1 }); } },
@@ -5664,7 +5679,7 @@ drift.api = {
   sfx: (n, o) => sfx(n, o), fx,
   solved: (k) => G.dens[k] === 2,
   spawn: (kind, x, z, y) => enemies.spawn(kind, x, z, { y, dark: true }),
-  come: () => { sfx('quake', { vol: 0.8 }); sfx('beam', { rate: 0.5 }); hud.banner('THE DRIFT', 'ROCKS COME DOWN OVER THE ROOST'); pipSay('Look up, over the Roost! Rocks, coming down out of the clouds... and gold rings on every one. Too far apart for the old chain!', 'driftcome'); },
+  come: () => { sfx('quake', { vol: 0.8 }); cradleScene(() => driftBeats(ctx, drift, roost), () => { sfx('beam', { rate: 0.5 }); hud.banner('THE DRIFT', 'ROCKS COME DOWN OVER THE ROOST'); pipSay('Look up, over the Roost! Rocks, coming down out of the clouds... and gold rings on every one. Too far apart for the old chain!', 'driftcome'); }); },
   reached: (n) => {
     if (n === 1) pipSay("That's a long way down. Keep going, the rings go up and up!", 'drift1');
     if (n === DRIFT_N) { hud.banner('THE EYRIE', ''); pipSay('A nest... and three broken shells. Green, sand, ice... the beasts hatched up here!', 'drifteyrie'); }
@@ -5678,9 +5693,9 @@ drift.api = {
     fx.sparks(player.pos.clone().add(V(0, 1, 0)), 0xffd060, 24, 5); fx.ring(player.pos.clone(), 0xff6070, 3, 0.5); sfx('sigil');
     dropGems(player.pos.clone().add(V(0, 0.8, 0)), 100);
     const freed = [0, 1, 2].filter((k) => G.dens[k] === 2).length;
-    setTimeout(() => pipSay(freed === 3
-      ? "Barkback, Dunemaw, Frosthorn... they were born up here, over the wind. Their dens all pointed home. And you've been to every one!"
-      : 'The shells that glow... those are the beasts whose dens you cleared. The others are still waiting down there.', 'driftstory'), 3000);
+    later(1.2, () => cradleScene(() => eyrieBeats(ctx, drift, goldEgg, freed), () => { G.eggShown = true; pipSay(freed === 3
+      ? "Barkback, Dunemaw, Frosthorn... they hatched up here. Gharn STOLE them! And there's a fourth egg... we should tell Bram!"
+      : 'The shells that glow are the beasts whose dens you cleared. And a fourth egg, not hatched! We should tell Bram!', 'driftstory'); }, () => { G.eggShown = true; }));
     return true;
   },
 };
@@ -5691,6 +5706,139 @@ function loadVault(v) {
   if (st >= 1) raiseVaultNow(grottos, h);
   else { h.state = 0; h.rise = 0; h.found = false; h.mesh.visible = false; if (h.solids) { for (const so of h.solids) world.removeSolid(so); h.solids = null; } }
   if (grottos.cur === room) room.reset();
+}
+// ---------------------------------------------------------------- the Beasts' Cradle (cradle.js): the expansion's story
+// The settlers send you after their beast's tracks, Wren to the Roost, Tilda to the Windkeepers' rings, Elder Bram to
+// their vault and, after the nest, to the truth. Scenes for each thing that rises or comes down (cradleScene: a plain
+// banner and a word from Pip when the hero isn't free to watch). The fourth egg: gold, unhatched, in the nest
+const goldEgg = (() => {
+  // (in the gap the three shells leave: drift.js sets them at 0.4, 2.5 and 4.6 radians round the middle)
+  const e = DT.Egg.clone(true), E = drift.eyrie.c, a = 5.64;
+  e.traverse((o) => { if (o.material) { o.material = o.material.clone(); o.material.uniforms?.uColor?.value.setHex(0xfff070); } });
+  e.position.set(E.x + Math.sin(a) * 0.62, E.y + 0.12, E.z + Math.cos(a) * 0.62); e.rotation.set(0, a, 0); e.scale.multiplyScalar(1.3);
+  e.userData.a = a;
+  e.userData.cols = []; e.traverse((o) => { const u = o.material?.uniforms?.uColor; if (u) e.userData.cols.push(u.value); });   // (it shimmers: whole and bright, not a sand shell)
+  e.visible = false;
+  drift.group.add(e);
+  const halo = world.glow(0xffd040, 2.0); halo.position.set(0, 0.45, 0); halo.material.opacity = 0.45; e.add(halo);
+  e.userData.halo = halo;
+  return e;
+})();
+window.__game.goldEgg = goldEgg;
+// a few lines on a game clock: they wait out a pause, a menu or a scene, and a load drops them
+const LATER = [];
+function later(secs, fn) { LATER.push({ t: secs, fn }); }
+function laterTick(dt) {
+  if (G.state !== 'play') return;
+  for (let i = LATER.length - 1; i >= 0; i--) if ((LATER[i].t -= dt) <= 0) { const f = LATER.splice(i, 1)[0].fn; try { f(); } catch (e) { console.warn(e); } }
+}
+// a Cradle scene: HERO 1's in a lobby (the party watches). Played only where the hero is free to watch it (on foot or
+// on a horse on the ground: off it, and back on after); else the fallback, the banner and Pip's word
+function cradleScene(beats, fallback, onDone) {
+  const busy = G.state !== 'play' || G.cine || G.talking || G.mapOpen || G.wheel || player.dead || player.state === 'dead' || coop.guest
+    || G.racing || G.voyage || archery.on || G.inIce || G.inKeep || G.inGrotto;
+  const on = riding(), high = on && player.pos.y - world.ground(player.pos.x, player.pos.z, player.pos.y + 1) > 1.5;
+  if (busy || high) { fallback?.(); onDone?.(); return false; }
+  if (on) { on.dismount(player); G.talkMount = on; }
+  if (!partyStory(beats(), onDone, 'cradle')) { fallback?.(); onDone?.(); return false; }
+  G.cine.freeze = true;   // (the bugs hold still while you watch)
+  return true;
+}
+// what the quest journal reads (quests.js)
+const xz = (p) => (p ? [p.x, p.z] : null);
+const folkAt = (k) => { const n = k === 'ollo' ? npcs.merchant : npcs.list.find((x) => x.f.key === k); return n ? [n.pos.x, n.pos.z] : null; };
+function questCtx() {
+  return {
+    G, unlocked: !!world.unlocked, at: folkAt,
+    castle: () => xz(castle.c), beam: () => (isle.pad?.visible ? xz(isle.pad.position) : null), fortDoor: () => xz(fortress.door),
+    dens: G.dens, denAt: (k) => { const h = grottos.holes.find((x) => x.den === k); return h ? xz(h.rise >= 1 ? h.door : h.shrine) : null; },
+    roost: { state: roost.state, seen: !!roost.seen }, roostAt: () => xz(roost.stair),
+    gales: gales.sites.map((S) => ({ state: S.state, found: !!S.found, at: xz(S.p) })), galeNames: GALE_NAMES,
+    vault: { risen: vaultHole.state >= 1, won: !!vaultHole.prog?.won, at: () => xz(vaultHole.door || vaultHole.p) },
+    drift: { state: drift.state, reached: drift.reached || 0, n: DRIFT_N, at: () => xz(drift.eyrie.c) },
+    fairyN: FAIRY_ROUND.length,
+  };
+}
+// who has Cradle news ('cr:...'): newsOf asks, after anything of their own that comes first
+const CRADLE_LAND = { fern: 0, saffron: 1, holly: 2 };
+function cradleNews(n) {
+  const k = n.f.key;
+  if (k in CRADLE_LAND) { const d = CRADLE_LAND[k]; return !G.beasts[d] ? '' : G.dens[d] === 2 ? 'cr:thanks' : 'cr:ask'; }
+  if (k === 'wren') return G.dens.every((v) => v === 2) && roost.state < 2 ? 'cr:roost' : '';
+  if (k === 'tilda') return roost.state === 2 && !G.galeCharm ? 'cr:winds' : '';
+  if (k === 'bram') return drift.state === 2 && !G.cradleDone ? 'cr:cradle' : G.galeCharm && !G.longChain ? 'cr:vault' : '';
+  return '';
+}
+// a giver's news, the first time it's asked for: their lines (and Pip's, if we're missing what it takes); the
+// settlers' thanks come with gems from the village pot
+function cradleTalk(folk) {
+  const k = folk.f.key, news = newsOf(folk);
+  if (!news.startsWith('cr:') || G.heard[k] === news) return false;
+  G.heard[k] = news;
+  if (news === 'cr:cradle') { cradleEnd(folk); return true; }
+  const g = GIVE[k], thanks = news === 'cr:thanks';
+  const need = news === 'cr:roost' && !G.hasChain ? PIP_NEEDS.chain : news === 'cr:winds' && !G.hasHammer ? PIP_NEEDS.hammer : '';
+  startStory([...talkBeats(ctx, folk, thanks ? g.thanks : g.ask), ...(need ? [{ say: 'PIP', text: need, ...PIP, enter: () => { G.talking = null; } }] : [])],
+    thanks ? () => payBundle(50, 'FROM THE VILLAGE POT', `${folk.f.name[0]}${folk.f.name.slice(1).toLowerCase()}'s thanks!`) : undefined);
+  return true;
+}
+// the end of it: Bram's telling, the Windkeepers' tithe
+function cradleEnd(bram) {
+  partyStory(bramCradleBeats(ctx, bram), () => {
+    G.cradleDone = true;
+    payBundle(300, "THE WINDKEEPERS' TITHE", 'Sixty years in Bram\'s cellar!', () => later(1.5, () => pipSay('A Windkeeper egg, sleeping over the Roost. I am SO telling the fairies.', 'cradleend')));
+  });
+}
+// a word on the newest find from anyone with one (once each), or a giver's reminder while their job's still open
+function cradleLines(folk) {
+  const k = folk.f.key, news = newsOf(folk);
+  if (news.startsWith('cr:') && news !== 'cr:thanks' && GIVE[k]?.again) return GIVE[k].again;
+  const ck = chatKey(G, { roost: roost.state, drift: drift.state }), lines = ck && CHAT[k]?.[ck];
+  if (!lines || G.heard['cc:' + k] === ck) return null;
+  G.heard['cc:' + k] = ck;
+  return [...lines, ...npcs.lines(folk, G)];
+}
+// ---------------------------------------------------------------- the quest journal (quests.js): pause > QUESTS
+// NEW QUEST / QUEST COMPLETE, as they happen (a boot or a load starts quiet); one at a time, once you're free to read
+const qwatch = new QuestWatch(), QPOP = { q: [], t: 0, look: 0 };
+function questTick(dt) {
+  if ((QPOP.look -= dt) <= 0 && (G.state === 'play' || G.state === 'cine')) {
+    QPOP.look = 0.5;
+    for (const ch of qwatch.diff(questCtx())) {
+      QPOP.q.push(ch);
+      if (ch.kind === 'done' && ch.q.id === G.trackQ) G.trackQ = nextCradle(ch.q.id);   // (the Cradle's next chapter takes over the compass)
+    }
+  }
+  if (QPOP.t > 0) { if ((QPOP.t -= dt) <= 0) $('qpop').classList.remove('on'); return; }
+  if (!QPOP.q.length || G.state !== 'play' || G.mapOpen || G.talking) return;   // (Pip's passing line is at the bottom: no need to wait for it)
+  const ch = QPOP.q.shift(), st = allStates(questCtx()).find((s) => s.q.id === ch.q.id);
+  $('qpop').innerHTML = `<small>${t3d(ch.kind === 'done' ? 'QUEST COMPLETE' : 'NEW QUEST')}</small><b>${t3d(ch.q.title)}</b>${ch.kind === 'new' && st?.cur ? `<span>${t3d(st.cur.t)}</span>` : ''}`;
+  $('qpop').classList.toggle('done', ch.kind === 'done');
+  $('qpop').classList.add('on');
+  QPOP.t = 4.2;
+  sfx(ch.kind === 'done' ? 'fanfare' : 'puzzle', { vol: 0.55 });
+}
+function questsQuiet() { qwatch.reset(); QPOP.q.length = 0; QPOP.t = 0; $('qpop')?.classList.remove('on'); LATER.length = 0; }
+const CRADLE_ORDER = ['dens', 'roost', 'winds', 'vault', 'drift', 'cradle'];
+const nextCradle = (id) => { const i = CRADLE_ORDER.indexOf(id); return i >= 0 && i < CRADLE_ORDER.length - 1 ? CRADLE_ORDER[i + 1] : null; };
+// the journal's pages: the quests under way (the tracked one first), then the finished ones; a quest's own page
+const KIND_ORDER = { story: 0, cradle: 1, side: 2 };
+function questItems() {
+  const sts = allStates(questCtx()).filter((s) => s.started);
+  const on = sts.filter((s) => !s.done).sort((a, b) => (b.q.id === G.trackQ) - (a.q.id === G.trackQ) || KIND_ORDER[a.q.kind] - KIND_ORDER[b.q.kind]);
+  const row = (s) => ({ t: `${s.q.title} &nbsp;${s.q.id === G.trackQ ? 'TRACKED' : s.done ? 'DONE' : KIND[s.q.kind]}`, raw: true, dim: s.done,
+    a: () => { MENU.qsel = MENU.sel; openMenu('quest:' + s.q.id); } });
+  return [...on.map(row), ...sts.filter((s) => s.done).map(row), { t: 'BACK', a: () => menuBack() }];
+}
+function questPage(id) {
+  const s = allStates(questCtx()).find((x) => x.q.id === id);
+  if (!s) return [{ t: 'BACK', a: () => menuBack() }];
+  const rows = [{ t: `${KIND[s.q.kind]} &nbsp;${s.q.giver}`, raw: true, dim: true, a: () => {} },
+    ...s.steps.map((st) => ({ t: `${st.t} &nbsp;${st.done ? 'DONE' : st === s.cur ? 'NOW' : ''}`, raw: true, dim: st.done, a: () => {} }))];
+  const tracked = G.trackQ === id;
+  if (!s.done) rows.push({ t: tracked ? 'STOP TRACKING' : 'TRACK ON THE COMPASS', a: () => { G.trackQ = tracked ? null : id; sfx('tick', { rate: 1.3 }); MENU.msg = tracked ? 'THE COMPASS FOLLOWS THE STORY AGAIN' : 'THE COMPASS AND THE MAP FOLLOW THIS QUEST'; renderMenu(); } });
+  rows.push({ t: 'BACK', a: () => menuBack() });
+  return rows;
 }
 // ---------------------------------------------------------------- Wren's map (map.js): what you've walked is drawn in
 const wmap = new WorldMap(world, ISLAND_R, [{ map: 0x4f8f3c }, { map: 0xd9b46e }, { map: 0xdfe9f2 }]);
@@ -5711,6 +5859,7 @@ function objectivePoint() {
   if (G.inGharn || G.inJail || G.racing || G.voyage || archery.on) return null;
   const at = (k) => { const n = k === 'ollo' ? npcs.merchant : npcs.list.find((x) => x.f.key === k); return n ? [n.pos.x, n.pos.z] : null; };
   const roof = () => [fortress.door.x, fortress.door.z];
+  if (G.trackQ) { const tp = trackedPoint(G.trackQ, questCtx()); if (tp) return tp; }   // (a quest tracked in the journal)
   // act 1: Bram, the sigils (their marks), home to Bram with all three, the thief at the stone, the sword
   if (!G.metBram) return at('bram');
   if (!world.unlocked) return G.got.every(Boolean) ? at('bram') : null;
@@ -5722,7 +5871,7 @@ function objectivePoint() {
   // act 3: the beam to the sky base
   if (!G.won) return G.skyOpen && !G.skyDone && isle.pad?.visible ? [isle.pad.position.x, isle.pad.position.z] : at('bram');
   // after the end: the horses, Kip's hay, Bram's last word, the door, the key, the tournament and the race, the hall
-  if (G.gharnDone) return null;
+  if (G.gharnDone) { const cq = allStates(questCtx()).find((s) => s.q.kind === 'cradle' && s.started && !s.done); return cq?.cur?.at || null; }   // (then the Cradle)
   if (!G.hasHorse || !G.hasPegasus) return at('ollo');
   if (!G.kipHay) return at('kip');
   if (!G.fortRevealed) return at('bram');
@@ -7873,7 +8022,7 @@ function updatePlay(dt, gdt, inp) {
   } else { G.horsePrompt = ''; player.blob.visible = true; }
   // Pip: a tip on whatever you're locked on to, or what to do next
   if (inp.tip && ['free', 'attack', 'guard'].includes(player.state) && !G.swarm) {
-    const text = player.target && !player.target.isNpc ? (player.target.kind === 'gharnking' ? gharnTip() : tipFor(player.target)) : roomTip() || hintFor(G, world.unlocked);
+    const text = player.target && !player.target.isNpc ? (player.target.kind === 'gharnking' ? gharnTip() : tipFor(player.target)) : roomTip() || (G.trackQ && questHint(questCtx(), G.trackQ)) || hintFor(G, world.unlocked, questHint(questCtx(), null));
     startStory([{ say: 'PIP', text, ...PIP, tick: () => { G.fairy = player.pos.clone().add(V(Math.sin(player.facing + 0.6) * 0.7, 1.55, Math.cos(player.facing + 0.6) * 0.7)); } }]);
     G.cine.freeze = true; G.cine.keepArmed = true;   // (a tip mid-fight: the sword stays out)
     sfx('fairy', { vol: 0.5, rate: 1.2 });
@@ -7949,6 +8098,7 @@ function updatePlay(dt, gdt, inp) {
     startStory(talkBeats(ctx, folk, first ? ['Welcome, welcome! Ollo\'s carpet: jars, potions...', '...and I buy stinkers and fish. Don\'t ask.'] : hint || [(G.olloSpent || 0) >= 250 ? 'My best customer! Have a look!' : 'Back again? Have a look!']), openShop);
     return;
   }
+  if (folk && (inp.roll || inp.use) && !coop.guest && !riding() && cradleTalk(folk)) return;   // (the Beasts' Cradle: cradle.js)
   if (folk && (inp.roll || inp.use)) G.heard[folk.f.key] = newsOf(folk);
   // Wren, the first time you talk to her: a map she drew of the three lands (the first big find); finished, it pays
   if (folk && (inp.roll || inp.use) && folk.f.key === 'wren' && !G.hasMap) {
@@ -8152,7 +8302,7 @@ function updatePlay(dt, gdt, inp) {
   if (folk && (inp.roll || inp.use) && folk.f.key === 'bram' && G.swordDrawn && G.huntOn && !G.beastsDone) G.bramHunt = true;
   if (folk && (inp.roll || inp.use)) {
     const hunt = folk.f.key === 'bram' && G.throneDone && !G.huntOn && !coop.guest;
-    startStory(talkBeats(ctx, folk, npcs.lines(folk, G)), hunt ? startHunt : undefined);
+    startStory(talkBeats(ctx, folk, (!hunt && cradleLines(folk)) || npcs.lines(folk, G)), hunt ? startHunt : undefined);
     return;
   }
   if (G.wheel) closeWheel();
@@ -9046,7 +9196,8 @@ coop.setPurse = (cap) => { G.purse = cap; purseWide(); };
 // the story so far, for coop.js: a guest behind HERO 1 on any of these reloads into HERO 1's world (each one a save keeps)
 coop.storyFlags = () => [G.got[0], G.got[1], G.got[2], G.metBram, ...world.shrines.map((s) => s.placed), G.bossDone, G.swordDrawn, G.huntOn, G.beasts[0], G.beasts[1], G.beasts[2], G.beastsDone,
   G.hasBow, G.throneDone, G.ghostsDone, G.skyOpen, G.wispDone, G.shellDone, G.won, G.fortRevealed, G.fortDoorSeen, (G.keyQuest || 0) >= 1, (G.keyQuest || 0) >= 2, G.fortKey, G.fortOpen,
-  G.jailSeen, G.prisonerFree, G.gkHordeDone, G.gharnDone, G.kipHay, G.crewSetup, G.kitDone, G.oldSword, G.tourneyAsk, G.archeryWon, G.raceAsk];
+  G.jailSeen, G.prisonerFree, G.gkHordeDone, G.gharnDone, G.kipHay, G.crewSetup, G.kitDone, G.oldSword, G.tourneyAsk, G.archeryWon, G.raceAsk,
+  ...G.dens.map((n) => n === 2), roost.state === 2, ...G.gales.map((n) => n >= 1), ...G.gales.map((n) => n === 2), G.galeCharm, G.longChain, drift.state === 2, G.cradleDone];
 
 // ---------------------------------------------------------------- co-op: HERO 1's fights are the party's
 // A boss's intro is HERO 1's scene; a guest copies the boss as it plays (coop.js), so first it's made ready here (its
@@ -9210,6 +9361,14 @@ function tick(now) {
   gales.update(dt, t, player, gales.api);
   if (G.longChain && drift.state === 0 && !G.inGrotto && !G.inKeep && !G.cine && Math.hypot(player.pos.x - roost.c.x, player.pos.z - roost.c.z) < 140) { drift.arrive(false); drift.api.come(); }
   drift.update(dt, t, player, drift.api);
+  if (drift.state < 2) goldEgg.visible = false; else if (G.eggShown) goldEgg.visible = true;   // (the nest's fourth egg: shown by its scene, or a load)
+  if (goldEgg.visible) {
+    const w = 0.5 + Math.sin(t * 2.2) * 0.5;
+    goldEgg.userData.halo.material.opacity = 0.34 + w * 0.24;
+    for (const col of goldEgg.userData.cols) col.setRGB(1.45 + w * 0.25, 1.0 + w * 0.25, 0.22 + w * 0.2);   // (over 1: lit gold, brighter than the sand shell)
+  }
+  questTick(dt);
+  laterTick(dt);
   fairies.update(dt, t, player, camera);
   npcs.update(dt, t, player, G, G.talking, box.typing);
   jarLight(dt);
