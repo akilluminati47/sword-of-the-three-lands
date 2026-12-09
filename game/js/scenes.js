@@ -198,6 +198,7 @@ export function swordBeats(c, gate = true) {
   return [
     { enter: () => { c.drawSword(); a0 = Math.atan2(c.camera.position.x - P().x, c.camera.position.z - P().z); }, until: (t) => t > 3.4, tick: (dt) => orbit(dt) },
     { say: 'PIP', text: 'It came free! The sword chose YOU!', ...PIP, tick: (dt) => orbit(dt) },
+    ...(c.giveBeats?.('sword') || []),   // (co-op: every other hero's, one by one)
     ...(gate ? [] : [
       { say: 'PIP', text: 'Feel that glow? The light went INTO the blade!', ...PIP, tick: (dt) => orbit(dt) },
       { say: 'PIP', text: 'Now Gharn\'s beasts. One in each land, and only this blade can cut them.', ...PIP, tick: (dt) => orbit(dt) },
@@ -321,6 +322,7 @@ export function fleeBeats(c, rider) {
       until: (t) => t > 2.6,
       tick: (dt) => { ot += dt; const a = ot * 0.5, p = player.pos; c.shot(V(p.x + Math.sin(a) * 3.2, p.y + 1.4, p.z + Math.cos(a) * 3.2), p.clone().add(V(0, 1.1, 0)), dt, 3); },
     },
+    ...(c.giveBeats?.('bow') || []),   // (co-op: a bow for every other hero)
     { say: 'PIP', text: 'He dropped his bow! Hold RB, LB or Tab and pick it. Then hold RT or K to aim, and let go to shoot.', ...PIP },
     { say: 'PIP', text: 'The arrows never run out. Now... into his keep. Through the gate!', ...PIP },
   ];

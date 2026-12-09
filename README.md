@@ -24,7 +24,7 @@ an ocarina, jars, potions, Wren's map, gems, heart containers and boss keys.
 
 **After the end:** the story runs on to Gharn's sea fortress and his last stand, and the archery tournament, the horse races (a new course every run) and Tilda's ice fishing can be played again and again.
 
-**Co-op:** up to three heroes online (light the treehouse lamp). Progress follows the host, or is shared.
+**Co-op:** up to three heroes online (light the treehouse lamp). The host leads the story: every cutscene they start plays for the whole party, each hero gets their own sword, bow and fire arrows in it, and everyone goes into the host's boss fights. Chats with the villagers show as speech bubbles for the others.
 
 Keyboard and mouse, controller or touch.
 
@@ -98,8 +98,9 @@ The game is built controller-first, so mouse and keyboard feedback is welcome: [
 
 ---
 
-<p align="right"><img src="render/prize_spread.gif" alt="The hero fans out a 500-gem prize"></p>
+<img src="render/prize_spread.gif" alt="The hero fans out a 500-gem prize" align="right">
 
-<p align="right"><i>A free, unofficial tribute. Not affiliated with Nintendo or The Legend of Zelda.</i></p>
+<sub><i>A free, unofficial tribute. Not affiliated with Nintendo or The Legend of Zelda.</i></sub><br>
+<sub>Built with <a href="https://threejs.org">three.js</a> · <a href="https://fonts.google.com/specimen/Press+Start+2P">Press Start 2P</a> font · button pictures by <a href="https://kenney.nl">Kenney</a> (CC0) · <a href="LICENSE">MIT</a></sub>
 
-<p align="right"><sub>Built with <a href="https://threejs.org">three.js</a> · <a href="https://fonts.google.com/specimen/Press+Start+2P">Press Start 2P</a> font · button pictures by <a href="https://kenney.nl">Kenney</a> (CC0) · <a href="LICENSE">MIT</a></sub></p>
+<br clear="right">

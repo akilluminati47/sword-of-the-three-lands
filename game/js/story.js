@@ -73,6 +73,7 @@ export class Story {
     this.t = 0;
     const b = this.beats[this.i];
     if (!b) { this.box.hide(); this.done = true; this.onDone?.(); return; }
+    if (b.skipIf?.()) { this.next(); return; }   // (a beat that isn't wanted this time: a co-op give with nobody there)
     b.enter?.();
     if (b.say !== undefined) this.box.show(b.say, b.text, b);
     else if (this.box.open && !b.keepBox) this.box.hide();
