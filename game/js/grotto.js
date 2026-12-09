@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { ps1Mat, tiledDisk } from './ps1.js';
 import { mulberry32 } from './noise.js';
+import { placeDens, buildDen, denSetup, DEN_Y } from './dens.js';
 
 export const GROTTO_Y = 1300;
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -100,6 +101,8 @@ export class Grottos {
   constructor(scene, world, fx, T, tpl, seed, avoid = []) {
     Object.assign(this, { scene, world, fx, T, tpl });
     this.holes = this.place(seed, avoid);
+    this.avoid = avoid;
+    this.nGrottos = this.holes.length;
     this.M = {
       black: ps1Mat({ color: 0x000000 }),
       rock: ps1Mat({ map: T.rock, color: 0x7a6e62 }), roof: ps1Mat({ map: T.rock, color: 0x5a5048, side: THREE.BackSide }),
@@ -111,9 +114,22 @@ export class Grottos {
       pool: ps1Mat({ map: T.water, color: 0xffd8f0, transparent: true, opacity: 0.42, scroll: new THREE.Vector2(0.02, 0.015), emissive: true }),
       dirt: ps1Mat({ map: T.path, color: 0x9a8064 }), pinkRock: ps1Mat({ map: T.rock, color: 0x8a6a80, side: THREE.BackSide }),
     };
-    for (const h of this.holes) this.dressHole(h);
-    this.rooms = this.holes.map((h, i) => this.build(i, h));
+    this.holes.push(...placeDens(this, avoid));   // (the beasts' dens: after the grottos, so a saved hole's number never moves)
+    for (const h of this.holes) h.den != null ? denSetup.dressDen(this, h) : this.dressHole(h);
+    this.rooms = this.holes.map((h, i) => (h.den != null ? buildDen(this, i, h) : this.build(i, h)));
     this.cur = null;
+  }
+
+  // a room with a door instead of a hole (the dens, and anything added later such as the Windworn Vault): its hole goes
+  // on the end of the list (saved hole numbers never move), dressed and built by its own module
+  addDoorHole(h, dress, build) {
+    h.doorRoom = true;
+    const i = this.holes.push(h) - 1;
+    dress(this, h);
+    const r = build(this, i, h);
+    r.door = true;
+    this.rooms.push(r);
+    return i;
   }
 
   // ---------------------------------------------------------------- the holes: 2 per land, and the fountain's
@@ -193,6 +209,7 @@ export class Grottos {
 
   // where the hero stands after climbing out: beside the hole, on the side away from the land's centre
   exitOf(h) {
+    if (h.den != null || h.doorRoom) return V(h.door.x, this.world.ground(h.door.x, h.door.z, h.top + 3), h.door.z);
     const a = Math.atan2(h.p.z, h.p.x) + Math.PI;
     for (let k = 0; k < 8; k++) {
       const aa = a + k * 0.8, x = h.p.x + Math.cos(aa) * 2.4, z = h.p.z + Math.sin(aa) * 2.4;
@@ -364,6 +381,7 @@ export class Grottos {
   strike(pos, facing, reach) {
     const r = this.cur, out = [];
     if (!r) return out;
+    if (r.door) return r.strike?.(pos, facing, reach) || out;
     const fx = Math.sin(facing), fz = Math.cos(facing);
     const inFront = (p, rr) => { const dx = p.x - pos.x, dz = p.z - pos.z, d = Math.hypot(dx, dz); return d < rr && (d < 0.4 || (dx * fx + dz * fz) / d > 0.1); };
     for (const pr of r.props) if (pr.alive && inFront(pr.p, reach + 0.3)) { pr.alive = false; for (const m of pr.meshes) m.visible = false; out.push({ kind: pr.kind, p: pr.p.clone() }); }
@@ -387,16 +405,18 @@ export class Grottos {
     const r = this.rooms[i];
     for (const x of this.rooms) x.g.visible = x === r;
     for (const f of r.fish) f.caught = false, f.m.visible = true;
+    r.reset?.();
+    if (r.den != null && this.api?.solved?.(r.den)) r.presolve?.();
     for (const pr of r.props || []) if (!pr.alive) { pr.alive = true; for (const m of pr.meshes) m.visible = true; }
     this.cur = r;
     return r;
   }
 
-  leave() { if (this.cur) this.cur.g.visible = false; this.cur = null; }
+  leave() { if (this.cur) { this.cur.g.visible = false; this.cur.clearFoes?.(); } this.cur = null; }
 
   // the hero is on a hole outdoors? (feet on the pit)
   holeAt(p) {
-    for (const h of this.holes) if (Math.hypot(p.x - h.p.x, p.z - h.p.z) < 0.72 && Math.abs(p.y - h.top) < 0.8) return h;
+    for (const h of this.holes) if (h.den == null && !h.doorRoom && Math.hypot(p.x - h.p.x, p.z - h.p.z) < 0.72 && Math.abs(p.y - h.top) < 0.8) return h;
     return null;
   }
 
@@ -407,6 +427,7 @@ export class Grottos {
       this.fx.sprite(h.p.clone().add(V(rnd(-0.5, 0.5), 0.2 + h.top - h.p.y, rnd(-0.5, 0.5))), Math.random() < 0.5 ? 0xff9ad8 : 0xffffff, { v: V(0, 1.2, 0), life: 1.2, size: 0.18 });
     const r = this.cur;
     if (!r) return;
+    r.tick?.(dt, t, player);
     for (const b of r.beams) b.material.uniforms.uOpacity.value = 0.18 + Math.sin(t * 1.7) * 0.05;
     if (Math.random() < dt * 5) {   // dust in the light
       const e = r.entry;

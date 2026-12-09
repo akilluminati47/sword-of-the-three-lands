@@ -18,6 +18,9 @@ import { TextBox, Story } from './story.js';
 import { NPCs } from './npcs.js';
 import { introBeats, talkBeats, stealBeats, victoryBeats, beastDreadBeats, swordBeats, beastBeats, gateBeats, fleeBeats, ghostBeats, throneBeats, endingBeats, skyBeats, bramSkyBeats, wispBeats, shellBeats, shadeBeats, finalBeats, PIP, GHARN, tipFor, hintFor } from './scenes.js';
 import { Grottos, Fairies, GROTTO_Y, FAIRY_TINTS, makeFairy } from './grotto.js';
+import { updateDens, denAt, DENS, solidify as solidifyDen } from './dens.js';
+import { Roost } from './roost.js';
+import { Gales, GALE_NAMES } from './gales.js';
 import { Motes } from './motes.js';
 import { Warlord } from './warlord.js';
 import { Steed } from './ride.js';
@@ -29,7 +32,9 @@ import { Rider } from './goblin.js';
 import { Keep, KEEP_Y } from './dungeon.js';
 import { BIOME_MIX } from './enemies.js';
 import { Beast } from './beasts.js';
-import { Chainshot, segDist, CHAIN_RANGE } from './chainshot.js';
+import { Chainshot, segDist, CHAIN_RANGE, setChainRange } from './chainshot.js';
+import { Drift, DRIFT_N } from './drift.js';
+import { placeVault, dressVault, buildVault, updateVault, raiseVaultNow, vaultDoorAt, VAULT_Y } from './vault.js';
 import { Shadows } from './shadows.js';
 import { Intro } from './intro.js';
 import { SkyBase, Wisp, IronShell, Shade, SKY_Y } from './sky.js';
@@ -133,6 +138,16 @@ const [gltf, moveData, folkGltf, beastGltf, gharnGltf, keepGltf, ghostGltf, titl
   new GLTFLoader().loadAsync('assets/extras.glb'),
 ]);
 const shipGltf = await new GLTFLoader().loadAsync('assets/ship.glb');
+// the Gale Spires' stones, spire, vane, isle, pegs, altar, cage and feather (blender/build_gales.py)
+const galesGltf = await new GLTFLoader().loadAsync('assets/gales.glb');
+const GT = {};
+for (const c of [...galesGltf.scene.children]) if (c.name.startsWith('Gale_')) { c.removeFromParent(); c.position.set(0, 0, 0); ps1ify(c); GT[c.name.slice(5)] = c; }
+const vaultGltf = await new GLTFLoader().loadAsync('assets/vault.glb');
+const VT = {};
+const driftGltf = await new GLTFLoader().loadAsync('assets/drift.glb');
+const DT = {};
+for (const c of [...driftGltf.scene.children]) if (c.name.startsWith('Drift_')) { c.removeFromParent(); c.position.set(0, 0, 0); ps1ify(c); DT[c.name.slice(6)] = c; }
+for (const c of [...vaultGltf.scene.children]) if (c.name.startsWith('Vault_')) { c.removeFromParent(); c.position.set(0, 0, 0); ps1ify(c); VT[c.name.slice(6)] = c; }
 // the trireme's deck: one texture ran 39 m along the ship but 5.4 m across (planks stretched seven times), in long thin
 // triangles the PS1 warp smeared further. Cut into pieces about a metre across, the UVs laid by position at one scale
 function deckPlanks(mesh, root, perM = 0.1855, maxE = 1.1) {
@@ -223,7 +238,7 @@ player.setupHammer(skyTpl.Hammer);
 let dun = keep;
 let shadeRing = null;   // (the Mirror Hall's lanterns)
 chain.points = () => (G.inGharn ? gk.grapples : G.inKeep ? (G.inSky ? [...skyBase.grapples, ...shell.hornGrapple()] : [...keep.grapples, throne.grapple])
-  : G.inGrotto?.spear ? [{ p: G.inGrotto.spear.p, r: 0.4, yank: () => zapSpear(player.pos.clone().add(V(0, 1.2, 0)), true) }] : G.inJail ? [] : fortress.on && fortress.grapples ? fortress.grapples.filter((g) => !g.on || g.on(player.pos)) : []);   // (the claw on the fountain's spire: zap)
+  : G.inGrotto?.grapples?.length ? G.inGrotto.grapples : G.inGrotto?.spear ? [{ p: G.inGrotto.spear.p, r: 0.4, yank: () => zapSpear(player.pos.clone().add(V(0, 1.2, 0)), true) }] : G.inJail ? [] : [...(fortress.on && fortress.grapples ? fortress.grapples.filter((g) => !g.on || g.on(player.pos)) : []), ...(G.inGrotto || G.inIce ? [] : [...roost.grapples.filter((g) => g.on()), ...gales.grapples(), ...drift.grapples()])]);   // (the claw on the fountain's spire: zap)
 const CHAIN_HIT = { dmg: 1, kb: -5, up: 1, arc: 360, range: 1, tech: true };
 // magic: the last supper sister's lantern lights your arrows; fire arrows burn it, green jars refill it
 const MP_MAX = 32, MP_COST = 4;
@@ -598,7 +613,7 @@ const G = { state: 'title', time: 0, visited: [false, false, false], got: [false
 const atm = { fog: new THREE.Color(...HUB.fog), zen: new THREE.Color(...HUB.zen), near: HUB.near, far: HUB.far,
   sun: new THREE.Color(...HUB.sun), amb: new THREE.Color(...HUB.amb), snow: 0 };
 const NIGHT = { fog: [0.07, 0.08, 0.13], zen: [0.02, 0.02, 0.05], near: 10, far: 70, sun: [0.28, 0.3, 0.45], amb: [0.17, 0.18, 0.28] };
-window.__game = { G, world, player, rig, enemies, boss, castle, proj, fx, seed, npcs, box, beasts, rider, keep, camera, ghosts, throne, skyBase, wisp, shell, shade,
+window.__game = { G, world, player, rig, input, chain, enemies, boss, castle, proj, fx, seed, npcs, box, beasts, rider, keep, camera, ghosts, throne, skyBase, wisp, shell, shade,
   tp: (x, z) => player.spawn(V(x, world.ground(x, z, world.terrain(x, z) + 3), z), player.facing), grab: (k, held) => { if (!held) G.metBram = true; grab(k, true); if (!held) for (const j of heldSigils()) world.place(j); syncHeld(); }, hud, input, begin: () => start(),
   story: (n) => ({ onBeastsDone, afterSword, giveBow, enterKeep, leaveKeep, afterThrone, startHunt, enterSky, leaveSky })[n]?.(),
   // jump to Act 2 with everything Act 1 gives (debug)
@@ -887,7 +902,7 @@ function poundHit(h) {
 }
 
 // the Float Boots: walk off an edge and they hold you level on a gold path; they drink magic
-player.canFloat = () => !!G.hasBoots && G.bootsOn !== false && G.mp > 0.05 && !(G.inKeep && !G.inSky);   // (not in the keep: its halls are for swinging and hopping)
+player.canFloat = () => !!G.hasBoots && G.bootsOn !== false && G.mp > 0.05 && !(G.inKeep && !G.inSky) && !G.inGrotto?.noFloat?.(player.pos);   // (not in the keep: its halls are for swinging and hopping)
 // the boots' path: a gold tile under each step while they hold you up, fading behind you
 const goldMat = ps1Mat({ color: 0xffd060, emissive: true, transparent: true, additive: true, opacity: 0.9, side: THREE.DoubleSide, fog: false });
 const goldGeo = new THREE.CircleGeometry(0.34, 6).rotateX(-Math.PI / 2), goldSteps = [];
@@ -1492,7 +1507,7 @@ function snapshot() {
     pos: safePos().toArray(), facing: Number.isFinite(player.facing) ? player.facing : 0, checkpoint: G.checkpoint && G.checkpoint.toArray().every(Number.isFinite) ? G.checkpoint.toArray() : null, keep: keep.snapshot(),
     throneDone: !!G.throneDone, huntOn: !!G.huntOn, skyOpen: !!G.skyOpen, inSky: !!G.inSky, hasBoots: !!G.hasBoots, hasHammer: !!G.hasHammer,
     wispDone: !!G.wispDone, shellDone: !!G.shellDone, sky: skyBase.snapshot(),
-    coins: G.coins, jars: G.jars.slice(), jarsBought: G.jarsBought, oskaIntro: !!G.oskaIntro, freeJar: !!G.freeJar, freeJarGot: !!G.freeJarGot, hasMap: !!G.hasMap, mapPaid: !!G.mapPaid, heard: G.heard, toBram: !!G.toBram, bramHunt: !!G.bramHunt, post: { jb: G.jarsBroken || 0, jl: G.jarsLost || 0, jr: G.jarsReplaced || 0, kit: G.kitAsk || 0, kitDone: !!G.kitDone, kb: G.kitBase || 0, kn: G.kitNeed || 0, bag1: !!G.bag1, bag2: !!G.bag2, purse: G.purse || 999, brw: !!G.blackRaceWon, brr: G.blackRaceRuns || 0, cs: !!G.crewSetup }, tildaFish: G.tildaFish || 0, tildaFishN: G.tildaFishN || 0, stinkersSold: G.stinkersSold || 0, potionJar: !!G.potionJar, mapSeen: wmap.save(), holesFound: grottos.holes.map((h, i) => (h.found ? i : -1)).filter((i) => i >= 0), tildaAsk: !!G.tildaAsk, tildaGiven: G.tildaGiven || 0, stinkers: G.stinkers || 0, metOllo: !!G.metOllo, bootsOn: G.bootsOn !== false,
+    coins: G.coins, jars: G.jars.slice(), jarsBought: G.jarsBought, oskaIntro: !!G.oskaIntro, freeJar: !!G.freeJar, freeJarGot: !!G.freeJarGot, hasMap: !!G.hasMap, mapPaid: !!G.mapPaid, heard: G.heard, toBram: !!G.toBram, bramHunt: !!G.bramHunt, post: { jb: G.jarsBroken || 0, jl: G.jarsLost || 0, jr: G.jarsReplaced || 0, kit: G.kitAsk || 0, kitDone: !!G.kitDone, kb: G.kitBase || 0, kn: G.kitNeed || 0, bag1: !!G.bag1, bag2: !!G.bag2, purse: G.purse || 999, brw: !!G.blackRaceWon, brr: G.blackRaceRuns || 0, cs: !!G.crewSetup }, tildaFish: G.tildaFish || 0, tildaFishN: G.tildaFishN || 0, stinkersSold: G.stinkersSold || 0, potionJar: !!G.potionJar, mapSeen: wmap.save(), holesFound: grottos.holes.map((h, i) => (h.found ? i : -1)).filter((i) => i >= 0), tildaAsk: !!G.tildaAsk, tildaGiven: G.tildaGiven || 0, stinkers: G.stinkers || 0, metOllo: !!G.metOllo, bootsOn: G.bootsOn !== false, dens: G.dens.slice(), roost: [roost.state, roost.won ? 1 : 0], gales: gales.snapshot(), galeCharm: !!G.galeCharm, vault: [vaultHole.state, +!!vaultHole.prog.a, +!!vaultHole.prog.b, +!!vaultHole.prog.won, +!!vaultHole.prog.done], longChain: !!G.longChain, drift: drift.snapshot(),
     olloSpent: G.olloSpent || 0, fish: G.fishCaught || 0, fairies: G.fairiesJarred || 0, at: Date.now(), layout: binds.current(),
     hasHorse: !!G.hasHorse, hasOcarina: !!G.hasOcarina, horse: G.hasHorse ? [steed.pos.x, steed.pos.y, steed.pos.z, steed.yaw] : null,
     kipHay: !!G.kipHay, oldSword: G.oldSword || null, darkCleared: !!G.darkCleared, gharnDone: !!G.gharnDone, fort: { revealed: !!G.fortRevealed, door: !!G.fortDoorSeen, quest: G.keyQuest || 0, key: !!G.fortKey, open: !!G.fortOpen, deal: !!G.keyDealHeard, pris: G.prisonerPotions || 0, free: !!G.prisonerFree, chainAt: G.chainAt || null, chainPrice: !!G.chainPrice, jail: !!G.jailSeen, horde: !!G.gkHordeDone, gangs: gangs?.save?.() || null }, events: { tAsk: !!G.tourneyAsk, aWon: !!G.archeryWon, aRuns: G.archeryRuns || 0, rAsk: !!G.raceAsk, rWon: !!G.raceWon, rRuns: G.raceRuns || 0, rWins: G.raceWins || 0, fAsk: !!G.fishAsk, fRuns: G.fishRuns || 0, fWins: G.fishWins || 0, fWon: !!G.fishWon }, hasPegasus: !!G.hasPegasus, pegasus: G.hasPegasus ? [pegasus.pos.x, pegasus.pos.y, pegasus.pos.z, pegasus.yaw] : null,
@@ -1980,6 +1995,11 @@ function bootFromSave(d) {
   G.hasMap = !!d.hasMap; G.mapPaid = !!d.mapPaid; G.heard = d.heard || {}; G.toBram = !!d.toBram; G.bramHunt = !!d.bramHunt;
   G.tildaFish = d.tildaFish || 0; G.tildaFishN = d.tildaFishN || 0; G.stinkersSold = d.stinkersSold || 0; G.potionJar = d.potionJar ?? (d.jarsBought > 0); wmap.load(d.mapSeen); G.mapPct = wmap.pct; for (const i of d.holesFound || []) if (grottos.holes[i]) grottos.holes[i].found = true; G.tildaAsk = !!d.tildaAsk; G.tildaGiven = d.tildaGiven || 0; villageFairies();
   G.metOllo = !!d.metOllo;
+  G.dens = [0, 1, 2].map((k) => (Array.isArray(d.dens) && d.dens[k] > 0 && G.beasts[k] ? Math.min(2, d.dens[k] | 0) : 0));
+  roost.load(G.dens.every((n) => n === 2) ? d.roost?.[0] : 0, d.roost?.[1]); G.roost = roost.state;
+  gales.load(d.gales); G.gales = gales.sites.map((S) => S.state); G.galeCharm = !!d.galeCharm && G.gales.every((n) => n === 2);
+  loadVault(G.galeCharm ? d.vault : null); G.longChain = !!d.longChain && vaultHole.prog.done; setChainRange(G.longChain ? 30 : 20); drift.load(d.drift, G.longChain);
+  for (const h of grottos.holes) if (h.den != null) { const up = G.dens[h.den] >= 1; h.state = up ? 1 : 0; h.rise = up ? 1 : 0; h.mesh.visible = up; if (up) { h.mesh.position.y = h.top; solidifyDen(grottos, h); h.found ||= G.dens[h.den] === 2; } }
   const fo = d.fort || {}, ev = d.events || {};
   Object.assign(G, { fortRevealed: !!fo.revealed, fortDoorSeen: !!fo.door, keyQuest: fo.quest || 0, fortKey: !!fo.key, fortOpen: !!fo.open, keyDealHeard: !!fo.deal,
     prisonerPotions: fo.pris || 0, prisonerFree: !!fo.free, chainAt: fo.chainAt || null, chainPrice: !!fo.chainPrice, jailSeen: !!fo.jail, gkHordeDone: !!fo.horde,
@@ -5447,6 +5467,172 @@ function closeShop() { $('pause').classList.add('hidden'); G.state = 'play'; loc
 
 // ---------------------------------------------------------------- holes, grottos and the fairy fountain (grotto.js)
 const grottos = new Grottos(scene, world, fx, T, XT, seed, [{ x: castle.c.x, z: castle.c.z, r: 50 }, { x: world.treehouse.x, z: world.treehouse.z, r: 14 }, { x: olloAt.x, z: olloAt.z, r: 8 }]);
+// the beasts' dens (dens.js): 0 not risen, 1 risen, 2 its prize taken
+G.dens = [0, 0, 0];
+grottos.api = {
+  sfx: (n, o) => sfx(n, o), fx, say: (t, key, every = 0) => pipSay(t, key, every), hurt: (from) => player.hurt(1, from, false),
+  solved: (k) => G.dens[k] === 2,
+  spawn: (kind, x, z, y) => enemies.spawn(kind, x, z, { y }), kill: (e) => enemies.kill(e, player), freeze: (e, secs) => enemies.freeze(e, secs),
+  rising: (h) => { G.dens[h.den] = Math.max(G.dens[h.den], 1); sfx('quake', { vol: 1 }); sfx('slam', { rate: 0.5, vol: 1 }); pipSay(DENS[h.den].hint, 'denhint' + h.den); hud.banner('SOMETHING IS RISING', ''); },
+  risen: (h) => { sfx('sigil', { vol: 0.5, rate: 0.7 }); },
+  reward: (k, room) => denReward(k),
+};
+function denReward(k) {
+  if (k !== 1) {   // (the wallow's and the cairn's prize: a heart container, handed over, not dropped: nothing to lose)
+    if (coop.gate('heart')) return false;
+    player.maxHearts = Math.min(12, player.maxHearts + 1);
+    player.hearts = player.maxHearts;
+    coop.did('heart', player.maxHearts);
+    hud.hearts(player.hearts, player.maxHearts);
+    hud.banner('HEART CONTAINER', DENS[k].name);
+    fx.sparks(player.pos.clone().add(V(0, 1, 0)), 0xffd060, 20, 5); fx.ring(player.pos.clone(), 0xff6070, 3, 0.5); sfx('sigil');
+  } else {   // Dunemaw's chart: every hole and fountain in the lands, marked on Wren's map
+    for (const h of grottos.holes) if (h.den == null && !h.doorRoom) h.found = true;
+    sfx('sigil'); fx.sparks(player.pos.clone().add(V(0, 1, 0)), 0xffc070, 18, 5);
+    hud.banner("DUNEMAW'S CHART", "Every hole in the lands is on your map");
+    pipSay("A map of every burrow Dunemaw dug! Look at Wren's map: holes and fountains, all marked.", "denchart");
+  }
+  G.dens[k] = 2;
+  if (G.dens.every((n) => n === 2)) setTimeout(() => pipSay('That was the last den! Their fires all point the same way... at that floating rock in the sky!', 'densall'), 2500);
+  return true;
+}
+// the Beasts' Roost (roost.js): 0 asleep, 1 the stair up, 2 its heart taken
+const roost = new Roost({ scene, world, fx, T, post: keep.tpl.GrapplePost, dens: grottos.holes.filter((h) => h.den != null), holes: grottos.holes });
+window.__game.roost = roost;
+roost.api = {
+  sfx: (n, o) => sfx(n, o), fx, solved: (k) => G.dens[k] === 2,
+  hasChain: () => !!G.hasChain,
+  noChain: () => pipSay("Gold rings on that post... like the ones in the old dungeons. We need something that can bite onto them and pull us up!", 'roostchain'),
+  spawn: (kind, x, z, y) => enemies.spawn(kind, x, z, { y, dark: true }),
+  rising: () => { sfx('quake', { vol: 1 }); hud.banner('A STAIR IS RISING', ''); pipSay('The ground is shaking... A stair, rising up under that floating rock!', 'roostrise'); },
+  arrive: (lit) => pipSay(lit ? "The perches are lit! Something knows we're here..." : "Three empty perches, one for each land. Like the beasts' dens...", lit ? 'roostlit' : 'roostdark'),
+  wave: (n) => { if (n === 2) pipSay('More! From every land at once!', 'roostwave'); },
+  cleared: () => { sfx('sigil', { vol: 0.7 }); pipSay("That's all of them. Look, on the pedestal!", 'roostclear'); },
+  reward: () => {
+    if (coop.gate('heart')) return false;
+    player.maxHearts = Math.min(12, player.maxHearts + 1); player.hearts = player.maxHearts; coop.did('heart', player.maxHearts);
+    hud.hearts(player.hearts, player.maxHearts); hud.banner('HEART CONTAINER', "THE BEASTS' ROOST");
+    fx.sparks(player.pos.clone().add(V(0, 1, 0)), 0xffd060, 20, 5); fx.ring(player.pos.clone(), 0xff6070, 3, 0.5); sfx('sigil');
+    dropGems(player.pos.clone().add(V(0, 0.8, 0)), 60);
+    G.roost = 2;
+    gales.sites.forEach((S) => { S.found = true; });   // (seen from up here: on the map at once)
+    setTimeout(() => pipSay('From up here I can see all three lands... and a ring of standing stones in each one! I marked them on your map.', 'galesseen'), 3500);
+    return true;
+  },
+};
+// the Gale Spires (gales.js): a stone ring per land; the Quake Hammer raises a spire, its gust lifts you to a sky isle
+const gales = new Gales({ world, fx, T, tpl: { ...GT, post: keep.tpl.GrapplePost },
+  avoid: [...world.shrines.map((s) => [s.x, s.z, 35]), ...grottos.holes.map((h) => [h.p.x, h.p.z, h.den != null ? 30 : 16]),
+    [roost.stair.x, roost.stair.z, 35], [roost.c.x, roost.c.z, 35], [world.treehouse.x, world.treehouse.z, 40]] });
+window.__game.gales = gales;
+G.gales = [0, 0, 0];
+gales.api = {
+  sfx: (n, o) => sfx(n, o), riding: () => !!riding(),
+  spawn: (kind, x, z, y) => enemies.spawn(kind, x, z, { y, dark: true }),
+  near: () => pipSay(G.hasHammer ? 'A peg with a wind mark, in a ring of stones... Give it a whack with the Quake Hammer!' : "A peg with a wind mark on it. It's in there deep. We'd need something heavy to drive it down.", G.hasHammer ? 'galepeg' : 'galepeg0'),
+  found: () => {},
+  rising: (S) => { sfx('quake', { vol: 1 }); fx.shake = Math.max(fx.shake, 1.6); hud.banner('A SPIRE IS RISING', GALE_NAMES[S.k]); },
+  heave: (S) => {
+    const d = V(player.pos.x - S.p.x, 0, player.pos.z - S.p.z), r = d.length();
+    if (r > 3.6 || Math.abs(player.pos.y - S.p.y) > 2 || riding()) return;
+    if (r < 0.1) d.set(Math.sin(S.dir + Math.PI), 0, Math.cos(S.dir + Math.PI)); d.normalize();
+    player.toFree?.(0.1); player.hv.set(d.x * 6.5, 0, d.z * 6.5); player.vy = 7.5; player.grounded = false;
+  },
+  risen: (S) => { G.gales[S.k] = Math.max(G.gales[S.k], 1); pipSay('Feel that wind! It blows right up to that floating isle. Step into it!', 'galerisen'); },
+  arrive: (S) => pipSay(['Pegs all round the altar... Pound one and I bet the rest are on a clock!', 'The feather is on that little rock out there. Gold rings on its post!', 'Bugs! They came up with the wind. Clear them off the isle!'][S.k], 'galeisle' + S.k),
+  say: (k) => { if (k === 'pegclock') pipSay('The clock is running! Pound the rest, quick!', 'pegclock', 20); },
+  failed: () => { sfx('deny'); pipSay('Too slow, they sprang back up! Try again.', 'pegfail', 15); },
+  wave: (S, n) => { if (n === 2) pipSay('Another gust of them!', 'galewave', 30); },
+  opened: (S) => { sfx('sigil', { vol: 0.7 }); hud.banner('THE CAGE OPENS', ''); },
+  feather: (S) => galeFeather(S.k),
+};
+function galeFeather(k) {
+  G.gales[k] = 2;
+  sfx('sigil'); fx.sparks(player.pos.clone().add(V(0, 1.2, 0)), 0xbff4ff, 24, 5); fx.ring(player.pos.clone(), 0xbff4ff, 3, 0.5);
+  const n = G.gales.filter((s) => s === 2).length;
+  if (n < 3) { hud.banner('GALE FEATHER', `${n} OF 3`); pipSay(n === 1 ? 'A Gale Feather! It tugs toward the other stone rings...' : 'Two feathers! One more ring to go.', 'galef' + n); return; }
+  G.galeCharm = true;
+  hud.banner('GALE CHARM', 'THE FLOAT BOOTS ARE LIGHTER');
+  pipSay('All three feathers... they wove themselves into your boots! Floating drinks half the magic now.', 'galecharm');
+}
+const pound0 = player.hooks.pound;
+player.hooks.pound = (p, k) => { pound0(p, k); if (G.inGrotto?.pound) G.inGrotto.pound(V(p.x, player.pos.y, p.z)); if (!G.inKeep && !G.inGrotto && !G.inGharn && !G.inJail && !G.inIce) gales.pound(V(p.x, player.pos.y, p.z), gales.api); };
+// ---------------------------------------------------------------- the Windworn Vault (vault.js): the Gale route's end.
+// With the Gale Charm the three winds meet at the foot of the Roost's stair and a gatehouse rises; five rooms inside,
+// each asking for something earned (a fight, the hammer, the Chainshot, the Float Boots, a last fight); the Long Chain
+const vaultHole = (() => {
+  const h = placeVault(grottos, roost);
+  grottos.addDoorHole(h, dressVault(VT), buildVault({ ...VT, Peg: GT.Peg, Altar: GT.Altar, post: keep.tpl.GrapplePost }));
+  return h;
+})();
+window.__game.vault = vaultHole; window.__game.grottos = grottos; window.__game.vaultRoom = () => grottos.rooms[grottos.holes.indexOf(vaultHole)];
+const VAULT_LINES = {
+  hall: ['Bugs from every land... the vault was waiting for us!', 'vhall'],
+  gate: ['The bars sank! On we go.', 'vgate'],
+  pit: ["The gale pours straight down that pit... no floating over it. Those three pegs, though! Like Mossgrove's ring.", 'vpit'],
+  pegs: ['The clock is running! The other two, quick!', 'vpegs', 8],
+  pegfail: ['Too slow, they popped back up. All three, one after another!', 'vpegfail', 8],
+  chasm: ['That ledge is too high to jump... see the gold rings on that post?', 'vchasm'],
+  gap: ["Nothing to stand on all the way across... but you've got boots for that! The wind from that vent fills your magic.", 'vgap'],
+  warden: ['The bars came down behind us! Here they come!', 'vwarden'],
+  won: ['The last of them! Something gold on the pedestal...', 'vwon'],
+};
+grottos.api.vault = {
+  sfx: (n, o) => sfx(n, o), fx,
+  spawn: (kind, x, z, y) => enemies.spawn(kind, x, z, { y, dark: true }),
+  inside: () => !!G.inGrotto,
+  say: (k) => { const l = VAULT_LINES[k]; if (l) pipSay(l[0], l[1], l[2] || 0); },
+  rising: () => { sfx('quake', { vol: 1 }); sfx('slam', { rate: 0.45, vol: 1 }); hud.banner('A GATEHOUSE IS RISING', 'BY THE ROOST'); pipSay("The three winds... they're all blowing toward the Roost! Something's coming up out of the ground there!", 'vrise'); },
+  risen: () => sfx('sigil', { vol: 0.5, rate: 0.7 }),
+  bridge: () => { sfx('door', { rate: 0.7 }); hud.banner('THE BRIDGE RISES', ''); },
+  refill: (dt) => { if (G.mp < MP_MAX) { setMP(G.mp + 14 * dt); if (Math.random() < dt * 8) fx.sprite(player.pos.clone().add(V(rnd(-0.4, 0.4), rnd(0.2, 2), rnd(-0.4, 0.4))), 0xbff4ff, { v: V(0, 2, 0), life: 0.6, size: 0.1 }); } },
+  wave: (n) => { if (n > 1) { sfx('roar', { rate: 1.2, vol: 0.6 }); hud.banner('WAVE ' + n + ' OF 3', ''); } },
+  prize: () => {
+    if (coop.gate('longchain')) return false;
+    G.longChain = true; setChainRange(30);
+    coop.did('longchain', 1);
+    holdUp('chain', 'THE LONG CHAIN', ['A chain of gold links! It hooked itself onto the Chainshot.', 'It reaches half again as far now. Gold rings way off are in reach!'], null, propOf(VT.Coil, 1.3));
+    sfx('sigil'); fx.sparks(player.pos.clone().add(V(0, 1.2, 0)), 0xffd060, 24, 5);
+    return true;
+  },
+};
+// ---------------------------------------------------------------- the Drift (drift.js): rocks down out of the clouds over
+// the Roost once you hold the Long Chain, 27 m apart; the Eyrie at the top, where the beasts hatched
+const drift = new Drift({ world, fx, T, roost, tpl: { ...DT, post: keep.tpl.GrapplePost, heartMat: ps1Mat({ color: 0xff3048, emissive: true }) },
+  avoid: [[castle.c.x, castle.c.z, 60], ...world.shrines.map((s) => [s.x, s.z, 20]), ...gales.sites.map((S) => [S.p.x, S.p.z, 35]), [vaultHole.p.x, vaultHole.p.z, 14], [world.treehouse.x, world.treehouse.z, 30]] });
+window.__game.drift = drift;
+drift.api = {
+  sfx: (n, o) => sfx(n, o), fx,
+  solved: (k) => G.dens[k] === 2,
+  spawn: (kind, x, z, y) => enemies.spawn(kind, x, z, { y, dark: true }),
+  come: () => { sfx('quake', { vol: 0.8 }); sfx('beam', { rate: 0.5 }); hud.banner('THE DRIFT', 'ROCKS COME DOWN OVER THE ROOST'); pipSay('Look up, over the Roost! Rocks, coming down out of the clouds... and gold rings on every one. Too far apart for the old chain!', 'driftcome'); },
+  reached: (n) => {
+    if (n === 1) pipSay("That's a long way down. Keep going, the rings go up and up!", 'drift1');
+    if (n === DRIFT_N) { hud.banner('THE EYRIE', ''); pipSay('A nest... and three broken shells. Green, sand, ice... the beasts hatched up here!', 'drifteyrie'); }
+  },
+  fight: (n) => { sfx('roar', { rate: 1.3, vol: 0.5 }); if (n === DRIFT_N) pipSay("Something doesn't want us near the nest!", 'driftguard'); },
+  cleared: () => { sfx('sigil', { vol: 0.7 }); pipSay('Gone! Something red is floating over the nest...', 'driftclear'); },
+  reward: () => {
+    if (coop.gate('heart')) return false;
+    player.maxHearts = Math.min(12, player.maxHearts + 1); player.hearts = player.maxHearts; coop.did('heart', player.maxHearts);
+    hud.hearts(player.hearts, player.maxHearts); hud.banner('HEART CONTAINER', 'THE EYRIE');
+    fx.sparks(player.pos.clone().add(V(0, 1, 0)), 0xffd060, 24, 5); fx.ring(player.pos.clone(), 0xff6070, 3, 0.5); sfx('sigil');
+    dropGems(player.pos.clone().add(V(0, 0.8, 0)), 100);
+    const freed = [0, 1, 2].filter((k) => G.dens[k] === 2).length;
+    setTimeout(() => pipSay(freed === 3
+      ? "Barkback, Dunemaw, Frosthorn... they were born up here, over the wind. Their dens all pointed home. And you've been to every one!"
+      : 'The shells that glow... those are the beasts whose dens you cleared. The others are still waiting down there.', 'driftstory'), 3000);
+    return true;
+  },
+};
+function loadVault(v) {
+  const h = vaultHole, P = h.prog, room = grottos.rooms[grottos.holes.indexOf(h)];
+  const st = v?.[0] | 0;
+  P.a = !!v?.[1]; P.b = !!v?.[2]; P.won = !!v?.[3]; P.done = !!v?.[4];
+  if (st >= 1) raiseVaultNow(grottos, h);
+  else { h.state = 0; h.rise = 0; h.found = false; h.mesh.visible = false; if (h.solids) { for (const so of h.solids) world.removeSolid(so); h.solids = null; } }
+  if (grottos.cur === room) room.reset();
+}
 // ---------------------------------------------------------------- Wren's map (map.js): what you've walked is drawn in
 const wmap = new WorldMap(world, ISLAND_R, [{ map: 0x4f8f3c }, { map: 0xd9b46e }, { map: 0xdfe9f2 }]);
 window.__game.wmap = wmap;
@@ -5458,7 +5644,7 @@ function exploreTick(dt) {
   G.exploreT = 0.25;
   wmap.reveal(player.pos.x, player.pos.z, 30);
   G.mapPct = wmap.pct;
-  for (const h of grottos.holes) if (!h.found && Math.hypot(h.p.x - player.pos.x, h.p.z - player.pos.z) < 16) h.found = true;
+  for (const h of grottos.holes) if (!h.found && ((h.den == null && !h.doorRoom) || h.rise >= 1) && Math.hypot(h.p.x - player.pos.x, h.p.z - player.pos.z) < 16) h.found = true;
 }
 // where the story wants you next (the compass's fourth mark, the map's star), act by act and after the end. (The
 // three land marks show the sigils, then the beasts)
@@ -5497,7 +5683,10 @@ function mapMarks() {
   const out = [];
   if (G.huntOn && G.swordDrawn) beasts.forEach((b, k) => { if (!G.beasts[k]) out.push({ x: b.home.x, z: b.home.z, kind: 'hunt', r: 34 }); });
   for (const s of world.shrines) out.push({ x: s.x, z: s.z, kind: 'shrine', color: BIOME_HEX[s.k], done: s.collected && (!G.huntOn || G.beasts[s.k]) });
-  for (const h of grottos.holes) if (h.found) out.push({ x: h.p.x, z: h.p.z, kind: 'hole', color: h.fountain ? '#ff9ad8' : '#bfefff' });
+  for (const h of grottos.holes) if (h.found) out.push({ x: h.p.x, z: h.p.z, kind: 'hole', color: h.den != null || h.doorRoom ? '#e8c070' : h.fountain ? '#ff9ad8' : '#bfefff' });
+  if (roost.state >= 1 || roost.seen) out.push({ x: roost.c.x, z: roost.c.z, kind: 'shrine', color: '#e8c070', done: roost.state === 2 });
+  for (const S of gales.sites) if (S.found) out.push({ x: S.p.x, z: S.p.z, kind: 'shrine', color: '#9feaff', done: S.state === 2 });
+  if (drift.state >= 1) out.push({ x: drift.eyrie.c.x, z: drift.eyrie.c.z, kind: 'shrine', color: '#ffe8a0', done: drift.state === 2 });
   out.push({ x: world.treehouse.x, z: world.treehouse.z, kind: 'home', color: '#e8c070' });
   out.push({ x: olloAt.x, z: olloAt.z, kind: 'shop', color: '#ff9ad8' });
   out.push(...coop.marks());   // the other heroes in a lobby
@@ -5647,7 +5836,7 @@ function enterGrotto(i) {
   G.grottoHole = grottos.holes[i];
   showOutdoors(false);
   fairies.clear((f) => f.wild);
-  const face = r.fountain ? Math.PI : Math.atan2(r.puddle.x - r.entry.x, r.puddle.z - r.entry.z);
+  const face = r.door ? r.face : r.fountain ? Math.PI : Math.atan2(r.puddle.x - r.entry.x, r.puddle.z - r.entry.z);
   player.spawn(r.entry.clone(), face);
   rig.yaw = face + Math.PI; rig.snap = true;
   camera.position.copy(r.entry).add(V(Math.sin(face + Math.PI) * 4, 2.4, Math.cos(face + Math.PI) * 4));
@@ -5657,8 +5846,19 @@ function enterGrotto(i) {
   G.spearHits = 0; G.eggAll = null; G.eggFoes = null; G.eggQ = null; G.fountainLean = lean;
   if (lean) setTimeout(() => pipSay('Only one fairy came back... I wonder why.', 'lean'), 2500);
   if (r.fountain) for (let k = 0; k < (lean ? 1 : 8); k++) { const f = fairies.add(r.C.clone().add(V(0, 1.5, 0)), { home: r.C, r: 3.0 + (k % 3) * 0.7, tint: FAIRY_TINTS[k % 2] }); f.fountain = true; }
-  audio.music(r.fountain ? 'sky' : null, 1.5);
+  audio.music(r.door ? 'keep' : r.fountain ? 'sky' : null, 1.5);
   hud.prompt('');
+}
+function enterDen(h) {
+  if (led()) return;
+  const i = grottos.holes.indexOf(h);
+  sfx('door', { rate: 0.7 });
+  player.target = null;
+  startStory([
+    { until: (t) => t > 0.6, tick: (dt, t) => { player.vy = 0; fade(t / 0.5); } },
+    { enter: () => enterGrotto(i), until: (t) => t > 0.6, tick: (dt, t) => { shot(player.pos.clone().add(V(0, 2.4, -4)), player.pos.clone().add(V(0, 1, 0)), dt, 8); fade(1 - t / 0.5); } },
+  ], () => { fade(0); hud.banner(h.vault ? 'THE WINDWORN VAULT' : DENS[h.den].name, ''); });
+  G.cine.freeze = true;
 }
 function leaveGrotto() {
   const h = G.grottoHole;
@@ -5677,7 +5877,7 @@ function leaveGrotto() {
 function climbOut() {
   sfx('beam', { rate: 1.3, vol: 0.7 });
   startStory([
-    { until: (t) => t > 0.5, tick: (dt, t) => { player.pos.y = G.inGrotto.entry.y + t * t * 6; fade(t / 0.45); } },
+    { until: (t) => t > 0.5, tick: (dt, t) => { if (!G.inGrotto.door) player.pos.y = G.inGrotto.entry.y + t * t * 6; fade(t / 0.45); } },
     { enter: () => leaveGrotto(), until: (t) => t > 0.5, tick: (dt, t) => { fade(1 - t / 0.45); } },
   ], () => fade(0));
   G.cine.freeze = true;
@@ -5702,7 +5902,9 @@ function grottoUpdate(r, inp, dt) {
   const P = player.pos, free = player.state === 'free' && player.grounded;
   G.grottoT = (G.grottoT || 0) + dt;
   // walk into the light at the far end and you're out (no button)
-  if (free && G.grottoT > 1.2 && Math.hypot(P.x - r.exitP.x, P.z - r.exitP.z) < 1.3) { climbOut(); return true; }
+  // (a den's door is a button, not a step: a bug's knock-back mustn't throw you out mid-fight)
+  if (r.door && free && Math.hypot(P.x - r.exitP.x, P.z - r.exitP.z) < 1.6) { if (inp.use && !led()) { climbOut(); return true; } G.kpAt = r.exitP.clone().add(V(0, 2, 0)); return 'E / A  LEAVE'; }
+  if (!r.door && free && G.grottoT > 1.2 && Math.hypot(P.x - r.exitP.x, P.z - r.exitP.z) < 1.3) { climbOut(); return true; }
   if (r.puddle && free && Math.hypot(P.x - r.puddle.x, P.z - r.puddle.z) < (r.pondR || 1.5) + 1.2) {
     const fish = r.fish.filter((f) => !f.caught).sort((a, b) => a.m.position.distanceTo(P) - b.m.position.distanceTo(P))[0];
     if (fish && fish.m.position.distanceTo(P) > 1.8) return '';
@@ -7462,7 +7664,8 @@ function fallNet() {
   const p = player.pos;
   if (![p.x, p.y, p.z, player.vy].every(Number.isFinite)) { player.spawn((G.checkpoint || world.start).clone(), 0); rig.snap = true; return true; }
   if (G.inKeep && p.y < dun.Y - 12 && !player.dead) { (dun.hooks.fell || keep.hooks.fell)(dun.respawnPoint()); return true; }
-  if (G.inGrotto && p.y < GROTTO_Y - 12) { player.spawn(G.inGrotto.entry.clone(), 0); rig.snap = true; return true; }
+  if (G.inGrotto?.fallTo && p.y < G.inGrotto.Y - 10 && !player.dead) { player.facing = 0; keep.hooks.fell(G.inGrotto.fallTo(p).at); rig.yaw = Math.PI; return true; }   // (the vault: a fall is the keep's half heart, back at the room's start)
+  if (G.inGrotto && p.y < (G.inGrotto.Y ?? GROTTO_Y) - 12) { player.spawn(G.inGrotto.entry.clone(), 0); rig.snap = true; return true; }
   if (!G.inKeep && !under() && p.y < -40) { player.spawn((G.checkpoint || world.start).clone(), 0); rig.snap = true; return true; }
   return false;
 }
@@ -7905,7 +8108,7 @@ function updatePlay(dt, gdt, inp) {
   updateHandJar();
   updateBootsLook();
   if (player.floating) {   // the boots drink magic and hold you level; standing still, a tile keeps glowing underfoot
-    setMP(G.mp - 6 * dt);
+    setMP(G.mp - (G.galeCharm ? 3 : 6) * dt);   // (the Gale Charm: half)
     if (!G.wasFloat) { sfx('float', { vol: 0.7 }); goldStep(player.pos); }
     G.floatT = (G.floatT || 0) - dt;
     if (player.speed < 0.7 && G.floatT <= 0) { G.floatT = 0.45; goldStep(player.pos); sfx('boothum', { vol: 0.45, rate: 0.9 }); }
@@ -8013,6 +8216,12 @@ function updatePlay(dt, gdt, inp) {
       hud.prompt('E / A  RIDE THE BEAM UP', pp.clone().add(V(0, 1.4, 0)));
       if (inp.use) { enterSky(); return; }
     }
+  }
+  // a beast's den, risen out of the ground
+  if (!G.inKeep && !G.inGrotto && !G.inSky && !G.summit && !G.inGharn && !G.inJail && !G.racing && !G.voyage && player.state === 'free' && !riding()) {
+    const dh = denAt(grottos, player.pos);
+    if (dh) { hud.prompt('E / A  ENTER', V(dh.door.x, player.pos.y + 2, dh.door.z)); if (inp.use) { enterDen(dh); return; } }
+    if (vaultDoorAt(vaultHole, player.pos, world)) { hud.prompt('E / A  ENTER', V(vaultHole.door.x, player.pos.y + 2, vaultHole.door.z)); if (inp.use) { enterDen(vaultHole); return; } }
   }
   // the keep's gate, once Gharn has fled through it
   if (G.gateOpen && !G.throneDone && !G.inKeep && player.state === 'free') {
@@ -8124,7 +8333,7 @@ function saveContinue() {
   let at = world.start.clone(), face = Math.PI;
   if (G.inSky && isle.pad) { const p = isle.pad.position; at = V(p.x + 4, 0, p.z + 4); face = Math.atan2(p.x - at.x, p.z - at.z); }
   else if (G.inKeep) { at = castle.at(0, 20).addScaledVector(castle.fwd, 7); face = Math.atan2(castle.c.x - at.x, castle.c.z - at.z); }
-  else if (G.inGrotto) { const h = grottos.holes[grottos.rooms.indexOf(G.inGrotto)]; if (h) at = V(h.p.x + 2.5, 0, h.p.z + 2.5); }
+  else if (G.inGrotto) { const h = grottos.holes[grottos.rooms.indexOf(G.inGrotto)]; if (h) at = h.den != null || h.doorRoom ? grottos.exitOf(h) : V(h.p.x + 2.5, 0, h.p.z + 2.5); }
   else if (G.inGharn && G.prisonerFree) { const o = gateOut(); at = o.p; face = o.f; }   // (his hall, through the open gate: out in front of it)
   else if (G.inGharn || G.inJail) { at = fortress.door.clone().addScaledVector(fortress.d, -3); face = Math.atan2(fortress.d.x, fortress.d.z); }   // (his hall, his jail: back on his roof, by the door)
   else if (G.inIce && G.iceFrom) at = G.iceFrom.clone();
@@ -8641,6 +8850,12 @@ function tick(now) {
   isle.update(gdt, t);
   updatePoops(dt);
   grottos.update(dt, t, player);
+  updateDens(grottos, dt, t, player, G.beasts, grottos.api);
+  if (!G.inGrotto && !G.inKeep) updateVault(grottos, vaultHole, dt, player, G.galeCharm, grottos.api.vault);
+  roost.update(dt, t, player, roost.api); G.roost = roost.state;
+  gales.update(dt, t, player, gales.api);
+  if (G.longChain && drift.state === 0 && !G.inGrotto && !G.inKeep && !G.cine && Math.hypot(player.pos.x - roost.c.x, player.pos.z - roost.c.z) < 140) { drift.arrive(false); drift.api.come(); }
+  drift.update(dt, t, player, drift.api);
   fairies.update(dt, t, player, camera);
   npcs.update(dt, t, player, G, G.talking, box.typing);
   jarLight(dt);
@@ -8789,7 +9004,7 @@ function debugSave(key) {
   d.stage = `TEST: ${DEBUG[i].name}`;
   return d;
 }
-window.__game.debugSave = debugSave; window.__game.DEBUG = DEBUG; window.__game.audio = audio; window.__game.objective = () => objectivePoint();
+window.__game.snapshot = snapshot; window.__game.loadSave = (d) => bootFromSave(sanitizeSave(d)); window.__game.debugSave = debugSave; window.__game.DEBUG = DEBUG; window.__game.audio = audio; window.__game.objective = () => objectivePoint();
 {   // ?debug=KEY: a TEST jump (the very start plays the intro instead)
   const key = qs.get('debug'), m = DEBUG.find((x) => x.key === key);
   if (m && key !== 'start') {

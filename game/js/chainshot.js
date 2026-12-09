@@ -6,7 +6,8 @@ import * as THREE from 'three';
 import { ps1Mat } from './ps1.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
-export const CHAIN_RANGE = 20;
+export let CHAIN_RANGE = 20;   // (the Long Chain from the Windworn Vault: 30)
+export function setChainRange(r) { CHAIN_RANGE = r; }
 const SPEED = 44, BACK = 55, PULL = 19, LINK = 0.15;
 
 // distance from p to the segment a-b
