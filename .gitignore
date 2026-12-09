@@ -7,6 +7,11 @@
 !/LICENSE
 !/wrangler.toml
 !/game/
+!/blender/
+/blender/*
+!/blender/build_*.py
+!/EXPANSION_REPORT.md
+!/HANDOFF.md
 !/lobby-worker/
 !/render/
 /render/*
