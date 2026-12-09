@@ -15,7 +15,7 @@ import { makeFairy } from './grotto.js';
 
 export const LOBBY = 'https://three-lands-lobby.akilluminati47.workers.dev';
 const WSS = LOBBY.replace(/^http/, 'ws');
-const PROTO = 1;
+const PROTO = 2;   // (2: HERO 1 leads the story: party scenes, speech bubbles, gifts, fights joined)
 const BOOT = 'coopBoot';
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const COL = { 1: '#7ae05a', 2: '#ff6a58', 3: '#6aa8ff' };
@@ -77,9 +77,10 @@ function enc(v) {
 const same = (a, b) => (Array.isArray(a) && Array.isArray(b) ? a.length === b.length && a.every((x, i) => x === b[i]) : a === b);
 const HEART = ['.XX.XX.', 'XXXXXXX', 'XXXXXXX', '.XXXXX.', '..XXX..', '...X...'];
 const wrap = (a) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
-// the story so far, as flags: a guest behind the host on any of them reloads into the host's world
-const story = (G) => [G.got[0], G.got[1], G.got[2], G.bossDone, G.swordDrawn, G.beasts[0], G.beasts[1], G.beasts[2], G.beastsDone,
-  G.hasBow, G.throneDone, G.ghostsDone, G.skyOpen, G.wispDone, G.shellDone, G.won].map((b) => (b ? '1' : '0')).join('');
+// the story so far, as flags: a guest behind the host on any of them reloads into the host's world (main.js gives the
+// full list as coop.storyFlags: the side stories and the fortress too)
+const story = (co) => (co.storyFlags?.() || [co.G.got[0], co.G.got[1], co.G.got[2], co.G.bossDone, co.G.swordDrawn, co.G.beasts[0], co.G.beasts[1], co.G.beasts[2], co.G.beastsDone,
+  co.G.hasBow, co.G.throneDone, co.G.ghostsDone, co.G.skyOpen, co.G.wispDone, co.G.shellDone, co.G.won]).map((b) => (b ? '1' : '0')).join('');
 
 // a green texture turned to another hue (lightness and texture kept)
 function hueTex(tex, hue) {
@@ -161,6 +162,78 @@ function label(slot) {
     draw();
   };
   return s;
+}
+
+// a speech bubble: another hero's talk (a villager, the shop, Pip), over whoever says the line, typed out as their box
+// types it. Seen from wherever you are; nothing of yours is taken (no camera, no move). Gone a moment after the talk ends
+const BW = 384;   // (a bubble's canvas: about its size on screen, so its letters stay crisp)
+class Bubble {
+  constructor(scene) {
+    this.cv = document.createElement('canvas');
+    this.cv.width = BW; this.cv.height = 160;
+    this.tex = new THREE.CanvasTexture(this.cv);
+    Object.assign(this.tex, { colorSpace: THREE.NoColorSpace, magFilter: THREE.NearestFilter, minFilter: THREE.LinearFilter, generateMipmaps: false });
+    this.s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.tex, transparent: true, depthTest: false, depthWrite: false, fog: false }));
+    this.s.renderOrder = 21;
+    this.s.visible = false;
+    this.s.center.set(0.5, 0);   // (its tail sits on the speaker's head)
+    scene.add(this.s);
+    this.name = ''; this.text = ''; this.n = 0; this.shown = -1; this.live = 0; this.at = null;
+    this.lines = [];
+  }
+  say(name, text, color, at) {
+    if (text !== this.text || name !== this.name) { this.text = text; this.name = name; this.color = color || '#ffd060'; this.n = 0; this.shown = -1; this.lines = null; }
+    this.at = at;
+    this.live = 1.4;   // (each message from them keeps it up; the stream stopping lets it go)
+  }
+  end() { this.live = Math.min(this.live, 0.45); }
+  wrap(g) {
+    const words = this.text.split(/\s+/), out = [];
+    let cur = '';
+    for (const w of words) { const t = cur ? `${cur} ${w}` : w; if (g.measureText(t).width > BW - 34 && cur) { out.push(cur); cur = w; } else cur = t; }
+    if (cur) out.push(cur);
+    return out.slice(0, 8);
+  }
+  draw() {
+    const g = this.cv.getContext('2d');
+    g.font = '15px "Press Start 2P", monospace';
+    this.lines ||= this.wrap(g);
+    const H = 40 + this.lines.length * 22 + 26;
+    if (this.cv.height !== H) { this.cv.height = H; g.font = '15px "Press Start 2P", monospace'; this.tex.dispose(); this.tex.image = this.cv; }
+    g.clearRect(0, 0, BW, H);
+    const r = 12, w = BW - 4, h = H - 20, x = 2, y = 2, m = BW / 2;
+    g.beginPath();
+    g.moveTo(x + r, y); g.lineTo(x + w - r, y); g.quadraticCurveTo(x + w, y, x + w, y + r); g.lineTo(x + w, y + h - r); g.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    g.lineTo(m + 18, y + h); g.lineTo(m, H - 2); g.lineTo(m - 18, y + h);   // (the tail, down to the speaker)
+    g.lineTo(x + r, y + h); g.quadraticCurveTo(x, y + h, x, y + h - r); g.lineTo(x, y + r); g.quadraticCurveTo(x, y, x + r, y);
+    g.closePath();
+    g.fillStyle = 'rgba(12,12,22,0.88)'; g.fill();
+    g.lineWidth = 3; g.strokeStyle = '#f0e8d0'; g.stroke();
+    g.textBaseline = 'top'; g.textAlign = 'left';
+    g.fillStyle = this.color; g.fillText(this.name || '', 18, 14);
+    let left = this.n;
+    g.fillStyle = '#ffffff';
+    this.lines.forEach((ln, i) => { if (left <= 0) return; g.fillText(ln.slice(0, left), 18, 40 + i * 22); left -= ln.length + 1; });
+    this.tex.needsUpdate = true;
+  }
+  update(dt, cam) {
+    this.live -= dt;
+    const on = this.live > 0 && this.text && this.at;
+    if (!on) { this.s.visible = false; return; }
+    const p = this.at();
+    if (!p || ![p.x, p.y, p.z].every(Number.isFinite)) { this.s.visible = false; return; }
+    const far = cam ? cam.position.distanceTo(p) : 0;
+    if (far > 160) { this.s.visible = false; return; }
+    this.n = Math.min(this.text.length, this.n + dt * 46);
+    const k = Math.floor(this.n);
+    if (k !== this.shown) { this.shown = k; this.draw(); }
+    this.s.position.copy(p);
+    const s = Math.max(1.4, far * 0.7);   // (the same size on screen near or far: about a third of its width, readable)
+    this.s.scale.set(s, s * (this.cv.height / BW), 1);
+    this.s.material.opacity = Math.min(1, this.live / 0.45);
+    this.s.visible = true;
+  }
+  dispose() { this.s.removeFromParent(); this.tex.dispose(); this.s.material.dispose(); }
 }
 
 // another hero: the hero's model (a skeleton copy), posed bone by bone from what their game sends ~10 times a second
@@ -283,7 +356,7 @@ class Hero {
   update(dt, cam) {
     if (!this.seen) return;
     this.clock = (this.clock || 0) + dt;   // (this game's clock: the snapshots are stamped on it as they come in)
-    if (!this.here) {   // somewhere else (the keep, the sky base, a grotto): not drawn here
+    if (!this.here || this.co.hideAll) {   // somewhere else (the keep, the sky base, a grotto), or a scene with no heroes in it (Bram's telling of the past): not drawn here
       this.root.visible = this.blob.visible = this.tag.visible = false;
       if (this.fairy) this.fairy.visible = false;
       for (const o of Object.values(this.extra)) o.visible = false;
@@ -343,7 +416,7 @@ class Hero {
       if (this.held) { const e = this.hu; this.held.visible = true; this.held.position.set(this.pos.x + e[2], this.pos.y + e[3], this.pos.z + e[4]); this.held.quaternion.set(e[5], e[6], e[7], e[8]).normalize(); this.held.scale.setScalar(e[9]); }
     } else if (this.held) this.held.visible = false;
     const far = cam ? cam.position.distanceTo(this.pos) : 0;
-    this.tag.visible = far < 110;
+    this.tag.visible = far < 110 && this.co.G.state !== 'cine';   // (no name and hearts over them in a cutscene's shots)
     this.tag.position.set(this.pos.x, this.pos.y + (this.down ? 1.55 : 2.15), this.pos.z);
     const s = Math.max(1, far / 8);   // (stays readable far off)
     this.tag.scale.set(1.15 * s, 0.43 * s, 1);
@@ -374,6 +447,7 @@ class Hero {
     for (const o of Object.values(this.extra)) this.co.scene.remove(o);
     this.trail?.dispose();
     if (this.held) this.co.scene.remove(this.held);
+    this.bubble?.dispose();
   }
 }
 
@@ -408,7 +482,30 @@ export class Coop {
 
   get n() { return this.on ? 1 + this.peers.size : 1; }
   get live() { return this.on && this.peers.size > 0; }
+  get proto() { return PROTO; }   // (the lobby version this game speaks: the duo test harness says hello with it)
   get guestGated() { return this.on && this.slot !== 1 && !this.settings.shared; }
+  // HERO 1 leads: with the host here, a guest's game never starts the story (a cutscene, a boss, a quest step). The
+  // host's story scenes come to every guest (main.js partyStory); the host's fights take every guest in
+  get guest() { return this.live && this.slot !== 1 && this.peers.has(1); }
+
+  // (a guest) what's HERO 1's to start: Pip says so (now and then), and nothing starts here
+  lead(line) {
+    if (!this.guest) return false;
+    const now = performance.now();
+    if (now - (this.leadT || 0) > 3500) { this.leadT = now; this.pipSay?.(line || 'HERO 1 leads the story. Bring them here!', 'coopled:' + (line || ''), 6); this.sfx('deny', { vol: 0.45 }); }
+    return true;
+  }
+
+  // (HERO 1) what a party scene leads on to, for every guest to run once their watch is over (the end)
+  after(k) { if (this.live && this.slot === 1) this.send({ t: 'after', k }); }
+
+  // another hero's talk, as a bubble over whoever's speaking (at: where, each frame)
+  bubble(slot, name, text, color, at) {
+    const h = this.peers.get(slot);
+    if (!h) return;
+    (h.bubble ||= new Bubble(this.scene)).say(name, text, color, at);
+  }
+  bubbleEnd(slot) { this.peers.get(slot)?.bubble?.end(); }
 
   // ---------------------------------------------------------------- the hero's model, for the others
   template() {
@@ -596,9 +693,22 @@ export class Coop {
   // that goes down falls in every game through the HP sync, and each game runs its own death and story from there.
   bossFightOn(key) { const b = this.bosses?.[key], e = b?.e; return !!(e && !e.dead && e.hp > 0 && FIGHT[key]?.has(b.state)); }
   bossMode(key) {
-    if (!this.live || !this.bm[key] || !this.bossFightOn(key)) return 'solo';
-    const r = this.bauth[key];
-    return r && r.from !== this.slot && this.peers.has(r.from) && performance.now() - r.at < 1200 ? 'mirror' : 'auth';
+    if (!this.live || !this.bm[key]) return 'solo';
+    const r = this.bauth[key], theirs = r && r.from !== this.slot && this.peers.has(r.from) && performance.now() - r.at < 1200;
+    if (this.bossFightOn(key)) return theirs ? 'mirror' : 'auth';
+    // its intro, its fall: in HERO 1's story scene it's streamed from there, and a guest watching copies it as it plays
+    if (theirs && r.from === 1 && this.watching?.()) return 'mirror';
+    if (this.slot === 1 && this.staged(key)) return 'auth';
+    return 'solo';
+  }
+  // (HERO 1) a boss on stage in a story scene here: up, shown, and near the camera
+  staged(key) {
+    if (!this.sceneParty?.()) return false;
+    const b = this.bosses?.[key], st = this.bm[key];
+    if (!b || !st || /^(dormant|gone|dead)$/.test(b.state || 'dormant')) return false;
+    if (!(st.roots.length ? st.roots : this.broots(b)).some((r) => r.visible)) return false;
+    const p = b.e?.pos || b.pos;
+    return !p?.isVector3 || !this.cam || this.cam.position.distanceTo(p) < 90;
   }
   bossFight() { for (const k of Object.keys(this.bm)) if (this.bossFightOn(k)) return k; return ''; }
 
@@ -856,6 +966,7 @@ export class Coop {
   }
   // (a copy) each frame: the model eased toward the stream
   mirrorStep(st, dt) {
+    st.stepF = this.frame;
     const N = this.bnodes(st);
     if (st.snap) { this.bapply(st.b, st.fs); this.bapply(st.b.e, st.fe); }
     const k = st.snap ? 1 : 1 - Math.exp(-dt * 16);
@@ -1325,6 +1436,8 @@ export class Coop {
         if (G.state === 'lobby' && this.MENU.page === 'coop') this.renderMenu();
         break;
       case 'mg': this.onMg?.(m); break;   // (the minigames' own events: see main.js)
+      case 'give': if (m.from === 1 && this.slot !== 1) this.onGive?.(m); break;     // (HERO 1's scene hands this hero their share: the sword, the bow...)
+      case 'after': if (m.from === 1 && this.slot !== 1) this.onAfter?.(m); break;   // (what HERO 1's scene leads on to here: the end)
       case 'go': if (m.from === 1 && this.slot !== 1) this.goWant = m; break;   // (HERO 1 went in or out: the party follows)
       case 'sc': this.onScene?.(m); break;  // (another hero's scene, for those near to watch along: see main.js)
       case 'sh': if (this.hero(m.from)?.here) this.onShot?.(m); break;   // (another hero's arrow: a ghost of it flies here)
@@ -1338,6 +1451,7 @@ export class Coop {
       case 'left': {
         const h = this.peers.get(m.slot);
         if (h) { h.dispose(); this.peers.delete(m.slot); }
+        this.onLeft?.(m.slot);   // (their scene, if this hero was watching it, ends here)
         this.hud.toast(`HERO ${m.slot} LEFT`);
         if (G.state === 'lobby' && this.MENU.page === 'coop') this.renderMenu();
         this.wipeCheck();
@@ -1350,7 +1464,7 @@ export class Coop {
       case 'want':   // (host) a guest wants this world: send it, standing just behind HERO 1
         if (this.slot !== 1) break;
         this.grant(m.items, m.from);
-        this.send({ t: 'world', to: m.from, snap: this.worldFor(m.from), s: story(G) });
+        this.send({ t: 'world', to: m.from, snap: this.worldFor(m.from), s: story(this) });
         break;
       case 'world':  // (guest) HERO 1's world: reload into it
         if (this.slot > 1 && m.from === 1 && m.snap) this.boot(m.snap, m.s);
@@ -1358,7 +1472,8 @@ export class Coop {
       case 'sig':    // (guest) the host's story so far
         if (m.from === 1) this.hostSig = m.s;
         break;
-      case 'purse':  // (guest) the shared purse, as the host has it
+      case 'purse':  // (guest) the shared purse, as the host has it (and the host's gem bag: Kib's bags are the party's)
+        if (m.from === 1 && Number.isFinite(m.cap) && m.cap > (G.purse || 999)) this.setPurse?.(m.cap);
         if (m.from === 1 && Number.isFinite(m.n)) { this.setCoins(m.n); this.lastCoins = G.coins; }
         break;
       case 'gems':
@@ -1398,8 +1513,12 @@ export class Coop {
         else if (m.hp <= 0 && !rec?.told) { this.party[m.b].told = true; this.hud.toast(`HERO ${m.from} BEAT ${B.name()}`); }
         break;
       }
-      case 'bs': {   // another hero started a boss fight
+      case 'bs': {   // another hero started a boss fight (HERO 1's: the party's, so a guest who can goes in with them)
         const B = this.bossAt?.[m.b];
+        if (m.from === 1 && this.slot !== 1 && B && !(this.inFight ? this.inFight(m.b) : B.active())) {
+          if (this.tryJoin(m.b)) break;
+          this.joinWant = { key: m.b, at: performance.now() };   // (busy: still watching the intro, say. In once free)
+        }
         if (B && !B.active()) this.hud.toast(`HERO ${m.from} IS FIGHTING ${B.name()}`);
         break;
       }
@@ -1457,8 +1576,24 @@ export class Coop {
     return s;
   }
 
-  // (guest) into the host's world: reload with it (the page boots from it once, then rejoins)
+  // (guest) HERO 1's fight, in this game too: main.js sets it up here if this hero is free to go in (rate-limited)
+  tryJoin(key) {
+    const now = performance.now(), J = (this.joinAt ||= {});
+    if (now - (J[key] || 0) < 400) return false;   // (a try that found them still busy, say the intro's last frame: again soon)
+    J[key] = now;
+    try { return !!this.joinFight?.(key); } catch (err) { console.warn('[coop] join', key, err); return false; }
+  }
+
+  // (guest) into the host's world: reload with it (the page boots from it once, then rejoins). What's this hero's own
+  // stays theirs: their keys and buttons, their map (and the holes they found), a horse they paid for
   boot(snap, sig) {
+    try {
+      const mine = this.snapshot();
+      snap = { ...snap, layout: mine.layout, mapSeen: mine.mapSeen ?? snap.mapSeen, holesFound: [...new Set([...(snap.holesFound || []), ...(mine.holesFound || [])])] };
+      if (mine.hasHorse && !snap.hasHorse) Object.assign(snap, { hasHorse: true, horse: mine.horse });
+      if (mine.hasPegasus && !snap.hasPegasus) Object.assign(snap, { hasPegasus: true, pegasus: mine.pegasus });
+      if ((mine.post?.purse || 0) > (snap.post?.purse || 0)) snap.post = { ...(snap.post || {}), purse: mine.post.purse };
+    } catch { /* (the host's world as it is) */ }
     try {
       sessionStorage.setItem(BOOT, JSON.stringify({ id: this.id, name: this.lobbyName, snap, sig, own: { jars: this.G.jars.slice(), items: this.myItems() } }));
     } catch { this.say('COULD NOT JOIN'); this.leave(); return; }
@@ -1595,12 +1730,34 @@ export class Coop {
   // every frame, whatever the game is doing (the others keep moving while you're in a menu)
   update(dt, camera) {
     const G = this.G;
+    this.cam = camera;
+    this.frame = (this.frame || 0) + 1;
     if (this.lastCoins == null || !this.live) this.lastCoins = G.coins;
     if (!this.on) return;
     this.pingT += dt;
     if (this.pingT > 20) { this.pingT = 0; this.send({ t: 'ping' }); }
-    for (const h of this.peers.values()) h.update(dt, camera);
+    this.hideAll = !!this.heroesHidden?.();
+    for (const h of this.peers.values()) { h.update(dt, camera); h.bubble?.update(dt, camera); }
     if (!this.peers.size) return;
+    // bosses in HERO 1's story scenes: streamed from there even when no update runs them (a scene's own clock), copied
+    // in a guest watching; and HERO 1's fight is the party's: a guest goes in as soon as they're free to
+    for (const [key, st] of Object.entries(this.bm)) {
+      if (this.slot === 1) { if (this.staged(key) && performance.now() - (this.bsent[key] || 0) > 150) this.bossStream(st); continue; }
+      const mode = this.bossMode(key);
+      if (mode === 'mirror' && !(this.bstaged ||= {})[key]) {   // (copying HERO 1's boss: its room, its stage made ready here first)
+        this.bstaged[key] = true;
+        try { this.stageBoss?.(key); } catch (err) { console.warn('[coop] stage', key, err); }
+      }
+      if (mode === 'mirror' && st.stepF !== this.frame) this.mirrorStep(st, dt);
+      const r = this.bauth[key];
+      const joined = this.inFight ? this.inFight(key) : this.bossFightOn(key);
+      if (r?.from === 1 && performance.now() - r.at < 1200 && FIGHT[key]?.has(st.fs.state) && !joined) this.tryJoin(key);
+    }
+    const jw = this.joinWant;
+    if (jw && this.slot !== 1) {
+      if (performance.now() - jw.at > 30000 || this.inFight?.(jw.key)) this.joinWant = null;
+      else if (this.tryJoin(jw.key)) this.joinWant = null;
+    }
     this.bflush();
     // HERO 1 leads the party in and out of places: where HERO 1 goes, everyone's taken along (as soon as they're free)
     const w0 = this.place();
@@ -1621,15 +1778,17 @@ export class Coop {
     }
     if (this.slot === 1) {
       this.purseT += dt;
-      if (this.purseT > 4) { this.purseT = 0; this.send({ t: 'purse', n: G.coins }); }
+      if (this.purseT > 4) { this.purseT = 0; this.send({ t: 'purse', n: G.coins, cap: G.purse || 999 }); }
       this.sigT += dt;
-      const s = story(G);
+      const s = story(this);
       if (s !== this.lastSig || this.sigT > 3) { this.lastSig = s; this.sigT = 0; this.send({ t: 'sig', s }); }
     } else if (this.hostSig) {
       // behind the host's story for a few seconds (and free to go): reload into the host's world
-      const mine = story(G), behind = this.hostSig !== this.bootSig && [...this.hostSig].some((c, i) => c === '1' && mine[i] !== '1');
+      const mine = story(this), behind = this.hostSig !== this.bootSig && [...this.hostSig].some((c, i) => c === '1' && mine[i] !== '1');
       this.behindT = behind && G.state === 'play' && !this.downed ? this.behindT + dt : 0;
-      if (this.behindT > 5) { this.behindT = -30; this.send({ t: 'want', to: 1, items: this.myItems() }); }
+      // (right after HERO 1's story scene: at once, the scene's world is theirs. Otherwise a few seconds' grace)
+      const quick = performance.now() - (this.partyEndAt || -1e9) < 6000;
+      if (this.behindT > (quick ? 0.4 : 5)) { this.behindT = -30; this.partyEndAt = 0; this.send({ t: 'want', to: 1, items: this.myItems() }); }
     }
   }
 
