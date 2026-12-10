@@ -146,7 +146,7 @@ class Boss {
   }
 
   update(dt, player, t) {
-    if (this.state === 'dormant' || !this.A) return;   // (no room yet: a guest's copy, ahead of its stage)
+    if (this.state === 'dormant' || (!this.A && this.state !== 'dead')) return;   // (no room yet: a guest's copy, ahead of its stage. One already beaten, from a save, needs none)
     this.t += dt;
     if (this.state === 'die') this.dying(dt, t);
     else if (this.state !== 'idle' && this.state !== 'dead') this.tick(dt, player, t);
