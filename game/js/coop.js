@@ -36,11 +36,14 @@ const FIGHT = Object.fromEntries(Object.entries({
   rider: 'charge circle getup remount run thrown wait', throne: 'guard open reel stomp ward',
   warlord: 'combo leap recover stagger stalk thrust', wisp: 'down drift fall gust rise throw',
   shell: 'aim charge daze flip flipped right snap stalk', shade: 'break floored hop mirror perch stagger swing swing2',
+  // the Cradle's (wardens.js)
+  gloop: 'air gather hang slam spit splat squash wait', digsby: 'beached breach dive spit under warn', chill: 'crumble rebuild smash stomp throw walk',
+  bluster: 'crescent dizzy leap open shut slash spinup stalk stuck whirl', mother: 'aim circle dive downed gust reel rise',
 }).map(([k, v]) => [k, new Set(v.split(' '))]));
 const H_STATE = new Set(['hp', 'dying', 'defeated', 'allDone', 'appear', 'hit', 'hurt', 'recover', 'phase2']);   // every game, from its own damage
 const H_HIT = new Set(['clank', 'shieldClank', 'parry', 'block', 'needFire', 'crack', 'fake']);   // only the one who struck
 const NO_SYNC = new Set(['hp', 'dead', 'hpMax', 'halved', 'phase2', 'mats', 'root', 'boss', 'T', 'isBoss', 'kind', 'coopTg', 'coopAt']);   // (health and its stops stay with the HP sync)
-const NO_ROOT = new Set(['scene', 'world', 'fx', 'enemies', 'proj', 'castle', 'hooks', 'room', 'ghosts', 'e', 'sfx']);
+const NO_ROOT = new Set(['scene', 'world', 'fx', 'enemies', 'proj', 'castle', 'hooks', 'room', 'ghosts', 'e', 'sfx', 'A']);
 // a boss's hook / sound / effect arguments over the wire: vectors as arrays, the boss and its record as markers
 function ser(v, b, d = 0) {
   if (v == null || typeof v === 'string' || typeof v === 'boolean') return v ?? null;

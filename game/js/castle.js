@@ -119,7 +119,7 @@ export class Castle {
     this.world.rift = null;
     const c = Math.cos(this.yaw), s = Math.sin(this.yaw);
     for (const list of this.world.grid.values()) for (const so of list) {
-      if (Math.hypot(so.x - this.c.x, so.z - this.c.z) < 30 && so.y1 > this.base + 2) so.off = true;
+      if (Math.hypot(so.x - this.c.x, so.z - this.c.z) < 30 && so.y1 > this.base + 2 && !so.im && !so.tri) so.off = true;   // (the castle's own; never the trees and stumps about it)
     }
   }
 

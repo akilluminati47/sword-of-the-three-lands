@@ -1,18 +1,21 @@
 // The beasts' dens: once a beast falls, its tracks lead from its shrine to a barrow that rises out of the ground, and
 // under it a small chamber that plays the beast's own habit back at you. Each is a room far off the map, like a grotto
 // (grotto.js builds and enters them: they are extra "holes" with `den: k`), with one puzzle and a prize:
-//   0 BARKBACK'S WALLOW (Mossgrove)  four heartwood stumps knock out a rhythm: cut them back in the same order.
-//                                    The roots part; a heart container waits behind them
-//   1 DUNEMAW'S SINK (Sunscar)       a floor of sand tiles that sink under you (it breaches where you stand): keep moving
-//                                    over the pit. At the far end the beast's chart: every hole and fountain in the
-//                                    lands shows on Wren's map
-//   2 FROSTHORN'S CAIRN (Frostreach) three stomping pillars send out rings of ice spikes, as the beast does:
-//                                    jump them, run the hall. A heart container at the end
+//   0 BARKBACK'S WALLOW (Mossgrove)  four heartwood stumps knock out a rhythm: cut them back in the same order, and the
+//                                    roots part. Past them, KING GLOOP; a heart container
+//   1 DUNEMAW'S SINK (Sunscar)       sand tiles over a pit: the pale ones hold a moment, the dark ones hardly at all.
+//                                    Past it, DIGSBY, and the beast's chart: every hole and fountain in the lands shows
+//                                    on Wren's map
+//   2 FROSTHORN'S CAIRN (Frostreach) three stomping pillars send out rings of ice spikes and rows of them bar the hall.
+//                                    Clear its mites for the bars to lift: past them, BIG CHILL; a heart container
+// Each den's far hall is where its squatter lives (wardens.js; main.js runs the fight): a door that bars behind you.
+// The puzzles are the world's own: its seed picks the rhythm and the way over the sand.
 // No soft locks: a fall puts you back at the door without a heart, a wrong cut only replays the rhythm, leaving
 // resets a half-done room, and a solved den stays open.
 import * as THREE from 'three';
 import { ps1Mat } from './ps1.js';
 import { mulberry32 } from './noise.js';
+import { heartModel } from './hearts.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 export const DEN_Y = 1600;
@@ -100,15 +103,10 @@ function dressDen(g, h) {
   h.tracks = tg;
 }
 
-// the colliders of a risen barrow: posts on either side of the door and the mound itself
+// the collider of a risen barrow: the mound and its door, as they're drawn
 export function solidify(g, h) {
   if (h.solids) return;
-  const W = g.world, c = Math.cos(h.face), s = Math.sin(h.face);
-  const at = (lx, lz) => [h.p.x + lx * c + lz * s, h.p.z - lx * s + lz * c];   // local (x right, z door-ward) -> world
-  h.solids = [];
-  const [mx, mz] = at(0, -0.6);
-  h.solids.push(W.addCyl(mx, mz, 4.6, h.top - 3, h.top + 2.8, { mat: 'rock' }));
-  for (const sx of [-1.55, 1.55]) { const [px, pz] = at(sx, 4.9); h.solids.push(W.addCyl(px, pz, 0.55, h.top - 1, h.top + 3.2, { mat: 'masonry' })); }
+  h.solids = [g.world.addMesh(h.mesh, { mat: 'rock' })];   // (its own faces: the dome, the skirt, the door's stones)
 }
 
 // ------------------------------------------------------------------ the chambers
@@ -145,7 +143,7 @@ export function buildDen(g, i, h) {
     slab(hx * 2 + 1.6, 1, 4.6, 0, -0.5, L - 2.3, floorM);   // the far one, with the chart
   }
   slab(1, 9, L * 2 + 2, -hx - 0.5, 4, 0); slab(1, 9, L * 2 + 2, hx + 0.5, 4, 0);
-  slab(hx * 2 + 2, 9, 1, 0, 4, -L - 0.5); const north = slab(hx * 2 + 2, 9, 1, 0, 4, L + 0.5);
+  slab(hx * 2 + 2, 9, 1, 0, 4, -L - 0.5);
   add(slabGeo(hx * 2 + 2, 1, L * 2 + 2, 0, 0), dark, 0, 8.6, 0);
   // the way out: a shaft of daylight at the door end
   room.entry = C.clone().add(V(0, 0, -L + 3.2));
@@ -154,22 +152,66 @@ export function buildDen(g, i, h) {
   const beam = add(new THREE.CylinderGeometry(0.9, 1.5, 7, 12, 1, true), M.beam, 0, 3.5, -L + 1.1), pool = add(new THREE.CircleGeometry(1.5, 14).rotateX(-Math.PI / 2), M.beam, 0, 0.03, -L + 1.1);
   room.beams.push(beam, pool);
   for (const [x, z] of [[-hx + 0.6, -L / 2], [hx - 0.6, -L / 2], [-hx + 0.6, L / 2], [hx - 0.6, L / 2]]) { const f = W.glow(D.glow, 3.2); f.position.set(C.x + x, Y + 2.6, C.z + z); f.material.opacity = 0.5; grp.add(f); }
-  const R = mulberry32(h.den * 131 + 17);
+  const R = mulberry32((W.seed | 0) * 101 + h.den * 131 + 17);   // (the world's own puzzle, the same for everyone in it)
+  // ---- the hall past the room: the squatter's. A doorway in the end wall with bars, four posts, the prize at the end
+  const AH = 8.5, AL = 18, DW = 2.2, Z1 = L + AL, ew = AH + 1 - DW, zp = Z1 - 2.4;
+  for (const sx of [-1, 1]) { slab(ew, 12, 1, sx * (DW + ew / 2), 5.5, L + 0.5); slab(1, 12, AL + 2, sx * (AH + 0.5), 5.5, L + AL / 2); }
+  slab(DW * 2, 7, 1, 0, 8, L + 0.5);
+  slab(AH * 2 + 2, 12, 1, 0, 5.5, Z1 + 0.5);
+  {
+    const z0 = h.den === 1 ? L : L + 0.8, m = ps1Mat({ map: [g.T.path, g.T.sand, g.T.snow][h.den], color: [0x6e5634, 0xffe6bc, 0xd8ecf8][h.den], affine: 0.4 });
+    slab(AH * 2 + 1.6, 1, Z1 + 0.8 - z0, 0, -0.5, (z0 + Z1 + 0.8) / 2, m);
+  }
+  add(slabGeo(AH * 2 + 2, 1, AL + 2, 0, 0), dark, 0, 11.6, L + AL / 2);
+  room.arena = { c: V(C.x, Y, C.z + (L + 1 + Z1) / 2), y: Y, hx: AH, hz: (Z1 - L - 1) / 2, posts: [], door: V(C.x, Y, C.z + L + 0.5), prize: V(C.x, Y, C.z + zp) };
+  for (const x of [-5.2, 5.2]) for (const z of [L + 5.5, L + 13.5]) {
+    const post = add(new THREE.CylinderGeometry(0.62, 0.85, 12, 7), ps1Mat({ map: [g.T.bark, g.T.sandstone, g.T.stone][h.den], color: [0xb09070, 0xffffff, 0x9fc4d8][h.den] }), x, 5.5, z);
+    post.rotation.y = x + z;
+    W.addCyl(C.x + x, C.z + z, 0.78, Y - 1, Y + 11, { mat: 'masonry' });
+    room.arena.posts.push({ x: C.x + x, z: C.z + z, r: 0.85 });
+  }
+  for (const [x, z] of [[-AH + 0.6, L + 4], [AH - 0.6, L + 4], [-AH + 0.6, L + 9.5], [AH - 0.6, L + 9.5], [-AH + 0.6, L + 15], [AH - 0.6, L + 15], [-3, Z1 - 0.6], [3, Z1 - 0.6]]) { const f = W.glow(D.glow, 3.6); f.position.set(C.x + x, Y + 2.8, C.z + z); f.material.opacity = 0.5; grp.add(f); }
+  // what's lying about: mud and toadstools, ribs in the sand, standing ice
+  for (let n = 0; n < 12; n++) {
+    const sx = R() < 0.5 ? -1 : 1, x = sx * (AH - 0.5 - R() * 1.3), z = L + 2 + (n + R()) * (AL - 3) / 12, k = 0.6 + R() * 0.8;
+    if (h.den === 0) {
+      const pud = add(new THREE.CircleGeometry(0.9 * k, 9).rotateX(-Math.PI / 2), ps1Mat({ color: 0x33240f }), sx * R() * 6, 0.02 + n * 0.002, z); pud.rotation.y = n;
+      add(new THREE.CylinderGeometry(0.08, 0.12, 0.5 * k, 5), ps1Mat({ color: 0xd8cfae }), x, 0.25 * k, z);
+      add(new THREE.ConeGeometry(0.34 * k, 0.28 * k, 7), ps1Mat({ color: n % 3 ? 0x9cff7a : 0xd86a4a, emissive: n % 3 > 0 }), x, 0.6 * k, z);
+    } else if (h.den === 1) {
+      const rib = add(new THREE.TorusGeometry(0.9 * k, 0.09, 4, 8, Math.PI * 0.8), ps1Mat({ color: 0xe8dcb8 }), x, 0.05, z); rib.rotation.set(0, sx * 0.5 + n, 0.3);
+      if (n % 2) add(new THREE.ConeGeometry(0.9 * k, 0.5 * k, 7), ps1Mat({ map: g.T.path, color: 0xd8b878 }), sx * (AH - 0.4), 0.2, z);
+    } else {
+      const ic = add(new THREE.ConeGeometry(0.32 * k, 1.9 * k, 5), ps1Mat({ map: g.T.ice, color: 0xbfe8ff, emissive: n % 3 === 0 }), x, 0.9 * k, z); ic.rotation.z = -sx * 0.18;
+    }
+  }
+  // the bars over its doorway: roots, ribs or ice, up out of the floor
+  const barG = new THREE.Group(), barM = ps1Mat({ map: [g.T.bark, null, g.T.ice][h.den], color: [0x8a6a48, 0xe8dcb8, 0xbfe8ff][h.den], emissive: h.den === 2 });
+  for (let n = 0; n < 6; n++) { const b = new THREE.Mesh(new THREE.ConeGeometry(0.28, 4.4, 5), barM); b.position.set(-DW + 0.4 + n * (DW * 2 - 0.8) / 5, 2.2, (n % 2) * 0.15); b.rotation.set(0, n, (n % 2 ? 1 : -1) * 0.05); barG.add(b); }
+  barG.position.set(C.x, Y, C.z + L + 0.5); grp.add(barG);
+  const bars = room.bars = { shut: true, so: null, k: 0 };   // (k: 0 up, 1 sunk)
+  bars.close = () => { bars.shut = true; if (!bars.so) bars.so = W.addBox(C.x, C.z + L + 0.5, DW, 0.4, 0, Y - 1, Y + 4.4, { mat: 'masonry' }); };
+  bars.open = (now) => { bars.shut = false; if (bars.so) { W.removeSolid(bars.so); bars.so = null; } if (now) bars.k = 1; };
+  bars.tick = (dt) => { bars.k = bars.shut ? Math.max(0, bars.k - dt * 3) : Math.min(1, bars.k + dt * 1.1); barG.position.y = Y - 4.7 * bars.k; barG.visible = bars.k < 1; };
+  room.bossGone = false; room.fight = false;
+  // the fight's over (main.js): the bars sink, the prize is there to take
+  room.won = () => { room.fight = false; room.bossGone = true; bars.open(); if (!room.taken) room.prize.visible = true; };
   const api = () => g.api || {};
   // the den's bugs: summoned on the den's floor when you come in, cleared when you leave (a fall into a pit kills them)
   room.foes = [];
-  room.spawnFoes = (list) => { for (const [k, x, z] of list) { const e = api().spawn?.(k, C.x + x, C.z + z, Y); if (e) { e.den = h.den; room.foes.push(e); } } };
+  room.spawnFoes = (list) => { for (const [k, x, z] of list) { const e = api().spawn?.(k, C.x + x, C.z + z, Y); if (e) { e.den = h.den; e.pack = room.foes; room.foes.push(e); } } };
   room.clearFoes = () => { for (const e of room.foes) if (!e.dead) { e.dead = true; e.root.visible = false; } room.foes = []; };
   room.foesAlive = () => room.foes.filter((e) => !e.dead && e.state !== 'dying').length;
   room.foeTick = (dt) => {
     if (!room.spawned && !room.taken && (room.timers.age || 0) > 1.0) { room.spawned = true; room.spawnFoes(room.foeList || []); }
     for (const e of room.foes) if (!e.dead && e.pos.y < Y - 6) { e.dead = true; e.root.visible = false; }
   };
-  const reward = () => { if (room.taken) return; if (api().reward?.(h.den, room) === false) return; room.taken = true; if (room.heart) room.heart.visible = false; if (room.chart) room.chart.visible = false; };
+  const reward = () => { if (room.taken) return; if (api().reward?.(h.den, room) === false) return; room.taken = true; room.prize.visible = false; };
 
   // ---- 0 the wallow: a rhythm of stumps
   if (h.den === 0) {
-    const seq = [0, 1, 2, 3].sort(() => R() - 0.5), stumps = [];
+    const seq = [0, 1, 2, 3], stumps = [];
+    do { for (let n = 3; n > 0; n--) { const q = Math.floor(R() * (n + 1)); [seq[n], seq[q]] = [seq[q], seq[n]]; } } while (seq.every((v, n) => v === n) || seq.every((v, n) => v === 3 - n));   // (never straight along the row)
     for (let j = 0; j < 4; j++) {
       const x = -4.5 + j * 3, s = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.78, 1.5, 8), ps1Mat({ map: g.T.path, color: 0x7a5a3a }));
       s.position.set(C.x + x, Y + 0.75, C.z + 0.5); grp.add(s);
@@ -177,11 +219,9 @@ export function buildDen(g, i, h) {
       cap.position.set(C.x + x, Y + 1.52, C.z + 0.5); grp.add(cap);
       W.addCyl(C.x + x, C.z + 0.5, 0.7, Y - 1, Y + 1.5, { mat: 'rock', noCam: true });
       stumps.push({ x, p: V(C.x + x, Y + 1, C.z + 0.5), cap, lit: 0 });
-      // tusk-marks on the wall behind each, a notch more for each place in the rhythm
-      for (let n = 0; n <= seq.indexOf(j); n++) add(new THREE.BoxGeometry(0.12, 0.7, 0.1), ps1Mat({ color: 0xd8cfae }), x - 0.3 + n * 0.2, 3.1, 2.6);
     }
     room.seq = seq; room.st = { mode: 'show', t: 0, idx: 0, hitT: 0 };
-    room.foeList = [['beetle', -3, -3], ['beetle', 3, -3], ['wasp', 0, 4]];
+    room.foeList = [['gloop', -3, -3], ['beetle', 3, -3], ['gloop', 0, 4]];
     room.wallowSolved = false;
     const col = (st, c, k) => st.cap.material.uniforms.uColor.value.set(c).multiplyScalar(k);
     room.tick = (dt, t, player) => {
@@ -201,7 +241,7 @@ export function buildDen(g, i, h) {
         col(st, st.bad > 0 ? 0xff4a3a : 0xb6ff6a, done ? 1 : Math.max(0.18, st.lit));
         if (st.bad > 0) st.bad -= dt;
       }
-      if (room.solved) { if (room.gate) { room.gate.m.position.y = Math.max(Y - 4.2, room.gate.m.position.y - dt * 2.4); } if (!room.taken && Math.hypot(player.pos.x - C.x, player.pos.z - (C.z + L - 1.8)) < 1.6) reward(); }
+      if (room.solved) { if (room.gate) { room.gate.m.position.y = Math.max(Y - 4.2, room.gate.m.position.y - dt * 2.4); } }
     };
     room.strike = (pos, facing, reach) => {
       const s = room.st;
@@ -213,7 +253,7 @@ export function buildDen(g, i, h) {
         s.hitT = 0.4; s.t = 0;
         if (j === seq[s.idx]) {
           st.lit = 1; s.idx++; api().sfx?.('pluck', { rate: 0.8 + s.idx * 0.18, vol: 0.9 }); api().fx?.sparks(st.p.clone().add(V(0, 0.6, 0)), 0xb6ff6a, 8, 3);
-          if (s.idx >= 4) { room.solved = true; api().sfx?.('sigil', { vol: 0.8 }); api().fx?.shake && (api().fx.shake = Math.max(api().fx.shake, 0.6)); room.open(); api().say?.('The roots are parting! Something is shining back there.', 'wallowopen'); }
+          if (s.idx >= 4) { room.solved = true; api().sfx?.('sigil', { vol: 0.8 }); api().fx?.shake && (api().fx.shake = Math.max(api().fx.shake, 0.6)); room.open(); api().say?.('The roots are parting! Hero, do you smell that? Something stinks.', 'wallowopen'); }
         } else {
           for (const o of stumps) o.bad = 0.7;
           s.mode = 'show'; s.t = 0; s.last = -1; api().sfx?.('deny', { vol: 0.8 });
@@ -223,18 +263,14 @@ export function buildDen(g, i, h) {
       }
       return [];
     };
-    // the root-wall at the far end, and the heart behind it
+    // the root-wall at the far end
     room.gate = slab(hx * 2, 5, 0.8, 0, 2.5, L - 4.2, ps1Mat({ map: g.T.path, color: 0x6a4a30 }));
     room.solids.push(room.gate.so);
-    room.pedestal = add(new THREE.CylinderGeometry(0.5, 0.7, 0.9, 8), stone, 0, 0.45, L - 1.8);
-    W.addCyl(C.x, C.z + L - 1.8, 0.7, Y - 1, Y + 0.9, { mat: 'masonry', noCam: true });
-    room.heart = add(new THREE.OctahedronGeometry(0.4, 0), ps1Mat({ color: 0xff3048, emissive: true }), 0, 1.7, L - 1.8);
     room.open = () => { if (room.gate.so) { W.removeSolid(room.gate.so); room.gate.so = null; } };
     room.reset = () => {
       room.st = { mode: 'show', t: 0, idx: 0, hitT: 0 };
       room.solved = false; room.taken = false;
       if (!room.gate.so) { room.gate.m.position.y = Y + 2.5; room.gate.so = W.addBox(C.x, C.z + L - 4.2, hx, 0.4, 0, Y, Y + 5, { mat: 'masonry' }); }
-      room.heart.visible = true;
     };
   }
 
@@ -242,44 +278,44 @@ export function buildDen(g, i, h) {
   if (h.den === 1) {
     const tiles = [], cols = [-3.6, 0, 3.6], rows = [-8.4, -5, -1.6, 1.8, 5.2, 8.6];
     const sand = ps1Mat({ map: g.T.path, color: 0xd8b878 });
-    const pitTop = add(new THREE.PlaneGeometry(hx * 2, L * 2 - 9).rotateX(-Math.PI / 2), dark, 0, -9, 0);
-    let prev = 1;
+    const softM = ps1Mat({ map: g.T.path, color: 0x8f7240 });
+    add(new THREE.PlaneGeometry(hx * 2, L * 2 - 9).rotateX(-Math.PI / 2), dark, 0, -9, 0);
+    // one firm tile a row, side to middle to side (no line runs straight through: you have to turn and jump for them),
+    // and beside it, as often as not, a dark one that gives the moment you touch it
+    const side = R() < 0.5 ? 0 : 2, way = [2 - side, 1, side, side, 1, 2 - side];
     rows.forEach((z, r) => {
-      let gap; do { gap = Math.floor(R() * 3); } while (gap === prev && r > 0); prev = gap;   // (one tile missing per row, never above the last gap)
+      const at = way[r], decoy = R() < 0.85 ? (at === 1 ? (R() < 0.5 ? 0 : 2) : 2 - at) : -1;
       cols.forEach((x, c) => {
-        if (c === gap && r > 0) return;
-        const m = add(new THREE.BoxGeometry(3.0, 0.6, 3.0, 2, 1, 2), sand, x, -0.3, z);
-        const t = { x, z, m, so: null, mode: 'up', t: 0, demo: r === 1 && c !== gap && !tiles.some((q) => q.demo) };
+        if (c !== at && c !== decoy) return;
+        const soft = c === decoy;
+        const m = add(new THREE.BoxGeometry(3.0, 0.6, 3.0, 2, 1, 2), soft ? softM : sand, x, -0.3, z);
+        const t = { x, z, m, so: null, mode: 'up', t: 0, soft, hold: soft ? 0.12 : 0.85, demo: soft && !tiles.some((q) => q.demo) };
         t.so = W.addBox(C.x + x, C.z + z, 1.5, 1.5, 0, Y - 0.8, Y, { mat: 'sand', noCam: true });
         tiles.push(t);
       });
     });
     const fin = add(new THREE.ConeGeometry(0.35, 1.0, 4), ps1Mat({ color: 0x8a6a40 }), 0, -3, 0);
     room.tiles = tiles;
-    room.foeList = [['stinger', -3.5, L - 3], ['scarab', 3, L - 2.6]];   // (the stinger shoots at you over the sand; the scarab waits)
+    room.foeList = [['stinger', -3.5, L - 2.6], ['fusebug', 3, L - 2.6]];   // (the stinger shoots at you over the sand; the fusebug waits, lit)
     room.tick = (dt, t, player) => {
       room.timers.life = (room.timers.life || 0) + dt;
       const p = player.pos, stand = player.grounded && p.y > Y - 0.4 && p.y < Y + 0.6;
       for (const tl of tiles) {
         const on = stand && Math.abs(p.x - (C.x + tl.x)) < 1.5 && Math.abs(p.z - (C.z + tl.z)) < 1.5;
         if (tl.mode === 'up') {
-          if (on || (tl.demo && room.timers.life > 3.5 && room.timers.life < 3.6)) { tl.mode = 'warn'; tl.t = 0; api().sfx?.('slam', { rate: 1.6, vol: 0.4 }); }
+          if (on || (tl.demo && room.timers.life > 2.2 && room.timers.life < 2.3)) { tl.mode = 'warn'; tl.t = 0; api().sfx?.('slam', { rate: 1.6, vol: 0.4 }); }
         } else if (tl.mode === 'warn') {
           tl.t += dt; tl.m.position.x = C.x + tl.x + Math.sin(tl.t * 60) * 0.05;
           if (Math.random() < dt * 12) api().fx?.dust(V(C.x + tl.x, Y + 0.1, C.z + tl.z), 1, 0xd8b878);
-          if (tl.t > 0.8) { tl.mode = 'down'; tl.t = 0; W.removeSolid(tl.so); tl.so = null; api().sfx?.('whoosh', { rate: 0.5, vol: 0.8 }); api().fx?.dust(V(C.x + tl.x, Y + 0.1, C.z + tl.z), 10, 0xd8b878); fin.position.set(tl.x, -0.1, tl.z); fin.userData.t = 0; }
+          if (tl.t > tl.hold) { tl.mode = 'down'; tl.t = 0; W.removeSolid(tl.so); tl.so = null; api().sfx?.('whoosh', { rate: 0.5, vol: 0.8 }); api().fx?.dust(V(C.x + tl.x, Y + 0.1, C.z + tl.z), 10, 0xd8b878); fin.position.set(tl.x, -0.1, tl.z); fin.userData.t = 0; }
         } else if (tl.mode === 'down') {
           tl.t += dt; tl.m.position.y = Y - 0.3 - Math.min(6, tl.t * 14); tl.m.position.x = C.x + tl.x;
           if (tl.t > 4) { tl.mode = 'up'; tl.m.position.set(C.x + tl.x, Y - 0.3, C.z + tl.z); tl.so = W.addBox(C.x + tl.x, C.z + tl.z, 1.5, 1.5, 0, Y - 0.8, Y, { mat: 'sand', noCam: true }); }
         }
       }
       if (fin.userData.t !== undefined) { fin.userData.t += dt; fin.position.y = Y - 0.1 - Math.max(0, fin.userData.t - 0.8) * 4; fin.position.z += dt * 0.0; }
-      // the chart, on its stand at the far end
-      if (!room.taken && Math.hypot(p.x - C.x, p.z - (C.z + L - 2)) < 1.6 && Math.abs(p.y - Y) < 1.2) reward();
+      if (!room.toldSand && !room.taken && room.timers.life > 2.2) { room.toldSand = true; api().say?.('Did you see that? The dark sand drops right away. Stick to the pale ones, and keep moving!', 'sinksand'); }
     };
-    room.chart = add(new THREE.BoxGeometry(0.9, 0.06, 0.65), ps1Mat({ color: 0xf2e2b0, emissive: true }), 0, 1.4, L - 2);
-    add(new THREE.CylinderGeometry(0.4, 0.55, 1.3, 8), stone, 0, 0.65, L - 2);
-    W.addCyl(C.x, C.z + L - 2, 0.55, Y - 1, Y + 1.3, { mat: 'masonry', noCam: true });
     room.reset = () => { room.taken = false; room.timers.life = 0; for (const tl of tiles) { tl.mode = 'up'; tl.t = 0; tl.m.position.set(C.x + tl.x, Y - 0.3, C.z + tl.z); if (!tl.so) tl.so = W.addBox(C.x + tl.x, C.z + tl.z, 1.5, 1.5, 0, Y - 0.8, Y, { mat: 'sand', noCam: true }); } };
   }
 
@@ -292,8 +328,13 @@ export function buildDen(g, i, h) {
       const spikes = []; for (let k = 0; k < 22; k++) { const sp = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.9, 4), ice); sp.visible = false; grp.add(sp); spikes.push(sp); }
       return { x, z, per, ph, orb, spikes, r: -1, last: -1 };
     });
+    // rows of ice spikes across the hall, up and down in turn
+    const ROW_T = 3.4, ROW_UP = 1.7, rowsOf = [-2.4, 3.8, 10.6].map((z, n) => ({ z, ph: n * 1.15, so: null, sp: Array.from({ length: 10 }, (_, k) => {
+      const sp = new THREE.Mesh(new THREE.ConeGeometry(0.5, 2.5, 5), ice); sp.userData.x = C.x - hx + 0.55 + k * (hx * 2 - 1.1) / 9; sp.position.set(sp.userData.x, Y - 1.25, C.z + z + (k % 2 ? 0.18 : -0.18)); sp.rotation.y = k; grp.add(sp); return sp;
+    }) }));
+    room.rows = rowsOf;
     room.hurtT = 0;
-    room.foeList = [['mite', 1.5, -3], ['mite', -1.5, 3.5], ['mite', 1, 10]];
+    room.foeList = [['mite', 1.5, -3.6], ['rockling', -1.5, 2], ['mite', 1, 9]];
     room.emit = emit;   // (the stompers: the playtest bot reads them)
     room.ringR = (e) => { const ph = ((room.timers.life || 0) + e.ph) % e.per; return ph < 1.1 ? ph * 5.2 + 0.8 : -1; };
     room.tick = (dt, t, player) => {
@@ -321,23 +362,48 @@ export function buildDen(g, i, h) {
           if (api().hurt?.(V(C.x + e.x, p.y, C.z + e.z))) api().say?.('Jump the ring! Frosthorn does that too.', 'cairnring', 25);
         }
       }
-      if (!room.taken && Math.hypot(p.x - C.x, p.z - (C.z + L - 2)) < 1.6 && Math.abs(p.y - Y) < 1.2) reward();
+      // the rows: a shiver and a glitter on the floor, then up they come, a wall of ice till they sink again
+      for (const w of rowsOf) {
+        const ph = (T0 + w.ph) % ROW_T, up = ph < ROW_UP, tele = ph > ROW_T - 0.6;
+        const k = up ? Math.min(1, ph / 0.12) : Math.max(0, 1 - (ph - ROW_UP) / 0.35);
+        for (const sp of w.sp) { sp.visible = k > 0.02 || tele; sp.position.y = Y - 1.25 + 2.3 * k + (tele ? 0.22 : 0); sp.position.x = sp.userData.x + (tele ? Math.sin(T0 * 50 + sp.userData.x) * 0.04 : 0); }
+        if (up && !w.so) {
+          w.so = W.addBox(C.x, C.z + w.z, hx, 0.35, 0, Y - 1, Y + 2.3, { mat: 'ice', noCam: true });
+          api().sfx?.('crystal', { rate: 0.7, vol: 0.5, at: V(C.x, Y + 1, C.z + w.z) });
+          if (Math.abs(p.z - (C.z + w.z)) < 0.7 && p.y < Y + 1.6) { api().hurt?.(V(p.x, p.y, C.z + w.z + 0.75)); player.pos.z = C.z + w.z - 0.75; }
+        }
+        if (!up && w.so) { W.removeSolid(w.so); w.so = null; }
+      }
     };
-    room.pedestal = add(new THREE.CylinderGeometry(0.5, 0.7, 0.9, 8), stone, 0, 0.45, L - 2);
-    W.addCyl(C.x, C.z + L - 2, 0.7, Y - 1, Y + 0.9, { mat: 'masonry', noCam: true });
-    room.heart = add(new THREE.OctahedronGeometry(0.4, 0), ps1Mat({ color: 0xff3048, emissive: true }), 0, 1.7, L - 2);
-    room.reset = () => { room.taken = false; room.timers.life = 0; room.hurtT = 0; room.heart.visible = true; };
+    room.reset = () => { room.taken = false; room.timers.life = 0; room.hurtT = 0; for (const w of rowsOf) if (w.so) { W.removeSolid(w.so); w.so = null; } };
   }
-  // every den: its clock, its bugs, then its own puzzle
+  // the prize, at the far end of the squatter's hall
+  if (h.den === 1) room.prize = add(new THREE.BoxGeometry(0.9, 0.06, 0.65), ps1Mat({ color: 0xf2e2b0, emissive: true }), 0, 1.4, zp);
+  else { room.prize = heartModel(W); room.prize.position.set(C.x, Y + 1.8, C.z + zp); grp.add(room.prize); }
+  add(new THREE.CylinderGeometry(0.5, 0.7, 0.9, 8), stone, 0, 0.45, zp);
+  W.addCyl(C.x, C.z + zp, 0.7, Y - 1, Y + 0.9, { mat: 'masonry', noCam: true });
+  // every den: its clock, its bugs, its own puzzle, then the hall past it
   const tick0 = room.tick, reset0 = room.reset;
-  room.tick = (dt, t, player) => { room.timers.age = (room.timers.age || 0) + dt; room.foeTick(dt); tick0(dt, t, player); };
-  room.reset = () => { room.clearFoes(); room.spawned = false; room.toldFoes = false; room.timers.age = 0; reset0(); };
+  room.tick = (dt, t, player) => {
+    room.timers.age = (room.timers.age || 0) + dt; room.foeTick(dt); tick0(dt, t, player);
+    bars.tick(dt);
+    const p = player.pos;
+    if (h.den === 2 && bars.shut && !room.fight && (room.taken || (room.spawned && !room.foesAlive()))) { bars.open(); if (!room.taken) { api().sfx?.('door', { rate: 0.8 }); api().say?.('That did it! The ice bars are sinking.', 'cairnbars'); } }
+    if (!room.bossGone && !room.fight && !bars.shut && p.z > C.z + L + 4 && Math.abs(p.y - Y) < 2 && api().boss?.(h.den, room)) { room.fight = true; bars.close(); }
+    room.prize.rotation.y += dt * (h.den === 1 ? 0.8 : 2);
+    if (room.bossGone && !room.taken && !room.fight && Math.hypot(p.x - C.x, p.z - (C.z + zp)) < 1.7 && Math.abs(p.y - Y) < 1.4) reward();
+  };
+  room.reset = () => {
+    room.clearFoes(); room.spawned = false; room.toldFoes = false; room.timers.age = 0; reset0();
+    room.boss?.sleep(); room.fight = false; room.bossGone = !!api().beaten?.(h.den); room.prize.visible = room.bossGone;
+    if (h.den === 2) { bars.close(); bars.k = 0; } else bars.open(true);
+    bars.tick(0);
+  };
   room.reset();
   // a den already solved: open, and nothing left to take
   room.presolve = () => {
     room.taken = true;
-    if (room.heart) room.heart.visible = false;
-    if (room.chart) room.chart.visible = false;
+    room.prize.visible = false;
     if (h.den === 0) { room.solved = true; room.open(); room.gate.m.position.y = Y - 4.2; }
   };
   return room;

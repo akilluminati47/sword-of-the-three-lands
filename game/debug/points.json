@@ -839,6 +839,33 @@
    "PURPLE POTION · 69 GEMS"
   ]
  },
+ "gloop": {
+  "bangs": [
+   [
+    "FERN",
+    "cr:ask"
+   ],
+   [
+    "SAFFRON",
+    "cr:ask"
+   ],
+   [
+    "HOLLY",
+    "cr:ask"
+   ],
+   [
+    "KIT",
+    "crew"
+   ],
+   [
+    "KIB",
+    "bag"
+   ]
+  ],
+  "shop": [
+   "PURPLE POTION · 69 GEMS"
+  ]
+ },
  "fern": {
   "bangs": [
    [
@@ -848,6 +875,60 @@
    [
     "SAFFRON",
     "cr:ask"
+   ],
+   [
+    "HOLLY",
+    "cr:ask"
+   ],
+   [
+    "KIT",
+    "crew"
+   ],
+   [
+    "KIB",
+    "bag"
+   ]
+  ],
+  "shop": [
+   "PURPLE POTION · 69 GEMS"
+  ]
+ },
+ "digsby": {
+  "bangs": [
+   [
+    "FERN",
+    "cr:thanks"
+   ],
+   [
+    "SAFFRON",
+    "cr:ask"
+   ],
+   [
+    "HOLLY",
+    "cr:ask"
+   ],
+   [
+    "KIT",
+    "crew"
+   ],
+   [
+    "KIB",
+    "bag"
+   ]
+  ],
+  "shop": [
+   "PURPLE POTION · 69 GEMS"
+  ]
+ },
+ "chill": {
+  "bangs": [
+   [
+    "FERN",
+    "cr:thanks"
+   ],
+   [
+    "SAFFRON",
+    "cr:thanks"
    ],
    [
     "HOLLY",
@@ -959,7 +1040,65 @@
    "PURPLE POTION · 69 GEMS"
   ]
  },
+ "bluster": {
+  "bangs": [
+   [
+    "ELDER BRAM",
+    "cr:vault"
+   ],
+   [
+    "FERN",
+    "cr:thanks"
+   ],
+   [
+    "SAFFRON",
+    "cr:thanks"
+   ],
+   [
+    "HOLLY",
+    "cr:thanks"
+   ],
+   [
+    "KIT",
+    "crew"
+   ],
+   [
+    "KIB",
+    "bag"
+   ]
+  ],
+  "shop": [
+   "PURPLE POTION · 69 GEMS"
+  ]
+ },
  "drift": {
+  "bangs": [
+   [
+    "FERN",
+    "cr:thanks"
+   ],
+   [
+    "SAFFRON",
+    "cr:thanks"
+   ],
+   [
+    "HOLLY",
+    "cr:thanks"
+   ],
+   [
+    "KIT",
+    "crew"
+   ],
+   [
+    "KIB",
+    "bag"
+   ]
+  ],
+  "shop": [
+   "PURPLE POTION · 69 GEMS"
+  ]
+ },
+ "mother": {
   "bangs": [
    [
     "FERN",

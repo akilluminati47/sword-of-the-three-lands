@@ -16,7 +16,7 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 export const VAULT_Y = 2400;
 const HX = 6, TILE = 2, PEG_TIME = 10, LEDGE = 2.5, GAP0 = 52, GAP1 = 65, L = 89;
 const seg = (n) => Math.max(1, Math.min(24, Math.round(n / TILE)));
-const WAVES = [['beetle', 'wasp', 'mite', 'crab'], ['stinger', 'spitter', 'icecrab', 'scarab'], ['wisp', 'wisp', 'stinger', 'beetle', 'icecrab']];
+const WAVES = [['gloop', 'wasp', 'mite', 'crab'], ['stinger', 'spitter', 'rockling', 'scarab'], ['wisp', 'gustling', 'fusebug', 'fusebug', 'icecrab']];
 
 // ------------------------------------------------------------------ outside: where the gatehouse rises
 export function placeVault(g, roost) {
@@ -66,13 +66,7 @@ export function dressVault(tpl) {
 
 function solidifyVault(g, h) {
   if (h.solids) return;
-  const W = g.world;
-  // the block behind the door (the arch's recess is open: you stand in it to go in)
-  const bx = h.p.x - Math.sin(h.face) * 0.6, bz = h.p.z - Math.cos(h.face) * 0.6;
-  h.solids = [W.addBox(bx, bz, 2.5, 1.4, h.face, h.top - 1, h.top + 5), ...[-1.7, 1.7].map((sx) => {
-    const x = h.p.x + Math.cos(h.face) * sx, z = h.p.z - Math.sin(h.face) * sx;
-    return W.addBox(x, z, 0.8, 2.0, h.face, h.top - 1, h.top + 5);
-  })];
+  h.solids = [g.world.addMesh(h.mesh, { mat: 'masonry' })];   // (its own faces: the arch's recess is open, you stand in it to go in)
 }
 
 // the gatehouse rising (unlocked: the Gale Charm), the door's glow; and up at once on a load
@@ -188,6 +182,7 @@ export function buildVault(tpl) {
     room.ped = C.clone().add(V(0, LEDGE, L - 5));
     if (tpl.Altar) { const a = tpl.Altar.clone(); a.position.copy(room.ped); grp.add(a); }
     W.addCyl(room.ped.x, room.ped.z, 0.6, room.ped.y - 0.5, room.ped.y + 1.15, { mat: 'masonry', noCam: true });
+    room.arena = { c: C.clone().add(V(0, LEDGE, (GAP1 + 5 + L - 1) / 2)), y: Y + LEDGE, hx: HX, hz: (L - 1 - GAP1 - 5) / 2, posts: [{ x: room.ped.x, z: room.ped.z, r: 0.9 }] };   // (Old Bluster's: wardens.js)
     room.coil = tpl.Coil.clone(); room.coil.scale.setScalar(1.6); room.coil.position.copy(room.ped).add(V(0, 1.25, 0)); room.coil.visible = false; grp.add(room.coil);
 
     // ---------------------------------------------------------------- what's won (kept on the hole, saved)
@@ -196,7 +191,7 @@ export function buildVault(tpl) {
     room.spawn = (kinds, z0, y) => kinds.forEach((k, n) => {
       const a = (n / kinds.length) * Math.PI * 2, x = Math.sin(a) * 3.6, z = z0 + Math.cos(a) * 3.6;
       const e = api().spawn?.(k, C.x + x, C.z + z, Y + y);
-      if (e) room.foes.push(e);
+      if (e) { e.pack = room.foes; room.foes.push(e); }
       (room.seen ||= []).push(e ? `${k}@${(z0 > 40 ? 'E' : 'A')}${e.dark ? '*' : ''}` : `${k}:FAILED`);   // (for the playtests)
     });
     room.clearFoes = () => { for (const e of room.foes) if (!e.dead) { e.dead = true; e.root.visible = false; } room.foes = []; };
@@ -210,7 +205,8 @@ export function buildVault(tpl) {
 
     room.reset = () => {
       room.clearFoes();
-      room.timers = { age: 0 }; room.pegT = 0; room.fightA = false; room.fightE = false; room.wave = 0; room.told = {};
+      room.timers = { age: 0 }; room.pegT = 0; room.fightA = false; room.fightE = false; room.bossOn = false; room.wave = 0; room.told = {};
+      room.boss?.sleep();
       gateA.shut = true; if (!gateA.so) gateA.so = W.addBox(C.x, C.z + 14, HX, 0.25, 0, Y - 1, Y + 4.2, { mat: 'masonry' });
       if (P.a) gateA.open(true); else gateA.bars.position.y = Y;
       gateE.open(true);
@@ -278,12 +274,17 @@ export function buildVault(tpl) {
       if (Math.hypot(p.x - room.vent.x, p.z - room.vent.z) < 1.4 && Math.abs(up - LEDGE) < 1) api().refill?.(dt);
       if (!room.told.d && z > 48 && z < GAP0 && up > LEDGE - 0.5) { room.told.d = true; api().say?.('gap'); }
       // E: the doors bar behind you and the waves come; then the Long Chain
-      if (!P.won && !room.fightE && z > GAP1 + 6.5 && up > LEDGE - 0.5) { room.fightE = true; room.wave = 0; gateE.close(); api().say?.('warden'); room.nextWave(); }
+      if (!P.won && !room.fightE && !room.bossOn && z > GAP1 + 6.5 && up > LEDGE - 0.5) { room.fightE = true; room.wave = 0; gateE.close(); api().say?.('warden'); room.nextWave(); }
       if (room.fightE && !alive()) {
         if (room.wave < WAVES.length) room.nextWave();
-        else { room.fightE = false; gateE.open(); P.won = true; room.coil.visible = true; api().sfx?.('sigil', { vol: 0.7 }); api().say?.('won'); }
+        else {   // the last guard gets up ('wait': it's for HERO 1 to start)
+          const r = api().boss ? api().boss(room) : false;
+          if (r !== 'wait') { room.fightE = false; if (r) room.bossOn = true; else room.won(); }
+        }
       }
-      if (room.coil.visible) {
+      // (the hall won before its guard was there to wake: it's waiting)
+      if (P.won && !room.bossOn && z > GAP1 + 6.5 && up > LEDGE - 0.5 && api().bossLeft?.()) { const r = api().boss(room); if (r && r !== 'wait') { room.bossOn = true; gateE.close(); } }
+      if (room.coil.visible && !room.bossOn) {
         room.coil.rotation.y += dt * 1.6; room.coil.position.y = room.ped.y + 1.25 + Math.sin(t * 2) * 0.08;
         if (Math.hypot(p.x - room.ped.x, p.z - room.ped.z) < 1.6 && Math.abs(up - LEDGE) < 1.5) {
           if (api().prize?.() !== false) { room.coil.visible = false; P.done = true; for (const m of beamE) m.visible = true; room.beams = [...beamA, ...beamE]; }
@@ -292,6 +293,9 @@ export function buildVault(tpl) {
       // the nearer light is the way out (the far one once the prize is won)
       room.exitP = P.done && p.distanceTo(room.exitE) < p.distanceTo(room.exitA) ? room.exitE : room.exitA;
     };
+    // the guard's beaten: the bars sink, the chain's there to take
+    room.won = () => { room.fightE = false; room.bossOn = false; gateE.open(); P.won = true; if (!P.done) { room.coil.visible = true; api().say?.('won'); } api().sfx?.('sigil', { vol: 0.7 }); };
+    room.shutIn = () => { room.fightE = false; room.bossOn = true; gateE.close(); };
     room.nextWave = () => { room.spawn(WAVES[room.wave], L - 12, LEDGE); room.wave++; api().wave?.(room.wave); };
     for (const m of beamE) m.visible = false;
     return room;

@@ -8,7 +8,7 @@ import { BIOMES, ISLAND_R } from './world.js';
 const rnd = (a, b) => a + Math.random() * (b - a);
 const wrap = (a) => (Number.isFinite(a) ? a - Math.PI * 2 * Math.round(a / (Math.PI * 2)) : 0);
 
-function tex(w, h, fn) {
+export function tex(w, h, fn) {
   const d = new Uint8Array(w * h * 4);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const c = fn(x, y), i = (y * w + x) * 4;
@@ -32,6 +32,10 @@ const ET = {
   ice: tex(16, 16, (x, y) => (((x * 3 + y) % 7) === 0 ? [1, 1, 1] : [0.55, 0.85, 1.0])),
   pod: tex(16, 16, (x, y) => ((y + (x >> 1)) % 5 < 2 ? [0.95, 0.4, 0.6] : [0.3, 0.62, 0.2])),
   scorp: tex(16, 16, (x, y) => (((x >> 2) + (y >> 2)) % 2 ? [0.55, 0.3, 0.12] : [0.82, 0.5, 0.18])),
+  mud: tex(16, 16, (x, y) => { const b = ((x + (y >> 1)) % 7) < 2; return r0() < 0.08 ? [0.78, 0.62, 0.36] : b ? [0.5, 0.36, 0.17] : [0.4, 0.28, 0.13]; }),
+  fuse: tex(16, 16, (x, y) => (((x - 4) ** 2 + (y - 5) ** 2 < 7) || ((x - 12) ** 2 + (y - 12) ** 2 < 8) ? [0.08, 0.06, 0.08] : [0.82, 0.16, 0.12])),
+  rock: tex(16, 16, (x, y) => { const k = 0.8 + r0() * 0.3; return ((x * 5 + y * 3) % 13) === 0 ? [0.28, 0.27, 0.27] : [0.5 * k, 0.49 * k, 0.48 * k]; }),
+  puff: tex(16, 16, (x, y) => (((x + y * 2) % 9) < 2 ? [1, 1, 1] : [0.72, 0.9, 1])),
   wing: tex(16, 16, (x, y) => { const u = x / 15 - 0.5, v = y / 15 - 0.5; return [0.85, 0.95, 1, (u * u * 3 + v * v * 1.2) < 0.25 ? 0.75 : 0]; }),
 };
 
@@ -50,8 +54,18 @@ export const TYPES = {
     proj: { speed: 15, grav: 0, color: 0xffa03a, count: 1 }, eye: 0xff3a2a, goo: 0xffa03a, scale: 1 },
   wisp: { biome: 2, hp: 3, speed: 2.8, r: 0.38, reach: 1, dmg: 1, aggro: 16, h: 0.4, build: 'wisp', ranged: true, fly: true, keep: 8, range: 17,
     proj: { speed: 12, grav: 0, color: 0x9feaff, count: 3, spread: 0.26 }, eye: 0x9feaff, goo: 0x9feaff, scale: 1 },
+  // a blob of walking mud: hop, hop, and when it pops, two small ones hop out of it
+  gloop: { biome: 0, hp: 4, speed: 2.6, r: 0.45, reach: 1.0, dmg: 1, aggro: 11, h: 0.6, build: 'gloop', splits: 'glooplet', eye: 0xffffff, goo: 0x9a7436, scale: 1.1 },
+  glooplet: { biome: 0, hp: 1, speed: 3.6, r: 0.4, reach: 1.0, dmg: 1, aggro: 14, h: 0.55, build: 'gloop', eye: 0xffffff, goo: 0x9a7436, scale: 0.62 },
+  // runs up and lights its own fuse: everything round it takes the bang, its friends too. Knock it away while it fizzes
+  fusebug: { biome: 1, hp: 3, speed: 4.2, r: 0.4, reach: 1.5, dmg: 1, aggro: 12, h: 0.5, build: 'fusebug', fuse: 1.15, blast: 2.7, eye: 0xffe14a, goo: 0xff6a2a, scale: 1 },
+  // a rock, till you're next to it. A plain swing only rings off it: a kick, a heavy blow, the hammer, an arrow
+  rockling: { biome: 2, hp: 5, speed: 2.4, r: 0.46, reach: 1.05, dmg: 1, aggro: 3.6, h: 0.6, build: 'rockling', hard: true, lurk: true, eye: 0xffb030, goo: 0x9a9aa8, scale: 1.1 },
+  // a puff of bad weather: no bite at all, it just blows you off things
+  gustling: { biome: 2, hp: 2, speed: 3.2, r: 0.38, reach: 1, dmg: 0, aggro: 15, h: 0.4, build: 'gustling', ranged: true, fly: true, keep: 5, range: 7.5, fireAt: 0.12, gust: 8.5,
+    proj: { speed: 10, color: 0xd8f6ff }, eye: 0x2a5a8a, goo: 0xd8f6ff, scale: 1.05 },
 };
-const BIOME_MIX = [['beetle', 'beetle', 'wasp', 'spitter'], ['crab', 'scarab', 'crab', 'stinger'], ['mite', 'icecrab', 'mite', 'wisp']];
+const BIOME_MIX = [['beetle', 'beetle', 'wasp', 'spitter', 'gloop'], ['crab', 'scarab', 'crab', 'stinger', 'fusebug'], ['mite', 'icecrab', 'mite', 'wisp', 'rockling', 'gustling']];
 export { BIOME_MIX };
 
 const VENOM_HOT = new THREE.Color(0xfff0a0);   // (a stinger's barb, fully wound up)
@@ -121,6 +135,10 @@ class Enemy {
     else if (T.build === 'spitter') this.buildSpitter(m);
     else if (T.build === 'stinger') this.buildStinger(m);
     else if (T.build === 'wisp') this.buildWisp(m);
+    else if (T.build === 'gloop') this.buildGloop(m);
+    else if (T.build === 'fusebug') this.buildFusebug(m);
+    else if (T.build === 'rockling') this.buildRockling(m);
+    else if (T.build === 'gustling') this.buildGustling(m);
     else this.buildWasp(m);
     this.root.scale.setScalar(T.scale);
     this.grounded = true;
@@ -206,6 +224,75 @@ class Enemy {
     this.muzzle.position.set(0, 0, 0.3);
     b.add(this.muzzle);
     this.colors = [0x9feaff, 0xffffff, 0x6aa8d8, 0xd8f6ff];
+  }
+
+  buildGloop(m) {
+    const mud = m({ map: ET.mud }), wet = m({ color: 0x5a3f1c }), white = m({ color: 0xfff8e8 }), dark = m({ color: 0x140c06 });
+    this.eyeMat = m({ color: this.T.eye, emissive: true });
+    const b = this.body;
+    part(b, G.cyl(0.4, 0.5, 0.12, 9), wet, 0, 0.06, 0);
+    this.shell = part(b, G.ico(0.42), mud, 0, 0.36, 0, 1.08, 0.9, 1.0);
+    part(b, G.ico(0.2), mud, 0.08, 0.72, -0.05, 1, 0.9, 1);   // (a drip of itself on top)
+    for (let i = 0; i < 5; i++) { const a = i * 1.26 + 0.4; part(b, G.ico(0.13), wet, Math.sin(a) * 0.42, 0.12, Math.cos(a) * 0.4, 1, 0.8, 1); }
+    for (const s of [-1, 1]) {   // (one eye bigger than the other)
+      const r = s < 0 ? 1 : 1.35;
+      part(b, G.ico(0.1), this.eyeMat, s * 0.17, 0.6, 0.32, r, r, 0.8);
+      part(b, G.ico(0.045), dark, s * 0.16, 0.6, 0.42, r, r, 0.7);
+    }
+    part(b, G.ico(0.16), dark, 0, 0.33, 0.37, 1.2, 0.55, 0.5);
+    for (const x of [-0.08, 0.1]) part(b, G.cone(0.035, 0.1, 4), white, x, 0.31, 0.45);
+    this.colors = [0x6a4a20, 0x8a6430, 0x4a3214, 0x9a7a44];
+  }
+
+  buildFusebug(m) {
+    const shell = m({ map: ET.fuse }), dark = m({ color: 0x1a1014 }), rope = m({ color: 0xd8c08a });
+    this.eyeMat = m({ color: this.T.eye, emissive: true });
+    this.wickMat = m({ color: 0x6a4a2a, emissive: true });
+    const b = this.body;
+    this.shell = part(b, G.ico(0.34), shell, 0, 0.38, -0.05, 1, 0.92, 1.08);
+    this.head = part(b, G.ico(0.15), dark, 0, 0.3, 0.32);
+    for (const s of [-1, 1]) {
+      part(this.head, G.octa(0.045), this.eyeMat, s * 0.08, 0.05, 0.1);
+      for (const z of [-0.2, 0.02, 0.22]) this.legs.push(leg(b, dark, s * 0.22, 0.24, z, 0.3, s));
+    }
+    const w = new THREE.Group(); w.position.set(0, 0.68, -0.08); b.add(w);
+    part(w, G.cyl(0.07, 0.09, 0.09, 6), dark, 0, 0.02, 0);
+    const cord = part(w, G.cyl(0.022, 0.022, 0.26, 4), rope, 0, 0.16, -0.03); cord.rotation.x = -0.35;
+    this.wick = part(w, G.octa(0.05), this.wickMat, 0, 0.3, -0.08);
+    this.colors = [0xd02a1e, 0x1a1014, 0xffa03a, 0xffe14a];
+  }
+
+  buildRockling(m) {
+    const rock = m({ map: ET.rock }), dark = m({ color: 0x2a2826 }), moss = m({ color: 0x5f7a4a });
+    this.eyeMat = m({ color: this.T.eye, emissive: true });
+    const b = this.body;
+    this.shell = part(b, G.dodec(0.44), rock, 0, 0.4, 0, 1.1, 0.85, 1.05);
+    part(b, G.dodec(0.2), rock, 0.2, 0.7, -0.1); part(b, G.dodec(0.16), rock, -0.28, 0.6, 0.08);
+    part(b, G.ico(0.2), moss, -0.05, 0.74, -0.08, 1.3, 0.35, 1.2);
+    this.face = new THREE.Group(); b.add(this.face);
+    part(this.face, G.box(0.46, 0.13, 0.1), dark, 0, 0.42, 0.4);
+    for (const s of [-1, 1]) {
+      part(this.face, G.octa(0.055), this.eyeMat, s * 0.12, 0.42, 0.46);
+      for (const z of [-0.2, 0.2]) this.legs.push(leg(b, dark, s * 0.26, 0.2, z, 0.28, s));
+    }
+    this.colors = [0x8a8884, 0x5a5856, 0xb0aeaa, 0x5f7a4a];
+  }
+
+  buildGustling(m) {
+    const puff = m({ map: ET.puff }), soft = m({ color: 0xbfe4f8 }), leafM = m({ color: 0x8ac06a }), dark = m({ color: 0x2a3a5a });
+    this.eyeMat = m({ color: this.T.eye, emissive: true });
+    const b = this.body;
+    this.shell = part(b, G.ico(0.27), puff, 0, 0.1, 0);
+    for (const [x, y, z, k] of [[-0.2, 0.16, -0.08, 0.7], [0.2, 0.18, -0.08, 0.75], [0, 0.32, -0.06, 0.7], [-0.15, -0.02, 0.13, 0.5], [0.15, -0.02, 0.13, 0.5]]) part(b, G.ico(0.27), puff, x, y, z, k, k, k);
+    part(b, G.cone(0.17, 0.5, 6), soft, 0, -0.26, -0.06).rotation.x = Math.PI + 0.35;
+    part(b, G.cone(0.08, 0.3, 5), soft, 0.05, -0.5, -0.2).rotation.x = Math.PI + 0.9;
+    for (const s of [-1, 1]) { part(b, G.octa(0.045), this.eyeMat, s * 0.09, 0.17, 0.26); const br = part(b, G.box(0.12, 0.03, 0.03), dark, s * 0.1, 0.25, 0.26); br.rotation.z = s * 0.5; }
+    this.puff = part(b, G.ico(0.06), dark, 0, 0.02, 0.28);   // (its mouth: an O when it blows)
+    this.orbit = new THREE.Group();   // (leaves, caught up in it)
+    for (let i = 0; i < 3; i++) { const a = i * 2.1, l = part(this.orbit, G.octa(0.08), leafM, Math.cos(a) * 0.5, (i - 1) * 0.12, Math.sin(a) * 0.5, 1, 0.3, 0.6); l.rotation.z = i; }
+    b.add(this.orbit);
+    this.muzzle = new THREE.Object3D(); this.muzzle.position.set(0, 0.02, 0.35); b.add(this.muzzle);
+    this.colors = [0xd8f6ff, 0xffffff, 0x9fd0f0, 0x8ac06a];
   }
 
   buildBug(m) {
@@ -332,7 +419,7 @@ export class Enemies {
     // out in the open it claws up out of the ground; on a floor (the keep, the sky base) it lands on it with a hop:
     // starting under a floor, the ground test misses the floor and it drops through to the island far below
     if (o.y === undefined) { e.pos.y -= 1.2; e.vy = 7; } else { e.pos.y += 0.05; e.vy = 3.5; }
-    if (o.dark) this.darken(e);
+    if (o.dark) this.darken(e, o.dark === 'always');
     this.scene.add(e.root);
     this.list.push(e);
     this.fx.dust(new THREE.Vector3(x, gy, z), 8, 0x6a5a48);
@@ -341,8 +428,9 @@ export class Enemies {
   }
 
   // the keep's corruption: darker shell, red eyes, tougher, quicker
-  darken(e) {
-    if (e.dark || this.freed?.[e.T.biome]) return;
+  // (force: what guards the Windkeepers' old places is dark whatever land it's from, freed or not)
+  darken(e, force = false) {
+    if (e.dark || (!force && this.freed?.[e.T.biome])) return;
     e.dark = true;
     const T = e.T;
     e.T0 = T; e.cols0 = e.mats.map((m) => m.uniforms?.uColor?.value.clone()); e.colors0 = e.colors;
@@ -369,6 +457,7 @@ export class Enemies {
 
   fire(e, player) {
     const T = e.T, pj = T.proj;
+    if (T.gust) { this.blow(e, player); return; }
     e.root.updateMatrixWorld(true);
     const from = e.muzzle ? e.muzzle.getWorldPosition(new THREE.Vector3()) : e.center;
     const tgt = player.pos.clone().add(new THREE.Vector3(0, 0.6, 0)).addScaledVector(player.hv, 0.3);
@@ -380,6 +469,36 @@ export class Enemies {
         { color: pj.color, grav: pj.grav, dmg: T.dmg, owner: e });
     }
     this.onFire?.(e);
+  }
+
+  // a gustling's puff: off your feet and away from it (braced behind the shield, hardly at all)
+  blow(e, player) {
+    const c = e.muzzle.getWorldPosition(new THREE.Vector3()), dx = player.pos.x - e.pos.x, dz = player.pos.z - e.pos.z, d = Math.hypot(dx, dz) || 1;
+    const fx = dx / d, fz = dz / d;
+    for (let i = 0; i < 14; i++) this.fx.sprite(c.clone(), 0xe8faff, { v: new THREE.Vector3(fx * rnd(6, 12) + rnd(-1.6, 1.6), rnd(-0.6, 1.4), fz * rnd(6, 12) + rnd(-1.6, 1.6)), life: 0.5, size: rnd(0.15, 0.4) });
+    this.onGust?.(e);
+    if (d > e.T.range + 0.5 || Math.abs(player.pos.y - e.pos.y) > 2.5 || player.dead || ['dead', 'down', 'cine'].includes(player.state) || player.iframes > 0.3) return;
+    const k = player.blocking ? 2.2 : e.T.gust;
+    if (!player.blocking) { player.toFree?.(0.1); player.vy = Math.max(player.vy || 0, 4); player.grounded = false; }
+    player.hv.set(fx * k, 0, fz * k);
+    if (player.blocking) this.onGustBlock?.(e); else this.onBlown?.(e);
+  }
+
+  // a fusebug's bang: the hero, and any bug too close
+  bang(e, player) {
+    const c = e.center, R = e.T.blast;
+    e.lit = undefined;
+    this.fx.ring(c.clone().setY(e.pos.y + 0.1), 0xffa040, R * 1.3, 0.4);
+    this.fx.sparks(c, 0xffe070, 26, 9); this.fx.sparks(c, 0xff5a20, 18, 6); this.fx.dust(e.pos.clone(), 10, 0x5a4a3a);
+    this.fx.shake = Math.max(this.fx.shake, 0.9);
+    this.onBang?.(e);
+    const pd = Math.hypot(player.pos.x - e.pos.x, player.pos.z - e.pos.z);
+    if (pd < R && Math.abs(player.pos.y - e.pos.y) < 2) player.hurt(e.T.dmg, e.pos, true);
+    for (const o of this.list) {
+      if (o === e || o.dead || o.state === 'dying' || Math.hypot(o.pos.x - e.pos.x, o.pos.z - e.pos.z) > R + o.T.r) continue;
+      if (o.state === 'rise' || o.state === 'taunt') o.state = 'chase';
+      this.hit(o, { pos: e.pos, facing: 0 }, { dmg: 4, kb: 9, up: 5, arc: 360, range: R, tech: true, blast: true }, 0);
+    }
   }
 
   nearest(pos, maxD, filter = null) {
@@ -419,6 +538,14 @@ export class Enemies {
     const at = e.center.lerp(player.pos.clone().add(new THREE.Vector3(0, 0.6, 0)), 0.35);
     if (e.isBoss) { e.boss.onHit(move, front, breaker, at, dx / d, dz / d); return; }
     if (e.state === 'rise' || e.state === 'taunt') { this.fx.sparks(at, 0x5a2a8a, 6, 3); return; }   // (a summoned one, rising and rearing: it glances off)
+    if (e.T.hard && (!breaker || move.fist) && !move.bash) {   // (stone: a plain swing rings off it)
+      this.fx.sparks(at, 0xffffff, 8, 5);
+      this.fx.shake = Math.max(this.fx.shake, 0.2);
+      e.flash = 0.05;
+      if (e.state === 'idle') { e.state = 'taunt'; e.t = 0.3; this.onTaunt?.(e); }
+      this.onClank?.(e);
+      return;
+    }
     if (e.guarding && front && !breaker) {
       this.fx.sparks(at, 0xffffff, 8, 5);
       this.fx.shake = Math.max(this.fx.shake, 0.25);
@@ -459,6 +586,15 @@ export class Enemies {
   }
 
   explode(e, player) {
+    if (e.T.splits && !e.split) {   // two small ones out of the big one
+      e.split = true;
+      for (const s of [-1, 1]) {
+        const a = e.yaw + s * 1.4, k = this.spawn(e.T.splits, e.pos.x + Math.sin(a) * 0.4, e.pos.z + Math.cos(a) * 0.4, { y: e.pos.y, dark: e.dark ? 'always' : false });
+        k.state = 'air'; k.vy = 5; k.vel.set(Math.sin(a) * 3, 0, Math.cos(a) * 3); k.grounded = false; k.yaw = e.yaw;
+        if (e.pack) { k.pack = e.pack; e.pack.push(k); }
+      }
+    }
+    if (e.lit !== undefined) this.bang(e, player);   // (a lit fusebug goes off wherever it's been knocked to)
     const c = e.center;
     const big = e.T.scale > 1.2;
     this.fx.shatter(c, e.colors, big ? 34 : 22, big ? 7 : 5.5);
@@ -508,6 +644,11 @@ export class Enemies {
     e.cool -= dt;
     e.flash = Math.max(0, e.flash - dt);
     if (e.frozen > 0) e.frozen = Math.max(0, e.frozen - dt);
+    if (e.lit !== undefined && e.state !== 'dying') {   // the fuse burns on, whatever it's doing
+      e.lit -= dt;
+      if (Math.random() < dt * 40) { const w = e.wick ? e.wick.getWorldPosition(new THREE.Vector3()) : e.center; this.fx.sprite(w, Math.random() < 0.5 ? 0xffe070 : 0xff7020, { v: new THREE.Vector3(rnd(-1, 1), rnd(1, 3), rnd(-1, 1)), life: 0.3, size: 0.2 }); }
+      if (e.lit <= 0) { this.onKill?.(e); this.explode(e, player); return; }
+    }
     const toYaw = Math.atan2(dx, dz);
     const dy = player.pos.y - e.pos.y, level = dy > -1.2 && dy < 1.9;   // (its bite and its claws reach you on its own level only)
     let want = 0, dirYaw = e.yaw, turn = 8;
@@ -516,8 +657,8 @@ export class Enemies {
       case 'idle': {
         if (e.t > 3) { e.t = 0; e.wander.set(e.home.x + rnd(-6, 6), 0, e.home.z + rnd(-6, 6)); }
         const wx = e.wander.x - e.pos.x, wz = e.wander.z - e.pos.z;
-        if (Math.hypot(wx, wz) > 0.6) { dirYaw = Math.atan2(wx, wz); want = T.speed * 0.3; }
-        if (alive && d < T.aggro) { e.state = 'chase'; e.t = 0; this.onAggro?.(e); }
+        if (!T.lurk && Math.hypot(wx, wz) > 0.6) { dirYaw = Math.atan2(wx, wz); want = T.speed * 0.3; }
+        if (alive && d < T.aggro && (!T.lurk || Math.abs(dy) < 2)) { e.state = T.lurk ? 'taunt' : 'chase'; e.t = 0; this.onAggro?.(e); if (T.lurk) { e.vy = 3; e.grounded = false; this.onTaunt?.(e); this.fx.dust(e.pos.clone(), 6, 0x8a8884); } }
         break;
       }
       case 'rise':   // up out of the ground, then still a beat
@@ -554,6 +695,11 @@ export class Enemies {
         dirYaw = toYaw; want = 0; turn = 12; e.guarding = false;
         if (T.ranged) {   // (with fireAt the shot waits for the strike: see 'attack')
           if (e.t > 0.55) { e.state = 'attack'; e.t = 0; e.struck = !T.fireAt; if (!T.fireAt) this.fire(e, player); }
+          break;
+        }
+        if (T.fuse) {   // it lights up, and comes on at you fizzing
+          if (e.lit === undefined) { e.lit = T.fuse; this.onFuse?.(e); }
+          want = T.speed * 0.55;
           break;
         }
         if (e.t > (T.heavy ? 0.65 : 0.45)) { e.state = 'attack'; e.t = 0; e.struck = false; if (T.build !== 'crab') e.vel.set(Math.sin(e.yaw), 0, Math.cos(e.yaw)).multiplyScalar(T.fly ? 7 : 5); }
@@ -654,16 +800,20 @@ export class Enemies {
     const sp = e.legSp;   // (the ground it really covered: against a rock, its legs slow, never scurry on the spot)
     e.gait += dt * (4 + sp * 5);
     e.root.position.copy(e.pos);
-    if (T.fly) e.root.position.y += e.state === 'attack' ? 0.5 : 1.3 + Math.sin(t * 3 + e.gait * 0.1) * 0.15;
+    if (T.fly) e.root.position.y += e.state === 'attack' && !T.gust ? 0.5 : 1.3 + Math.sin(t * 3 + e.gait * 0.1) * 0.15;
     e.root.rotation.y = e.yaw;
     const air = e.state === 'air';
     e.body.rotation.x = air ? e.body.rotation.x + e.spin * dt : ((e.state === 'windup' || e.state === 'taunt') ? -0.35 : 0) + (e.state === 'attack' ? 0.25 : 0);
     e.body.rotation.z = air ? e.body.rotation.z + e.spin * 0.6 * dt : Math.sin(e.gait) * 0.04;
+    if (T.build === 'gloop' && !air) { const hp = Math.abs(Math.sin(e.gait * 0.7)), k = Math.min(1, sp / 1.5); e.body.position.y = hp * 0.42 * k; e.hopK = (hp - 0.45) * 0.45 * k + Math.sin(t * 5 + e.gait) * 0.03 * (1 - k); }
     // squash/stretch on hit and swell before death
     const dying = e.state === 'dying', f = dying ? 0 : e.flash;   // (no squash while dying: it used to flatten them out of sight)
     const sw = dying ? 1 + e.t * 0.9 : 1;
     e.body.scale.set(sw * (1 + f * 1.2), sw * Math.max(0.3, 1 - f * 1.4), sw * (1 + f * 1.2));
-    let pulse = dying ? (Math.floor(e.t * 14) % 2 ? 1 : 0.15) : Math.min(1, f * 8);   // white pulses before the pop
+    if (e.hopK !== undefined && !dying) { e.body.scale.x *= 1 - e.hopK * 0.5; e.body.scale.z *= 1 - e.hopK * 0.5; e.body.scale.y *= 1 + e.hopK; }
+    if (e.lit !== undefined) { const k = 1 + (1 - e.lit / T.fuse) * 0.35 * (0.6 + 0.4 * Math.sin(t * 40)); e.body.scale.multiplyScalar(k); }
+    if (T.lurk) { const hid = e.state === 'idle'; e.face.visible = !hid; for (const l of e.legs) l.visible = !hid; e.body.position.y = hid ? -0.16 : 0; }
+    let pulse = e.lit !== undefined && !dying ? (Math.floor(e.lit * (e.lit < 0.5 ? 22 : 10)) % 2 ? 0.8 : 0) : dying ? (Math.floor(e.t * 14) % 2 ? 1 : 0.15) : Math.min(1, f * 8);   // white pulses before the pop
     if (e.frozen > 0 && !dying) {   // frozen by the Chainshot: the hurt flash pulses, and once or twice a shiver
       const s = e.frozenT - e.frozen;
       pulse = Math.max(pulse, s % 0.55 < 0.12 ? 1 : 0);
@@ -706,6 +856,8 @@ export class Enemies {
         }
       }
     }
+    if (e.wickMat) e.wickMat.uniforms.uColor.value.set(e.lit !== undefined ? (Math.sin(t * 50) > 0 ? 0xfff0a0 : 0xff6a20) : 0x6a4a2a);
+    if (e.puff) { const k = e.state === 'windup' ? 0.6 + e.t * 1.2 : e.state === 'attack' ? 2.2 : 0.8; e.puff.scale.set(k, k, 0.6); if (e.state === 'windup') e.shell.scale.setScalar(1 + e.t * 0.6); else e.shell.scale.setScalar(1); }
     if (T.build === 'spitter' && (e.state === 'windup' || e.state === 'taunt')) e.shell.scale.set(1 + e.t * 0.5, 1.15 - e.t * 0.3, 1 + e.t * 0.5);
     else if (T.build === 'spitter') e.shell.scale.set(1, 1.15, 1);
   }

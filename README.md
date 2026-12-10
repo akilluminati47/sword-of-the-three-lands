@@ -22,7 +22,7 @@ an ocarina, jars, potions, Wren's map, gems, heart containers and boss keys.
 
 **Save the Three Lands:** Elder Bram tells how Lord Gharn cursed the sword and how the sigils sealed it. Bring them home and draw it.
 
-**The Beasts' Cradle:** once a beast falls, its tracks lead away from its shrine. Follow them to hidden dens, a stair up to the Beasts' Roost, the Windkeepers' three Gale Spires, the Windworn Vault and the Drift, a trail of floating rocks up to the Eyrie. The villagers send you, Pip has opinions, and Elder Bram knows how it ends.
+**The Beasts' Cradle:** once a beast falls, its tracks lead away from its shrine. Follow them to hidden dens, a stair up to the Beasts' Roost, the Windkeepers' three Gale Spires, the Windworn Vault and the Drift, a trail of floating rocks up to the Eyrie. Each den has a squatter to turn out (King Gloop, Digsby and Big Chill), Old Bluster has guarded the Vault for sixty years without a visitor, and somebody very large is still looking for her eggs. The villagers send you, Pip has opinions, and Elder Bram knows how it ends.
 
 **Quests:** the pause menu's QUESTS page lists every story, Cradle and side quest with its steps. Track one and the compass points the way.
 

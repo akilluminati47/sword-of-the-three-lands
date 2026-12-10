@@ -220,6 +220,7 @@ export function eyrieBeats(c, drift, egg, freed) {
     { enter: () => { egg.visible = true; c.sfx('magic', { rate: 0.7, vol: 0.8 }); c.fx.sparks(egg.position.clone().add(V(0, 0.4, 0)), 0xffd060, 14, 2); }, until: (t) => t > 1.6, tick: onEgg },
     { say: 'PIP', text: 'Wait... hero. There\'s a fourth one. Under the straw.', ...PIP, tick: onEgg },
     { say: 'PIP', text: 'It\'s warm. And it\'s NOT broken.', ...PIP, tick: onEgg },
+    { say: 'PIP', text: 'That\'s why she fought us so hard. She\'s still got one left.', ...PIP, tick: onEgg },
     { say: 'PIP', text: 'We have to tell Elder Bram. Like, RIGHT now!', ...PIP, tick: orbit() },
   ];
 }
@@ -244,7 +245,9 @@ export function bramCradleBeats(c, bram) {
     say('And you walked every step of the way back for them, child.', two),
     pip('There\'s a fourth egg up there, Bram. Warm. Not hatched.'),
     say('Warm, you say?', close, { enter: () => c.npcs.once(bram, 'Surprised') }),
-    say('Then let it sleep. Whatever is in it, the wind will tell us when it is time.', close),
+    pip('And their mum came home. She nearly blew us off the sky!'),
+    say('The Gale Mother herself? Then that egg has the best guard in the three lands.', close),
+    say('Let it sleep. Whatever is in it, the wind will tell us when it is time.', close),
     say('Take this. The Windkeepers left a tithe in my family\'s keeping, sixty years ago.', two, { enter: () => c.npcs.play(bram, 'Raise', 0.2) }),
     say('I always knew whose it was meant to be. It is yours.', two, { enter: () => c.npcs.play(bram, bram.f.idle, 0.4) }),
   ];

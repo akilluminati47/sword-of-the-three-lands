@@ -77,28 +77,11 @@ export class Gales {
     return o;
   }
 
-  // the boulders round an isle's rim (build_gales.py puts five at 5.6 m, angles i/5 turns + 0.4, in Blender's x/y = the
-  // game's x/-z), turned by the isle's yaw: solid, so they're walked round and not through
-  isleRocks(c, yaw, s = 1) {
-    for (let i = 0; i < 5; i++) {
-      const a = i / 5 * Math.PI * 2 + 0.4, lx = Math.cos(a) * 5.6 * s, lz = -Math.sin(a) * 5.6 * s, r = (0.6 + (i % 2) * 0.3) * s;
-      this.world.addCyl(c.x + lx * Math.cos(yaw) + lz * Math.sin(yaw), c.z - lx * Math.sin(yaw) + lz * Math.cos(yaw), r * 0.85, c.y - 0.5, c.y + r * 0.9, { mat: 'rock', noCam: true });
-    }
-  }
-
   build(S) {
     const W = this.world, { p, dir, isle } = S, T = this.T;
     // the ring, turned so a gap between two stones faces the gust
     S.stone = this.part('Stone', p.clone().add(V(0, -0.02, 0)), dir + Math.PI / 2 - 0.3 + Math.PI / 6);
-    S.stoneSolids = [];
-    for (let i = 0; i < 6; i++) {
-      const a = i / 6 * Math.PI * 2 + 0.3, yaw = S.stone.rotation.y;
-      // (the stone's local x/y in Blender is the game's x/-z, turned by the ring's yaw)
-      const lx = Math.cos(a) * 2.6, lz = -Math.sin(a) * 2.6;
-      const wx = p.x + lx * Math.cos(yaw) + lz * Math.sin(yaw), wz = p.z - lx * Math.sin(yaw) + lz * Math.cos(yaw);
-      S.stoneSolids.push(W.addCyl(wx, wz, 0.38, p.y - 1, p.y + 0.7, { mat: 'masonry' }));   // (knee-high to walk into, low enough for the heave to throw you over)
-    }
-    S.pegSolid = W.addCyl(p.x, p.z, 0.62, p.y - 1, p.y + 1.15, { mat: 'masonry' });
+    S.ring = W.addMesh(S.stone, { mat: 'masonry' });   // (the slab, the peg, the six stones)
     // the spire (sunk until it rises) and its vane
     S.spire = this.part('Spire', p.clone().add(V(0, -SPIRE_H - 1.5, 0)), dir);
     S.spire.visible = false;
@@ -115,15 +98,12 @@ export class Gales {
     for (let i = 0; i < 14; i++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.12), new THREE.MeshBasicMaterial({ color: [0x9fd060, 0xe8c070, 0xdff6ff][S.k], side: THREE.DoubleSide, transparent: true, opacity: 0.8, fog: false })); m.visible = false; this.group.add(m); S.motes.push({ m, h: Math.random() * ISLE_UP, a: Math.random() * 6.3, s: 3 + Math.random() * 3 }); }
     // the isle: always up there (the bottom of the world's sky: you can see it before the spire)
     S.isleM = this.part('Isle', isle, dir);
-    this.isleRocks(isle, dir);
-    W.addCyl(isle.x, isle.z, 6.0, isle.y - 0.7, isle.y, { mat: 'rock' });
+    W.addMesh(S.isleM, { mat: 'rock' });   // (turf, crag and boulders)
     // the altar and its cage, at the far side of the isle (or on the little rock, Sunscar)
     const back = V(Math.sin(dir), 0, Math.cos(dir));
     if (S.k === 1) {
       S.sat = isle.clone().addScaledVector(back, 13).add(V(0, 3, 0));
-      this.part('Isle', S.sat, dir + 1, 0.42);
-      this.isleRocks(S.sat, dir + 1, 0.42);
-      W.addCyl(S.sat.x, S.sat.z, 2.6, S.sat.y - 0.7, S.sat.y, { mat: 'rock' });
+      W.addMesh(this.part('Isle', S.sat, dir + 1, 0.42), { mat: 'rock' });
       S.altarP = S.sat.clone().addScaledVector(back, 0.6);
       // the post with the gold rings, on the little rock's near edge, and its twin on the isle for the way back
       const post = this.tpl.post;
@@ -139,8 +119,7 @@ export class Gales {
       S.altarP = isle.clone().addScaledVector(back, 2.5);
       S.grapples = [];
     }
-    this.part('Altar', S.altarP, dir);
-    W.addCyl(S.altarP.x, S.altarP.z, 0.6, S.altarP.y - 0.5, S.altarP.y + 1.15, { mat: 'masonry', noCam: true });
+    W.addMesh(this.part('Altar', S.altarP, dir), { mat: 'masonry', noCam: true });
     S.cage = this.part('Cage', S.altarP, dir);
     S.feather = this.part('Feather', S.altarP.clone().add(V(0, 1.3, 0)), 0, 1.4);
     // Mossgrove's pegs, round the altar
@@ -173,7 +152,7 @@ export class Gales {
   raise(S, api) {
     S.state = 1; S.rise = 0.0001;
     S.peg0 = true;
-    this.world.removeSolid(S.pegSolid); S.pegSolid = null;
+    S.ring.off = true; S.ringT = 1.6;   // (the stones let you by while the heave throws you out over them)
     api.rising?.(S);
     api.heave?.(S);   // (whoever's in the ring is thrown clear: the spire comes up where they stood)
   }
@@ -181,7 +160,6 @@ export class Gales {
   // the spire all the way up at once (a load)
   setRisen(S) {
     S.rise = 1;
-    if (S.pegSolid) { this.world.removeSolid(S.pegSolid); S.pegSolid = null; }
     this.setSpire(S);
   }
 
@@ -191,7 +169,7 @@ export class Gales {
     S.spire.position.y = S.p.y - (1 - e) * (SPIRE_H + 1.5);
     S.vane.visible = S.rise >= 1;
     S.gustM.visible = S.rise >= 1;
-    if (S.rise >= 1 && !S.spireSolid) S.spireSolid = this.world.addCyl(S.p.x, S.p.z, 2.1, S.p.y - 1, S.p.y + SPIRE_H, { mat: 'masonry' });
+    if (S.rise >= 1 && !S.spireSolid) S.spireSolid = this.world.addMesh(S.spire, { mat: 'masonry' });
   }
 
   open(S, api) {
@@ -227,8 +205,13 @@ export class Gales {
         S.rise = Math.min(1, S.rise + dt / RISE_T);
         if (Math.floor(r0 * 9) !== Math.floor(S.rise * 9)) { api.sfx?.('slam', { rate: 0.55 + S.rise * 0.2, vol: 0.8 }); this.fx.dust(S.p.clone().add(V(0, 0.2, 0)), 10, 0x8a7a6a); this.fx.shake = Math.max(this.fx.shake, 0.6); }
         this.setSpire(S);
+        if (dRing < 2.4 && P.y < S.spire.position.y + SPIRE_H && !api.riding?.()) {   // (nobody's left standing in the shaft as it comes up)
+          const k = 2.45 / Math.max(dRing, 0.01);
+          P.x = S.p.x + (dRing > 0.01 ? P.x - S.p.x : 1) * k; P.z = S.p.z + (P.z - S.p.z) * k;
+        }
         if (S.rise >= 1) api.risen?.(S);
       }
+      if (S.ringT > 0 && (S.ringT -= dt) <= 0) S.ring.off = false;
       if (S.state === 0 || S.rise < 1) continue;
       S.vane.rotation.y += dt * 2.2;
       // the gust: up the column to the isle's height, then a toss onto the turf
@@ -279,7 +262,7 @@ export class Gales {
   }
 
   wave(S, api) {
-    const kinds = [['icecrab', 'mite', 'wasp'], ['icecrab', 'icecrab', 'wisp', 'mite']][S.wave++];
+    const kinds = [['rockling', 'mite', 'wasp'], ['icecrab', 'rockling', 'wisp', 'gustling']][S.wave++];
     kinds.forEach((kind, i) => {
       const a = S.dir + (i / kinds.length) * Math.PI * 2, x = S.isle.x + Math.sin(a) * 3.8, z = S.isle.z + Math.cos(a) * 3.8;
       const e = api.spawn?.(kind, x, z, S.isle.y);
@@ -299,7 +282,7 @@ export class Gales {
       else if (S.rise > 0) {   // (a load in the same session from before it rose: down it goes)
         S.rise = 0; this.setSpire(S);
         if (S.spireSolid) { this.world.removeSolid(S.spireSolid); S.spireSolid = null; }
-        if (!S.pegSolid) S.pegSolid = this.world.addCyl(S.p.x, S.p.z, 0.62, S.p.y - 1, S.p.y + 1.15, { mat: 'masonry' });
+        S.ring.off = false;
       }
       S.solved = S.state >= 2; S.cage.visible = !S.solved; S.cage.position.y = S.altarP.y;
       S.feather.visible = S.state < 2;

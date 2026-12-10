@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32, makeNoise } from './noise.js';
 import { ps1Mat } from './ps1.js';
+import { TriMesh, bakeTris, bakeGeo } from './trimesh.js';
 
 export const N = 156, CELL = 4, HALF = (N * CELL) / 2;
 const W1 = N + 1;
@@ -358,7 +359,13 @@ export class World {
     let g = this.terrain(x, z), hit = null;
     const list = this.grid.get(this.cellKey(x, z));
     if (list) for (const s of list) {
-      if (s.off || !this.inside(s, x, z, 0)) continue;
+      if (s.off) continue;
+      if (s.tri || s.mk) {   // (a model's own triangles: the highest of its faces you could stand on)
+        const f = this.triOf(s).floor(x, z, refY + 0.62);
+        if (f && f.y > g) { g = f.y; hit = s; s.face = f.t; }
+        continue;
+      }
+      if (!this.inside(s, x, z, 0)) continue;
       const t = this.topAt(s, x, z);
       if (t > g && t <= refY + 0.62) { g = t; hit = s; }
     }
@@ -367,6 +374,7 @@ export class World {
 
   normalAt(x, z, s) {
     if (s) {
+      if (s.tri && s.face) return new THREE.Vector3(s.face.nx, s.face.ny, s.face.nz);   // (the face groundSolid found)
       if (s.k !== 2) return new THREE.Vector3(0, 1, 0);
       const [, lz] = this.local(s, x, z), slope = (s.y1 - s.eave) / s.hz * Math.sign(lz || 1);
       const n = new THREE.Vector3(0, 1, slope);   // local roof normal, then into world
@@ -539,6 +547,15 @@ export class World {
   addCyl(x, z, r, y0, y1, extra = {}) { return this.addSolid({ k: 0, x, z, r, y0, y1, ...extra }); }
   addBox(x, z, hx, hz, yaw, y0, y1, extra = {}) { return this.addSolid({ k: 1, x, z, hx, hz, c: Math.cos(yaw), s: Math.sin(yaw), y0, y1, ...extra }); }
   addRoof(x, z, hx, hz, yaw, y0, eave, ridge) { return this.addSolid({ k: 2, x, z, hx, hz, c: Math.cos(yaw), s: Math.sin(yaw), y0, eave, y1: ridge }); }
+  // solid to its own triangles (trimesh.js): where its models are drawn now. A thing that moves gets its solid once it's
+  // still. skip(mesh) leaves a part out; the rest of extra goes on the solid (mat, noCam...)
+  addMesh(objs, { skip = null, ...extra } = {}) {
+    const T = new TriMesh(bakeTris(objs, skip));
+    if (!T.tris.length) return null;
+    return this.addSolid({ k: 1, x: (T.x0 + T.x1) / 2, z: (T.z0 + T.z1) / 2, hx: (T.x1 - T.x0) / 2, hz: (T.z1 - T.z0) / 2, c: 1, s: 0, y0: T.y0, y1: T.y1, tri: T, ...extra });
+  }
+  // a solid's triangles, if it has them (`mk`: baked the first time anyone comes near)
+  triOf(s) { if (s.mk) { s.tri = new TriMesh(s.mk()); s.mk = null; } return s.tri; }
   addCol(x, z, r) { return this.addCyl(x, z, r, -50, 60); }
 
   local(s, x, z) { const dx = x - s.x, dz = z - s.z; return [dx * s.c - dz * s.s, dx * s.s + dz * s.c]; }
@@ -563,7 +580,16 @@ export class World {
     if (!list) return false;
     let pushed = false;
     for (const s of list) {
-      if (s.y0 > feetY + h || s.off) continue;
+      if (s.off) continue;
+      if (s.tri || s.mk) {   // its triangles: the walls beside you, the roof over your head
+        const T = this.triOf(s);
+        if (T.y0 > feetY + 2.2 || T.y1 < feetY) continue;
+        const c = T.ceil(p.x, p.z, feetY + 0.9);
+        if (c < feetY + 2.2) this.ceil = Math.min(this.ceil, c);
+        if (T.y1 > feetY + 0.62 && T.push(p, rad, feetY + 0.62, feetY + Math.max(h, 0.9))) { pushed = true; this.lastPush = s; }
+        continue;
+      }
+      if (s.y0 > feetY + h) continue;
       if (s.y0 > feetY + 0.3 && this.inside(s, p.x, p.z, 0)) {   // under it: a ceiling (the head bumps; see Player.physics)
         this.ceil = Math.min(this.ceil, s.k === 2 ? this.topAt(s, p.x, p.z) - 0.25 : s.y0);
         continue;
@@ -610,29 +636,37 @@ export class World {
   // the hard solid at p (or within pad of it), if any
   hardAt(p, pad = 0.12) {
     const list = this.grid.get(this.cellKey(p.x, p.z));
-    if (list) for (const s of list) if (!s.off && p.y > s.y0 - pad && p.y < this.topAt(s, p.x, p.z) + pad && this.inside(s, p.x, p.z, pad) && HARD.has(this.matOf(s))) return s;
+    if (list) for (const s of list) if (!s.off && this.holds(s, p, pad) && HARD.has(this.matOf(s))) return s;
     return null;
   }
   pointSolid(p) {
     const list = this.grid.get(this.cellKey(p.x, p.z));
-    if (list) for (const s of list) if (!s.off && p.y > s.y0 && p.y < this.topAt(s, p.x, p.z) && this.inside(s, p.x, p.z, 0)) return true;
+    if (list) for (const s of list) if (!s.off && this.holds(s, p, 0)) return true;
     return false;
+  }
+  // is p inside the solid (or within pad of it)?
+  holds(s, p, pad) {
+    if (s.tri || s.mk) return this.triOf(s).has(p.x, p.y - pad, p.z);
+    return p.y > s.y0 - pad && p.y < this.topAt(s, p.x, p.z) + pad && this.inside(s, p.x, p.z, pad);
   }
 
   // first blocked fraction along a -> b (terrain or solids), for the camera
   rayBlock(a, b, steps = 18) {
-    const p = new THREE.Vector3();
+    const p = new THREE.Vector3(), tris = new Set();
+    let near = 1;   // (the first face of a model's triangles on the way)
     for (let i = 1; i <= steps; i++) {
       const t = i / steps;
+      if ((i - 1) / steps >= near) return near;
       p.lerpVectors(a, b, t);
-      if (p.y < this.terrain(p.x, p.z) + 0.25) return (i - 1) / steps;
+      if (p.y < this.terrain(p.x, p.z) + 0.25) return Math.min(near, (i - 1) / steps);
       const list = this.grid.get(this.cellKey(p.x, p.z));
       if (list) for (const s of list) {
         if (s.off || s.noCam) continue;
-        if (p.y > s.y0 && p.y < this.topAt(s, p.x, p.z) + 0.1 && this.inside(s, p.x, p.z, 0.2)) return (i - 1) / steps;
+        if (s.tri || s.mk) { if (!tris.has(s)) { tris.add(s); near = Math.min(near, this.triOf(s).seg(a, b)); } continue; }
+        if (p.y > s.y0 && p.y < this.topAt(s, p.x, p.z) + 0.1 && this.inside(s, p.x, p.z, 0.2)) return Math.min(near, (i - 1) / steps);
       }
     }
-    return 1;
+    return near;
   }
 
   // ---------------------------------------------------------------- set pieces
@@ -954,7 +988,7 @@ export class World {
       dry: { geo: tuftGeo, mats: [M.dry], col: 0, cut: true },
     };
     this.plantDefs = defs;   // (annex.js plants its own pines and trees from these)
-    const L = {}, PLANTS = new Set(['tree', 'pine', 'cactus', 'bush']);   // a charging Barkback knocks these down
+    const L = {}, FACED = new Set(['rockD', 'rockS', 'spire', 'ice']), PLANTS = new Set(['tree', 'pine', 'cactus', 'bush']);   // a charging Barkback knocks these down
     for (const k in defs) L[k] = [];
     const nScatter = Math.round(9500 * ((ISLAND_R + 15) / 230) ** 2);
     for (let i = 0; i < nScatter; i++) {
@@ -1019,7 +1053,7 @@ export class World {
         qt.setFromEuler(e.set(0, o.ry, 0));
         m4.compose(p.set(o.x, o.y, o.z), qt, sc.setScalar(o.s));
         im.setMatrixAt(i, m4);
-        if (def.col) this.addCyl(o.x, o.z, def.col * o.s, o.y - 1, o.y + def.top * o.s, { noCam: !!def.noCam, kind: key, im, idx: i, o, ...(PLANTS.has(key) ? { plant: key } : {}) });
+        if (def.col) this.addCyl(o.x, o.z, def.col * o.s, o.y - 1, o.y + def.top * o.s, { noCam: !!def.noCam, kind: key, im, idx: i, o, ...(PLANTS.has(key) ? { plant: key } : {}), ...(FACED.has(key) ? { mk: () => bakeGeo(def.geo, new THREE.Matrix4().compose(new THREE.Vector3(o.x, o.y, o.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, o.ry, 0)), new THREE.Vector3(o.s, o.s, o.s))) } : {}) });
       });
       im.frustumCulled = false;
       this.group.add(im);
@@ -1170,7 +1204,7 @@ export class World {
       this.group.remove(so.mesh);
       return 'gone';
     }
-    if (rock) { const k = 0.45 + 0.55 * f; so.mesh.scale.setScalar(so.o.s * k); so.r = so.r0 * k; so.y1 = so.o.y + so.top0 * k; }
+    if (rock) { const k = 0.45 + 0.55 * f; so.mesh.scale.setScalar(so.o.s * k); so.r = so.r0 * k; so.y1 = so.o.y + so.top0 * k; so.tri = null; so.mk = () => bakeTris(so.mesh); }
     else {   // the trunk is cut lower; an arm joined above the cut has nothing holding it and falls
       so.trunkH = 2.4 * (f > 0.5 ? 0.73 : 0.4);
       so.trunk.scale.y = so.trunkH / 2.4;

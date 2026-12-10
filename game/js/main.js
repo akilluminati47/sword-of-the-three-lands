@@ -31,6 +31,8 @@ import { Throne } from './throne.js';
 import { Rider } from './goblin.js';
 import { Keep, KEEP_Y } from './dungeon.js';
 import { BIOME_MIX } from './enemies.js';
+import { heartShape, heartModel } from './hearts.js';
+import { makeWardens, WARDEN_KEYS, WARDEN_SCENES } from './wardens.js';
 import { Beast } from './beasts.js';
 import { Chainshot, segDist, CHAIN_RANGE, setChainRange } from './chainshot.js';
 import { Drift, DRIFT_N } from './drift.js';
@@ -240,7 +242,7 @@ player.setupHammer(skyTpl.Hammer);
 let dun = keep;
 let shadeRing = null;   // (the Mirror Hall's lanterns)
 chain.points = () => (G.inGharn ? gk.grapples : G.inKeep ? (G.inSky ? [...skyBase.grapples, ...shell.hornGrapple()] : [...keep.grapples, throne.grapple])
-  : G.inGrotto?.grapples?.length ? G.inGrotto.grapples : G.inGrotto?.spear ? [{ p: G.inGrotto.spear.p, r: 0.4, yank: () => zapSpear(player.pos.clone().add(V(0, 1.2, 0)), true) }] : G.inJail ? [] : [...(fortress.on && fortress.grapples ? fortress.grapples.filter((g) => !g.on || g.on(player.pos)) : []), ...(G.inGrotto || G.inIce ? [] : [...roost.grapples.filter((g) => g.on()), ...gales.grapples(), ...drift.grapples()])]);   // (the claw on the fountain's spire: zap)
+  : G.inGrotto?.grapples?.length ? G.inGrotto.grapples : G.inGrotto?.spear ? [{ p: G.inGrotto.spear.p, r: 0.4, yank: () => zapSpear(player.pos.clone().add(V(0, 1.2, 0)), true) }] : G.inJail ? [] : [...(fortress.on && fortress.grapples ? fortress.grapples.filter((g) => !g.on || g.on(player.pos)) : []), ...(G.inGrotto || G.inIce ? [] : [...roost.grapples.filter((g) => g.on()), ...gales.grapples(), ...drift.grapples(), ...(G.warden === 'mother' ? WARDENS.mother.grapples() : [])])]);   // (the claw on the fountain's spire: zap)
 const CHAIN_HIT = { dmg: 1, kb: -5, up: 1, arc: 360, range: 1, tech: true };
 // magic: the last supper sister's lantern lights your arrows; fire arrows burn it, green jars refill it
 const MP_MAX = 32, MP_COST = 4;
@@ -326,12 +328,6 @@ function burst(p) {
 }
 
 // hearts: drops fall and fade; platform rewards float and stay
-const heartShape = new THREE.Shape();
-heartShape.moveTo(0, -0.12);
-heartShape.bezierCurveTo(-0.02, -0.08, -0.16, -0.02, -0.14, 0.06);
-heartShape.bezierCurveTo(-0.12, 0.14, -0.02, 0.13, 0, 0.06);
-heartShape.bezierCurveTo(0.02, 0.13, 0.12, 0.14, 0.14, 0.06);
-heartShape.bezierCurveTo(0.16, -0.02, 0.02, -0.08, 0, -0.12);
 const heartGeo = new THREE.ShapeGeometry(heartShape, 3);
 const heartMat = ps1Mat({ color: 0xff3048, emissive: true, side: THREE.DoubleSide });
 const pickups = [];
@@ -856,6 +852,8 @@ function quake(p, k = 1, hurt = true) {
     skyBase.pound(p);
     if (shell.onPound(p, k) || shade.onPound(p)) return;
   }
+  if (G.inGrotto?.boss) G.inGrotto.boss.onPound(p, k);
+  else if (G.warden === 'mother') WARDENS.mother.onPound(p, k);
   const r = 3.4 * k, m = { range: 3.2 * k, arc: 360, dmg: k > 1 ? 3 : 2, kb: 7 * k, up: 6, tech: true };
   for (const e of enemies.alive()) {
     if (Math.hypot(e.pos.x - p.x, e.pos.z - p.z) > r || Math.abs(e.pos.y - p.y) > 2) continue;
@@ -998,14 +996,19 @@ enemies.onExplode = (e, c) => {
   // magic: green orbs (once the hero has magic)
   if (G.hasMagic && Math.random() < (G.mp < MP_MAX ? 0.55 : 0.15)) for (let k = Math.random() < 0.35 ? 2 : 1; k > 0; k--) spawnMagic(c.clone(), 'orb');
 };
-enemies.onClank = () => {
+enemies.onClank = (foe) => {
   sfx('clank');
   G.hitstop = Math.max(G.hitstop, 0.05);
   player.hv.addScaledVector(player.F, -2.5);
+  if (foe?.T?.hard) { pipSay('It\'s a rock with legs! Kick it (K / RT), or hit it with something heavy.', 'rockling', 30); return; }
   pipToast('GUARDED. KICK IT (K / RT)', 30);
 };
 enemies.onFire = () => sfx('fire', { vol: 0.8 });
 enemies.onTaunt = (e) => sfx('roar', { at: e.pos, rate: 1.9 + Math.random() * 0.4, vol: 0.35 });   // (a summoned critter rears up at you)
+enemies.onFuse = (e) => { sfx('firearrow', { at: e.pos, rate: 1.5, vol: 0.8 }); pipSay('It lit its own fuse! Knock it away, or run!', 'fusebug', 120); };
+enemies.onBang = (e) => { sfx('slam', { at: e.pos, rate: 1.3 }); sfx('thunder', { at: e.pos, rate: 2.2, vol: 0.5 }); };
+enemies.onGust = (e) => sfx('gust', { at: e.pos, rate: 1.5, vol: 0.8 });
+enemies.onBlown = () => { sfx('whoosh', { rate: 0.9 }); pipSay('Gustlings! They can\'t hurt you, but mind the edge! Your shield will hold you down.', 'gustling', 240); };
 proj.onDeflect = () => { sfx('deflect'); G.hitstop = Math.max(G.hitstop, 0.04); };
 proj.onReflectHit = (e) => { e.boss?.reflectedHit?.(); onPlayerHit(e, { dmg: 2 }); };
 
@@ -1522,7 +1525,7 @@ function snapshot() {
     pos: safePos().toArray(), facing: Number.isFinite(player.facing) ? player.facing : 0, checkpoint: G.checkpoint && G.checkpoint.toArray().every(Number.isFinite) ? G.checkpoint.toArray() : null, keep: keep.snapshot(),
     throneDone: !!G.throneDone, huntOn: !!G.huntOn, skyOpen: !!G.skyOpen, inSky: !!G.inSky, hasBoots: !!G.hasBoots, hasHammer: !!G.hasHammer,
     wispDone: !!G.wispDone, shellDone: !!G.shellDone, sky: skyBase.snapshot(),
-    coins: G.coins, jars: G.jars.slice(), jarsBought: G.jarsBought, oskaIntro: !!G.oskaIntro, freeJar: !!G.freeJar, freeJarGot: !!G.freeJarGot, hasMap: !!G.hasMap, mapPaid: !!G.mapPaid, heard: G.heard, toBram: !!G.toBram, bramHunt: !!G.bramHunt, post: { jb: G.jarsBroken || 0, jl: G.jarsLost || 0, jr: G.jarsReplaced || 0, kit: G.kitAsk || 0, kitDone: !!G.kitDone, kb: G.kitBase || 0, kn: G.kitNeed || 0, bag1: !!G.bag1, bag2: !!G.bag2, purse: G.purse || 999, brw: !!G.blackRaceWon, brr: G.blackRaceRuns || 0, cs: !!G.crewSetup }, tildaFish: G.tildaFish || 0, tildaFishN: G.tildaFishN || 0, stinkersSold: G.stinkersSold || 0, potionJar: !!G.potionJar, mapSeen: wmap.save(), holesFound: grottos.holes.map((h, i) => (h.found ? i : -1)).filter((i) => i >= 0), tildaAsk: !!G.tildaAsk, tildaGiven: G.tildaGiven || 0, stinkers: G.stinkers || 0, metOllo: !!G.metOllo, bootsOn: G.bootsOn !== false, cradleDone: !!G.cradleDone, trackQ: G.trackQ || null, dens: G.dens.slice(), roost: [roost.state, roost.won ? 1 : 0], gales: gales.snapshot(), galeCharm: !!G.galeCharm, vault: [vaultHole.state, +!!vaultHole.prog.a, +!!vaultHole.prog.b, +!!vaultHole.prog.won, +!!vaultHole.prog.done], longChain: !!G.longChain, drift: drift.snapshot(),
+    coins: G.coins, jars: G.jars.slice(), jarsBought: G.jarsBought, oskaIntro: !!G.oskaIntro, freeJar: !!G.freeJar, freeJarGot: !!G.freeJarGot, hasMap: !!G.hasMap, mapPaid: !!G.mapPaid, heard: G.heard, toBram: !!G.toBram, bramHunt: !!G.bramHunt, post: { jb: G.jarsBroken || 0, jl: G.jarsLost || 0, jr: G.jarsReplaced || 0, kit: G.kitAsk || 0, kitDone: !!G.kitDone, kb: G.kitBase || 0, kn: G.kitNeed || 0, bag1: !!G.bag1, bag2: !!G.bag2, purse: G.purse || 999, brw: !!G.blackRaceWon, brr: G.blackRaceRuns || 0, cs: !!G.crewSetup }, tildaFish: G.tildaFish || 0, tildaFishN: G.tildaFishN || 0, stinkersSold: G.stinkersSold || 0, potionJar: !!G.potionJar, mapSeen: wmap.save(), holesFound: grottos.holes.map((h, i) => (h.found ? i : -1)).filter((i) => i >= 0), tildaAsk: !!G.tildaAsk, tildaGiven: G.tildaGiven || 0, stinkers: G.stinkers || 0, metOllo: !!G.metOllo, bootsOn: G.bootsOn !== false, cradleDone: !!G.cradleDone, trackQ: G.trackQ || null, dens: G.dens.slice(), roost: [roost.state, roost.won ? 1 : 0], gales: gales.snapshot(), galeCharm: !!G.galeCharm, vault: [vaultHole.state, +!!vaultHole.prog.a, +!!vaultHole.prog.b, +!!vaultHole.prog.won, +!!vaultHole.prog.done], longChain: !!G.longChain, drift: drift.snapshot(), wardens: WARDEN_KEYS.filter((k) => G.wardens[k]),
     olloSpent: G.olloSpent || 0, fish: G.fishCaught || 0, fairies: G.fairiesJarred || 0, at: Date.now(), layout: binds.current(),
     hasHorse: !!G.hasHorse, hasOcarina: !!G.hasOcarina, horse: G.hasHorse ? [steed.pos.x, steed.pos.y, steed.pos.z, steed.yaw] : null,
     kipHay: !!G.kipHay, oldSword: G.oldSword || null, darkCleared: !!G.darkCleared, gharnDone: !!G.gharnDone, fort: { revealed: !!G.fortRevealed, door: !!G.fortDoorSeen, quest: G.keyQuest || 0, key: !!G.fortKey, open: !!G.fortOpen, deal: !!G.keyDealHeard, pris: G.prisonerPotions || 0, free: !!G.prisonerFree, chainAt: G.chainAt || null, chainPrice: !!G.chainPrice, jail: !!G.jailSeen, horde: !!G.gkHordeDone, gangs: gangs?.save?.() || null }, events: { tAsk: !!G.tourneyAsk, aWon: !!G.archeryWon, aRuns: G.archeryRuns || 0, rAsk: !!G.raceAsk, rWon: !!G.raceWon, rRuns: G.raceRuns || 0, rWins: G.raceWins || 0, fAsk: !!G.fishAsk, fRuns: G.fishRuns || 0, fWins: G.fishWins || 0, fWon: !!G.fishWon }, hasPegasus: !!G.hasPegasus, pegasus: G.hasPegasus ? [pegasus.pos.x, pegasus.pos.y, pegasus.pos.z, pegasus.yaw] : null,
@@ -2018,6 +2021,8 @@ function bootFromSave(d) {
   G.metOllo = !!d.metOllo;
   G.dens = [0, 1, 2].map((k) => (Array.isArray(d.dens) && d.dens[k] > 0 && G.beasts[k] ? Math.min(2, d.dens[k] | 0) : 0));
   roost.load(G.dens.every((n) => n === 2) ? d.roost?.[0] : 0, d.roost?.[1]); G.roost = roost.state;
+  G.wardens = {}; for (const k of WARDEN_KEYS) if (Array.isArray(d.wardens) && d.wardens.includes(k)) G.wardens[k] = true;
+  G.warden = null; MOTHER.due = false; for (const k of WARDEN_KEYS) WARDENS[k].sleep();
   gales.load(d.gales); G.gales = gales.sites.map((S) => S.state); G.galeCharm = !!d.galeCharm && G.gales.every((n) => n === 2);
   loadVault(G.galeCharm ? d.vault : null); G.longChain = !!d.longChain && vaultHole.prog.done; setChainRange(G.longChain ? 30 : 20); drift.load(d.drift, G.longChain);
   G.cradleDone = !!d.cradleDone && drift.state === 2; G.trackQ = typeof d.trackQ === 'string' ? d.trackQ : null; G.eggShown = drift.state === 2; questsQuiet();
@@ -4453,7 +4458,7 @@ function dungeonPots(d, sky) {
     const g = world.terrain(x, z);
     if (g < 1.5 || Math.abs(world.terrain(x + 2, z) - g) + Math.abs(world.terrain(x, z + 2) - g) > 1.2) continue;
     const m = new THREE.Mesh(geo, mat); m.position.set(x, g - 0.1, z); m.rotation.y = rnd() * 6; world.group.add(m);
-    world.addCyl(x, z, 0.8, g - 1, g + 2.0);
+    world.addMesh(m, { mat: 'wood' });
     n++;
   }
   const s1 = world.shrines[1];
@@ -5540,6 +5545,7 @@ function closeShop() { $('pause').classList.add('hidden'); G.state = 'play'; loc
 const grottos = new Grottos(scene, world, fx, T, XT, seed, [{ x: castle.c.x, z: castle.c.z, r: 50 }, { x: world.treehouse.x, z: world.treehouse.z, r: 14 }, { x: olloAt.x, z: olloAt.z, r: 8 }]);
 // the beasts' dens (dens.js): 0 not risen, 1 risen, 2 its prize taken
 G.dens = [0, 0, 0];
+G.wardens = {};   // the Cradle's bosses beaten, by key (wardens.js)
 grottos.api = {
   sfx: (n, o) => sfx(n, o), fx, say: (t, key, every = 0) => pipSay(t, key, every), hurt: (from) => player.hurt(1, from, false),
   solved: (k) => G.dens[k] === 2,
@@ -5550,6 +5556,7 @@ grottos.api = {
   },
   risen: (h) => { sfx('sigil', { vol: 0.5, rate: 0.7 }); },
   reward: (k, room) => denReward(k),
+  boss: (k, room) => wardenIntro(WARDEN_KEYS[k], room), beaten: (k) => !!G.wardens[WARDEN_KEYS[k]],
 };
 function denReward(k) {
   if (k !== 1) {   // (the wallow's and the cairn's prize: a heart container, handed over, not dropped: nothing to lose)
@@ -5577,7 +5584,7 @@ roost.api = {
   sfx: (n, o) => sfx(n, o), fx, solved: (k) => G.dens[k] === 2,
   hasChain: () => !!G.hasChain,
   noChain: () => pipSay("Gold rings on that post... like the ones in the old dungeons. We need something that can bite onto them and pull us up!", 'roostchain'),
-  spawn: (kind, x, z, y) => enemies.spawn(kind, x, z, { y, dark: true }),
+  spawn: (kind, x, z, y) => enemies.spawn(kind, x, z, { y, dark: 'always' }),
   rising: () => cradleScene(() => roostRiseBeats(ctx, roost), () => { sfx('quake', { vol: 1 }); hud.banner('A STAIR IS RISING', ''); pipSay('The ground is shaking... A stair, rising up under that floating rock!', 'roostrise'); }),
   arrive: (lit) => pipSay(lit ? "The perches are lit! Something knows we're here..." : "Three empty perches, one for each land. Like the beasts' dens...", lit ? 'roostlit' : 'roostdark'),
   wave: (n) => { if (n === 2) pipSay('More! From every land at once!', 'roostwave'); },
@@ -5602,7 +5609,7 @@ window.__game.gales = gales;
 G.gales = [0, 0, 0];
 gales.api = {
   sfx: (n, o) => sfx(n, o), riding: () => !!riding(),
-  spawn: (kind, x, z, y) => enemies.spawn(kind, x, z, { y, dark: true }),
+  spawn: (kind, x, z, y) => enemies.spawn(kind, x, z, { y, dark: 'always' }),
   near: () => pipSay(G.hasHammer ? 'A peg with a wind mark, in a ring of stones... Give it a whack with the Quake Hammer!' : "A peg with a wind mark on it. It's in there deep. We'd need something heavy to drive it down.", G.hasHammer ? 'galepeg' : 'galepeg0'),
   found: () => {},
   rising: (S) => { sfx('quake', { vol: 1 }); fx.shake = Math.max(fx.shake, 1.6); hud.banner('A SPIRE IS RISING', GALE_NAMES[S.k]); },
@@ -5653,7 +5660,7 @@ const VAULT_LINES = {
 };
 grottos.api.vault = {
   sfx: (n, o) => sfx(n, o), fx,
-  spawn: (kind, x, z, y) => enemies.spawn(kind, x, z, { y, dark: true }),
+  spawn: (kind, x, z, y) => enemies.spawn(kind, x, z, { y, dark: 'always' }),
   inside: () => !!G.inGrotto,
   say: (k) => { const l = VAULT_LINES[k]; if (l) pipSay(l[0], l[1], l[2] || 0); },
   rising: () => cradleScene(() => vaultRiseBeats(ctx, vaultHole), () => { sfx('quake', { vol: 1 }); sfx('slam', { rate: 0.45, vol: 1 }); hud.banner('A GATEHOUSE IS RISING', 'BY THE ROOST'); pipSay("The three winds... they're all blowing toward the Roost! Something's coming up out of the ground there!", 'vrise'); }),
@@ -5661,6 +5668,7 @@ grottos.api.vault = {
   bridge: () => { sfx('door', { rate: 0.7 }); hud.banner('THE BRIDGE RISES', ''); },
   refill: (dt) => { if (G.mp < MP_MAX) { setMP(G.mp + 14 * dt); if (Math.random() < dt * 8) fx.sprite(player.pos.clone().add(V(rnd(-0.4, 0.4), rnd(0.2, 2), rnd(-0.4, 0.4))), 0xbff4ff, { v: V(0, 2, 0), life: 0.6, size: 0.1 }); } },
   wave: (n) => { if (n > 1) { sfx('roar', { rate: 1.2, vol: 0.6 }); hud.banner('WAVE ' + n + ' OF 3', ''); } },
+  boss: (room) => (G.wardens.bluster ? false : wardenIntro('bluster', room) || 'wait'), bossLeft: () => !G.wardens.bluster,
   prize: () => {
     if (coop.gate('longchain')) return false;
     G.longChain = true; setChainRange(30);
@@ -5678,14 +5686,17 @@ window.__game.drift = drift;
 drift.api = {
   sfx: (n, o) => sfx(n, o), fx,
   solved: (k) => G.dens[k] === 2,
-  spawn: (kind, x, z, y) => enemies.spawn(kind, x, z, { y, dark: true }),
+  spawn: (kind, x, z, y) => enemies.spawn(kind, x, z, { y, dark: 'always' }),
   come: () => { sfx('quake', { vol: 0.8 }); cradleScene(() => driftBeats(ctx, drift, roost), () => { sfx('beam', { rate: 0.5 }); hud.banner('THE DRIFT', 'ROCKS COME DOWN OVER THE ROOST'); pipSay('Look up, over the Roost! Rocks, coming down out of the clouds... and gold rings on every one. Too far apart for the old chain!', 'driftcome'); }); },
   reached: (n) => {
     if (n === 1) pipSay("That's a long way down. Keep going, the rings go up and up!", 'drift1');
     if (n === DRIFT_N) { hud.banner('THE EYRIE', ''); pipSay('A nest... and three broken shells. Green, sand, ice... the beasts hatched up here!', 'drifteyrie'); }
   },
   fight: (n) => { sfx('roar', { rate: 1.3, vol: 0.5 }); if (n === DRIFT_N) pipSay("Something doesn't want us near the nest!", 'driftguard'); },
-  cleared: () => { sfx('sigil', { vol: 0.7 }); pipSay('Gone! Something red is floating over the nest...', 'driftclear'); },
+  cleared: () => { sfx('sigil', { vol: 0.7 }); pipSay(G.wardens.mother ? 'A heart! She left it for us, floating over the nest.' : 'Gone! Something red is floating over the nest...', 'driftclear'); },
+  // the nest's bugs are gone: here comes whose nest it is (home: an older save, where the heart was taken before she was there)
+  mother: () => { if (G.wardens.mother) return false; if (G.warden === 'mother') return true; if (!wardenIntro('mother')) MOTHER.due = true; return true; },
+  home: () => { if (!G.wardens.mother && G.warden !== 'mother') MOTHER.due = true; },
   reward: () => {
     if (coop.gate('heart')) return false;
     player.maxHearts = Math.min(12, player.maxHearts + 1); player.hearts = player.maxHearts; coop.did('heart', player.maxHearts);
@@ -5725,6 +5736,146 @@ const goldEgg = (() => {
   return e;
 })();
 window.__game.goldEgg = goldEgg;
+// ---------------------------------------------------------------- the Cradle's bosses (wardens.js): what's moved into each
+// den, the vault's last guard, and whose nest the Eyrie is. Each wakes in a scene (HERO 1's), fights, and is beaten for
+// good (G.wardens, saved). A save that had its prize already still has its boss to fight: gems, then
+const WARDENS = makeWardens({ scene, fx, enemies, proj, sfx: (n, o) => sfx(n, o), world, T });
+window.__game.wardens = WARDENS;
+const MOTHER = { due: false };   // (she's coming, as soon as HERO 1 is free to see it)
+const WARDEN_MUSIC = { gloop: 'boar', digsby: 'maw', chill: 'yak', bluster: 'shell', mother: 'summit' };
+const denRoom = (k) => grottos.rooms[grottos.holes.findIndex((h) => h.den === k)];
+const vaultRoomOf = () => grottos.rooms[grottos.holes.indexOf(vaultHole)];
+for (const k of [0, 1, 2]) { const r = denRoom(k); if (r) r.boss = WARDENS[WARDEN_KEYS[k]]; }
+if (vaultRoomOf()) vaultRoomOf().boss = WARDENS.bluster;
+const wardenRoom = (key) => ({ gloop: denRoom(0), digsby: denRoom(1), chill: denRoom(2), bluster: vaultRoomOf() }[key] || null);
+// in its place, waiting
+function wardenPlace(key) {
+  const b = WARDENS[key], r = wardenRoom(key);
+  if (r) { const A = r.arena; b.place({ ...A, c: A.c.clone().setY(A.y) }, A.c.clone().setY(A.y).add(V(0, 0, key === 'bluster' ? 1 : 2)), Math.PI); }
+  else { const E = drift.eyrie; b.place({ c: E.c.clone(), y: E.c.y, rad: E.r - 1 }, E.c.clone().add(V(0, 5, 0)), 0); }
+  return b;
+}
+// the wake-up, then the fight. False (and a word) for a guest: it's HERO 1's to start
+function wardenIntro(key) {
+  if (coop.lead('Something big is in here. Bring HERO 1!')) return false;
+  if (G.warden || G.state !== 'play' || G.cine || G.talking || player.dead || player.state === 'dead') return false;
+  if (key === 'mother' && riding()) { const on = riding(); on.dismount(player); }
+  const b = wardenPlace(key);
+  audio.music(null, 1.2);
+  player.target = null;
+  if (!partyStory(WARDEN_SCENES[key](ctx, b), () => wardenFight(key), 'cradle')) return false;
+  G.cine.freeze = true;
+  return true;
+}
+function wardenFight(key) {
+  const b = WARDENS[key], r = wardenRoom(key);
+  if (b.state === 'dormant') wardenPlace(key);
+  G.warden = key;
+  if (r) { if (r.vault) r.shutIn(); else { r.fight = true; r.bars.close(); } }
+  else MOTHER.due = false;
+  b.startFight();
+  audio.music(WARDEN_MUSIC[key], 1);
+  hud.bossBar(true, b.name, 1);
+  faceToward(b.pos);
+}
+// out of it (left, fallen a long way): it goes back to sleep, as it was
+function wardenQuit() {
+  const key = G.warden;
+  if (!key) return;
+  G.warden = null;
+  WARDENS[key].sleep();
+  if (JOINED[key]) JOINED[key] = false;
+  hud.bossBar(false);
+  if (key === 'mother') { (drift.done ||= {})[DRIFT_N] = false; drift.fightAt = 0; audio.music('overworld', 2); }
+}
+// what Pip says: [line, key, not again for]
+const WARDEN_SAY = {
+  gloop: {
+    clank: ['Hitting him just makes him wobble! Wait for the big jump, then hit what he swallowed.', 'kgclank', 18], big: ['He\'s gone up! Get out from under his shadow!', 'kgbig', 25],
+    baked: ['The fire dried him right out! Now, hit what\'s shining!', 'kgbake', 20], open: ['Splat! Hit the shiny thing, quick!', 'kgopen', 25], shut: ['He\'s pulling himself together. Literally. Ew.', 'kgshut', 45],
+  },
+  digsby: {
+    clank: ['That shell\'s too hard. Get him on his back!', 'dgclank', 18], warn: ['The sand\'s shaking! MOVE!', 'dgwarn', 25], popped: ['Ha! The hammer popped him right up!', 'dgpop', 30], reflect: ['Right back down his throat!', 'dgref', 30],
+    open: ['He\'s on his back! Get him in the belly!', 'dgopen', 25], shut: ['He\'s digging back in!', 'dgshut', 45],
+  },
+  chill: {
+    clank: ['He\'s solid rock! Hit him with something heavy: a kick, a charged blow, the hammer.', 'bcclank', 18], crack: ['He\'s cracking! Keep at it!', 'bccrack', 20], ring: ['Jump the ring! Just like Frosthorn\'s.', 'bcring', 20], boulder: ['He\'s throwing things! Shield up, or swat it back at him!', 'bcboul', 40], reflect: ['Right in the rocks! He\'s coming apart!', 'bcref', 30],
+    open: ['He\'s in bits! Hit the glowing bit!', 'bcopen', 25], shut: ['He\'s building himself again!', 'bcshut', 45],
+  },
+  bluster: {
+    clank: ['It\'s just armour! Wait till he\'s dizzy, or stuck, then hit him.', 'obclank', 18], whirl: ['Keep away till he runs out of puff!', 'obwhirl', 30], dizzy: ['He\'s dizzy! Pound him with the hammer!', 'obdizzy', 20], stuck: ['His swords are stuck! Pound him, quick!', 'obstuck', 20], hitit: ['Keep hitting! That helmet\'s coming loose!', 'obhit', 25], reflect: ['Ha! Right back at him. He\'s seeing stars!', 'obref', 30], call: ['He\'s called his breezes in! Mind the little ones!', 'obcall', 60],
+    open: ['His head\'s off! That\'s him in there, the windy bit. Hit it!', 'obopen', 25], shut: ['He\'s got his head back on.', 'obshut', 45],
+  },
+  mother: {
+    gust: ['She\'s going to blow! Run at her, or get behind your shield!', 'gmgust', 25], dive: ['Here she comes! Roll out of the way, or take it on your shield!', 'gmdive', 25], reel: ['She\'s tired! That gold ring on her leg: the Chainshot!', 'gmreel', 12], blocked: ['She flew right into your shield! Now, the ring on her leg!', 'gmblock', 20],
+    open: ['You pulled her down! Now, hero!', 'gmopen', 25], shut: ['Up she goes again!', 'gmshut', 45],
+  },
+};
+for (const key of WARDEN_KEYS) {
+  const b = WARDENS[key], say = (k) => { const l = WARDEN_SAY[key][k]; if (l && G.warden === key) pipSay(l[0], l[1], l[2]); };
+  Object.assign(b.hooks, {
+    hp: (hp, max) => { if (G.warden === key) hud.bossBar(true, b.name, hp / max); },
+    clank: () => { G.hitstop = Math.max(G.hitstop, 0.04); player.hv.addScaledVector(player.F, -2.5); say('clank'); },
+    hurt: () => { sfx('hit'); G.hitstop = Math.max(G.hitstop, 0.05); },
+    open: () => { G.slow = Math.max(G.slow, 0.45); say('open'); },
+    shut: () => say('shut'),
+    hint: (k) => say(k),
+    dying: () => { G.slow = 2; audio.music(null, 1.5); sfx('roar', { at: b.pos, ref: 10, rate: 0.6 }); for (const e of enemies.list) if (e.summoned && !e.dead && !e.isBoss && e.pos.distanceTo(b.pos) < 30) { e.split = true; e.lit = undefined; enemies.kill(e, player); } },
+    defeated: (at) => wardenDown(key, at),
+  });
+}
+const WARDEN_END = { gloop: ['KING GLOOP', 'Dethroned'], digsby: ['DIGSBY', 'Dug his last hole'], chill: ['BIG CHILL', 'Chilled out'], bluster: ['OLD BLUSTER', 'Out of puff'], mother: ['THE GALE MOTHER', 'Home at last'] };
+function wardenDown(key, at) {
+  const b = WARDENS[key], r = wardenRoom(key), k = WARDEN_KEYS.indexOf(key);
+  G.wardens[key] = true; G.warden = null;
+  JOINED[key] = false;
+  hud.bossBar(false);
+  hud.banner(...WARDEN_END[key]);
+  sfx('kill', { rate: 0.6, vol: 1.2 }); sfx('fanfare', { vol: 0.8 });
+  const paid = k < 3 ? G.dens[k] === 2 : key === 'bluster' ? !!vaultHole.prog.done : drift.state === 2;   // (its prize had already: gems for the fight)
+  dropGems(at.clone(), paid ? 60 : 25); spawnHeart(at.clone()); if (G.hasMagic) spawnMagic(at.clone(), 'orb');
+  if (r && !r.vault) {
+    r.won(); audio.music('keep', 2);
+    if (!paid) later(2.2, () => pipSay([
+      'Gone, crown and all. And look what he was sitting on!', 'He had a whole map down there. No wonder he knew where to dig!', 'Out cold. And there it is, at the back. A heart!'][k], 'wdone' + key));
+    return;
+  }
+  const scene = (k2, then) => {   // (the last word, HERO 1's, if they're up to see it)
+    const go = () => { if (coop.guest) { later(3, then); return; }   // (HERO 1's scene: this waits it out)
+      if (!player.dead && player.state !== 'dead' && G.state === 'play' && !G.cine && partyStory(WARDEN_SCENES[k2](ctx, b), then, 'cradle')) { G.cine.freeze = true; return; } then(); };
+    later(1.6, go);
+  };
+  if (key === 'bluster') { audio.music('keep', 2); scene('blusterEnd', () => { r.won(); wardenRest(); }); }
+  else { audio.music('overworld', 2); scene('motherEnd', () => { drift.won(drift.api); wardenRest(); if (paid) pipSay('She\'s settling in. I don\'t think she\'s leaving that nest again.', 'motherhome'); }); }
+}
+// off duty: Old Bluster sat against the vault's wall, the Gale Mother on her nest's rim (after a fight, or a load)
+function wardenRest() {
+  if (G.wardens.bluster && vaultRoomOf()) { const A = vaultRoomOf().arena; WARDENS.bluster.rest(V(A.c.x - 4.4, A.y, A.c.z + A.hz - 3.2), 2.2); }
+  if (G.wardens.mother) { const E = drift.eyrie, a = E.a + 0.4; WARDENS.mother.rest(V(E.c.x + Math.sin(a) * 5.2, E.c.y, E.c.z + Math.cos(a) * 5.2), a + Math.PI); }
+}
+function wardenTick(gdt) {
+  for (const key of WARDEN_KEYS) WARDENS[key].update(gdt, player, G.time);
+  const m = WARDENS.mother, E = drift.eyrie, p = player.pos;
+  if (G.wardens.mother) { if (m.state === 'dormant' && drift.state >= 1) wardenRest(); if (m.state === 'dead') m.root.visible = drift.state >= 1; }
+  if (G.wardens.bluster && G.inGrotto?.vault) {
+    if (WARDENS.bluster.state === 'dormant') wardenRest();
+    const o = WARDENS.bluster;
+    if (o.state === 'dead' && p.distanceTo(o.pos) < 2.6) autoSay('OLD BLUSTER', OB_LINES[Math.floor(G.time / 20) % OB_LINES.length], { color: '#bff4ff', pitch: 0.62 }, 'obrest', 20);
+  }
+  if (MOTHER.due && !coop.guest && !G.wardens.mother && !G.warden && !G.inGrotto && drift.onRock(p) === DRIFT_N && player.grounded) wardenIntro('mother');
+  if (G.warden === 'mother' && m.fighting && !player.dead) {
+    const d = Math.hypot(p.x - E.c.x, p.z - E.c.z);
+    if (d > 75 || riding()) wardenQuit();   // (off and away: she waits)
+    else if (p.y < E.c.y - 7) {   // blown off: she's fought for her nest, not to see anybody hurt. Half a heart, and back up
+      const a = Math.atan2(p.x - E.c.x, p.z - E.c.z);
+      player.toFree?.(0.1); player.spawn(V(E.c.x + Math.sin(a) * 3.6, E.c.y + 0.2, E.c.z + Math.cos(a) * 3.6), a + Math.PI); rig.snap = true;
+      player.iframes = 0; player.hurt(1, V(E.c.x + Math.sin(a) * 9, E.c.y, E.c.z + Math.cos(a) * 9), false);
+      sfx('wingbeat', { rate: 0.7 }); fx.ring(player.pos.clone(), 0xbff4ff, 3, 0.5);
+      pipSay('She caught you and dropped you back up here! I don\'t think she wants you dead. Just... gone.', 'gmcatch', 60);
+    }
+  }
+}
+const OB_LINES = ['Sixty years, and they never even left me a chair.', 'If you see a Windkeeper, tell them I was on my feet the whole time.', 'There IS a draught. I knew it.', 'Lovely fight, that. Best I\'ve had. Only one I\'ve had.'];
 // a few lines on a game clock: they wait out a pause, a menu or a scene, and a load drops them
 const LATER = [];
 function later(secs, fn) { LATER.push({ t: secs, fn }); }
@@ -6070,6 +6221,8 @@ function enterDen(h) {
 }
 function leaveGrotto() {
   const h = G.grottoHole;
+  wardenQuit();
+  G.inGrotto?.boss?.sleep();
   if (G.eggAll) { for (const c of G.eggAll) grunts.remove(c); G.eggAll = G.eggFoes = G.eggQ = null; }   // (the turned fairies stay down there)
   fairies.clear((f) => f.fountain);
   G.swarm = null;
@@ -7784,18 +7937,8 @@ function roam(dt) {
 }
 
 // heart containers: +1 heart for good
-const contGeo = new THREE.ShapeGeometry(heartShape, 4);
 function spawnContainer(p) {
-  const g = new THREE.Group();
-  const m = new THREE.Mesh(contGeo, ps1Mat({ color: 0xff3048, emissive: true, side: THREE.DoubleSide }));
-  m.scale.setScalar(3.2);
-  g.add(m);
-  const rim = new THREE.Mesh(contGeo, ps1Mat({ color: 0xffd060, emissive: true, side: THREE.DoubleSide }));
-  rim.scale.setScalar(3.8);
-  rim.position.z = -0.02;
-  g.add(rim);
-  const glow = world.glow(0xff6070, 3.4);
-  g.add(glow);
+  const g = heartModel(world);
   g.position.copy(p);
   g.userData = { vy: 0, life: Infinity, still: true, base: p.y, container: true };
   scene.add(g);
@@ -8450,6 +8593,7 @@ function updatePlay(dt, gdt, inp) {
   }
   if (!archery.on && !G.racing) enemies.update(gdt, player, G.time);   // (the tournament and the race: no bugs)
   boss.update(gdt, player, G.time);
+  wardenTick(gdt);
   for (const b of beasts) {
     b.update(gdt, player, G.time);
     // a sleeping beast wakes when the hero comes close
@@ -8867,7 +9011,7 @@ function updateSnow(dt) {
 // ---------------------------------------------------------------- co-op: the treehouse lamp's lobbies (coop.js, lobby-worker/)
 const coop = new Coop({ scene, world, player, gltf, G, hud, sfx, fx, enemies, keep, skyBase, seed, audio, MENU, MP_MAX, PIP, pipSay: (t, k, e) => pipSay(t, k, e),
   snapshot, setCoins, setMP, startStory, shot, gameOver, lockPointer, openMenu, renderMenu, grab, setPause, riding, grunts, grottos, ghosts,
-  bosses: { thief: boss, boar: beasts[0], maw: beasts[1], yak: beasts[2], rider, throne, wisp, shell, shade, warlord },
+  bosses: { thief: boss, boar: beasts[0], maw: beasts[1], yak: beasts[2], rider, throne, wisp, shell, shade, warlord, ...WARDENS },
   snapCam: () => { rig.yaw = player.facing + Math.PI; rig.snap = true; } });
 window.__game.coop = coop; window.__game.renderer = renderer; window.__game.scene = scene;   // (debug: the perf and soak tools)
 coop.onMg = onCoopMg;
@@ -9197,7 +9341,7 @@ coop.setPurse = (cap) => { G.purse = cap; purseWide(); };
 coop.storyFlags = () => [G.got[0], G.got[1], G.got[2], G.metBram, ...world.shrines.map((s) => s.placed), G.bossDone, G.swordDrawn, G.huntOn, G.beasts[0], G.beasts[1], G.beasts[2], G.beastsDone,
   G.hasBow, G.throneDone, G.ghostsDone, G.skyOpen, G.wispDone, G.shellDone, G.won, G.fortRevealed, G.fortDoorSeen, (G.keyQuest || 0) >= 1, (G.keyQuest || 0) >= 2, G.fortKey, G.fortOpen,
   G.jailSeen, G.prisonerFree, G.gkHordeDone, G.gharnDone, G.kipHay, G.crewSetup, G.kitDone, G.oldSword, G.tourneyAsk, G.archeryWon, G.raceAsk,
-  ...G.dens.map((n) => n === 2), roost.state === 2, ...G.gales.map((n) => n >= 1), ...G.gales.map((n) => n === 2), G.galeCharm, G.longChain, drift.state === 2, G.cradleDone];
+  ...G.dens.map((n) => n === 2), roost.state === 2, ...G.gales.map((n) => n >= 1), ...G.gales.map((n) => n === 2), G.galeCharm, G.longChain, drift.state === 2, G.cradleDone, ...WARDEN_KEYS.map((k) => !!G.wardens[k])];
 
 // ---------------------------------------------------------------- co-op: HERO 1's fights are the party's
 // A boss's intro is HERO 1's scene; a guest copies the boss as it plays (coop.js), so first it's made ready here (its
@@ -9220,6 +9364,7 @@ coop.stageBoss = (key) => {
     if (!shadeRing) { shadeRing = new LightRing(XT, glowSprite, { hub: false }); skyBase.group.add(shadeRing.g, shadeRing.links); }
     shadeRing.hang(skyBase.L(r, 0, 0, 8.5), SKY_Y + 15);
   } else if (key === 'warlord' && !G.summit && G.inSky) enterSummit();
+  else if (WARDENS[key] && (!WARDENS[key].A || WARDENS[key].state === 'dormant') && (key === 'mother' ? !G.inGrotto : G.inGrotto === wardenRoom(key))) wardenPlace(key);
 };
 // beside HERO 1, on clear ground (a guest off elsewhere in the same place, brought to the fight)
 function besideHost(h) {
@@ -9241,6 +9386,7 @@ coop.joinFight = (key) => {
   if (JOINED[jk]) return true;
   const h = coop.peers.get(1);
   if (!h?.seen || !h.here || G.state !== 'play' || G.cine || G.talking || G.wheel || G.mapOpen) return false;   // (once free, in the same place)
+  if (WARDENS[key] && (G.wardens[key] || (key === 'mother' ? G.inGrotto : G.inGrotto !== wardenRoom(key)))) return false;
   if (player.dead || player.state === 'dead' || coop.downed || G.racing || G.voyage || archery.on || G.inIce) return false;
   coop.stageBoss(key);
   { const on = riding(); if (on && !['thief', 'boar', 'maw', 'yak', 'rider'].includes(key)) on.dismount(player); }
@@ -9260,6 +9406,7 @@ coop.joinFight = (key) => {
   else if (key === 'shell') { if (!G.inSky) return false; lock(skyBase, 'shell'); G.shellOn = G.shellMet = true; shell.startFight(); hud.bossBar(true, 'IRON SHELL', 1); if (G.hasHammer && player.item !== 'hammer') { player.setItem('hammer'); hud.item('hammer'); } }
   else if (key === 'shade') { if (!G.inSky) return false; lock(skyBase, 'shade'); G.shadeOn = true; shade.startFight(); hud.bossBar(true, 'SHADE', 1); }
   else if (key === 'warlord') { if (!G.summit) enterSummit(); if (h.pos.distanceTo(player.pos) > 24) besideHost(h); startDuel(); }
+  else if (WARDENS[key]) { if (h.pos.distanceTo(player.pos) > (key === 'mother' ? 7 : 12)) besideHost(h); wardenFight(key); }
   else return false;
   JOINED[jk] = true;
   hud.toast('HERO 1\'S FIGHT: YOU\'RE IN!');
@@ -9486,14 +9633,27 @@ const DEBUG = [
   { key: 'crew', name: 'Kip\'s crew and the black horse', has: (d) => { d.gharnDone = true; d.won = true; d.events = { ...(d.events || {}), aWon: true, aRuns: 1, rWon: true, rRuns: 1, rWins: 1, fAsk: true, fWon: true, fRuns: 1, fWins: 1 }; d.coins = 600; jarsOf('empty', 'empty', 'empty')(d); d.tildaFish = 2; }, at: npcAt('kip') },
   // the Beasts' Cradle (the expansion), on top of the finished game: one jump a chapter
   { key: 'den', name: "A beast's den rises (Mossgrove)", has: (d) => { Object.assign(d, { dens: [0, 0, 0], roost: [0, 0], gales: [[0, 0], [0, 0], [0, 0]], galeCharm: false, vault: [0, 0, 0, 0, 0], longChain: false, drift: [0, 0], cradleDone: false, trackQ: null }); }, at: denView },
-  { key: 'fern', name: "Fern's thanks (a den cleared)", has: (d) => { d.dens = [2, 0, 0]; }, at: npcAt('fern') },
-  { key: 'roost', name: "Wren and the Beasts' Roost", has: (d) => { d.dens = [2, 2, 2]; }, at: npcAt('wren') },
+  { key: 'gloop', name: 'King Gloop (Barkback\'s Wallow)', has: (d) => { d.dens = [1, 0, 0]; d.wardens = []; }, at: denView, go: () => wardenJump(0) },
+  { key: 'fern', name: "Fern's thanks (a den cleared)", has: (d) => { d.dens = [2, 0, 0]; d.wardens = ['gloop']; }, at: npcAt('fern') },
+  { key: 'digsby', name: 'Digsby (Dunemaw\'s Sink)', has: (d) => { d.dens = [2, 1, 0]; }, at: denView, go: () => wardenJump(1) },
+  { key: 'chill', name: 'Big Chill (Frosthorn\'s Cairn)', has: (d) => { d.dens = [2, 2, 1]; d.wardens = ['gloop', 'digsby']; }, at: denView, go: () => wardenJump(2) },
+  { key: 'roost', name: "Wren and the Beasts' Roost", has: (d) => { d.dens = [2, 2, 2]; d.wardens = ['gloop', 'digsby', 'chill']; }, at: npcAt('wren') },
   { key: 'winds', name: 'Tilda and the three winds', has: (d) => { d.roost = [2, 1]; }, at: npcAt('tilda') },
   { key: 'vault', name: 'Bram and the Windworn Vault', has: (d) => { d.gales = [[2, 1], [2, 1], [2, 1]]; d.galeCharm = true; }, at: npcAt('bram') },
-  { key: 'drift', name: 'The Drift comes down', has: (d) => { d.vault = [1, 1, 1, 1, 1]; d.longChain = true; }, at: roostView, go: () => drift.api.come() },
-  { key: 'eyrie', name: 'The Eyrie (the nest)', has: (d) => { d.drift = [1, DRIFT_N - 1]; }, at: eyrieView },
+  { key: 'bluster', name: 'Old Bluster (the Vault\'s last hall)', has: (d) => { d.vault = [1, 1, 1, 0, 0]; }, at: roostView, go: () => wardenJump(3) },
+  { key: 'drift', name: 'The Drift comes down', has: (d) => { d.vault = [1, 1, 1, 1, 1]; d.longChain = true; d.wardens = [...d.wardens, 'bluster']; }, at: roostView, go: () => drift.api.come() },
+  { key: 'mother', name: 'The Gale Mother (the Eyrie)', has: (d) => { d.drift = [1, DRIFT_N]; }, at: eyrieView, go: () => { (drift.done ||= {})[DRIFT_N] = true; wardenIntro('mother'); } },
+  { key: 'eyrie', name: 'The Eyrie (the nest)', has: (d) => { d.drift = [1, DRIFT_N - 1]; d.wardens = [...d.wardens, 'mother']; }, at: eyrieView },
   { key: 'cradle', name: "Bram's tale: the Beasts' Cradle", has: (d) => { d.drift = [2, DRIFT_N]; }, at: npcAt('bram') },
 ];
+// into a den's far hall (its puzzle done), or the Vault's (its waves down), a step from its boss
+function wardenJump(k) {
+  const r = k < 3 ? denRoom(k) : vaultRoomOf();
+  enterGrotto(grottos.rooms.indexOf(r));
+  if (k < 3) { r.spawned = true; if (k === 0) { r.solved = true; r.open(); r.gate.m.position.y = r.Y - 4.2; } r.bars.open(true); player.spawn(r.arena.door.clone().add(V(0, 0, 4)), 0); }
+  else { r.fightE = true; r.wave = 99; player.spawn(r.arena.c.clone().setY(r.arena.y).add(V(0, 0, -4)), 0); }
+  rig.yaw = Math.PI; rig.snap = true;
+}
 // a dungeon cleared up to a room: everything you can reach without going through it solved, its chests open (the
 // map and compass among them), its doors open; the room itself and what lies past it as they were
 function clearedBefore(dn, type) {

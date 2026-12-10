@@ -4,6 +4,7 @@
 // wisps and stingers come when you land. At the nest: three broken shells (lit for each beast you've freed), the last
 // heart container and the story. A fall is just a fall: the Roost's stair and rings take you back up.
 import * as THREE from 'three';
+import { heartModel } from './hearts.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 export const DRIFT_N = 5;          // rocks: 0-3 the stepping rocks, 4 the Eyrie
@@ -70,7 +71,7 @@ export class Drift {
     }
     // the Eyrie: the nest, three shells in it, the heart over them
     const E = this.eyrie = this.rocks[DRIFT_N - 1];
-    const nest = tpl.Nest.clone(); nest.position.copy(E.c); g.add(nest);
+    const nest = this.nest = tpl.Nest.clone(); nest.position.copy(E.c); g.add(nest);
     this.eggs = EGGS.map((col, k) => {
       const e = tpl.Egg.clone(), a = k * 2.1 + 0.4;
       e.position.set(E.c.x + Math.sin(a) * 0.9, E.c.y + 0.1, E.c.z + Math.cos(a) * 0.9);
@@ -80,7 +81,7 @@ export class Drift {
       const fl = W.glow(col, 1.6); fl.position.copy(e.position).add(V(0, 0.6, 0)); fl.material.opacity = 0; g.add(fl);
       return { e, fl };
     });
-    this.heart = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), this.tpl.heartMat);
+    this.heart = heartModel(W);
     this.heart.position.copy(E.c).add(V(0, 1.6, 0)); this.heart.visible = false; g.add(this.heart);
   }
 
@@ -90,11 +91,13 @@ export class Drift {
     if (on && !this.solids) {
       this.solids = [];
       for (const rk of this.rocks) {
-        this.solids.push(W.addCyl(rk.c.x, rk.c.z, rk.r, rk.c.y - 1.2, rk.c.y, { mat: 'rock' }));
-        this.solids.push(W.addCyl(rk.c.x, rk.c.z, rk.r * 0.6, rk.c.y - 7, rk.c.y - 1.2, { mat: 'rock' }));   // (the crag under it)
+        const y = rk.m.position.y;
+        rk.m.position.y = rk.home.y;   // (solid where it comes to rest: it may still be on its way down)
+        this.solids.push(W.addMesh(rk.m, { mat: 'rock' }));
+        rk.m.position.y = y;
         this.solids.push(W.addCyl(rk.postAt.x, rk.postAt.z, 0.32, rk.c.y - 1, rk.c.y + 1.5, { mat: 'wood' }));
       }
-      this.solids.push(W.addCyl(this.eyrie.c.x, this.eyrie.c.z, 2.3, this.eyrie.c.y - 0.2, this.eyrie.c.y + 0.35, { mat: 'wood', noCam: true }));   // (the nest's rim: a step up)
+      this.solids.push(W.addMesh(this.nest, { mat: 'wood', noCam: true }));
     }
     if (!on && this.solids) { for (const s of this.solids) W.removeSolid(s); this.solids = null; }
   }
@@ -145,16 +148,21 @@ export class Drift {
       for (const e of this.foes) if (!e.dead && e.pos.y < rk.c.y - 8) { e.dead = true; e.root.visible = false; }
       if (this.foes.length && !this.foes.some((e) => !e.dead && e.state !== 'dying')) {
         (this.done ||= {})[this.fightAt] = true;
-        if (this.fightAt === DRIFT_N) { this.heart.visible = true; api.cleared?.(); }
+        if (this.fightAt === DRIFT_N) { if (!api.mother?.()) this.won(api); }
         this.foes = []; this.fightAt = 0;
       }
       else if (Math.hypot(p.x - rk.c.x, p.z - rk.c.z) > 60) this.clearFoes();   // (gone: it starts over)
     }
+    // (a nest left alone: the heart taken before its owner was there to come home)
+    if (on === DRIFT_N && this.state >= 2 && this.comeT >= 99) api.home?.();
     if (this.state === 1 && this.heart.visible) {
       this.heart.rotation.y += dt * 2;
       if (on === DRIFT_N && Math.hypot(p.x - this.eyrie.c.x, p.z - this.eyrie.c.z) < 1.6 && api.reward?.() !== false) { this.heart.visible = false; this.state = 2; }
     }
   }
+
+  // the Eyrie's won: its heart
+  won(api) { if (this.state === 1) { this.heart.visible = true; api?.cleared?.(); } }
 
   snapshot() { return [this.state, this.reached]; }
   load(d, longChain) {

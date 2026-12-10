@@ -73,7 +73,9 @@ export class Annex {
   // solids now, or once it's up (rising: they'd sit in the wrong place)
   box(...a) { if (this.lift === 0 && this.on) return this.world.addBox(...a); this.later.push(['addBox', a]); return null; }
   cyl(...a) { if (this.lift === 0 && this.on) return this.world.addCyl(...a); this.later.push(['addCyl', a]); return null; }
-  settle() { for (const [f, a] of this.later) this.world[f](...a); this.later = []; }
+  // solid to its own triangles, once it's standing (always last: the meshes must be where they'll stay)
+  faces(meshes, extra) { this.later.push(['addMesh', [meshes, extra]]); }
+  settle() { this.group.updateMatrixWorld(true); for (const [f, a] of this.later) this.world[f](...a); this.later = []; }
 
   // pines (or trees) scattered where where(x, z, h) says, n tries
   plant(key, n, where, rnd = Math.random) {

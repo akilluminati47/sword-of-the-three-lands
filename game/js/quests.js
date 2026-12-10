@@ -63,7 +63,7 @@ export const QUESTS = [
   { id: 'dens', kind: 'cradle', title: 'TRACKS FROM THE SHRINES', giver: 'THE SETTLERS',
     start: (Q) => Q.G.beasts.some(Boolean),
     steps: (Q) => [0, 1, 2].map((k) => (Q.G.beasts[k]
-      ? step(Q.dens[k] >= 1 ? `Clear ${DEN_NAMES[k]} in ${LANDS[k]}` : `Follow ${BEAST[k]}'s tracks from its shrine in ${LANDS[k]}`, Q.dens[k] === 2, Q.denAt(k))
+      ? step(Q.dens[k] >= 1 ? `Clear out whatever moved into ${DEN_NAMES[k]} in ${LANDS[k]}` : `Follow ${BEAST[k]}'s tracks from its shrine in ${LANDS[k]}`, Q.dens[k] === 2, Q.denAt(k))
       : step(`${BEAST[k]} still roams ${LANDS[k]}`, false))) },
   { id: 'roost', kind: 'cradle', title: "THE BEASTS' ROOST", giver: 'WREN',
     start: (Q) => Q.dens.every((n) => n === 2) || Q.roost.state >= 1,
@@ -82,7 +82,7 @@ export const QUESTS = [
     start: (Q) => !!Q.G.galeCharm,
     steps: (Q) => [
       step('Find the gatehouse by the Roost', Q.vault.risen, Q.vault.at()),
-      step('Reach the warden at the bottom', Q.vault.won || Q.G.longChain, Q.vault.at()),
+      step('Beat the warden at the bottom', Q.vault.won || Q.G.longChain, Q.vault.at()),
       step('Take the Long Chain', Q.G.longChain, Q.vault.at()),
     ] },
   { id: 'drift', kind: 'cradle', title: 'THE DRIFT', giver: 'PIP',
@@ -90,7 +90,7 @@ export const QUESTS = [
     steps: (Q) => [
       step('Go back to the Roost and look up', Q.drift.state >= 1, Q.roostAt()),
       step(`Chain up the rocks to the top (${Math.min(Q.drift.reached, Q.drift.n)}/${Q.drift.n})`, Q.drift.reached >= Q.drift.n || Q.drift.state === 2, Q.drift.state >= 1 ? Q.drift.at() : Q.roostAt()),
-      step('See what guards the nest', Q.drift.state === 2, Q.drift.state >= 1 ? Q.drift.at() : null),
+      step('Face what guards the nest', Q.drift.state === 2, Q.drift.state >= 1 ? Q.drift.at() : null),
     ] },
   { id: 'cradle', kind: 'cradle', title: "THE BEASTS' CRADLE", giver: 'ELDER BRAM',
     start: (Q) => Q.drift.state === 2,

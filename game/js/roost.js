@@ -2,16 +2,17 @@
 // empty perches up there. Solve the three beasts' dens and each
 // barrow's fire sends a beam up to it, and a spiral stair of stone pillars rises out of the ground beside it. The stair
 // tops out short of the rock: the crossed gold rings on a post up there are for the Chainshot. On top, with the perches
-// lit, the bugs of all three lands come for you (two waves), then the Roost gives up its heart.
+// lit, the bugs of all three lands come for you (three waves), then the Roost gives up its heart.
 // No soft locks: the stair stays up, a fall off the rock or the stair is just a fall, the waves come again if you leave
 // mid-fight, the prize is handed over (nothing dropped to lose).
 import * as THREE from 'three';
 import { ps1Mat } from './ps1.js';
+import { heartModel } from './hearts.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const ROCK_OFF = 20, N_STEPS = 10, STEP_H = 0.78, SPIRAL_R = 3, SPIRAL_OUT = 0.24, STEP_A = 0.52, STEP_R = 1.05, ROOST_R = 8, ROOST_UP = 11;
 const PERCH = [0x7dff5a, 0xffa83a, 0x9feaff];
-const WAVES = [[['beetle', 3], ['scarab', -3], ['mite', 0]], [['spitter', 2.5], ['stinger', -2.5], ['icecrab', 0]]];
+const WAVES = [[['gloop', 3], ['fusebug', -3], ['mite', 0]], [['spitter', 2.5], ['stinger', -2.5], ['icecrab', 0]], [['rockling', 2], ['gustling', -2], ['fusebug', 0], ['gloop', 1]]];
 
 export class Roost {
   constructor({ scene, world, fx, T, post, dens, holes = [] }) {
@@ -86,27 +87,26 @@ export class Roost {
     const crag = new THREE.Mesh(new THREE.ConeGeometry(ROOST_R - 0.3, 8, 10, 3), rock);
     crag.rotation.x = Math.PI; crag.position.set(C.x, Y - 5.2, C.z); g.add(crag);
     for (let k = 0; k < 7; k++) { const a = k * 0.9, b = new THREE.Mesh(new THREE.DodecahedronGeometry(1 + (k % 3) * 0.4, 0), rock); b.position.set(C.x + Math.cos(a) * (ROOST_R - 1.2), Y - 2 - (k % 3), C.z + Math.sin(a) * (ROOST_R - 1.2)); g.add(b); }
-    W.addCyl(C.x, C.z, ROOST_R, Y - 1.2, Y, { mat: 'rock' });
+    W.addMesh(g, { mat: 'rock' });   // (all it's made of so far: the turf, the crag under it, the boulders)
+    const trim = new THREE.Group(); g.add(trim);   // (the wall, the perches, the pedestal: solid, but the camera looks past them)
     // a low wall round most of the rim (the bugs and you stay up; the side to the stair stays open for the chain)
     for (let k = 0; k < 28; k++) {
       const a = (k / 28) * Math.PI * 2;
       if (Math.abs(Math.atan2(Math.sin(a - (this.dir + Math.PI)), Math.cos(a - (this.dir + Math.PI)))) < 0.5) continue;
       const x = C.x + Math.cos(a) * (ROOST_R - 0.4), z = C.z + Math.sin(a) * (ROOST_R - 0.4);
-      const s = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.7, 0.6), stone); s.position.set(x, Y + 0.35, z); s.rotation.y = -a; g.add(s);
-      W.addCyl(x, z, 0.5, Y - 0.2, Y + 0.7, { mat: 'masonry', noCam: true });
+      const s = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.7, 0.6), stone); s.position.set(x, Y + 0.35, z); s.rotation.y = -a; trim.add(s);
     }
     // three perches (one per land) and the pedestal in the middle
     this.perches = PERCH.map((col, k) => {
       const a = this.dir + Math.PI + (k - 1) * 1.3, x = C.x + Math.sin(a) * 4.8, z = C.z + Math.cos(a) * 4.8;
-      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.55, 2.2, 6), stone); p.position.set(x, Y + 1.1, z); g.add(p);
-      W.addCyl(x, z, 0.55, Y - 0.2, Y + 2.2, { mat: 'masonry', noCam: true });
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.55, 2.2, 6), stone); p.position.set(x, Y + 1.1, z); trim.add(p);
       const fl = W.glow(col, 2.2); fl.position.set(x, Y + 2.6, z); fl.material.opacity = 0; g.add(fl);
       return { p: V(x, Y + 2.6, z), fl, col };
     });
     this.pedestal = V(C.x, Y, C.z);
-    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.75, 0.9, 8), stone); ped.position.set(C.x, Y + 0.45, C.z); g.add(ped);
-    W.addCyl(C.x, C.z, 0.75, Y - 0.2, Y + 0.9, { mat: 'masonry', noCam: true });
-    this.heart = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), ps1Mat({ color: 0xff3048, emissive: true }));
+    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.75, 0.9, 8), stone); ped.position.set(C.x, Y + 0.45, C.z); trim.add(ped);
+    W.addMesh(trim, { mat: 'masonry', noCam: true });
+    this.heart = heartModel(this.world);
     this.heart.position.set(C.x, Y + 1.8, C.z); this.heart.visible = false; g.add(this.heart);
     // the post with the crossed gold rings, at the rim over the stair's top
     const pa = this.dir + Math.PI, px = C.x + Math.sin(pa) * (ROOST_R - 0.4), pz = C.z + Math.cos(pa) * (ROOST_R - 0.4);   // (right on the lip: the line up from the stair clears the rock)
@@ -153,7 +153,7 @@ export class Roost {
     const e = s.up * s.up * (3 - 2 * s.up), hh = s.top - s.base;
     s.m.visible = s.up > 0;
     s.m.position.y = s.base + hh / 2 - (1 - e) * (hh + 1);
-    if (s.up >= 1 && !s.so) s.so = this.world.addCyl(s.x, s.z, STEP_R, s.base - 1, s.top, { mat: 'masonry' });
+    if (s.up >= 1 && !s.so) s.so = this.world.addMesh(s.m, { mat: 'masonry' });
   }
 
   onTop(p) { return Math.hypot(p.x - this.c.x, p.z - this.c.z) < ROOST_R - 0.3 && p.y > this.c.y - 0.6 && p.y < this.c.y + 3; }
