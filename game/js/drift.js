@@ -5,12 +5,45 @@
 // heart container and the story. A fall is just a fall: the Roost's stair and rings take you back up.
 import * as THREE from 'three';
 import { heartModel } from './hearts.js';
+import { ps1Mat } from './ps1.js';
+import { tex } from './enemies.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 export const DRIFT_N = 5;          // rocks: 0-3 the stepping rocks, 4 the Eyrie
 const STEP = 27, RISE = 7, ROCK_R = 4.5, EYRIE_S = 1.55, POST_H = 3.15;
 const EGGS = [0x8ac060, 0xe0b060, 0x9fd8f0];   // Barkback, Dunemaw, Frosthorn
 const FOES = { 2: [['wisp', 0], ['wisp', 1]], 4: [['wisp', 0], ['stinger', 1], ['wisp', 2], ['stinger', 3]] };
+
+// an egg of the nest (its foot at the origin, 0.86 tall), closed all the way round and speckled. hatched: cracked right
+// round in a zigzag, the cap sitting back on it a little askew, the dark inside showing in the crack
+const EGG_H = 0.86, EGG_R = 0.32, EGG_SEG = 14;
+let SPECK = null;
+function eggPart(lo, hi, rows) {   // the skin between two heights, each given by the segment
+  const P = [], N = [], UV = [], I = [], prof = (y) => { const t = Math.max(-1, Math.min(1, y / (EGG_H / 2) - 1)); return EGG_R * Math.sqrt(1 - t * t) * (t > 0 ? 1 - 0.15 * t : 1); };
+  for (let i = 0; i <= EGG_SEG; i++) for (let j = 0; j <= rows; j++) {
+    const a = i / EGG_SEG * Math.PI * 2, q = Math.sin((j / rows - 0.5) * Math.PI) * 0.5 + 0.5, y = lo(i % EGG_SEG) + (hi(i % EGG_SEG) - lo(i % EGG_SEG)) * (lo(0) < 0.01 && hi(0) > EGG_H - 0.01 ? q : j / rows), r = prof(y);
+    const n = V(Math.sin(a) * 0.43 * Math.max(r, 0.001) / EGG_R, (y - EGG_H / 2) / EGG_H * 2 * 0.74, Math.cos(a) * 0.43 * Math.max(r, 0.001) / EGG_R).normalize();
+    P.push(Math.sin(a) * r, y, Math.cos(a) * r); N.push(n.x, n.y, n.z); UV.push(i / EGG_SEG * 3, y * 2);
+    if (i < EGG_SEG && j < rows) { const k = i * (rows + 1) + j, m = k + rows + 1; I.push(k, m, k + 1, m, m + 1, k + 1); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2)); g.setIndex(I);
+  return g;
+}
+export function eggModel(color, hatched = false) {
+  let q = 11;
+  const r = () => { q = (q * 16807) % 2147483647; return q / 2147483647; };
+  SPECK ||= tex(16, 16, () => { const k = r() < 0.09 ? 0.74 : 0.95 + r() * 0.05; return [k, k, k]; });
+  const g = new THREE.Group(), m = ps1Mat({ map: SPECK, color, affine: 0.3 }), foot = () => 0, top = () => EGG_H;
+  if (!hatched) { g.add(new THREE.Mesh(eggPart(foot, top, 12), m)); return g; }
+  const rim = (i) => 0.5 + (i % 2 ? 0.055 : -0.05) + ((i * 7) % 5 - 2) * 0.008;
+  const inside = new THREE.Mesh(eggPart(foot, top, 8), ps1Mat({ color: new THREE.Color(color).multiplyScalar(0.22).getHex() }));
+  inside.scale.setScalar(0.94); inside.position.y = EGG_H * 0.03;
+  const cap = new THREE.Mesh(eggPart(rim, top, 6), m); cap.geometry.translate(0, -0.5, 0);
+  cap.position.set(0.015, 0.535, 0); cap.rotation.set(0.1, 0, -0.07);
+  g.add(new THREE.Mesh(eggPart(foot, rim, 6), m), inside, cap);
+  return g;
+}
 
 export class Drift {
   constructor({ world, fx, T, tpl, roost, avoid }) {
@@ -73,10 +106,9 @@ export class Drift {
     const E = this.eyrie = this.rocks[DRIFT_N - 1];
     const nest = this.nest = tpl.Nest.clone(); nest.position.copy(E.c); g.add(nest);
     this.eggs = EGGS.map((col, k) => {
-      const e = tpl.Egg.clone(), a = k * 2.1 + 0.4;
+      const e = eggModel(col, true), a = k * 2.1 + 0.4;
       e.position.set(E.c.x + Math.sin(a) * 0.9, E.c.y + 0.1, E.c.z + Math.cos(a) * 0.9);
       e.rotation.set(0.25, a, 0);
-      e.traverse((o) => { if (o.material) { o.material = o.material.clone(); o.material.uniforms?.uColor?.value.setHex(col); } });
       g.add(e);
       const fl = W.glow(col, 1.6); fl.position.copy(e.position).add(V(0, 0.6, 0)); fl.material.opacity = 0; g.add(fl);
       return { e, fl };

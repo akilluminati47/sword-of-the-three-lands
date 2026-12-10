@@ -35,7 +35,7 @@ import { heartShape, heartModel } from './hearts.js';
 import { makeWardens, WARDEN_KEYS, WARDEN_SCENES } from './wardens.js';
 import { Beast } from './beasts.js';
 import { Chainshot, segDist, CHAIN_RANGE, setChainRange } from './chainshot.js';
-import { Drift, DRIFT_N } from './drift.js';
+import { Drift, DRIFT_N, eggModel } from './drift.js';
 import { KIND, allStates, trackedPoint, questHint, QuestWatch } from './quests.js';
 import { GIVE, PIP_NEEDS, CHAT, chatKey, denRiseBeats, roostRiseBeats, vaultRiseBeats, driftBeats, eyrieBeats, bramCradleBeats } from './cradle.js';
 import { placeVault, dressVault, buildVault, updateVault, raiseVaultNow, vaultDoorAt, VAULT_Y } from './vault.js';
@@ -5724,8 +5724,7 @@ function loadVault(v) {
 // banner and a word from Pip when the hero isn't free to watch). The fourth egg: gold, unhatched, in the nest
 const goldEgg = (() => {
   // (in the gap the three shells leave: drift.js sets them at 0.4, 2.5 and 4.6 radians round the middle)
-  const e = DT.Egg.clone(true), E = drift.eyrie.c, a = 5.64;
-  e.traverse((o) => { if (o.material) { o.material = o.material.clone(); o.material.uniforms?.uColor?.value.setHex(0xfff070); } });
+  const e = eggModel(0xfff070), E = drift.eyrie.c, a = 5.64;
   e.position.set(E.x + Math.sin(a) * 0.62, E.y + 0.12, E.z + Math.cos(a) * 0.62); e.rotation.set(0, a, 0); e.scale.multiplyScalar(1.3);
   e.userData.a = a;
   e.userData.cols = []; e.traverse((o) => { const u = o.material?.uniforms?.uColor; if (u) e.userData.cols.push(u.value); });   // (it shimmers: whole and bright, not a sand shell)

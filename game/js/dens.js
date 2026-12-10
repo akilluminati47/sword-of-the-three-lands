@@ -1,16 +1,17 @@
 // The beasts' dens: once a beast falls, its tracks lead from its shrine to a barrow that rises out of the ground, and
 // under it a small chamber that plays the beast's own habit back at you. Each is a room far off the map, like a grotto
 // (grotto.js builds and enters them: they are extra "holes" with `den: k`), with one puzzle and a prize:
-//   0 BARKBACK'S WALLOW (Mossgrove)  four heartwood stumps knock out a rhythm: cut them back in the same order, and the
-//                                    roots part. Past them, KING GLOOP; a heart container
+//   0 BARKBACK'S WALLOW (Mossgrove)  four vines, each strung from a stump to another hanging over it, hold the root wall
+//                                    shut (a root runs from each to its knot on the wall). They light up in turn: cut
+//                                    them in that order and it sinks; out of order, they grow back. KING GLOOP past it
 //   1 DUNEMAW'S SINK (Sunscar)       sand tiles over a pit: the pale ones hold a moment, the dark ones hardly at all.
 //                                    Past it, DIGSBY, and the beast's chart: every hole and fountain in the lands shows
 //                                    on Wren's map
 //   2 FROSTHORN'S CAIRN (Frostreach) three stomping pillars send out rings of ice spikes and rows of them bar the hall.
 //                                    Clear its mites for the bars to lift: past them, BIG CHILL; a heart container
 // Each den's far hall is where its squatter lives (wardens.js; main.js runs the fight): a door that bars behind you.
-// The puzzles are the world's own: its seed picks the rhythm and the way over the sand.
-// No soft locks: a fall puts you back at the door without a heart, a wrong cut only replays the rhythm, leaving
+// The puzzles are the world's own: its seed picks the order and the way over the sand.
+// No soft locks: a fall puts you back at the door without a heart, a wrong cut only grows the vines back, leaving
 // resets a half-done room, and a solved den stays open.
 import * as THREE from 'three';
 import { ps1Mat } from './ps1.js';
@@ -208,69 +209,115 @@ export function buildDen(g, i, h) {
   };
   const reward = () => { if (room.taken) return; if (api().reward?.(h.den, room) === false) return; room.taken = true; room.prize.visible = false; };
 
-  // ---- 0 the wallow: a rhythm of stumps
+  // ---- 0 the wallow: vines to cut, in the order they light
   if (h.den === 0) {
-    const seq = [0, 1, 2, 3], stumps = [];
+    const seq = [0, 1, 2, 3], vines = [];
     do { for (let n = 3; n > 0; n--) { const q = Math.floor(R() * (n + 1)); [seq[n], seq[q]] = [seq[q], seq[n]]; } } while (seq.every((v, n) => v === n) || seq.every((v, n) => v === 3 - n));   // (never straight along the row)
+    // the root-wall at the far end
+    const GZ = L - 4.2, WZ = 0.5;
+    room.gate = slab(hx * 2, 5, 0.8, 0, 2.5, GZ, ps1Mat({ map: g.T.path, color: 0x6a4a30 }));
+    room.solids.push(room.gate.so);
+    room.open = () => { if (room.gate.so) { W.removeSolid(room.gate.so); room.gate.so = null; } };
+    // (a sword swing crosses at about 0.55 m, its tip 0.65 m out: so the stumps are low and slim, and the vine's cut there)
+    const LOW = 0.28, CUT = 0.56, TOP = 2.3, bark = ps1Mat({ map: g.T.bark, color: new THREE.Color(1.5, 1.2, 0.9) }), wood = ps1Mat({ map: g.T.path, color: 0xf0c888 }), sap = ps1Mat({ color: 0xbfe88a, emissive: true });
+    const tube = (pts, r, n, mat, into) => { const geo = new THREE.TubeGeometry(pts, n, r, 5), uv = geo.attributes.uv, len = pts.getLength(); for (let q = 0; q < uv.count; q++) uv.setX(q, uv.getX(q) * len * 1.2); const m = new THREE.Mesh(geo, mat); into.add(m); return m; };
+    const twist = (y0, y1, ph) => { const c = new THREE.Curve(); c.getPoint = (u) => { const y = y0 + (y1 - y0) * u, a = y * 5 + ph; return V(Math.cos(a) * 0.075, y, Math.sin(a) * 0.075); }; return c; };
     for (let j = 0; j < 4; j++) {
-      const x = -4.5 + j * 3, s = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.78, 1.5, 8), ps1Mat({ map: g.T.path, color: 0x7a5a3a }));
-      s.position.set(C.x + x, Y + 0.75, C.z + 0.5); grp.add(s);
-      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.12, 8), ps1Mat({ color: 0x2c4a22, emissive: true }));
-      cap.position.set(C.x + x, Y + 1.52, C.z + 0.5); grp.add(cap);
-      W.addCyl(C.x + x, C.z + 0.5, 0.7, Y - 1, Y + 1.5, { mat: 'rock', noCam: true });
-      stumps.push({ x, p: V(C.x + x, Y + 1, C.z + 0.5), cap, lit: 0 });
+      const x = -4.5 + j * 3, gx = x * 0.5, green = ps1Mat({ map: g.T.path, color: 0x7cc850 }), lamp = ps1Mat({ color: 0xb6ff6a, emissive: true }), knot = ps1Mat({ color: 0xff9a3a, emissive: true });
+      // the stump it grows from, and the one it hangs from
+      add(new THREE.CylinderGeometry(0.33, 0.48, LOW, 9), bark, x, LOW / 2, WZ); add(new THREE.CylinderGeometry(0.28, 0.28, 0.03, 9), wood, x, LOW, WZ);
+      const hang = new THREE.CylinderGeometry(0.42, 0.36, 8.2 - TOP, 9, 8), hp = hang.attributes.position, hu = hang.attributes.uv;
+      for (let q = 0; q < hp.count; q++) { hu.setY(q, hu.getY(q) * 3); const low = hp.getY(q) < -2.8 ? 1.55 : hp.getY(q) < -2 ? 1.22 : 1; hp.setX(q, hp.getX(q) * low); hp.setZ(q, hp.getZ(q) * low); }
+      add(hang, bark, x, (8.2 + TOP) / 2, WZ); add(new THREE.CylinderGeometry(0.46, 0.46, 0.03, 9), wood, x, TOP, WZ);
+      // its lights: a ring round each stump, and a glow
+      const ring = (r, y) => add(new THREE.TorusGeometry(r, 0.06, 5, 12).rotateX(Math.PI / 2), lamp, x, y, WZ), gl = [[0.3, 1.5], [TOP, 2.0]].map(([y, k2]) => { const q = W.glow(D.glow, k2); q.position.set(C.x + x, Y + y, C.z + WZ); q.material.opacity = 0; grp.add(q); return q; });
+      ring(0.36, LOW); ring(0.56, TOP + 0.04);
+      // the vine, in the two pieces it's cut into: one rooted below, one above
+      const piece = (y, len, leaves) => {
+        const q = new THREE.Group(); q.position.set(C.x + x, Y + y, C.z + WZ); grp.add(q);
+        for (const ph of [0, 2.1, 4.2]) tube(twist(0, len, ph + (y === TOP ? (TOP - CUT) * 5 : 0)), 0.062, Math.max(4, Math.round(Math.abs(len) * 12)), green, q);
+        for (let n = 0; n < leaves; n++) { const lf = new THREE.Mesh(new THREE.OctahedronGeometry(0.13, 0), green), a = n * 2.4 + j; lf.position.set(Math.cos(a) * 0.17, len * (0.16 + n * 0.17), Math.sin(a) * 0.17); lf.scale.set(1.1, 0.25, 0.6); lf.rotation.set(0.3, -a, 0.5); q.add(lf); }
+        const end = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.03, 7), sap); end.position.y = len; end.visible = false; q.add(end);
+        return { q, end };
+      };
+      const lo = piece(LOW, CUT - LOW, 0), up = piece(TOP, CUT - TOP, 5);
+      // its root, along the floor and up the wall to its knot (the wall's own, so they sink with it)
+      tube(new THREE.CatmullRomCurve3([V(x, 0.02, WZ + 0.35), V(x + 0.25, 0.04, WZ + 2), V((x + gx) / 2 - 0.2, 0.04, WZ + 4), V(gx, 0.03, GZ - 0.4)].map((v) => v.add(C))), 0.1, 14, green, grp);
+      tube(new THREE.CatmullRomCurve3([V(gx, -2.5, -0.44), V(gx + 0.12, -1.8, -0.44), V(gx - 0.08, -1.2, -0.44), V(gx, -0.7, -0.44)]), 0.1, 8, green, room.gate.m);
+      const kn = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), knot); kn.position.set(gx, -0.55, -0.48); room.gate.m.add(kn);
+      vines.push({ j, x, p: V(C.x + x, Y + CUT, C.z + WZ), green, lamp, knot, gl, lo, up, lit: 0, bad: 0, cut: false, k: 0, hold: 0, sway: 0, so: null });
+      W.addCyl(C.x + x, C.z + WZ, 0.36, Y - 1, Y + LOW, { mat: 'wood', noCam: true });
     }
-    room.seq = seq; room.st = { mode: 'show', t: 0, idx: 0, hitT: 0 };
+    room.vines = vines; room.seq = seq;
+    const fresh = () => ({ mode: 'show', t: 0, idx: 0, hitT: 0, last: -1 });
+    room.st = fresh();
     room.foeList = [['gloop', -3, -3], ['beetle', 3, -3], ['gloop', 0, 4]];
-    room.wallowSolved = false;
-    const col = (st, c, k) => st.cap.material.uniforms.uColor.value.set(c).multiplyScalar(k);
+    const grown = (v) => { if (!v.so) v.so = W.addCyl(v.p.x, v.p.z, 0.34, Y, Y + TOP, { mat: 'wood', noCam: true }); }, gone = (v) => { if (v.so) { W.removeSolid(v.so); v.so = null; } };
+    const snip = (v) => {
+      v.cut = true; v.sway = 1; gone(v);
+      api().sfx?.('cut', { vol: 1 }); api().sfx?.('leaves', { rate: 1.2, vol: 0.7 });
+      api().fx?.shatter?.(v.p.clone(), [0x7cc850, 0xa8e070, 0x4a8a34], 12, 3); api().fx?.sparks(v.p.clone(), 0xe8ffc0, 8, 3);
+    };
+    const regrow = (wait) => { let any = false; for (const v of vines) if (v.cut) { v.cut = false; v.k = 1; v.hold = wait; any = true; } if (any) api().sfx?.('leaves', { rate: 0.6, vol: 1 }); };
+    const paint = (m, c, k) => m.uniforms.uColor.value.set(c).multiplyScalar(k);
     room.tick = (dt, t, player) => {
-      const s = room.st;
+      const s = room.st, bugs = !room.solved && room.foesAlive() + (room.spawned ? 0 : 1) > 0;
       s.hitT -= dt; s.t += dt;
-      for (const st of stumps) { st.lit = Math.max(0, st.lit - dt * 2.2); }
-      if (!room.solved && room.foesAlive() + (room.spawned ? 0 : 1) > 0) {   // (the stumps only knock once the bugs are down)
+      for (const v of vines) v.lit = Math.max(0, v.lit - dt * 2.2);
+      if (bugs) {   // (they only light once the bugs are down)
         s.mode = 'show'; s.t = 0; s.last = -1;
-        if (room.spawned && !room.toldFoes) { room.toldFoes = true; api().say?.('Bugs! Clear them out. The stumps are listening for something.', 'wallowfoes'); }
+        if (room.spawned && !room.toldFoes) { room.toldFoes = true; api().say?.('Bugs! Clear them out first. THEN we see about those vines.', 'wallowfoes'); }
       } else if (!room.solved && s.mode === 'show') {
         const step = Math.floor((s.t - 1.2) / 0.85), ph = (s.t - 1.2) % 0.85;
-        if (s.t > 1.2 && step < 4 && ph < 0.55) { const st = stumps[seq[step]]; if (s.last !== step) { s.last = step; api().sfx?.('pluck', { rate: 0.8 + step * 0.18, vol: 0.7 }); } st.lit = 1; }
-        if (step >= 4) { s.mode = 'input'; s.idx = 0; s.t = 0; s.last = -1; }
-      } else if (!room.solved && s.mode === 'input' && s.t > 16 && s.idx === 0) { s.mode = 'show'; s.t = 0; s.last = -1; }   // (idle a while: it plays again)
-      for (const [j, st] of stumps.entries()) {
-        const done = room.solved || (s.mode === 'input' && seq.indexOf(j) < s.idx);
-        col(st, st.bad > 0 ? 0xff4a3a : 0xb6ff6a, done ? 1 : Math.max(0.18, st.lit));
-        if (st.bad > 0) st.bad -= dt;
+        if (s.t > 0.4 && !room.toldVines) { room.toldVines = true; api().say?.('Those vines are holding the door shut! Watch which ones light up, then cut them in that order.', 'wallowvines'); }
+        if (s.t > 1.2 && step < 4 && ph < 0.55) { const v = vines[seq[step]]; if (s.last !== step) { s.last = step; api().sfx?.('pluck', { rate: 0.8 + step * 0.18, vol: 0.8 }); } v.lit = 1; }
+        if (step >= 4) { s.mode = 'input'; s.t = 0; s.last = -1; }
+      } else if (!room.solved && s.mode === 'input' && s.t > 5) { s.mode = 'show'; s.t = 0; s.last = -1; }   // (it plays again, and again, till you cut)
+      for (const v of vines) {
+        if (room.solved && !v.cut) { v.cut = true; v.k = 1; gone(v); }
+        v.hold = Math.max(0, v.hold - dt); v.bad = Math.max(0, v.bad - dt); v.sway = Math.max(0, v.sway - dt * 0.9);
+        if (v.cut) v.k = Math.min(1, v.k + dt * 7);
+        else if (!v.hold && v.k > 0) { v.k = Math.max(0, v.k - dt * 1.7); if (v.k === 0) v.sway = 0.4; }
+        if (!v.cut && v.k === 0 && !v.so) grown(v);
+        // a cut one shrinks back to its stumps, swinging; growing back, it reaches for itself again
+        const sw = Math.sin(t * 9 + v.j) * v.sway * 0.16 + Math.sin(t * 1.4 + v.j * 2) * 0.03 * v.k;
+        v.up.q.scale.set(1, 1 - v.k * 0.6, 1); v.up.q.rotation.set(sw * 0.6, 0, sw); v.lo.q.scale.set(1, 1 - v.k * 0.4, 1);
+        v.up.end.visible = v.lo.end.visible = v.k > 0.02;
+        const done = v.cut && (room.solved || seq.indexOf(v.j) < s.idx), glow = v.bad > 0 ? 1 : done ? 0.8 : v.lit;
+        paint(v.lamp, v.bad > 0 ? 0xff4a3a : 0xb6ff6a, Math.max(0.3, glow));
+        paint(v.green, v.bad > 0 ? 0xd06a4a : 0x7cc850, done ? 0.45 : 1.05 + v.lit * 1.3);
+        paint(v.knot, done ? 0xb6ff6a : v.bad > 0 ? 0xff4a3a : 0xff9a3a, done ? 1 : 0.8 + v.lit * 0.5);
+        for (const q of v.gl) { q.material.opacity = glow * 0.85; q.material.color.set(v.bad > 0 ? 0xff4a3a : D.glow); }
       }
-      if (room.solved) { if (room.gate) { room.gate.m.position.y = Math.max(Y - 4.2, room.gate.m.position.y - dt * 2.4); } }
+      if (room.solved && room.gate) room.gate.m.position.y = Math.max(Y - 4.2, room.gate.m.position.y - dt * 2.4);
     };
     room.strike = (pos, facing, reach) => {
       const s = room.st;
-      if (room.solved || s.mode !== 'input' || s.hitT > 0 || room.foesAlive()) return [];
+      if (room.solved || s.hitT > 0 || pos.y > Y + 1.8) return [];
       const fx = Math.sin(facing), fz = Math.cos(facing);
-      for (const [j, st] of stumps.entries()) {
-        const dx = st.p.x - pos.x, dz = st.p.z - pos.z, d = Math.hypot(dx, dz);
-        if (d > reach + 0.7 || (d > 0.5 && (dx * fx + dz * fz) / d < 0.2)) continue;
-        s.hitT = 0.4; s.t = 0;
-        if (j === seq[s.idx]) {
-          st.lit = 1; s.idx++; api().sfx?.('pluck', { rate: 0.8 + s.idx * 0.18, vol: 0.9 }); api().fx?.sparks(st.p.clone().add(V(0, 0.6, 0)), 0xb6ff6a, 8, 3);
-          if (s.idx >= 4) { room.solved = true; api().sfx?.('sigil', { vol: 0.8 }); api().fx?.shake && (api().fx.shake = Math.max(api().fx.shake, 0.6)); room.open(); api().say?.('The roots are parting! Hero, do you smell that? Something stinks.', 'wallowopen'); }
-        } else {
-          for (const o of stumps) o.bad = 0.7;
-          s.mode = 'show'; s.t = 0; s.last = -1; api().sfx?.('deny', { vol: 0.8 });
-          api().say?.('Wrong one! It will play again. Watch the order.', 'wallowbad', 12);
-        }
-        return [];
+      let v = null, best = Math.min(reach, 2.2) * 0.4 + 0.5;   // (the one nearest the blade)
+      for (const q of vines) {
+        const dx = q.p.x - pos.x, dz = q.p.z - pos.z, d = Math.hypot(dx, dz);
+        if (!q.cut && q.k < 0.3 && d < best && (d < 0.4 || (dx * fx + dz * fz) / d > 0.25)) { v = q; best = d; }
+      }
+      if (!v) return [];
+      s.hitT = 0.4; s.t = 0; snip(v);
+      if (room.foesAlive()) { regrow(0.5); return []; }   // (not yet: it just grows back)
+      if (v.j === seq[s.idx]) {
+        s.mode = 'input'; s.idx++; v.lit = 1; api().sfx?.('pluck', { rate: 0.8 + s.idx * 0.18, vol: 0.9 });
+        if (s.idx >= 4) { room.solved = true; api().sfx?.('sigil', { vol: 0.8 }); api().fx?.shake && (api().fx.shake = Math.max(api().fx.shake, 0.6)); room.open(); api().say?.('The roots are parting! Hero, do you smell that? Something stinks.', 'wallowopen'); }
+      } else {
+        for (const o of vines) o.bad = 0.8;
+        s.mode = 'show'; s.t = -0.8; s.last = -1; s.idx = 0; regrow(0.45); api().sfx?.('deny', { vol: 0.8 });
+        api().say?.('Wrong vine! They all grew back. Watch the lights again.', 'wallowbad', 12);
       }
       return [];
     };
-    // the root-wall at the far end
-    room.gate = slab(hx * 2, 5, 0.8, 0, 2.5, L - 4.2, ps1Mat({ map: g.T.path, color: 0x6a4a30 }));
-    room.solids.push(room.gate.so);
-    room.open = () => { if (room.gate.so) { W.removeSolid(room.gate.so); room.gate.so = null; } };
     room.reset = () => {
-      room.st = { mode: 'show', t: 0, idx: 0, hitT: 0 };
+      room.st = fresh(); room.toldVines = false;
+      for (const v of vines) { v.cut = false; v.k = v.hold = v.bad = v.lit = v.sway = 0; grown(v); }
       room.solved = false; room.taken = false;
-      if (!room.gate.so) { room.gate.m.position.y = Y + 2.5; room.gate.so = W.addBox(C.x, C.z + L - 4.2, hx, 0.4, 0, Y, Y + 5, { mat: 'masonry' }); }
+      if (!room.gate.so) { room.gate.m.position.y = Y + 2.5; room.gate.so = W.addBox(C.x, C.z + GZ, hx, 0.4, 0, Y, Y + 5, { mat: 'masonry' }); }
     };
   }
 

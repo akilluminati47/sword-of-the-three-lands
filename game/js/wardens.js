@@ -43,6 +43,7 @@ const textures = () => {
     steel: tex(16, 16, (x, y) => { const k = 0.82 + r() * 0.2 - (y % 8 === 0 ? 0.25 : 0); return r() < 0.05 ? [0.5, 0.34, 0.22] : [0.58 * k, 0.64 * k, 0.7 * k]; }),
     cloth: tex(16, 16, (x, y) => ((y + (x >> 1)) % 8 < 2 ? [0.75, 0.86, 0.92] : [0.18, 0.32, 0.48])),
     feather: tex(16, 32, (x, y) => { const v = Math.abs((x % 8) - 4) / 4, s = (y + v * 6) % 8; const k = s < 1.4 ? 0.62 : 0.88 + r() * 0.16; return [k, k, k]; }),
+    plume: tex(16, 16, (x, y) => { const v = Math.abs((x % 8) - 3.5) / 3.5, q8 = (y + (x < 8 ? 0 : 4) + v * 2.5) % 8, k = q8 < 1.2 ? 0.86 : 0.95 + r() * 0.05; return [k, k, k]; }),
     rock: tex(32, 32, (x, y) => { const k = 0.82 + r() * 0.26; return ((x * 5 + y * 3) % 23) === 0 || ((x - y * 2) % 29) === 0 ? [0.3, 0.34, 0.4] : [0.5 * k, 0.55 * k, 0.62 * k]; }),
   });
 };
@@ -215,12 +216,12 @@ class KingGloop extends Boss {
     part(b, ico(0.6, 1), dark, 0, 1.28, 1.02, 1.15, 0.5, 0.7);
     for (const [x, h, up] of [[-0.42, 0.34, 1], [-0.1, 0.22, 1], [0.34, 0.42, 1], [0.12, 0.2, -1]]) { const tt = part(b, cone(0.1, h, 4), bone, x, up > 0 ? 1.06 + h / 2 : 1.48, 1.42); if (up < 0) tt.rotation.x = Math.PI; }
     for (const s of [-1, 1]) { const arm = this['arm' + (s < 0 ? 'L' : 'R')] = grp(b, s * 1.3, 1.25, 0.25); part(arm, ico(0.34), mud, s * 0.2, -0.1, 0.1); part(arm, ico(0.28), mud, s * 0.42, -0.4, 0.28); part(arm, ico(0.3), wet, s * 0.5, -0.68, 0.42); }
-    // the crown: a hoop of root, and Barkback's broken tusk stuck through it
+    // the crown: a hoop of root, and Barkback's one tusk stuck through the front of it, out between the eyes like a rhino's horn
     const cr = this.crown = grp(this.root, 0, 2.5, -0.05);
     part(cr, cyl(0.52, 0.46, 0.22, 9, true), this.mat({ color: 0x7a4a24, side: THREE.DoubleSide }), 0, 0.1, 0);
     for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; part(cr, cone(0.1, 0.34, 4), gold, Math.sin(a) * 0.5, 0.34, Math.cos(a) * 0.5); }
-    let x = -0.3, y = 0.3;
-    for (let i = 0; i < 4; i++) { const tk = part(cr, cyl(0.15 - i * 0.04, 0.19 - i * 0.04, 0.4, 6), bone, x, y, 0.1); tk.rotation.z = 1.1 - i * 0.3; x -= 0.36 * Math.sin(1.1 - i * 0.3); y += 0.36 * Math.cos(1.1 - i * 0.3); }
+    const tusk = [rgb(0x8a6a42), rgb(0xd8c496), rgb(0xf0e6c4), rgb(0xfffaea)];
+    part(cr, skin([[0, 0.2, 0.24, 0.24], [0.01, 0.42, 0.3, 0.28], [0.02, 0.74, 0.26, 0.25], [0.08, 1.1, 0.2, 0.2], [0.24, 1.44, 0.145, 0.145], [0.5, 1.7, 0.085, 0.085], [0.84, 1.84, 0.01, 0.01]], (k) => blend(tusk, k * 1.1), 8, 2), this.mat({ vertexColors: true }));
     // what it swallowed: a heartwood nut, aglow
     this.core = part(this.root, oct(0.5), this.mat({ color: 0xb6ff6a, emissive: true }), 0, 0.7, 0);
     this.core.visible = false;
@@ -795,6 +796,56 @@ class OldBluster extends Boss {
 }
 
 // ------------------------------------------------------------------ THE GALE MOTHER
+// her plumage: one material, its colours in the vertices. Skins drawn round a path down her middle, and feathers
+const rgb = (hex) => [(hex >> 16 & 255) / 255, (hex >> 8 & 255) / 255, (hex & 255) / 255];
+const blend = (stops, k) => { const x = cl(k) * (stops.length - 1), i = Math.min(stops.length - 2, Math.floor(x)), a = stops[i], b = stops[i + 1]; return a.map((v, j) => v + (b[j] - v) * (x - i)); };
+function plumage(P, N, UV, C, I) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I);
+  if (N) g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); else g.computeVertexNormals();
+  return g;
+}
+// a closed skin: rings [y, z, half its width, half its height] along the path; col(along 0..1, up -1..1) gives [r, g, b]
+function skin(path, col, seg = 12, round = 5) {
+  const end = (r) => [r[0], r[1], 0, 0], rings = [end(path[0]), ...path, end(path[path.length - 1])];   // (shut at both ends)
+  const P = [], UV = [], C = [], I = [], n = rings.length;
+  let len = 0;
+  rings.forEach(([y, z, rx, ry], k) => {
+    const a = rings[Math.max(0, k - 1)], b = rings[Math.min(n - 1, k + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ty = (b[0] - a[0]) / L, tz = (b[1] - a[1]) / L;
+    if (k) len += Math.hypot(y - rings[k - 1][0], z - rings[k - 1][1]);
+    for (let j = 0; j <= seg; j++) {
+      const q = j / seg * Math.PI * 2, u = Math.sin(q);
+      P.push(Math.cos(q) * rx, y + u * ry * tz, z - u * ry * ty); UV.push(j / seg * round, len * 1.6); C.push(...col(k / (n - 1), u));
+      if (k < n - 1 && j < seg) { const v = k * (seg + 1) + j, w = v + seg + 1; I.push(v, v + 1, w, v + 1, w + 1, w); }
+    }
+  });
+  const g = plumage(P, null, UV, C, I), N = g.attributes.normal;
+  for (let k = 0; k < n; k++) {   // (the seam: one shade across it)
+    const a = k * (seg + 1), b = a + seg, m = V(N.getX(a) + N.getX(b), N.getY(a) + N.getY(b), N.getZ(a) + N.getZ(b)).normalize();
+    N.setXYZ(a, m.x, m.y, m.z); N.setXYZ(b, m.x, m.y, m.z);
+  }
+  return g;
+}
+// feathers, as many as you like in one mesh: each from its root back along -z, a soft ridge down it, both its faces
+function feathers() {
+  const P = [], N = [], UV = [], C = [], I = [], at = [0, 0.3, 0.62, 0.86, 1], wide = [0.42, 0.9, 1, 0.72, 0.06], v = V(0, 0, 0), e = new THREE.Euler(0, 0, 0, 'YXZ');
+  return {
+    add(len, w, stops, [x, y, z], yaw = 0, roll = 0, pitch = 0) {
+      e.set(pitch, yaw, roll, 'YXZ');
+      for (const face of [1, -1]) {
+        const base = P.length / 3;
+        at.forEach((t, k) => { for (const sx of [-1, 0, 1]) {
+          v.set(sx * w / 2 * wide[k], (sx ? 0 : 0.035) + face * 0.006, -t * len).applyEuler(e); P.push(v.x + x, v.y + y, v.z + z);
+          v.set(sx * 0.3 * face, face, 0).normalize().applyEuler(e); N.push(v.x, v.y, v.z);
+          UV.push(sx * 0.25 + 0.25, t * len * 1.2); const c = blend(stops, t), m = (sx ? 0.84 : 1) * (face > 0 ? 1 : 1.45); C.push(c[0] * m, c[1] * m, c[2] * m);   // (a darker edge to tell one from the next; the underside lifted, it's what you see of her)
+        } });
+        for (let k = 0; k < at.length - 1; k++) for (const j of [0, 1]) { const a = base + k * 3 + j; if (face > 0) I.push(a, a + 1, a + 3, a + 1, a + 4, a + 3); else I.push(a, a + 3, a + 1, a + 1, a + 3, a + 4); }
+      }
+      return this;
+    },
+    geo: () => plumage(P, N, UV, C, I),
+  };
+}
 class GaleMother extends Boss {
   constructor(c) {
     super(c, 'mother', 'THE GALE MOTHER', 45);
@@ -806,41 +857,51 @@ class GaleMother extends Boss {
   reset() { this.flap = 1; this.fold = 0; this.ang = 0; this.next = 0; this.shots = 0; this.roll = 0; this.pitch = 0; this.calm = 0; this.arrows = 0; this.vx = 0; }
 
   build() {
-    const X = textures(), moss = this.mat({ map: X.feather, color: 0x8ab06a }), sand = this.mat({ map: X.feather, color: 0xe0c084 }), ice = this.mat({ map: X.feather, color: 0xc4e8ff }), bone = this.mat({ color: 0xf0e4c4 }), gold = this.mat({ color: 0xffc83a, emissive: true }), dark = this.mat({ color: 0x14100c }), beakM = this.mat({ color: 0xe8a030 });
-    const iceGlow = this.mat({ color: 0x9feaff, emissive: true }), b = this.body;
+    const X = textures(), plume = this.mat({ map: X.plume, vertexColors: true, affine: 0.4 }), gold = this.mat({ color: 0xffc83a, emissive: true }), dark = this.mat({ color: 0x14100c }), beakM = this.mat({ color: 0xf0a82c }), iris = this.mat({ color: 0xffd24a, emissive: true }), white = this.mat({ color: 0xffffff, emissive: true }), iceGlow = this.mat({ vertexColors: true, emissive: true });
+    // her three, all over her: moss for her back, sand for her breast, ice at the tip of every long feather
+    const moss = rgb(0x8ab06a), deep = rgb(0x6c9452), sand = rgb(0xe4c68c), ice = rgb(0xb4e2ff), b = this.body;
+    const coat = (k, u) => blend([sand, sand, moss, moss], (u + 0.75) / 1.1), body = (k, u) => coat(k, u - Math.max(0, k - 0.62) * 2.6);   // (her whole chest is sand)
     b.scale.setScalar(1.2);
-    part(b, ico(0.95, 1), moss, 0, 1.15, 0, 1, 0.92, 1.35); part(b, ico(0.8, 1), sand, 0, 0.92, 0.15, 0.95, 0.85, 1.3); part(b, ico(0.66, 1), ice, 0, 1.2, -0.95, 1, 0.85, 1.25);
-    // neck and head: each of her three in her face (the boar's tusks, the worm's plates, the yak's horn of ice)
+    part(b, skin([[1.3, -1.78, 0.04, 0.04], [1.28, -1.68, 0.24, 0.17], [1.22, -1.4, 0.48, 0.38], [1.14, -1.0, 0.74, 0.62], [1.07, -0.5, 0.92, 0.8], [1.05, 0, 0.98, 0.87], [1.09, 0.45, 0.94, 0.89], [1.17, 0.85, 0.8, 0.8], [1.24, 1.15, 0.54, 0.56], [1.28, 1.32, 0.06, 0.06]], body, 14, 6), plume);
+    // neck and head
     const n = this.neck = grp(b, 0, 1.45, 0.95);
-    part(n, ico(0.5, 1), moss, 0, 0.1, 0.05); part(n, ico(0.42, 1), sand, 0, 0.42, 0.2);
+    part(n, skin([[-0.5, -0.55, 0.1, 0.1], [-0.34, -0.42, 0.6, 0.5], [-0.06, -0.2, 0.62, 0.56], [0.24, 0.04, 0.54, 0.5], [0.52, 0.22, 0.46, 0.43], [0.8, 0.36, 0.42, 0.4], [0.98, 0.42, 0.1, 0.1]], coat), plume);
     const h = this.head = grp(n, 0, 0.82, 0.42);
-    part(h, ico(0.46, 1), moss, 0, 0, 0, 0.95, 0.9, 1.05); part(h, ico(0.4, 1), sand, 0, -0.1, 0.1, 0.9, 0.75, 1);
-    this.beak = grp(h, 0, -0.05, 0.4);
-    const bt = part(this.beak, cone(0.22, 0.75, 4), beakM, 0, 0.03, 0.3); bt.rotation.x = Math.PI / 2 + 0.14;
-    this.jaw = grp(h, 0, -0.16, 0.38); part(this.jaw, cone(0.15, 0.5, 4), beakM, 0, 0, 0.2).rotation.x = Math.PI / 2 - 0.1;
-    for (const s of [-1, 1]) {
-      part(h, ico(0.12), this.mat({ color: 0xffc040, emissive: true }), s * 0.32, 0.1, 0.26); part(h, ico(0.06), dark, s * 0.37, 0.1, 0.33);
-      part(h, box(0.26, 0.07, 0.3), moss, s * 0.3, 0.24, 0.22).rotation.set(0.2, 0, -s * 0.5);
-      const tk = part(h, cone(0.08, 0.5, 5), bone, s * 0.3, -0.28, 0.36); tk.rotation.set(0.6, 0, -s * 0.5); part(h, cone(0.05, 0.3, 4), bone, s * 0.42, -0.02, 0.5).rotation.set(0.5, 0, -s * 0.2);
-      for (let i = 0; i < 3; i++) { const pl = part(h, cone(0.12 - i * 0.02, 0.5 - i * 0.08, 4), sand, s * (0.12 + i * 0.1), 0.42 - i * 0.06, -0.2 - i * 0.1); pl.rotation.set(-0.9, 0, -s * 0.35); }
+    part(h, skin([[0.02, -0.46, 0.04, 0.04], [0.03, -0.4, 0.24, 0.22], [0.05, -0.22, 0.4, 0.38], [0.05, 0, 0.45, 0.43], [0.03, 0.2, 0.41, 0.39], [-0.02, 0.37, 0.31, 0.3], [-0.05, 0.48, 0.2, 0.2], [-0.06, 0.52, 0.03, 0.03]], coat), plume);
+    const no = () => [1, 1, 1];
+    this.beak = grp(h, 0, -0.05, 0.4); part(this.beak, skin([[0.06, -0.1, 0.2, 0.15], [0.07, 0.06, 0.18, 0.15], [0.06, 0.22, 0.135, 0.125], [0.01, 0.37, 0.08, 0.09], [-0.07, 0.46, 0.04, 0.05], [-0.14, 0.47, 0.006, 0.006]], no, 8), beakM);
+    this.jaw = grp(h, 0, -0.16, 0.38); part(this.jaw, skin([[0.02, -0.08, 0.15, 0.06], [0.02, 0.1, 0.12, 0.055], [0.03, 0.25, 0.06, 0.04], [0.04, 0.32, 0.006, 0.006]], no, 8), beakM);
+    for (const s of [-1, 1]) {   // big round eyes
+      const E = grp(h, s * 0.335, 0.13, 0.2), disc = (r, m, o, x = 0, y = 0) => part(E, ico(r, 1), m, x, y, o, 1, 1, 0.45);
+      E.rotation.order = 'YXZ'; E.rotation.set(-0.12, s * 0.98, 0);
+      disc(0.148, dark, 0.02); disc(0.128, iris, 0.04); disc(0.072, dark, 0.075); disc(0.028, white, 0.105, -s * 0.02, 0.035);
     }
-    for (const [x, l, a] of [[-0.14, 0.7, 0.3], [0.14, 0.7, -0.3], [0, 0.95, 0]]) { const hn = part(h, oct(0.14), iceGlow, x, 0.42 + l * 0.35, -0.02, 0.7, l * 2.2, 0.7); hn.rotation.set(-0.35, 0, a); }
-    // wings: an inner and an outer half each, their quills behind
+    const frost = (k) => blend([rgb(0x5ab4ec), rgb(0x9ce0ff), rgb(0xeafaff)], k);
+    for (const [x, k, a] of [[-0.13, 0.8, 0.42], [0.13, 0.8, -0.42], [0, 1, 0]]) part(h, skin([[0.3, 0.14, 0.03, 0.03], [0.42, 0.1, 0.11, 0.07], [0.42 + 0.26 * k, -0.02, 0.09, 0.06], [0.42 + 0.44 * k, -0.22 * k, 0.055, 0.04], [0.42 + 0.54 * k, -0.5 * k, 0.004, 0.004]], frost, 6), iceGlow, x, 0, 0).rotation.z = a;   // (her crest, rooted in her crown)
+    // wings: an inner and an outer half each, the arm along the front and the feathers back from it
     this.wings = [-1, 1].map((s) => {
-      const w = grp(b, s * 0.7, 1.55, 0.25);
-      part(w, box(1.8, 0.1, 0.5), moss, s * 0.9, 0, 0.25); part(w, box(1.75, 0.05, 0.9), sand, s * 0.9, -0.02, -0.35);
-      for (let i = 0; i < 4; i++) part(w, box(0.4, 0.04, 1.0), i % 2 ? moss : sand, s * (0.3 + i * 0.44), -0.04, -0.95 - (i % 2) * 0.1).rotation.y = -s * 0.1 * i;
-      const o = grp(w, s * 1.75, 0, 0.1);
-      part(o, box(1.7, 0.08, 0.42), moss, s * 0.8, 0, 0.1); part(o, box(1.5, 0.04, 0.7), ice, s * 0.75, -0.02, -0.35);
-      for (let i = 0; i < 5; i++) { const q = part(o, box(0.34, 0.035, 1.5 - i * 0.12), i % 2 ? ice : sand, s * (0.25 + i * 0.36), -0.03, -0.9 + i * 0.16); q.rotation.y = -s * (0.12 + i * 0.2); }
+      const w = grp(b, s * 0.7, 1.55, 0.25), o = grp(w, s * 1.75, 0, 0), up = () => moss;
+      const arm = (g, rings) => part(g, skin(rings, up, 8, 2).rotateY(s * Math.PI / 2), plume);
+      arm(w, [[0, -0.2, 0.03, 0.03], [0, -0.14, 0.2, 0.12], [0, 0.05, 0.28, 0.16], [0, 0.5, 0.26, 0.12], [0, 1.1, 0.2, 0.09], [0, 1.8, 0.15, 0.07], [0, 1.86, 0.02, 0.02]]);
+      arm(o, [[0, -0.12, 0.02, 0.02], [0, -0.04, 0.16, 0.1], [0, 0.6, 0.12, 0.08], [0, 1.2, 0.06, 0.05], [0, 1.32, 0.01, 0.01]]);
+      const a = feathers(), q = feathers();
+      for (let i = 0; i < 7; i++) a.add(1.12 + i * 0.045, 0.46, [moss, moss, sand], [s * (0.06 + i * 0.285), -0.03, -0.02], -s * i * 0.015, s * 0.16, -0.28);
+      for (let i = 0; i < 6; i++) a.add(0.66, 0.44, [deep, moss], [s * (0.1 + i * 0.31), 0.1, 0.06], -s * i * 0.015, s * 0.12, -0.24);
+      for (let i = 0; i < 8; i++) q.add([1.4, 1.48, 1.56, 1.64, 1.68, 1.6, 1.44, 1.2][i], 0.4 - i * 0.015, [moss, sand, ice], [s * (-0.02 + i * 0.172), -0.02, -0.02], -s * (0.04 + i * 0.165), s * 0.16, -0.22);
+      for (let i = 0; i < 5; i++) q.add(0.6 - i * 0.04, 0.38, [deep, moss], [s * (0.02 + i * 0.24), 0.07, 0.04], -s * (0.05 + i * 0.17), s * 0.12, -0.2);
+      part(w, a.geo(), plume); part(o, q.geo(), plume);
+      w.rotation.order = o.rotation.order = 'YXZ';
       return { w, o, s };
     });
-    this.tailG = grp(b, 0, 1.1, -1.55);
-    for (let i = -2; i <= 2; i++) { const q = part(this.tailG, box(0.36, 0.05, 1.9 - Math.abs(i) * 0.25), [ice, sand, moss][Math.abs(i)], i * 0.3, Math.abs(i) * -0.04, -0.85); q.rotation.y = -i * 0.16; }
+    this.tailG = grp(b, 0, 1.24, -1.45);
+    const fan = feathers();
+    for (const i of [-3, 3, -2, 2, -1, 1, 0]) fan.add(1.75 - Math.abs(i) * 0.13, 0.44, [moss, sand, ice], [i * 0.08, -Math.abs(i) * 0.035, 0], -i * 0.15, -Math.sign(i) * 0.1);
+    part(this.tailG, fan.geo(), plume);
     this.legs = [-1, 1].map((s) => {
       const L = grp(b, s * 0.42, 0.55, 0.1);
-      part(L, ico(0.28), moss, 0, 0, 0); part(L, cyl(0.1, 0.13, 0.55, 6), beakM, 0, -0.35, 0.04);
-      for (const a of [-0.5, 0, 0.5, Math.PI]) { const c2 = part(L, cone(0.08, 0.42, 4), dark, Math.sin(a) * 0.2, -0.62, 0.04 + Math.cos(a) * 0.2); c2.rotation.set(Math.PI / 2 + 0.3, 0, -a); c2.rotation.order = 'YXZ'; c2.rotation.y = a; c2.rotation.z = 0; }
+      part(L, skin([[0.25, -0.04, 0.16, 0.16], [0.08, -0.01, 0.3, 0.3], [-0.14, 0.02, 0.22, 0.22], [-0.28, 0.04, 0.11, 0.11], [-0.3, 0.04, 0.02, 0.02]], () => moss, 10, 2), plume);
+      part(L, cyl(0.075, 0.085, 0.36, 6), beakM, 0, -0.38, 0.04);
+      for (const a of [-0.6, 0, 0.6, Math.PI]) { const t = grp(L, 0, -0.5, 0.04); t.rotation.y = a; part(t, skin([[0.06, -0.05, 0.05, 0.05], [0.04, 0.02, 0.08, 0.07], [0, 0.22, 0.06, 0.06], [-0.01, 0.34, 0.05, 0.05]], no, 6), beakM); part(t, skin([[0, 0.3, 0.05, 0.05], [0.01, 0.4, 0.035, 0.035], [-0.05, 0.5, 0.004, 0.004]], no, 5), dark); }
       return L;
     });
     // the Windkeepers' ring on her leg
@@ -860,8 +921,10 @@ class GaleMother extends Boss {
     const f = this.fold, down = S === 'downed';
     for (const { w, o, s } of this.wings) {
       const a = Math.sin(this.wp) * amp;
-      w.rotation.set(S === 'gust' ? -0.5 : 0, s * (f * 1.25 + (S === 'dive' ? 0.5 : 0)), s * (a + (down ? -0.12 : 0.18) - f * 0.15));
-      o.rotation.set(0, s * (f * 1.15 + (S === 'dive' ? 0.4 : 0)), s * (Math.sin(this.wp - 0.8) * amp * 0.9 + (down ? -0.1 : 0)));
+      // (folded: swept back along her flank and rolled to lie on it, the feathers drawn in)
+      w.rotation.set((S === 'gust' ? -0.5 : 0) + f * 0.8, s * (f * 1.46 + (S === 'dive' ? 0.5 : 0)), s * (a + (down ? -0.12 : 0.18)) * (1 - f * 0.9));
+      o.rotation.set(0, s * (f * 0.12 + (S === 'dive' ? 0.4 : 0)), s * (Math.sin(this.wp - 0.8) * amp * 0.9 + (down ? -0.1 : 0)) * (1 - f * 0.9));
+      w.position.set(s * (0.7 + f * 0.17), 1.55 - f * 0.26, 0.25 + f * 0.42); w.scale.set(1 - f * 0.28, 1, 1 - f * 0.45);
     }
     this.pitch = damp(this.pitch, S === 'gust' ? -0.55 : S === 'dive' ? 0.35 : S === 'aim' ? -0.3 : 0, 6, dt);
     this.roll = damp(this.roll, S === 'circle' ? -0.3 : down ? Math.sin(t * 3) * 0.06 + 0.16 : 0, 4, dt);
