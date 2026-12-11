@@ -135,7 +135,7 @@ export class Gales {
   // a hammer's blow at p (the hero's feet height)
   pound(p, api) {
     for (const S of this.sites) {
-      if (S.state === 0 && Math.hypot(p.x - S.p.x, p.z - S.p.z) < 2.3 && Math.abs(p.y - S.p.y) < 2) { this.raise(S, api); return true; }
+      if (S.state === 0 && Math.hypot(p.x - S.p.x, p.z - S.p.z) < 2.3 && Math.abs(p.y - S.p.y) < 2) { if (api.awake && !api.awake(S)) { api.asleep?.(S); return true; } this.raise(S, api); return true; }
       if (S.k === 0 && S.state >= 1 && !S.solved && Math.abs(p.y - S.isle.y) < 1.5) {
         for (const g of S.pegs) if (!g.down && Math.hypot(p.x - g.p.x, p.z - g.p.z) < 1.3) {
           g.down = true; g.m.position.y = g.p.y - 0.8; this.world.removeSolid(g.so); g.so = null;
@@ -197,8 +197,8 @@ export class Gales {
     const P = player.pos;
     for (const S of this.sites) {
       const dRing = Math.hypot(P.x - S.p.x, P.z - S.p.z);
-      if (!S.found && dRing < 30) { S.found = true; api.found?.(S); }
-      if (S.state === 0 && dRing < 9 && !S.told) { S.told = true; api.near?.(S); }
+      if (!S.found && dRing < 30 && (!api.awake || api.awake(S))) { S.found = true; api.found?.(S); }
+      if (S.state === 0 && dRing < 9) { const w = !api.awake || api.awake(S) ? 2 : 1; if (S.told !== w) { S.told = w; api.near?.(S); } }
       // the rise
       if (S.state >= 1 && S.rise < 1) {
         const r0 = S.rise;

@@ -22,6 +22,9 @@
   .bang { color: #ffd060; }
   .bang b { color: #ff7060; }
   .shop { color: #9fe8a0; opacity: .85; }
+  .tag { font-size: 8px; padding: 3px 6px; border: 1px solid #9fd0ff; color: #9fd0ff; }
+  .tag.BOSS { border-color: #ff7060; color: #ff7060; }
+  .note { flex-basis: 100%; margin-left: 36px; font-family: monospace; font-size: 12px; opacity: .75; }
   .none { opacity: .4; }
   .dev { margin-top: 26px; padding-top: 14px; border-top: 2px solid rgba(232, 220, 192, .3); font-size: 9px; opacity: .6; }
 </style>
@@ -73,6 +76,8 @@ const tree = [
     ['tourney', 'The Sunscar tournament'],
     ['race', 'The island race'],
     ['deal', "Gharn's key: the deal"],
+    ['jail', "Gharn's jail: the prisoner"],
+    ['chainback', "The Chainshot on Ollo's carpet"],
     ['hall', "Into Gharn's hall"],
   ]],
   ['The last stand', [
@@ -81,28 +86,60 @@ const tree = [
     ['end', 'The end of him, and THE END'],
     ['crew', "Kip's crew and the black horse"],
   ]],
-  ["The Beasts' Cradle (expansion)", [
-    ['den', "A beast's den rises (Mossgrove)"],
-    ['gloop', "Boss: King Gloop (Barkback's Wallow)"],
-    ['fern', "Fern's thanks (a den cleared)"],
-    ['digsby', "Boss: Digsby (Dunemaw's Sink)"],
-    ['chill', "Boss: Big Chill (Frosthorn's Cairn)"],
-    ['roost', "Wren and the Beasts' Roost"],
-    ['winds', 'Tilda and the three winds'],
-    ['vault', 'Bram and the Windworn Vault'],
-    ['bluster', "Boss: Old Bluster (the Vault's last hall)"],
-    ['drift', 'The Drift comes down'],
-    ['mother', 'Boss: The Gale Mother (the Eyrie)'],
-    ['eyrie', 'The Eyrie (the nest)'],
-    ['cradle', "Bram's tale: the Beasts' Cradle"],
+  ["The Beasts' Cradle: something's knocking", [
+    ['knock', 'The knock (eight seconds in)', 'SCENE', 'A morning or so after THE END. Three settlers get a "!": any order.'],
+    ['askfern', 'Fern asks (the Knocking Wood)', 'SCENE', 'Talk to Fern. Her tracks light up from the shrine to the den.'],
+    ['asksaffron', 'Saffron and Cobb ask (the Hungry Dunes)', 'SCENE', 'Talk to Saffron. It ate his hat.'],
+    ['askholly', 'Holly and Tor ask (the Stomp in the Snow)', 'SCENE', 'Talk to Holly, if she can stay awake.'],
+  ]],
+  ['Chapter one: the Knocking Wood', [
+    ['den', "Barkback's Wallow rises", 'SCENE'],
+    ['vines', 'The vines, wired to the door', 'SCENE', 'Pip looks once. Then the puzzle is yours.'],
+    ['gloop', 'King Gloop (and the first drawing)', 'BOSS', 'He goes home little. The wall shows four eggs.'],
+    ['fern', "Fern's thanks, and the humming stones", 'SCENE'],
+    ['spire', 'The first spire', 'SCENE', 'Quake Hammer on the peg.'],
+    ['isle', 'The cage on the isle', 'SCENE', 'The first Gale Feather.'],
+    ['tilda', "Tilda's song", 'SCENE', 'The first verse. She slept through the second.'],
+  ]],
+  ['Chapter two: the Hungry Dunes', [
+    ['sink', "Dunemaw's Sink rises", 'SCENE'],
+    ['digsby', 'Digsby (and the second drawing)', 'BOSS', 'He leaves his hat behind.'],
+    ['saffron', 'Cobb gets his hat', 'SCENE'],
+  ]],
+  ['Chapter three: the Stomp in the Snow', [
+    ['cairn', "Frosthorn's Cairn rises", 'SCENE'],
+    ['chill', 'Big Chill (and the last drawing)', 'BOSS', 'He only wanted a nap.'],
+    ['holly', "Holly's thanks", 'SCENE'],
+    ['charm', 'The third feather: the Gale Charm', 'SCENE'],
+  ]],
+  ['Up: the Roost and the Vault', [
+    ['wren', "Wren's map", 'SCENE', 'Three lines, one X, one floating rock.'],
+    ['roost', "The stair to the Beasts' Roost", 'SCENE'],
+    ['perches', 'The three perches', 'SCENE'],
+    ['hum', 'Elder Bram knows that hum', 'SCENE', 'Who the Windkeepers were.'],
+    ['vault', 'The Windworn Vault rises', 'SCENE'],
+    ['bluster', "Old Bluster (the Vault's last hall)", 'BOSS', 'The Long Chain. Is there a draught in here?'],
+  ]],
+  ['The Eyrie', [
+    ['drift', 'The Drift comes down', 'SCENE'],
+    ['eyrie', 'The Eyrie (whose nest is it?)', 'SCENE'],
+    ['mother', 'The Gale Mother', 'BOSS', 'She leaves one of her own feathers.'],
+    ['nest', 'The nest, and the fourth egg', 'SCENE', 'Touch the heart.'],
+  ]],
+  ['Home', [
+    ['cradle', "Bram's telling (the night of the sacks)", 'SCENE', 'Talk to Elder Bram. The flashback, then the whole village.'],
+    ['hatch', 'The hatching, and the ride home', 'SCENE', 'Four feathers, one egg.'],
+    ['home', 'The homecoming, and the name', 'SCENE', 'You pick the name.'],
+    ['endagain', 'THE END (AGAIN), and the morning', 'SCENE'],
+    ['after', 'After it all (Kip, the babysitter)'],
   ]],
 ];
 // what each "!" is about (newsOf in ../js/main.js)
 const WHY = { sigils: 'the sigils', handin: 'hand in a sigil', owes: 'Ollo owes you', freejar: 'FREE JAR', deal: 'the key deal', tourney: 'the tournament',
   race: 'the race', hay: 'mind the horse', map: 'a map', mapped: 'map done: paid', 'fairies?': 'fairy quest', pixie: 'a fairy for her', 'fish?': 'fish quest',
   'fish!': 'hand in fish', icefish: 'Fish Grotto', crew: 'the black horse', jars: 'BROKEN JARS', bag: 'gem bag', bag2: 'giant gem bag', sky: 'the sky base',
-  fortress: 'the fortress', door: 'the roof door', hunt: 'the hunt', gharn: 'Gharn',
-  'cr:ask': 'follow the tracks', 'cr:thanks': 'den cleared: thanks', 'cr:roost': 'the Roost', 'cr:winds': 'the three winds', 'cr:vault': 'the vault', 'cr:cradle': 'the nest' };
+  fortress: 'the fortress', door: 'the roof door', hunt: 'the hunt', gharn: 'Gharn', oldsword: 'his old sword', weak: 'the prisoner', chainprice: 'the Chainshot', horse: 'a horse', pegasus: 'the winged horse',
+  'cr:ask': 'something in the night', 'cr:thanks': 'all quiet: thanks', 'cr:roost': 'three lines on a map', 'cr:winds': 'a song about stones', 'cr:vault': 'that hum', 'cr:cradle': 'the night of the sacks' };
 const nice = (name) => name.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
 const ul = document.getElementById('tree');
 let n = 0;
@@ -111,11 +148,11 @@ const draw = (pts) => {
   n = 0;
   for (const [stage, items] of tree) {
     const li = document.createElement('li');
-    li.innerHTML = `<span class="stage">${stage}</span><ul>` + items.map(([k, name]) => {
+    li.innerHTML = `<span class="stage">${stage}</span><ul>` + items.map(([k, name, tag, note]) => {
       const p = pts?.[k];
       const bangs = p ? (p.bangs.length ? p.bangs.map(([who, why]) => `<b>!</b> ${nice(who)} (${WHY[why] || (why.startsWith('st:') ? 'what next' : why)})`).join(' &middot; ') : '<span class="none">no "!"</span>') : '';
       const shop = p ? (p.shop.length ? 'Ollo: ' + p.shop.map((t) => t.toLowerCase().replace(/^\w/, (c) => c.toUpperCase())).join(', ') : '<span class="none">Ollo: nothing new</span>') : '';
-      return `<li data-k="${k}"><span class="n">${++n}</span><button class="test" data-go="${k}">TEST</button><span class="name">${name}</span>` +
+      return `<li data-k="${k}"><span class="n">${++n}</span><button class="test" data-go="${k}">TEST</button><span class="name">${name}</span>${tag ? `<span class="tag ${tag}">${tag}</span>` : ''}` + (note ? `<span class="note">${note}</span>` : '') +
         (p ? `<span class="pts"><span class="bang">${bangs}</span><br><span class="shop">${shop}</span></span>` : '') + '</li>';
     }).join('') + '</ul>';
     ul.appendChild(li);

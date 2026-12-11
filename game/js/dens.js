@@ -25,7 +25,7 @@ export const DENS = [
   { key: 'sink', name: "DUNEMAW'S SINK", tint: 0xc9a468, glow: 0xffc070, hint: 'Claw-furrows in the sand. Dunemaw dragged something this way.' },
   { key: 'cairn', name: "FROSTHORN'S CAIRN", tint: 0x9fc4d8, glow: 0x9feaff, hint: 'Cloven prints in the snow. Frosthorn walked off from his shrine.' },
 ];
-const RISE_AT = 62;   // the barrow rises when you come this close, once its beast is down
+const RISE_AT = 46;   // the barrow rises when you come this close, once its beast is down
 
 // ------------------------------------------------------------------ outdoors: where, the barrow, the tracks
 export function placeDens(g, avoid) {
@@ -305,7 +305,7 @@ export function buildDen(g, i, h) {
       if (room.foesAlive()) { regrow(0.5); return []; }   // (not yet: it just grows back)
       if (v.j === seq[s.idx]) {
         s.mode = 'input'; s.idx++; v.lit = 1; api().sfx?.('pluck', { rate: 0.8 + s.idx * 0.18, vol: 0.9 });
-        if (s.idx >= 4) { room.solved = true; api().sfx?.('sigil', { vol: 0.8 }); api().fx?.shake && (api().fx.shake = Math.max(api().fx.shake, 0.6)); room.open(); api().say?.('The roots are parting! Hero, do you smell that? Something stinks.', 'wallowopen'); }
+        if (s.idx >= 4) { room.solved = true; api().sfx?.('sigil', { vol: 0.8 }); api().fx?.shake && (api().fx.shake = Math.max(api().fx.shake, 0.6)); room.open(); api().opened?.(room); }
       } else {
         for (const o of vines) o.bad = 0.8;
         s.mode = 'show'; s.t = -0.8; s.last = -1; s.idx = 0; regrow(0.45); api().sfx?.('deny', { vol: 0.8 });
@@ -361,7 +361,6 @@ export function buildDen(g, i, h) {
         }
       }
       if (fin.userData.t !== undefined) { fin.userData.t += dt; fin.position.y = Y - 0.1 - Math.max(0, fin.userData.t - 0.8) * 4; fin.position.z += dt * 0.0; }
-      if (!room.toldSand && !room.taken && room.timers.life > 2.2) { room.toldSand = true; api().say?.('Did you see that? The dark sand drops right away. Stick to the pale ones, and keep moving!', 'sinksand'); }
     };
     room.reset = () => { room.taken = false; room.timers.life = 0; for (const tl of tiles) { tl.mode = 'up'; tl.t = 0; tl.m.position.set(C.x + tl.x, Y - 0.3, C.z + tl.z); if (!tl.so) tl.so = W.addBox(C.x + tl.x, C.z + tl.z, 1.5, 1.5, 0, Y - 0.8, Y, { mat: 'sand', noCam: true }); } };
   }
@@ -435,7 +434,7 @@ export function buildDen(g, i, h) {
     room.timers.age = (room.timers.age || 0) + dt; room.foeTick(dt); tick0(dt, t, player);
     bars.tick(dt);
     const p = player.pos;
-    if (h.den === 2 && bars.shut && !room.fight && (room.taken || (room.spawned && !room.foesAlive()))) { bars.open(); if (!room.taken) { api().sfx?.('door', { rate: 0.8 }); api().say?.('That did it! The ice bars are sinking.', 'cairnbars'); } }
+    if (h.den === 2 && bars.shut && !room.fight && (room.taken || (room.spawned && !room.foesAlive()))) { bars.open(); if (!room.taken) { api().sfx?.('door', { rate: 0.8 }); api().opened?.(room); } }
     if (!room.bossGone && !room.fight && !bars.shut && p.z > C.z + L + 4 && Math.abs(p.y - Y) < 2 && api().boss?.(h.den, room)) { room.fight = true; bars.close(); }
     room.prize.rotation.y += dt * (h.den === 1 ? 0.8 : 2);
     if (room.bossGone && !room.taken && !room.fight && Math.hypot(p.x - C.x, p.z - (C.z + zp)) < 1.7 && Math.abs(p.y - Y) < 1.4) reward();
@@ -464,7 +463,7 @@ export function updateDens(g, dt, t, player, unlocked, api) {
     const up = !!unlocked[h.den];
     if (!h.mesh) continue;
     h.tracks.visible = up;
-    if (up && h.state === 0 && Math.hypot(player.pos.x - h.p.x, player.pos.z - h.p.z) < RISE_AT) { h.state = 1; h.rise = 0; h.mesh.visible = true; api.rising?.(h); }
+    if (up && h.state === 0 && !api.busy?.() && Math.hypot(player.pos.x - h.p.x, player.pos.z - h.p.z) < RISE_AT) { h.state = 1; h.rise = 0; h.mesh.visible = true; api.rising?.(h); }
     if (h.state >= 1) {
       h.mesh.visible = true;
       if (h.rise < 1) {
@@ -477,8 +476,8 @@ export function updateDens(g, dt, t, player, unlocked, api) {
     } else h.mesh.visible = false;
     if (up && h.prints) {
       const near = Math.hypot(player.pos.x - h.p.x, player.pos.z - h.p.z) < 70 || Math.hypot(player.pos.x - h.shrine.x, player.pos.z - h.shrine.z) < 40;
-      const glow = (h.den != null && api.solved?.(h.den)) ? 0 : near ? 0.5 + Math.sin(t * 2 + h.den) * 0.2 : 0;
-      for (const pg of h.prints) for (const m of pg.children) m.material.uniforms.uColor.value.setRGB(0.23 + glow * 0.5, 0.17 + glow * 0.25, 0.12);
+      const glow = h.show !== undefined ? h.show : (h.den != null && api.solved?.(h.den)) ? 0 : near ? 0.5 + Math.sin(t * 2 + h.den) * 0.2 : 0;
+      for (const pg of h.prints) for (const m of pg.children) { const c = m.material.uniforms.uColor.value; if (h.show !== undefined) c.setRGB(...[[1.3, 3, 0.7], [3, 1.6, 0.5], [0.9, 2.2, 3]][h.den]); else c.setRGB(0.23 + glow * 0.5, 0.17 + glow * 0.25, 0.12); }
     }
     if (h.flames) for (const f of h.flames) f.material.opacity = 0.55 + Math.sin(t * 7 + h.den) * 0.12;
   }

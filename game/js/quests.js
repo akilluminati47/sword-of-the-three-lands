@@ -11,6 +11,16 @@ const step = (t, done, at = null) => ({ t, done: !!done, at });
 
 export const KIND = { story: 'STORY', side: 'SIDE', cradle: 'CRADLE' };
 
+// a land's chapter of the Cradle: its settler, their beast's tracks, what's in the den, the thanks, the feather
+const landQuest = (id, k, title, giver, name) => ({ id, kind: 'cradle', title, giver: name, quiet: true,
+  start: (Q) => Q.cr.ask[giver] || Q.dens[k] >= 1,
+  steps: (Q) => [
+    step(`Follow ${BEAST[k]}'s tracks from its shrine in ${LANDS[k]}`, Q.dens[k] >= 1, Q.denAt(k)),
+    step(`Clear out whatever moved into ${DEN_NAMES[k]}`, Q.dens[k] === 2, Q.denAt(k)),
+    step(`Tell ${name[0]}${name.slice(1).toLowerCase()} it's safe`, Q.cr.th[giver] || Q.gales[k].state > 0, Q.at(giver)),
+    step(Q.G.hasHammer ? `Win the Gale Feather at the humming stones in ${LANDS[k]}` : 'Find something heavy enough for that peg', Q.gales[k].state === 2, Q.gales[k].at),
+  ] });
+
 export const QUESTS = [
   // ---------------------------------------------------------------- the story
   { id: 'seal', kind: 'story', title: 'THE SEALED SWORD', giver: 'ELDER BRAM',
@@ -60,27 +70,28 @@ export const QUESTS = [
     ] },
 
   // ---------------------------------------------------------------- the Beasts' Cradle (the Three Lands expansion)
-  { id: 'dens', kind: 'cradle', title: 'TRACKS FROM THE SHRINES', giver: 'THE SETTLERS',
-    start: (Q) => Q.G.beasts.some(Boolean),
-    steps: (Q) => [0, 1, 2].map((k) => (Q.G.beasts[k]
-      ? step(Q.dens[k] >= 1 ? `Clear out whatever moved into ${DEN_NAMES[k]} in ${LANDS[k]}` : `Follow ${BEAST[k]}'s tracks from its shrine in ${LANDS[k]}`, Q.dens[k] === 2, Q.denAt(k))
-      : step(`${BEAST[k]} still roams ${LANDS[k]}`, false))) },
-  { id: 'roost', kind: 'cradle', title: "THE BEASTS' ROOST", giver: 'WREN',
+  { id: 'knock', kind: 'cradle', title: 'THE KNOCK', giver: 'PIP', quiet: true,
+    start: (Q) => Q.cr.open,
+    steps: (Q) => [
+      step('Ask Fern what\'s knocking in Mossgrove', Q.cr.ask.fern || Q.dens[0] === 2, Q.at('fern')),
+      step('See who needs help in Sunscar', Q.cr.ask.saffron || Q.dens[1] === 2, Q.at('saffron')),
+      step('And who can\'t sleep in Frostreach', Q.cr.ask.holly || Q.dens[2] === 2, Q.at('holly')),
+    ] },
+  landQuest('moss', 0, 'THE KNOCKING WOOD', 'fern', 'FERN'),
+  landQuest('sand', 1, 'THE HUNGRY DUNES', 'saffron', 'SAFFRON'),
+  landQuest('snow', 2, 'THE STOMP IN THE SNOW', 'holly', 'HOLLY'),
+  { id: 'roost', kind: 'cradle', title: "THE BEASTS' ROOST", giver: 'WREN', quiet: true,
     start: (Q) => Q.dens.every((n) => n === 2) || Q.roost.state >= 1,
     steps: (Q) => [
-      step('Follow the den fires to where they meet', Q.roost.state >= 1, Q.roostAt()),
+      step('See what Wren has drawn on her map', Q.cr.h['wren:cr:roost'] || Q.roost.state >= 1, Q.at('wren')),
+      step('Go where the den fires cross', Q.roost.state >= 1, Q.roostAt()),
       step(Q.G.hasChain ? 'Chainshot up to the floating rock' : 'Find a way up. Those gold rings want a chain', Q.roost.seen || Q.roost.state === 2, Q.roostAt()),
       step('Clear the Roost', Q.roost.state === 2, Q.roostAt()),
     ] },
-  { id: 'winds', kind: 'cradle', title: 'THE THREE WINDS', giver: 'TILDA',
-    start: (Q) => Q.roost.state === 2 || Q.gales.some((s) => s.found || s.state > 0),
+  { id: 'vault', kind: 'cradle', title: 'THE WINDWORN VAULT', giver: 'ELDER BRAM', quiet: true,
+    start: (Q) => !!Q.G.galeCharm && (Q.roost.state === 2 || Q.vault.risen),
     steps: (Q) => [
-      ...(Q.G.hasHammer ? [] : [step('Find something heavy enough to drive a wind peg', false)]),
-      ...Q.gales.map((s, k) => step(`Win the Gale Feather at the ${LANDS[k]} ring`, s.state === 2, s.found || Q.roost.state === 2 ? s.at : null)),
-    ] },
-  { id: 'vault', kind: 'cradle', title: 'THE WINDWORN VAULT', giver: 'ELDER BRAM',
-    start: (Q) => !!Q.G.galeCharm,
-    steps: (Q) => [
+      step('Ask Elder Bram why your boots are humming', Q.cr.h['bram:cr:vault'] || Q.vault.risen, Q.at('bram')),
       step('Find the gatehouse by the Roost', Q.vault.risen, Q.vault.at()),
       step('Beat the warden at the bottom', Q.vault.won || Q.G.longChain, Q.vault.at()),
       step('Take the Long Chain', Q.G.longChain, Q.vault.at()),
@@ -92,9 +103,12 @@ export const QUESTS = [
       step(`Chain up the rocks to the top (${Math.min(Q.drift.reached, Q.drift.n)}/${Q.drift.n})`, Q.drift.reached >= Q.drift.n || Q.drift.state === 2, Q.drift.state >= 1 ? Q.drift.at() : Q.roostAt()),
       step('Face what guards the nest', Q.drift.state === 2, Q.drift.state >= 1 ? Q.drift.at() : null),
     ] },
-  { id: 'cradle', kind: 'cradle', title: "THE BEASTS' CRADLE", giver: 'ELDER BRAM',
+  { id: 'cradle', kind: 'cradle', title: "THE BEASTS' CRADLE", giver: 'ELDER BRAM', quiet: true,
     start: (Q) => Q.drift.state === 2,
-    steps: (Q) => [step('Tell Elder Bram what you found in the nest', Q.G.cradleDone, Q.at('bram'))] },
+    steps: (Q) => [
+      step('Tell Elder Bram what you found in the nest', Q.G.cradleDone, Q.at('bram')),
+      step('Take the four feathers up to the nest', Q.cr.hatched, Q.drift.at()),
+    ] },
 
   // ---------------------------------------------------------------- side jobs
   { id: 'map', kind: 'side', title: "WREN'S MAP", giver: 'WREN',

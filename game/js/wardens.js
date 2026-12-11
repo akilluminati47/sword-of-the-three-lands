@@ -1051,6 +1051,7 @@ class GaleMother extends Boss {
   rest(at, yaw) { this.state = 'dead'; this.e.dead = true; this.lift = 0; this.pos.copy(at); this.yaw = yaw; this.fold = 1; this.root.visible = true; }
 }
 
+export const KIT = { part, grp, ico, cone, cyl, box, skin, feathers, rgb, blend, textures };   // (for the Gale Mother's own: chick.js)
 export const WARDEN_KEYS = ['gloop', 'digsby', 'chill', 'bluster', 'mother'];
 export function makeWardens(c) {
   const out = { gloop: new KingGloop(c), digsby: new Digsby(c), chill: new BigChill(c), bluster: new OldBluster(c), mother: new GaleMother(c) };
@@ -1155,19 +1156,77 @@ export const WARDEN_SCENES = {
       { enter: () => { c.sfx('pegasuscall', { rate: 0.5, vol: 1.3 }); c.sfx('gust', { rate: 0.7 }); b.state = 'rise'; }, until: (t) => t > 1.1, tick: (dt, t) => { b.pos.y = A.y + sm(t / 1.1) * 5; face(dt); } },
     ];
   },
+  // ---- the dens' three, after: how each of them leaves
+  gloopEnd(c, b) {   // what's left of him, hat and all
+    const A = b.A, at = b.pos.clone(), see = cam(c, b, { r: 2.05, h: 0.8, look: 0.45, a: 0.5 });
+    const side = at.x >= A.c.x ? 1 : -1, to = V(A.c.x + side * (A.hx - 0.4), A.y, at.z + 0.5);
+    c.tidy(() => { b.root.scale.setScalar(1); b.sleep(); });
+    return [
+      { enter: () => { b.state = 'idle'; b.lift = 0; b.root.visible = false; b.sx = 2; b.sy = 0.1; }, until: (t) => t > 1.0, tick: see },
+      { enter: () => { b.root.visible = true; b.root.scale.setScalar(0.25); b.yaw = Math.atan2(c.player.pos.x - at.x, c.player.pos.z - at.z); c.sfx('pluck', { rate: 1.6 }); c.sfx('splat', { rate: 1.8, vol: 0.6 }); }, until: (t) => t > 1.4, tick: see },
+      pip('He\'s so LITTLE!', see),
+      { enter: () => { b.jig = 1.4; c.sfx('roar', { rate: 2.6, vol: 0.45 }); }, until: (t) => t > 1.3, tick: see },
+      pip('Yes, Your Majesty. Very scary. Off you pop.', see),
+      { until: (t) => t > 2.2, tick: (dt, t) => {
+        const u = cl(t / 1.9), hop = Math.abs(Math.sin(u * Math.PI * 5));
+        b.pos.lerpVectors(at, to, u); b.lift = hop * 0.35; b.yaw = Math.atan2(to.x - at.x, to.z - at.z);
+        if (Math.floor(u * 5) !== Math.floor(cl((t - dt) / 1.9) * 5)) { c.sfx('splat', { rate: 2, vol: 0.4 }); c.fx.dust(b.pos.clone(), 3, 0x6a4a20); }
+        if (u >= 1) b.root.visible = false;
+        see(dt);
+      } },
+    ];
+  },
+  digsbyEnd(c, b) {   // a look round, and down he goes. Most of him
+    const A = b.A, at = b.pos.clone(), see = cam(c, b, { r: 3.6, h: 1.5, look: 0.5, a: 0.45, on: at });
+    let hat = null;
+    c.tidy(() => { hat?.removeFromParent(); b.hat.visible = true; b.sleep(); });
+    return [
+      { enter: () => { b.state = 'idle'; b.roll = 0; b.pitch = 0; b.lift = -2.4; b.root.visible = true; b.yaw = Math.atan2(c.player.pos.x - at.x, c.player.pos.z - at.z); }, until: (t) => t > 0.9, tick: (dt) => { b.lift = -2.4; peek(dt); b.lift = -2.4; } },
+      { enter: () => { c.sfx('scoop', { rate: 0.7 }); c.fx.dust(at.clone(), 14, 0xd8b878); }, until: (t) => t > 1.5, tick: (dt, t) => { b.lift = -2.4 + 1.55 * sm(t / 0.8); if (Math.random() < dt * 14) c.fx.dust(at.clone(), 1, 0xd8b878); peek(dt); } },
+      pip('He\'s all right! He\'s just... embarrassed.', (dt) => peek(dt)),
+      { enter: () => {
+          c.sfx('scoop', { rate: 1.1 }); c.fx.dust(at.clone(), 18, 0xd8b878);
+          hat = b.hat.clone(); b.hat.updateWorldMatrix(true, false); hat.position.setFromMatrixPosition(b.hat.matrixWorld); hat.rotation.set(0, b.yaw, 0); b.scene.add(hat); b.hat.visible = false;
+        }, until: (t) => t > 1.9, tick: (dt, t) => { b.lift = -0.85 - 2.2 * sm(t / 0.7); const h = hat.position; h.y = A.y + 0.12 + Math.max(0, 1.5 * t - 3.4 * t * t + 0.75); hat.rotation.z = Math.sin(Math.min(t, 1) * 9) * 0.35 * (1 - cl(t)); peek(dt); } },
+      pip('He left his hat.', (dt) => peek(dt)),
+      pip(c.asked?.('saffron') ? 'Cobb is going to be SO happy.' : 'Somebody\'s going to want that back.', (dt) => peek(dt)),
+    ];
+    function peek(dt) { const L = b.lift; b.lift = 0; see(dt); b.lift = L; b.sync(0); }   // (the camera keeps still while he comes and goes)
+  },
+  chillEnd(c, b) {   // a heap of rocks, snoring
+    const see = cam(c, b, { r: 4.6, h: 1.8, look: 0.5, a: 0.4 });
+    const zz = () => { c.sfx('snort', { rate: 0.42, vol: 0.9 }); for (let i = 0; i < 6; i++) c.fx.sprite(b.pos.clone().add(V(rnd(-0.4, 0.4), 0.9, rnd(-0.4, 0.4))), 0xe8faff, { v: V(rnd(-0.3, 0.3), 0.9 + i * 0.15, 0), life: 1.2, size: 0.18 + i * 0.03 }); };
+    let z = 0;
+    const heap = (dt) => { b.fall = 1; z += dt; if (z > 2.2) { z = 0; zz(); } see(dt); };
+    c.tidy(() => b.sleep());
+    return [
+      { enter: () => { b.state = 'idle'; b.lift = 0; b.fall = 1; b.root.visible = true; c.sfx('crumble', { rate: 0.8 }); }, until: (t) => t > 1.2, tick: heap },
+      { enter: () => { z = 0; zz(); }, until: (t) => t > 1.8, tick: heap },
+      pip('Is he... SNORING?', heap),
+      pip('All that stomping about. He only wanted a nap!', heap),
+    ];
+  },
   motherEnd(c, b) {
     const A = b.A;
     const close = cam(c, b, { r: 4.4, h: 1.8, look: 1.6, a: 0.4 }), wide = cam(c, b, { r: 7, h: 2.8, look: 1, a: -0.6 });
     const set = () => { b.state = 'calm'; };
+    let f = null, f0 = null;
+    c.tidy(() => f?.removeFromParent());
     return [
       { enter: set, until: (t) => t > 1.4, tick: wide },
       pip('Stop! Hero, stop. Look at her.', close, set),
       pip('She isn\'t looking at us. She\'s looking at the nest.', wide),
       { enter: () => { c.sfx('pegasuscall', { rate: 0.8, vol: 0.5 }); b.cry = 0.4; }, until: (t) => t > 1.8, tick: close },
-      pip('All that time, she thought she had nothing left to guard.', close),
-      pip('We\'re sorry, Mum. We didn\'t take them. We followed them home.', close),
-      { enter: () => { c.sfx('snort', { rate: 0.7, vol: 0.6 }); c.fx.motes(b.pos.clone().add(V(0, 2, 0)), () => V(A.c.x, A.y + 1.6, A.c.z), 10, 0xff7080); }, until: (t) => t > 1.6, tick: wide },
-      pip('She\'s... giving us something?', wide),
+      pip('She\'s been out hunting for them, all this time. Then she comes home, and it\'s US standing in her nest.', close),
+      pip('We didn\'t take them, Mum. We followed them home.', close),
+      { enter: () => { c.sfx('snort', { rate: 0.7, vol: 0.6 }); c.sfx('magic', { rate: 0.9, vol: 0.7 }); f = c.feather(0.9); f0 = b.pos.clone().add(V(0, 2.2, 0)); f.position.copy(f0); b.scene.add(f); }, until: (t) => t > 3.4,
+        tick: (dt, t) => {   // one of her own, down on the wind
+          const u = sm(t / 3), p = c.player.pos.clone().add(V(0, 1.5, 0)).lerp(f0, 0.45);
+          f.position.lerpVectors(f0, p, u).add(V(Math.sin(t * 3) * 0.7 * (1 - u), Math.sin(u * Math.PI) * 0.8, 0)); f.rotation.set(Math.sin(t * 3) * 0.5, t * 2.2, 0);
+          if (Math.random() < dt * 14) c.fx.sprite(f.position.clone(), 0xfff0b0, { v: V(0, -0.3, 0), life: 0.7, size: 0.16 });
+          wide(dt);
+        } },
+      { ...pip('One of her own feathers! That makes four.', wide), enter: () => { c.sfx('sigil'); c.fx.ring(c.player.pos.clone().add(V(0, 1, 0)), 0xffe080, 2.4, 0.5); if (f) f.visible = false; } },
     ];
   },
 };

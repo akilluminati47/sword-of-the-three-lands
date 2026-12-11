@@ -96,10 +96,6 @@
    [
     "KIP",
     "oldsword"
-   ],
-   [
-    "FERN",
-    "cr:ask"
    ]
   ],
   "shop": [
@@ -112,14 +108,6 @@
    [
     "KIP",
     "oldsword"
-   ],
-   [
-    "FERN",
-    "cr:ask"
-   ],
-   [
-    "SAFFRON",
-    "cr:ask"
    ]
   ],
   "shop": [
@@ -136,18 +124,6 @@
    [
     "KIP",
     "oldsword"
-   ],
-   [
-    "FERN",
-    "cr:ask"
-   ],
-   [
-    "SAFFRON",
-    "cr:ask"
-   ],
-   [
-    "HOLLY",
-    "cr:ask"
    ]
   ],
   "shop": [
@@ -160,18 +136,6 @@
    [
     "KIP",
     "oldsword"
-   ],
-   [
-    "FERN",
-    "cr:ask"
-   ],
-   [
-    "SAFFRON",
-    "cr:ask"
-   ],
-   [
-    "HOLLY",
-    "cr:ask"
    ]
   ],
   "shop": [
@@ -185,18 +149,6 @@
    [
     "KIP",
     "oldsword"
-   ],
-   [
-    "FERN",
-    "cr:ask"
-   ],
-   [
-    "SAFFRON",
-    "cr:ask"
-   ],
-   [
-    "HOLLY",
-    "cr:ask"
    ]
   ],
   "shop": [
@@ -210,18 +162,6 @@
    [
     "KIP",
     "oldsword"
-   ],
-   [
-    "FERN",
-    "cr:ask"
-   ],
-   [
-    "SAFFRON",
-    "cr:ask"
-   ],
-   [
-    "HOLLY",
-    "cr:ask"
    ]
   ],
   "shop": [
@@ -239,18 +179,6 @@
    [
     "KIP",
     "oldsword"
-   ],
-   [
-    "FERN",
-    "cr:ask"
-   ],
-   [
-    "SAFFRON",
-    "cr:ask"
-   ],
-   [
-    "HOLLY",
-    "cr:ask"
    ]
   ],
   "shop": [
@@ -263,18 +191,6 @@
    [
     "KIP",
     "oldsword"
-   ],
-   [
-    "FERN",
-    "cr:ask"
-   ],
-   [
-    "SAFFRON",
-    "cr:ask"
-   ],
-   [
-    "HOLLY",
-    "cr:ask"
    ]
   ],
   "shop": [
@@ -291,18 +207,6 @@
    [
     "TILDA",
     "icefish"
-   ],
-   [
-    "FERN",
-    "cr:ask"
-   ],
-   [
-    "SAFFRON",
-    "cr:ask"
-   ],
-   [
-    "HOLLY",
-    "cr:ask"
    ]
   ],
   "shop": [
@@ -319,18 +223,6 @@
    [
     "TILDA",
     "icefish"
-   ],
-   [
-    "FERN",
-    "cr:ask"
-   ],
-   [
-    "SAFFRON",
-    "cr:ask"
-   ],
-   [
-    "HOLLY",
-    "cr:ask"
    ]
   ],
   "shop": [
@@ -347,18 +239,6 @@
    [
     "TILDA",
     "icefish"
-   ],
-   [
-    "FERN",
-    "cr:ask"
-   ],
-   [
-    "SAFFRON",
-    "cr:ask"
-   ],
-   [
-    "HOLLY",
-    "cr:ask"
    ]
   ],
   "shop": [
@@ -375,18 +255,6 @@
    [
     "TILDA",
     "icefish"
-   ],
-   [
-    "FERN",
-    "cr:ask"
-   ],
-   [
-    "SAFFRON",
-    "cr:ask"
-   ],
-   [
-    "HOLLY",
-    "cr:ask"
    ]
   ],
   "shop": [
@@ -403,18 +271,6 @@
    [
     "TILDA",
     "icefish"
-   ],
-   [
-    "FERN",
-    "cr:ask"
-   ],
-   [
-    "SAFFRON",
-    "cr:ask"
-   ],
-   [
-    "HOLLY",
-    "cr:ask"
    ]
   ],
   "shop": [
@@ -435,18 +291,6 @@
    [
     "OLLO",
     "horse"
-   ],
-   [
-    "FERN",
-    "cr:ask"
-   ],
-   [
-    "SAFFRON",
-    "cr:ask"
-   ],
-   [
-    "HOLLY",
-    "cr:ask"
    ]
   ],
   "shop": [
@@ -467,18 +311,6 @@
    [
     "OLLO",
     "pegasus"
-   ],
-   [
-    "FERN",
-    "cr:ask"
-   ],
-   [
-    "SAFFRON",
-    "cr:ask"
-   ],
-   [
-    "HOLLY",
-    "cr:ask"
    ]
   ],
   "shop": [
@@ -495,18 +327,6 @@
    [
     "KIP",
     "hay"
-   ],
-   [
-    "FERN",
-    "cr:ask"
-   ],
-   [
-    "SAFFRON",
-    "cr:ask"
-   ],
-   [
-    "HOLLY",
-    "cr:ask"
    ]
   ],
   "shop": [
@@ -518,18 +338,6 @@
    [
     "ELDER BRAM",
     "fortress"
-   ],
-   [
-    "FERN",
-    "cr:ask"
-   ],
-   [
-    "SAFFRON",
-    "cr:ask"
-   ],
-   [
-    "HOLLY",
-    "cr:ask"
    ]
   ],
   "shop": [
@@ -537,20 +345,7 @@
   ]
  },
  "door": {
-  "bangs": [
-   [
-    "FERN",
-    "cr:ask"
-   ],
-   [
-    "SAFFRON",
-    "cr:ask"
-   ],
-   [
-    "HOLLY",
-    "cr:ask"
-   ]
-  ],
+  "bangs": [],
   "shop": [
    "EMPTY JAR · 30 GEMS"
   ]
@@ -560,18 +355,6 @@
    [
     "ELDER BRAM",
     "door"
-   ],
-   [
-    "FERN",
-    "cr:ask"
-   ],
-   [
-    "SAFFRON",
-    "cr:ask"
-   ],
-   [
-    "HOLLY",
-    "cr:ask"
    ]
   ],
   "shop": [
@@ -579,20 +362,7 @@
   ]
  },
  "ollokey": {
-  "bangs": [
-   [
-    "FERN",
-    "cr:ask"
-   ],
-   [
-    "SAFFRON",
-    "cr:ask"
-   ],
-   [
-    "HOLLY",
-    "cr:ask"
-   ]
-  ],
+  "bangs": [],
   "shop": [
    "EMPTY JAR · 30 GEMS"
   ]
@@ -604,16 +374,8 @@
     "race"
    ],
    [
-    "FERN",
-    "cr:ask"
-   ],
-   [
     "SAFFRON",
     "tourney"
-   ],
-   [
-    "HOLLY",
-    "cr:ask"
    ]
   ],
   "shop": [
@@ -628,20 +390,8 @@
     "deal"
    ],
    [
-    "FERN",
-    "cr:ask"
-   ],
-   [
     "BRAMBLE",
     "race"
-   ],
-   [
-    "SAFFRON",
-    "cr:ask"
-   ],
-   [
-    "HOLLY",
-    "cr:ask"
    ]
   ],
   "shop": [
@@ -654,18 +404,6 @@
    [
     "OLLO",
     "deal"
-   ],
-   [
-    "FERN",
-    "cr:ask"
-   ],
-   [
-    "SAFFRON",
-    "cr:ask"
-   ],
-   [
-    "HOLLY",
-    "cr:ask"
    ]
   ],
   "shop": [
@@ -675,18 +413,6 @@
  },
  "jail": {
   "bangs": [
-   [
-    "FERN",
-    "cr:ask"
-   ],
-   [
-    "SAFFRON",
-    "cr:ask"
-   ],
-   [
-    "HOLLY",
-    "cr:ask"
-   ],
    [
     "MYSTERIOUS PRISONER",
     "weak"
@@ -699,18 +425,6 @@
    [
     "OLLO",
     "chainprice"
-   ],
-   [
-    "FERN",
-    "cr:ask"
-   ],
-   [
-    "SAFFRON",
-    "cr:ask"
-   ],
-   [
-    "HOLLY",
-    "cr:ask"
    ]
   ],
   "shop": [
@@ -718,57 +432,52 @@
   ]
  },
  "hall": {
-  "bangs": [
-   [
-    "FERN",
-    "cr:ask"
-   ],
-   [
-    "SAFFRON",
-    "cr:ask"
-   ],
-   [
-    "HOLLY",
-    "cr:ask"
-   ]
-  ],
+  "bangs": [],
   "shop": []
  },
  "gharn": {
-  "bangs": [
-   [
-    "FERN",
-    "cr:ask"
-   ],
-   [
-    "SAFFRON",
-    "cr:ask"
-   ],
-   [
-    "HOLLY",
-    "cr:ask"
-   ]
-  ],
+  "bangs": [],
   "shop": []
  },
  "bones": {
-  "bangs": [
-   [
-    "FERN",
-    "cr:ask"
-   ],
-   [
-    "SAFFRON",
-    "cr:ask"
-   ],
-   [
-    "HOLLY",
-    "cr:ask"
-   ]
-  ],
+  "bangs": [],
   "shop": []
  },
  "end": {
+  "bangs": [],
+  "shop": []
+ },
+ "crew": {
+  "bangs": [
+   [
+    "KIT",
+    "crew"
+   ],
+   [
+    "KIB",
+    "bag"
+   ]
+  ],
+  "shop": [
+   "PURPLE POTION · 69 GEMS"
+  ]
+ },
+ "knock": {
+  "bangs": [
+   [
+    "KIT",
+    "crew"
+   ],
+   [
+    "KIB",
+    "bag"
+   ]
+  ],
+  "shop": [
+   "PURPLE POTION · 69 GEMS"
+  ]
+ },
+ "askfern": {
   "bangs": [
    [
     "FERN",
@@ -781,11 +490,48 @@
    [
     "HOLLY",
     "cr:ask"
+   ],
+   [
+    "KIT",
+    "crew"
+   ],
+   [
+    "KIB",
+    "bag"
    ]
   ],
-  "shop": []
+  "shop": [
+   "PURPLE POTION · 69 GEMS"
+  ]
  },
- "crew": {
+ "asksaffron": {
+  "bangs": [
+   [
+    "FERN",
+    "cr:ask"
+   ],
+   [
+    "SAFFRON",
+    "cr:ask"
+   ],
+   [
+    "HOLLY",
+    "cr:ask"
+   ],
+   [
+    "KIT",
+    "crew"
+   ],
+   [
+    "KIB",
+    "bag"
+   ]
+  ],
+  "shop": [
+   "PURPLE POTION · 69 GEMS"
+  ]
+ },
+ "askholly": {
   "bangs": [
    [
     "FERN",
@@ -815,17 +561,20 @@
  "den": {
   "bangs": [
    [
-    "FERN",
-    "cr:ask"
+    "KIT",
+    "crew"
    ],
    [
-    "SAFFRON",
-    "cr:ask"
-   ],
-   [
-    "HOLLY",
-    "cr:ask"
-   ],
+    "KIB",
+    "bag"
+   ]
+  ],
+  "shop": [
+   "PURPLE POTION · 69 GEMS"
+  ]
+ },
+ "vines": {
+  "bangs": [
    [
     "KIT",
     "crew"
@@ -841,18 +590,6 @@
  },
  "gloop": {
   "bangs": [
-   [
-    "FERN",
-    "cr:ask"
-   ],
-   [
-    "SAFFRON",
-    "cr:ask"
-   ],
-   [
-    "HOLLY",
-    "cr:ask"
-   ],
    [
     "KIT",
     "crew"
@@ -873,13 +610,77 @@
     "cr:thanks"
    ],
    [
-    "SAFFRON",
-    "cr:ask"
+    "KIT",
+    "crew"
    ],
    [
-    "HOLLY",
-    "cr:ask"
+    "KIB",
+    "bag"
+   ]
+  ],
+  "shop": [
+   "PURPLE POTION · 69 GEMS"
+  ]
+ },
+ "spire": {
+  "bangs": [
+   [
+    "TILDA",
+    "cr:winds"
    ],
+   [
+    "KIT",
+    "crew"
+   ],
+   [
+    "KIB",
+    "bag"
+   ]
+  ],
+  "shop": [
+   "PURPLE POTION · 69 GEMS"
+  ]
+ },
+ "isle": {
+  "bangs": [
+   [
+    "TILDA",
+    "cr:winds"
+   ],
+   [
+    "KIT",
+    "crew"
+   ],
+   [
+    "KIB",
+    "bag"
+   ]
+  ],
+  "shop": [
+   "PURPLE POTION · 69 GEMS"
+  ]
+ },
+ "tilda": {
+  "bangs": [
+   [
+    "TILDA",
+    "cr:winds"
+   ],
+   [
+    "KIT",
+    "crew"
+   ],
+   [
+    "KIB",
+    "bag"
+   ]
+  ],
+  "shop": [
+   "PURPLE POTION · 69 GEMS"
+  ]
+ },
+ "sink": {
+  "bangs": [
    [
     "KIT",
     "crew"
@@ -896,17 +697,39 @@
  "digsby": {
   "bangs": [
    [
-    "FERN",
+    "KIT",
+    "crew"
+   ],
+   [
+    "KIB",
+    "bag"
+   ]
+  ],
+  "shop": [
+   "PURPLE POTION · 69 GEMS"
+  ]
+ },
+ "saffron": {
+  "bangs": [
+   [
+    "SAFFRON",
     "cr:thanks"
    ],
    [
-    "SAFFRON",
-    "cr:ask"
+    "KIT",
+    "crew"
    ],
    [
-    "HOLLY",
-    "cr:ask"
-   ],
+    "KIB",
+    "bag"
+   ]
+  ],
+  "shop": [
+   "PURPLE POTION · 69 GEMS"
+  ]
+ },
+ "cairn": {
+  "bangs": [
    [
     "KIT",
     "crew"
@@ -923,16 +746,65 @@
  "chill": {
   "bangs": [
    [
-    "FERN",
-    "cr:thanks"
+    "KIT",
+    "crew"
    ],
    [
-    "SAFFRON",
-    "cr:thanks"
+    "KIB",
+    "bag"
+   ]
+  ],
+  "shop": [
+   "PURPLE POTION · 69 GEMS"
+  ]
+ },
+ "holly": {
+  "bangs": [
+   [
+    "WREN",
+    "cr:roost"
    ],
    [
     "HOLLY",
-    "cr:ask"
+    "cr:thanks"
+   ],
+   [
+    "KIT",
+    "crew"
+   ],
+   [
+    "KIB",
+    "bag"
+   ]
+  ],
+  "shop": [
+   "PURPLE POTION · 69 GEMS"
+  ]
+ },
+ "charm": {
+  "bangs": [
+   [
+    "WREN",
+    "cr:roost"
+   ],
+   [
+    "KIT",
+    "crew"
+   ],
+   [
+    "KIB",
+    "bag"
+   ]
+  ],
+  "shop": [
+   "PURPLE POTION · 69 GEMS"
+  ]
+ },
+ "wren": {
+  "bangs": [
+   [
+    "WREN",
+    "cr:roost"
    ],
    [
     "KIT",
@@ -950,21 +822,20 @@
  "roost": {
   "bangs": [
    [
-    "WREN",
-    "cr:roost"
+    "KIT",
+    "crew"
    ],
    [
-    "FERN",
-    "cr:thanks"
-   ],
-   [
-    "SAFFRON",
-    "cr:thanks"
-   ],
-   [
-    "HOLLY",
-    "cr:thanks"
-   ],
+    "KIB",
+    "bag"
+   ]
+  ],
+  "shop": [
+   "PURPLE POTION · 69 GEMS"
+  ]
+ },
+ "perches": {
+  "bangs": [
    [
     "KIT",
     "crew"
@@ -978,23 +849,11 @@
    "PURPLE POTION · 69 GEMS"
   ]
  },
- "winds": {
+ "hum": {
   "bangs": [
    [
-    "TILDA",
-    "cr:winds"
-   ],
-   [
-    "FERN",
-    "cr:thanks"
-   ],
-   [
-    "SAFFRON",
-    "cr:thanks"
-   ],
-   [
-    "HOLLY",
-    "cr:thanks"
+    "ELDER BRAM",
+    "cr:vault"
    ],
    [
     "KIT",
@@ -1012,22 +871,6 @@
  "vault": {
   "bangs": [
    [
-    "ELDER BRAM",
-    "cr:vault"
-   ],
-   [
-    "FERN",
-    "cr:thanks"
-   ],
-   [
-    "SAFFRON",
-    "cr:thanks"
-   ],
-   [
-    "HOLLY",
-    "cr:thanks"
-   ],
-   [
     "KIT",
     "crew"
    ],
@@ -1042,22 +885,6 @@
  },
  "bluster": {
   "bangs": [
-   [
-    "ELDER BRAM",
-    "cr:vault"
-   ],
-   [
-    "FERN",
-    "cr:thanks"
-   ],
-   [
-    "SAFFRON",
-    "cr:thanks"
-   ],
-   [
-    "HOLLY",
-    "cr:thanks"
-   ],
    [
     "KIT",
     "crew"
@@ -1074,17 +901,20 @@
  "drift": {
   "bangs": [
    [
-    "FERN",
-    "cr:thanks"
+    "KIT",
+    "crew"
    ],
    [
-    "SAFFRON",
-    "cr:thanks"
-   ],
-   [
-    "HOLLY",
-    "cr:thanks"
-   ],
+    "KIB",
+    "bag"
+   ]
+  ],
+  "shop": [
+   "PURPLE POTION · 69 GEMS"
+  ]
+ },
+ "eyrie": {
+  "bangs": [
    [
     "KIT",
     "crew"
@@ -1101,18 +931,6 @@
  "mother": {
   "bangs": [
    [
-    "FERN",
-    "cr:thanks"
-   ],
-   [
-    "SAFFRON",
-    "cr:thanks"
-   ],
-   [
-    "HOLLY",
-    "cr:thanks"
-   ],
-   [
     "KIT",
     "crew"
    ],
@@ -1125,20 +943,8 @@
    "PURPLE POTION · 69 GEMS"
   ]
  },
- "eyrie": {
+ "nest": {
   "bangs": [
-   [
-    "FERN",
-    "cr:thanks"
-   ],
-   [
-    "SAFFRON",
-    "cr:thanks"
-   ],
-   [
-    "HOLLY",
-    "cr:thanks"
-   ],
    [
     "KIT",
     "crew"
@@ -1159,17 +965,65 @@
     "cr:cradle"
    ],
    [
-    "FERN",
-    "cr:thanks"
+    "KIT",
+    "crew"
    ],
    [
-    "SAFFRON",
-    "cr:thanks"
+    "KIB",
+    "bag"
+   ]
+  ],
+  "shop": [
+   "PURPLE POTION · 69 GEMS"
+  ]
+ },
+ "hatch": {
+  "bangs": [
+   [
+    "KIT",
+    "crew"
    ],
    [
-    "HOLLY",
-    "cr:thanks"
+    "KIB",
+    "bag"
+   ]
+  ],
+  "shop": [
+   "PURPLE POTION · 69 GEMS"
+  ]
+ },
+ "home": {
+  "bangs": [
+   [
+    "KIT",
+    "crew"
    ],
+   [
+    "KIB",
+    "bag"
+   ]
+  ],
+  "shop": [
+   "PURPLE POTION · 69 GEMS"
+  ]
+ },
+ "endagain": {
+  "bangs": [
+   [
+    "KIT",
+    "crew"
+   ],
+   [
+    "KIB",
+    "bag"
+   ]
+  ],
+  "shop": [
+   "PURPLE POTION · 69 GEMS"
+  ]
+ },
+ "after": {
+  "bangs": [
    [
     "KIT",
     "crew"
