@@ -31,6 +31,7 @@ import { mulberry32 } from './noise.js';
 import { BIOME_MIX } from './enemies.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const wrapPi = (a) => Math.atan2(Math.sin(a), Math.cos(a));   // (an angle, the short way round)
 export const KEEP_Y = 400;
 export const P = 22, HALF = 8, WALL = 7, DOOR = 1.6;
 const WALL0 = WALL;
@@ -867,8 +868,10 @@ export class Keep {
 
   // ---------------------------------------------------------------- lanterns on chains: hang, swing, climb, jump off
   // A chain from the ceiling with a lantern on the end swings along the way through the room. Jump at it to grab on
-  // (whatever you hold is put away); push along the swing to pump it higher; E / A climbs, Shift / B slides down; jump
-  // lets go with the swing's speed. Low on the chain swings wider and faster. `upper`: the floor the top climbs to.
+  // (whatever you hold is put away); push the way you want to swing, forward or back, to pump it higher (a push that's a
+  // bit off still counts as straight; a push well off turns the whole swing that way, its speed kept); E / A climbs,
+  // Shift / B slides down; jump lets go with the swing's speed. Low on the chain swings wider and faster. `upper`: the
+  // floor the top climbs to.
   chainLantern(r, u, w, len, phase = 0, upper = null) {
     const A = this.L(r, u, w, WALL - 0.15), f = DIRS[r.din];
     let geo = null, mat = null;
@@ -914,8 +917,9 @@ export class Keep {
       let acc2 = -(16 / L) * Math.sin(ch.theta2) - (on ? 0.2 : 0.9) * ch.omega2;
       if (on) { acc += H.pump; acc2 += H.pump2; }
       else acc += Math.sin(t * 1.3 + ch.phase) * 0.22;   // a draught keeps the idle ones moving
-      ch.omega = Math.max(-1.7, Math.min(1.7, ch.omega + acc * dt));   // (a cap on how wild it gets)
-      ch.omega2 = Math.max(-1.7, Math.min(1.7, ch.omega2 + acc2 * dt));
+      ch.omega += acc * dt; ch.omega2 += acc2 * dt;
+      const spin = Math.hypot(ch.omega, ch.omega2);
+      if (spin > 1.7) { ch.omega *= 1.7 / spin; ch.omega2 *= 1.7 / spin; }   // (a cap on how wild it gets, the same whichever way it swings)
       ch.theta += ch.omega * dt;
       ch.theta2 += ch.omega2 * dt;
       const reach = Math.hypot(ch.theta, ch.theta2);   // swinging round in a ring: never past 1.15 rad from straight down
@@ -954,7 +958,7 @@ export class Keep {
     const va = player.hv.x * ch.axis.x + player.hv.z * ch.axis.z;
     const fa = Math.sin(player.facing) * ch.axis.x + Math.cos(player.facing) * ch.axis.z;
     const side = Math.abs(va) > 0.5 ? Math.sign(va) : fa >= 0 ? 1 : -1;
-    this.hang = { ch, s, pump: 0, pump2: 0, side, prevItem: player.item, anim: '', downT: 0, prev: null, vel: V(0, 0, 0) };
+    this.hang = { ch, s, pump: 0, pump2: 0, turn: 0, way: 0, want: player.facing, side, prevItem: player.item, anim: '', downT: 0, prev: null, vel: V(0, 0, 0) };
     ch.omega += (va * 0.75) / (s + 0.9);
     player.state = 'hang';
     player.stateT = 0;
@@ -970,22 +974,59 @@ export class Keep {
     this.hooks.hang?.(ch);
   }
 
+  // the ways a swing on this chain is most likely meant to go: at the chains either side of it, else straight along the room
+  swingLines(ch) {
+    if (ch.lines) return ch.lines;
+    const yaw = (v) => Math.atan2(v.x, v.z), L = this.chains.filter((c) => c !== ch && c.r === ch.r && Math.hypot(c.A.x - ch.A.x, c.A.z - ch.A.z) < 8).map((c) => yaw(c.A.clone().sub(ch.A)));
+    for (const a of [yaw(ch.axis), yaw(ch.axis.clone().negate())]) if (!L.some((b) => Math.abs(wrapPi(b - a)) < 0.35)) L.push(a);
+    return (ch.lines = L);
+  }
+
+  // the stick steers and pumps the swing. Forward and back are the two ends of one line, so neither turns him round; a
+  // push near a likely way (swingLines) is a push straight along it; a little off the line only eases it over, and a
+  // push out to the side brings the whole swing round with him, its height and speed kept
+  steerSwing(dt, player) {
+    const H = this.hang, ch = H.ch, I = player.inDir, ss = THREE.MathUtils.smoothstep, k = 16 / (H.s + 0.9);
+    const mag = I.mag > 0.25 ? I.mag : 0;
+    let off = 0;   // how far round the line has to go
+    if (mag) {
+      const st = Math.atan2(I.mx, I.mz), near = this.swingLines(ch).map((a) => wrapPi(a - st)).sort((a, b) => Math.abs(a) - Math.abs(b))[0];
+      H.want = st + near * (1 - ss(Math.abs(near), 0.35, 0.85));
+      off = wrapPi(H.want - H.aim);
+      H.way = Math.abs(off) > (H.way < 0 ? 1.75 : 2.1) ? -1 : 1;   // (pulling back, not turning: well behind him, and it sticks)
+      if (H.way < 0) off = wrapPi(off + Math.PI);
+    } else H.way = 0;
+    const side = ss(Math.abs(off), 0.35, 1.2), big = Math.min(1, Math.hypot(ch.theta, ch.theta2, ch.omega / Math.sqrt(k), ch.omega2 / Math.sqrt(k)) / 0.8);
+    const rate = mag * (off * 1.6 * (1 - side) + Math.sign(off) * side * (2.4 - big));   // (quick hanging still, gentler in full swing)
+    H.turn += (rate - H.turn) * (1 - Math.exp(-dt * 10));
+    // the swing as seen along his line and across it; round with him, and what's across it settles while he pushes
+    const line = () => [Math.sin(H.aim) * ch.axis.x + Math.cos(H.aim) * ch.axis.z, Math.sin(H.aim) * ch.side.x + Math.cos(H.aim) * ch.side.z];
+    let [a1, a2] = line();
+    const th = ch.theta * a1 + ch.theta2 * a2, om = ch.omega * a1 + ch.omega2 * a2, calm = mag ? Math.exp(-dt * 1.2) : 1;
+    const thX = (ch.theta2 * a1 - ch.theta * a2) * calm, omX = (ch.omega2 * a1 - ch.omega * a2) * calm;
+    const da = H.turn * dt, t1 = ch.theta, t2 = ch.theta2;
+    H.aim += da;
+    [a1, a2] = line();
+    ch.theta = th * a1 - thX * a2; ch.theta2 = th * a2 + thX * a1;
+    const d = this.chainDir(ch), at = (s) => ch.A.clone().addScaledVector(d, H.s + s);
+    if (this.world.pointSolid(at(1.1)) || this.world.pointSolid(at(2.2))) { const q = Math.exp(-dt * 3); ch.theta = t1 * q; ch.theta2 = t2 * q; H.prev = null; }   // (a wall that way: drawn in, not round into it)
+    else {
+      ch.omega = om * a1 - omX * a2; ch.omega2 = om * a2 + omX * a1;
+      if (H.prev) { const x = H.prev.x - ch.A.x, z = H.prev.z - ch.A.z, c = Math.cos(da), s = Math.sin(da); H.prev.x = ch.A.x + x * c + z * s; H.prev.z = ch.A.z + z * c - x * s; }   // (coming round isn't speed: a jump mid-turn still goes along the line)
+    }
+    // pump: with the swing whichever way it's going; from a standstill, off the way he pushes (and if he's only leaning
+    // on it there, let it drop back and start)
+    const push = H.way * mag * (1 - (1 - big * 0.5) * ss(Math.abs(off), 0.6, 1.4)) * 0.55;   // (a slow build: several pumps to full swing; a turn in full swing keeps half of it)
+    const p0 = Math.abs(om) > 0.05 ? Math.sign(om) * Math.abs(push) : th * push > 0.5 * push * push / k ? 0 : push;
+    H.pump = p0 * a1; H.pump2 = p0 * a2;
+    if (!mag) { ch.omega *= Math.exp(-dt * 0.7); ch.omega2 *= Math.exp(-dt * 0.7); }   // (let go: it dies down)
+  }
+
   updateHang(dt, player, inp) {
     const H = this.hang, ch = H.ch;
     if (player.state !== 'hang') { this.hang = null; player.hangTilt = null; return ''; }   // knocked off
-    // the stick relative to the way the hero faces on the chain: forward / back pumps, left / right edges round it
     H.aim ??= player.facing;
-    const fwdIn = (player.inDir.mx * Math.sin(H.aim) + player.inDir.mz * Math.cos(H.aim)) * player.inDir.mag;
-    const sideIn = (player.inDir.mx * Math.cos(H.aim) - player.inDir.mz * Math.sin(H.aim)) * player.inDir.mag;
-    if (Math.abs(sideIn) > 0.3) {   // edging round the chain to aim the swing: the swing stills while you do
-      H.aim += sideIn * 2.4 * dt;   // (left turns left)
-      ch.omega *= Math.exp(-dt * 3.5); ch.omega2 *= Math.exp(-dt * 3.5);
-    }
-    const a1 = Math.sin(H.aim) * ch.axis.x + Math.cos(H.aim) * ch.axis.z, a2 = Math.sin(H.aim) * ch.side.x + Math.cos(H.aim) * ch.side.z;
-    const wAim = ch.omega * a1 + ch.omega2 * a2, push = Math.abs(fwdIn) > 0.25 ? fwdIn : 0;
-    const p0 = (Math.abs(wAim) > 0.25 ? Math.sign(wAim) * Math.abs(push) : push) * 0.55;   // (a slow build: several pumps to full swing)
-    H.pump = p0 * a1; H.pump2 = p0 * a2;
-    if (!push && Math.abs(sideIn) <= 0.3) { ch.omega *= Math.exp(-dt * 0.7); ch.omega2 *= Math.exp(-dt * 0.7); }   // (let go: it dies down)
+    this.steerSwing(dt, player);
     const up = !!inp?.useHeld, down = !!inp?.rollHeld;
     if (up) H.s = Math.max(0.85, H.s - dt * 1.5);
     else if (down) H.s = Math.min(ch.len - 0.3, H.s + dt * 2.4);
@@ -1001,6 +1042,7 @@ export class Keep {
     if (this.world.pointSolid(body) || this.world.pointSolid(feet)) {
       ch.theta -= ch.omega * dt * 2; ch.theta2 -= ch.omega2 * dt * 2;
       ch.omega *= -0.35; ch.omega2 *= -0.35;
+      H.vel.multiplyScalar(-0.35); H.prev = null;   // (the step back isn't speed either)
     }
     player.pos.copy(grip).addScaledVector(d, 1.9);
     player.hangTilt = new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.clone().negate());
@@ -1080,7 +1122,7 @@ export class Keep {
     this.world.resolve(player.pos, 0.3, player.pos.y, 1.2);
     player.hv.set(v.x, 0, v.z);
     player.vy = Math.min(7, Math.max(0, v.y) * 0.55 + (jump ? 4.4 : 0));
-    if (jump) player.hv.addScaledVector(V(Math.sin(player.facing), 0, Math.cos(player.facing)), 1.3);
+    if (jump) { const a = H.way ? H.want : player.facing; player.hv.addScaledVector(V(Math.sin(a), 0, Math.cos(a)), 1.3); }   // (the hop goes the way you push, back too)
     player.grounded = false;
     player.launchT = 1.1;
     player.jbuf = 0;

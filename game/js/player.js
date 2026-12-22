@@ -1159,7 +1159,8 @@ export class Player {
     if (this.speed > SPD.run + 0.6) this.sprintT += dt;
     else if (this.sprintT > 0) { if (this.sprintT > 1.5 && mag < 0.1) this.tiredT = 3.5; if (mag < 0.1 || target < SPD.run) this.sprintT = 0; }
     if (!this.grounded && this.launchT > 0) {   // flung off a swinging chain: keep the speed, steer a little
-      const sp = Math.hypot(this.hv.x, this.hv.z), k = 1 - Math.exp(-dt * 1.4);
+      const sp = Math.hypot(this.hv.x, this.hv.z), bend = Math.abs(wrap(Math.atan2(mx, mz) - Math.atan2(this.hv.x, this.hv.z)));
+      const k = (1 - Math.exp(-dt * 1.4)) * THREE.MathUtils.smoothstep(bend, 0.25, 0.6);   // (a stick only a little off the way he's flying doesn't bend it)
       if (mag > 0.1) { this.hv.x += (mx * sp - this.hv.x) * k; this.hv.z += (mz * sp - this.hv.z) * k; }
     } else {
       const accel = this.grounded ? (this.ice ? 1.3 + (1 - this.ice) * 5 : target > this.speed ? 7 : 10) : 2.5;
