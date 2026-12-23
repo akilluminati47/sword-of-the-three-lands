@@ -6610,7 +6610,7 @@ const ROOM_TIPS = {
   wind: (r, d) => (d === skyBase ? 'Too far to float in that wind. Bite the ringed post across the gap with the Chainshot!' : 'The gusts shove you about. Wait behind a pillar, then dash!'),
   pegwalls: (r) => !r.solved && 'Only two walls stay down: pound a third peg and the oldest wall rises. Mind the order!',
   twist: () => 'The arches roll the whole view. Watch the floor, not the walls!',
-  swing: () => 'Jump onto a lantern, swing, then leap to the next. One chain climbs to the balcony!',
+  swing: (r) => (!r.long ? 'Jump onto a lantern, swing, then leap to the next. One chain climbs to the balcony!' : !r.chest?.open ? 'Jump onto a lantern, swing, then leap to the next. Swing sideways off the middle one for that chest!' : 'Jump onto a lantern, swing, then leap to the next.'),
   trial: () => 'Pull the lever and stones rise out of the pit. Cross before they sink!',
   maproom: (r) => !r.chest?.open && 'Shoot through the brazier\'s flame and the arrow catches. Light every torch and the map turns up!',
   bootvault: (r) => !r.chest?.open && 'The chest is up on that ledge. Shoot the eye, or bite the post with the Chainshot!',
@@ -9750,12 +9750,12 @@ const roostView = () => outsideAt(roost.stair.x + 22, roost.stair.z + 22, roost.
 const eyrieView = () => { const E = drift.eyrie.c, p = V(E.x + 3, E.y + 0.3, E.z); return { p, f: Math.atan2(E.x - p.x, E.z - p.z) }; };
 const gateAt = () => { const p = castle.at(0, 25); p.y = world.ground(p.x, p.z, p.y + 3); return { p, f: castle.yaw + Math.PI }; };
 const padAt = () => { const p = isle.padAt(4.5); return { p, f: castle.yaw + Math.PI }; };
-// in a dungeon: just outside a room (in the one before it), facing its door; that door open, or its boss key in hand
+// in a dungeon: just outside a room (in the one before it), facing its door; that door open, or its key in hand
 function beforeRoom(d, type) {
   const r = d.rooms.find((x) => x.type === type);
   if (!r) return;
   const dr = d.doors.find((x) => x.b === r.i), a = d.rooms[dr.a];
-  if (dr.req === 'boss') d.bossKey = true; else d.openDoor(dr, true);
+  if (dr.req === 'boss') d.bossKey = true; else if (dr.req === 'locked') d.keys = Math.max(1, d.keys); else d.openDoor(dr, true);
   hud.keys(d.keys, d.bossKey);
   // (a few steps back from the door, on real floor: some rooms have a pit by their door)
   const door = dr.barAt?.p || r.c, L = Math.max(1, door.distanceTo(a.c));
@@ -9767,6 +9767,7 @@ function beforeRoom(d, type) {
   G.checkpoint = p.clone();
 }
 const jarsOf = (...k) => (d) => { d.jars = k; d.jarsBought = Math.max(d.jarsBought || 0, k.length); d.potionJar = true; };
+const heartWon = (d) => { d.maxHearts = d.hearts = Math.min(12, d.maxHearts + 1); };   // (a heart container on the way: two dens, the Roost, the Eyrie)
 const DEBUG = [
   { act: 'Act 1: The sword in the stone', key: 'start', name: 'Wake in the treehouse' },
   { key: 'bram', name: 'Elder Bram\'s telling', at: npcAt('bram') },
@@ -9786,9 +9787,10 @@ const DEBUG = [
   { key: 'wisp', name: 'Storm Wisp', has: (d) => { d.hasBoots = true; d.skyOpen = true; }, dun: () => [skyBase, 'wisp'], at: padAt, go: () => { enterSky(); beforeRoom(skyBase, 'wisp'); } },
   { key: 'shell', name: 'Iron Shell', has: (d) => { d.wispDone = true; d.hasHammer = true; }, dun: () => [skyBase, 'shell'], at: padAt, go: () => { enterSky(); beforeRoom(skyBase, 'shell'); } },
   { key: 'shade', name: 'The Shade (Mirror Hall)', has: (d) => { d.shellDone = true; }, dun: () => [skyBase, 'shade'], at: padAt, go: () => { enterSky(); beforeRoom(skyBase, 'shade'); } },
-  { key: 'summit', name: 'The summit duel', at: padAt, go: () => { enterSky(); G.shadeOn = true; startStory(summitBeats(), startDuel); } },
+  { key: 'summit', name: 'The summit duel', dun: () => [skyBase, 'shade', true], at: padAt,
+    go: () => { enterSky(); G.shadeOn = true; const r = skyBase.rooms.find((x) => x.type === 'shade'); player.spawn(skyBase.L(r, 0, 0), player.facing); rig.snap = true; startStory(summitBeats(), startDuel); } },   // (in the Mirror Hall, the Shade just gone)
   { key: 'freed', name: 'The lands are free (home)', at: outsideAt(0, 27, 0, 13), go: () => homecoming() },
-  { key: 'icefish', name: 'Tilda\'s Fish Grotto', has: (d) => { d.coins = Math.max(d.coins || 0, 300); d.tildaFish = 2; }, at: npcAt('tilda') },
+  { key: 'icefish', name: 'Tilda\'s Fish Grotto', has: (d) => { d.won = true; d.coins = Math.max(d.coins || 0, 300); d.tildaFish = 2; }, at: npcAt('tilda') },
   { act: 'After the end: Gharn\'s fortress', key: 'horse', name: 'Ollo\'s horse', has: (d) => { d.events = { ...(d.events || {}), fAsk: true }; d.won = true; d.coins = 450; }, at: npcAt('ollo') },
   { key: 'pegasus', name: 'The winged horse', has: (d) => { d.hasHorse = d.hasOcarina = true; d.horse = [olloAt.x + 5, HUB_H, olloAt.z + 2, 0]; d.coins = 999; }, at: npcAt('ollo') },
   { key: 'hay', name: 'Kip\'s hay', has: (d) => { d.oldSword = d.oldSword || 'given'; d.hasPegasus = true; d.pegasus = [olloAt.x - 5, HUB_H, olloAt.z + 2, 0]; d.coins = 300; }, at: npcAt('kip') },
@@ -9814,7 +9816,7 @@ const DEBUG = [
   { act: 'Chapter one: the Knocking Wood', key: 'den', name: 'Barkback\'s Wallow rises', has: (d) => { d.trackQ = 'moss'; for (const k of ['fern', 'saffron', 'holly']) { d.cr.ask[k] = 1; d.cr.h[k + ':cr:ask'] = 1; } }, at: () => denView(0) },
   { key: 'vines', name: 'The vines, wired to the door', has: (d) => { d.dens = [1, 0, 0]; }, at: () => denView(0), go: () => enterDen(ctx.den(0)) },
   { key: 'gloop', name: 'King Gloop (and the first drawing)', has: (d) => { d.cr.seen.den0 = 1; }, at: () => denView(0), go: () => wardenJump(0) },
-  { key: 'fern', name: 'Fern\'s thanks, and the humming stones', has: (d) => { d.dens = [2, 0, 0]; d.wardens = ['gloop']; }, at: npcAt('fern') },
+  { key: 'fern', name: 'Fern\'s thanks, and the humming stones', has: (d) => { d.dens = [2, 0, 0]; d.wardens = ['gloop']; heartWon(d); }, at: npcAt('fern') },
   { key: 'spire', name: 'The first spire', has: (d) => { d.cr.th.fern = 1; d.cr.h['fern:cr:thanks'] = 1; d.gales = [[0, 1], [0, 0], [0, 0]]; d.item = 'hammer'; }, at: () => ringAt(0) },
   { key: 'isle', name: 'The cage on the isle', has: (d) => { d.cr.seen.spire = 1; d.gales = [[1, 1], [0, 0], [0, 0]]; }, at: () => isleAt(0) },
   { key: 'tilda', name: 'Tilda\'s song', at: npcAt('tilda') },
@@ -9823,19 +9825,19 @@ const DEBUG = [
   { key: 'saffron', name: 'Cobb gets his hat', has: (d) => { d.dens = [2, 2, 0]; d.wardens = ['gloop', 'digsby']; }, at: npcAt('saffron') },
   { act: 'Chapter three: the Stomp in the Snow', key: 'cairn', name: 'Frosthorn\'s Cairn rises', has: (d) => { d.cr.th.saffron = 1; d.cr.h['saffron:cr:thanks'] = 1; d.gales = [[2, 1], [2, 1], [0, 0]]; d.cr.seen.isle1 = 1; d.trackQ = 'snow'; }, at: () => denView(2) },
   { key: 'chill', name: 'Big Chill (and the last drawing)', has: (d) => { d.dens = [2, 2, 1]; d.cr.seen.den2 = 1; }, at: () => denView(2), go: () => wardenJump(2) },
-  { key: 'holly', name: 'Holly\'s thanks', has: (d) => { d.dens = [2, 2, 2]; d.wardens = ['gloop', 'digsby', 'chill']; }, at: npcAt('holly') },
+  { key: 'holly', name: 'Holly\'s thanks', has: (d) => { d.dens = [2, 2, 2]; d.wardens = ['gloop', 'digsby', 'chill']; heartWon(d); }, at: npcAt('holly') },
   { key: 'charm', name: 'The third feather: the Gale Charm', has: (d) => { d.cr.th.holly = 1; d.cr.h['holly:cr:thanks'] = 1; d.gales = [[2, 1], [2, 1], [1, 1]]; d.cr.seen.isle2 = 1; }, at: () => isleAt(2), go: () => { const S = gales.sites[2]; S.feather.visible = false; S.state = 2; galeFeather(2); } },
   { act: 'Up: the Roost and the Vault', key: 'wren', name: 'Wren\'s map', has: (d) => { d.gales = [[2, 1], [2, 1], [2, 1]]; d.galeCharm = true; d.item = 'sword'; }, at: npcAt('wren') },
   { key: 'roost', name: 'The stair to the Beasts\' Roost', has: (d) => { d.cr.h['wren:cr:roost'] = 1; d.trackQ = 'roost'; }, at: () => roostView() },
   { key: 'perches', name: 'The three perches', has: (d) => { d.roost = [1, 0]; }, at: () => roostTop() },
-  { key: 'hum', name: 'Elder Bram knows that hum', has: (d) => { d.roost = [2, 1]; d.cr.seen.roost = 1; d.trackQ = null; }, at: npcAt('bram') },
+  { key: 'hum', name: 'Elder Bram knows that hum', has: (d) => { d.roost = [2, 1]; d.cr.seen.roost = 1; d.trackQ = null; heartWon(d); }, at: npcAt('bram') },
   { key: 'vault', name: 'The Windworn Vault rises', has: (d) => { d.cr.h['bram:cr:vault'] = 1; d.trackQ = 'vault'; }, at: () => roostView() },
   { key: 'bluster', name: 'Old Bluster (the Vault\'s last hall)', has: (d) => { d.vault = [1, 1, 1, 0, 0]; }, at: () => roostView(), go: () => wardenJump(3) },
   { act: 'The Eyrie', key: 'drift', name: 'The Drift comes down', has: (d) => { d.vault = [1, 1, 1, 1, 1]; d.longChain = true; d.wardens = [...d.wardens, 'bluster']; d.trackQ = 'drift'; }, at: () => roostView(), go: () => drift.load(null, false) },
   { key: 'eyrie', name: 'The Eyrie (whose nest is it?)', has: (d) => { d.drift = [1, DRIFT_N - 1]; }, at: () => eyrieView() },
   { key: 'mother', name: 'The Gale Mother', has: (d) => { d.drift = [1, DRIFT_N]; d.cr.seen.eyrie = 1; }, at: () => eyrieView(), go: () => { (drift.done ||= {})[DRIFT_N] = true; wardenIntro('mother'); } },
   { key: 'nest', name: 'The nest, and the fourth egg', has: (d) => { d.wardens = [...d.wardens, 'mother']; }, at: () => eyrieView(), go: () => drift.won(drift.api) },
-  { act: 'Home', key: 'cradle', name: 'Bram\'s telling (the night of the sacks)', has: (d) => { d.drift = [2, DRIFT_N]; d.trackQ = 'cradle'; }, at: npcAt('bram') },
+  { act: 'Home', key: 'cradle', name: 'Bram\'s telling (the night of the sacks)', has: (d) => { d.drift = [2, DRIFT_N]; d.trackQ = 'cradle'; heartWon(d); }, at: npcAt('bram') },
   { key: 'hatch', name: 'The hatching, the ride home', has: (d) => { d.cradleDone = true; d.cr.h['bram:cr:cradle'] = 1; }, at: () => eyrieView(), go: () => {} },
   { key: 'home', name: 'The homecoming, and the name', has: (d) => { d.cr.hatched = true; }, at: outsideAt(0, 18, 0, 13), go: () => { G.eggShown = false; homeScene(); } },
   { key: 'endagain', name: 'THE END (AGAIN), and the morning', has: (d) => { d.cr.name = 'STINKY JUNIOR'; }, at: outsideAt(0, 18, 0, 13), go: () => showEnd('cradle') },
@@ -9850,18 +9852,22 @@ function wardenJump(k) {
   rig.yaw = Math.PI; rig.snap = true;
 }
 // a dungeon cleared up to a room: everything you can reach without going through it solved, its chests open (the
-// map and compass among them), its doors open; the room itself and what lies past it as they were
-function clearedBefore(dn, type) {
+// map and compass among them), its doors open; the room itself and what lies past it as they were (past: that room
+// cleared too). A key out of one of those chests is in hand if the door it's for is still ahead, so the rest plays through
+function clearedBefore(dn, type, past = false) {
   const s = dn.snapshot(), t = dn.rooms.find((r) => r.type === type);
   if (!t) return s;
   const seen = new Set([0]), todo = [0];
   while (todo.length) {
     const i = todo.pop();
-    for (const dr of dn.doors) { const j = dr.a === i ? dr.b : dr.b === i ? dr.a : -1; if (j >= 0 && j !== t.i && !seen.has(j)) { seen.add(j); todo.push(j); } }
+    for (const dr of dn.doors) { const j = dr.a === i ? dr.b : dr.b === i ? dr.a : -1; if (j >= 0 && (past || j !== t.i) && !seen.has(j)) { seen.add(j); todo.push(j); } }
   }
   s.rooms = dn.rooms.map((r, i) => (seen.has(i) ? [1, r.chest ? 1 : 0, (r.torches || []).map(() => 1), (r.eyes || []).map(() => 1), (r.secret?.torches || []).map(() => 1)] : s.rooms[i]));
   s.doors = dn.doors.map((dr, i) => (seen.has(dr.a) && seen.has(dr.b) ? 1 : s.doors[i]));
-  s.keys = 0; s.bossKey = false;
+  const got = (kind) => dn.rooms.filter((r, i) => seen.has(i) && r.chest?.kind === kind).length, spent = (req) => dn.doors.filter((dr, i) => dr.req === req && s.doors[i]).length;
+  s.keys = Math.max(0, got('key') - spent('locked')); s.bossKey = got('boss') > spent('boss');
+  const done = (list) => list.map((x) => (seen.has(x.r.i) ? 1 : 0));
+  if (s.pegs) { s.pegs = done(dn.pegs); s.plates = done(dn.plates); s.steps = done(dn.steps).some(Boolean) ? 1 : 0; }
   return s;
 }
 // straight into the hall, the horde gone, Gharn not yet down (for the later jumps)
@@ -9878,7 +9884,7 @@ function debugSave(key) {
   const d = snapshot();
   Object.assign(d, { got: [false, false, false], placed: [false, false, false], beasts: [false, false, false], heard: {}, jars: [], coins: 0, maxHearts: 3, hearts: 3, item: 'sword', inKeep: false, inSky: false, checkpoint: null });
   for (let k = 0; k <= i; k++) DEBUG[k].has?.(d);
-  if (DEBUG[i].dun) { const [dn, type] = DEBUG[i].dun(); d[dn === keep ? 'keep' : 'sky'] = clearedBefore(dn, type); }
+  if (DEBUG[i].dun) { const [dn, type, past] = DEBUG[i].dun(); d[dn === keep ? 'keep' : 'sky'] = clearedBefore(dn, type, past); }
   const at = DEBUG[i].at?.();
   if (at) { d.pos = at.p.toArray(); d.facing = at.f; }
   d.stage = `TEST: ${DEBUG[i].name}`;

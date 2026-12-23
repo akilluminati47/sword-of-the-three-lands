@@ -794,28 +794,39 @@ export class Keep {
       const b = new THREE.Box3().setFromObject(m);
       if (!b.isEmpty()) obst.push(b);
     }
-    const hide = (l) => {
-      for (const o of [l.o, ...l.parts]) if (o?.isObject3D) o.removeFromParent();
-      if (l.fl) this.flames = (this.flames || []).filter((f) => f !== l.fl);
-    };
     for (const l of lamps) {
       // the lamp's room in front of its wall: from 0.2 off the wall's face (the wall it hangs on never counts) out 0.7
       const n = V(Math.sin(l.yaw), 0, Math.cos(l.yaw)), c = l.p.clone().addScaledVector(n, 0.15);
       const ex = Math.abs(n.x) * 0.25 + Math.abs(n.z) * 0.32, ez = Math.abs(n.z) * 0.25 + Math.abs(n.x) * 0.32;
       const box = new THREE.Box3(V(c.x - ex, l.p.y - 0.2, c.z - ez), V(c.x + ex, l.p.y + 1.25, c.z + ez));
       const loc = l.u != null ? [l.u, l.w] : null;
-      if ((loc && this.inDoorway(l.r, loc[0], loc[1], 0.9)) || obst.some((b) => b.intersectsBox(box))) { hide(l); continue; }
+      if ((loc && this.inDoorway(l.r, loc[0], loc[1], 0.9)) || obst.some((b) => b.intersectsBox(box))) { this.dropLamp(l); continue; }
       obst.push(box.clone().expandByVector(V(Math.abs(n.z) * 0.8 + 0.1, 0.4, Math.abs(n.x) * 0.8 + 0.1)));   // (kept: the next lamp keeps its distance)
     }
+  }
+
+  dropLamp(l) {
+    for (const o of [l.o, ...l.parts]) if (o?.isObject3D) o.removeFromParent();
+    if (l.fl) this.flames = (this.flames || []).filter((f) => f !== l.fl);
   }
 
   room_swing(r) {
     if (r.long) {
       this.pitRoom(r, -13.8, 12.6);
-      const W = [-10.7, -5.7, -0.7, 4.3, 9.3], U = [0.0, -0.25, 0.2, -0.2, 0.25], PH = [0, 1.6, 0.6, 2.3, 1.1];
-      W.forEach((w, i) => this.chainLantern(r, U[i], w, 5.9, PH[i], i === 2 ? this.L(r, -5.8, w + 0.2, 4.0) : null));
-      this.balcony(r, -6.4, -0.5, 4.0);
-      this.chestAt(r, -6.6, 1.1, this.balconyChest || 'gems', false, 4.0, this.yawIn(r) + Math.PI / 2);
+      const W = [-10.7, -5.7, -0.7, 4.3, 9.3], U = [0.0, -0.25, -0.6, -0.2, 0.25], PH = [0, 1.6, 0.6, 2.3, 1.1];
+      W.forEach((w, i) => this.chainLantern(r, U[i], w, 5.9, PH[i]));
+      // the bonus: a lit ledge out from the side wall, square across from the middle lantern, its chest facing it. Turn
+      // the swing out to the side and jump off onto it (its top is just under the feet of a good swing); a run and a
+      // jump takes the lantern back
+      const lu = -6.3, lw = W[2], ly = 1.0, hgt = ly - 0.5 + LEDGE;
+      this.bx2(r, 3.4, 0.5, 5.2, this.M.floor, lu, lw, ly - 0.25);
+      this.bx2(r, 3.6, 0.2, 5.4, this.M.trim, lu, lw, ly - 0.1 + SEAM * 2, false);   // (the lip, flush with the top)
+      for (const dw of [-2, 2]) this.bx2(r, 0.7, hgt, 0.7, this.M.trim, lu + 1.2, lw + dw, -LEDGE + hgt / 2);
+      this.chestAt(r, -7.2, lw, this.balconyChest || 'gems', false, ly, this.yawIn(r) + Math.PI / 2);
+      // (a lamp either side of the chest, in place of the wall's own near it)
+      const wall = this.L(r, -HALF, lw);
+      this.lamps = this.lamps.filter((l) => { const near = l.r === r && Math.hypot(l.p.x - wall.x, l.p.z - wall.z) < 5; if (near) this.dropLamp(l); return !near; });
+      for (const s of [-1, 1]) this.wallLamp(r, -HALF + 0.3, lw + s * 1.9, 2.2);
       return;
     }
     this.pitRoom(r, -4.6, 5);
